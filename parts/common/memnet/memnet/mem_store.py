@@ -486,6 +486,178 @@ class MemStore:
             self._index_edge(record)
         return warnings
 
+    def load_snapshot_rows(self, records: list[Record], *, relations: set[str] | None) -> bool:
+        """Insert parsed snapshot rows: the same state as ``upsert`` on each, in order.
+
+        Snapshot load and restore use this. One pass checks and resolves every
+        row against the rows before it (as the per-row path does: an endpoint
+        nickname resolves only to a unique earlier row), then every index is
+        built once. Nothing changes until all rows pass. A row that ``upsert``
+        would refuse (caps, relation), a repeated hid or a non-empty store
+        falls back to ``upsert`` per row, which raises the same error at the
+        same row. Returns True when the bulk path ran.
+        """
+        by_hid = self._by_hid
+        if dict.__len__(by_hid) or self.write_order or self._by_tag:
+            return self._upsert_each(records, relations)
+        max_rows = self.effective_max_rows()
+        max_law = self.caps.max_law
+        seen: set[str] = set()
+        # nickname -> hid of the only earlier row that has it ("" once two do)
+        nick_first: dict[str, str] = {}
+        rows = laws = 0
+        rel_memo: dict[str, str] = {}
+        edge_fix: list[tuple[Record, str | None, str | None, str | None]] = []
+        for rec in records:
+            hid = rec.hid
+            if hid in seen:
+                return self._upsert_each(records, relations)
+            fields = rec.fields
+            tag = rec.tag
+            if tag == "EDG":
+                ends: list[str | None] = []
+                for key in ("src", "dist"):
+                    token = fields.get(key, "")
+                    if not token:
+                        ends.append(None)
+                    elif token in seen:
+                        ends.append(token)
+                    else:
+                        ends.append(nick_first.get(token) or None)
+            if tag == "LAW":
+                if laws >= max_law:
+                    return self._upsert_each(records, relations)
+                laws += 1
+            else:
+                if rows >= max_rows:
+                    return self._upsert_each(records, relations)
+                rows += 1
+            if tag == "EDG":
+                rel = fields.get("relation")
+                if rel:
+                    norm = rel_memo.get(rel)
+                    if norm is None:
+                        try:
+                            norm = normalize_relation(rel)
+                        except MemNetError:
+                            return self._upsert_each(records, relations)
+                        rel_memo[rel] = norm
+                    if relations is not None and norm not in relations:
+                        return self._upsert_each(records, relations)
+                else:
+                    norm = None
+                edge_fix.append((rec, ends[0], ends[1], norm))
+            seen.add(hid)
+            nick = fields.get("id") or ""
+            if nick:
+                nick_first[nick] = "" if nick in nick_first else hid
+        # Every row passes: apply the endpoint and relation fixes, then index once.
+        for rec, src, dist, norm in edge_fix:
+            fields = rec.fields
+            if src is not None:
+                fields["src"] = src
+            if dist is not None:
+                fields["dist"] = dist
+            if norm is not None:
+                fields["relation"] = norm
+        self._bulk_index(records)
+        return True
+
+    def _upsert_each(self, records: list[Record], relations: set[str] | None) -> bool:
+        for rec in records:
+            self.upsert(rec, relations=relations)
+        return False
+
+    def _bulk_index(self, records: list[Record]) -> None:
+        """Index rows into an empty store in one pass (``load_snapshot_rows``).
+
+        Dict and set insertion order follows the rows, as ``upsert`` per row
+        leaves it, and the change counters advance by the same amounts
+        (per node: store 2, table 2; per edge: store 3, table 2). The table's
+        2 is ``__setitem__`` plus ``_index`` for a new hid; ``_index_edge`` skips
+        its re-read because the row was just indexed. ``change_count`` reaches
+        the wire in paging cursors, so these must stay equal to ``upsert``'s.
+        """
+        by_hid = self._by_hid
+        seq = by_hid._seq
+        ix = by_hid._ix
+        nick_ix = by_hid._nick
+        hw = by_hid._hw
+        adj = by_hid._adj
+        eix = by_hid._eix
+        touched = by_hid._stale.touched
+        by_tag = self._by_tag
+        src_ix = self._edges_by_src
+        dist_ix = self._edges_by_dist
+        write_order = self.write_order
+        dirty = self._dirty
+        key_groups: dict[str, dict[tuple[str, ...], int]] = {}
+        split_memo: dict[str, tuple[str, int] | None] = {}
+        clock = time.time
+        n = by_hid._next_seq
+        edges = 0
+        for rec in records:
+            hid = rec.hid
+            fields = rec.fields
+            tag = rec.tag
+            rec.written_at = clock()
+            write_order.append(hid)
+            bucket = by_tag.get(tag)
+            if bucket is None:
+                bucket = by_tag[tag] = set()
+            bucket.add(hid)
+            seq[hid] = n
+            n += 1
+            dict.__setitem__(by_hid, hid, rec)
+            nick = fields.get("id") or ""
+            keys = tuple(fields)
+            ix[hid] = (nick, tag, keys)
+            if nick:
+                nb = nick_ix.get(nick)
+                if nb is None:
+                    nb = nick_ix[nick] = set()
+                nb.add(hid)
+                if nick in split_memo:
+                    split = split_memo[nick]
+                else:
+                    split = split_memo[nick] = _split_suffix(nick)
+                if split is not None:
+                    prefix, num = split
+                    if num > hw.get(prefix, -1):
+                        hw[prefix] = num
+            groups = key_groups.get(tag)
+            if groups is None:
+                groups = key_groups[tag] = {}
+            groups[keys] = groups.get(keys, 0) + 1
+            if tag == "EDG":
+                edges += 1
+                src = fields.get("src", "")
+                dist = fields.get("dist", "")
+                if src:
+                    src_ix.setdefault(src, set()).add(hid)
+                if dist:
+                    dist_ix.setdefault(dist, set()).add(hid)
+                # Already standard: the check pass stored normalize_relation's result.
+                rel = fields.get("relation") or ""
+                eix[hid] = (src or "", dist or "", rel)
+                if src:
+                    adj.setdefault((src, rel, "out"), set()).add(hid)
+                if dist:
+                    adj.setdefault((dist, rel, "in"), set()).add(hid)
+            dirty.add(hid)
+            touched.add(hid)
+        by_hid._next_seq = n
+        tag_keys = by_hid._tag_keys
+        for tag, groups in key_groups.items():
+            counter: Counter = Counter()
+            for keys, count in groups.items():
+                for key in keys:
+                    counter[key] += count
+            tag_keys[tag] = counter
+        nodes = len(records) - edges
+        self._version += 2 * nodes + 3 * edges
+        by_hid.version += 2 * len(records)
+
     def add_row(
         self,
         record: Record,

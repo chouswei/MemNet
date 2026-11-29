@@ -23,7 +23,7 @@ Settings this gate uses:
 
 Setting `MEMNET_EXPIRE_SNAPSHOT_DIR` also enables eviction snapshot writes, even with `MEMNET_SAVE_ON_EXPIRE` off. When the cap is full, the least-recently-touched saveable session is written to `{dir}/{sid}.snap` and then dropped. Crash safety holds only where the filesystem supports directory fsync: `EINVAL`, `ENOTSUP` and `EOPNOTSUPP` from that fsync are tolerated, so there the rename is not guaranteed durable. The dir is the one knob (`MEMNET_SNAPSHOT_DIR` may be set as an alias, and conflicting paths refuse start). With no dir set, a full cap refuses `limit_exceeded` and drops nothing. Expiry never blocks reads; CLI and MCP reads of a session another thread holds wait for that holder; in-process get_session takes no lock and does not wait.
 
-Ingest caps (`max_nodes=2000` / `max_edges=2000`) are Path-B ingest, not this mutate path. Session row cap remains 5000 non-LAW rows (**nodes plus edges**). `session load` of a snapshot is **not** bound by ingest budget; it walks leftover `parse_line` + `MemStore.upsert` (`MEMNET_MAX_ROWS`, max sessions, leftover value/line/`FIELD_COUNT` on a malformed pipe line).
+Ingest caps (`max_nodes=2000` / `max_edges=2000`) are Path-B ingest, not this mutate path. Session row cap remains 5000 non-LAW rows (**nodes plus edges**). `session load` of a snapshot is **not** bound by ingest budget; it walks leftover `parse_line` + `MemStore.load_snapshot_rows`, which applies the `MemStore.upsert` checks (`MEMNET_MAX_ROWS`, max sessions, leftover value/line/`FIELD_COUNT` on a malformed pipe line).
 
 ## Request envelope (direct serve)
 

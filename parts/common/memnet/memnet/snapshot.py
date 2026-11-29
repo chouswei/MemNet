@@ -897,8 +897,7 @@ def load_snapshot_text(
         parse_line(line, tag_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
         for line in rec_lines
     ]
-    for rec in parsed:
-        store.upsert(rec, relations=relations)
+    store.load_snapshot_rows(parsed, relations=relations)
     idhw = _parse_idhw(lines)
     if idhw:
         store.raise_id_high_water(idhw)
@@ -961,8 +960,7 @@ def materialise_snapshot_text(text: str, *, caps: Caps | None = None) -> Session
         parse_line(line, tag_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
         for line in rec_lines
     ]
-    for rec in parsed:
-        store.upsert(rec, relations=relations)
+    store.load_snapshot_rows(parsed, relations=relations)
     idhw = _parse_idhw(lines)
     if idhw:
         store.raise_id_high_water(idhw)

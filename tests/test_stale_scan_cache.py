@@ -208,6 +208,9 @@ def _journalled_delete(store: MemStore):
 _STORE_MUTATORS = {
     "mark_dirty": lambda s: s.mark_dirty(_node(s, "A").hid),
     "load_records": lambda s: s.load_records([_new("Q")]),
+    "load_snapshot_rows": lambda s: s.load_snapshot_rows([_new("Q")], relations=None),
+    "_upsert_each": lambda s: s._upsert_each([_new("Q")], None),
+    "_bulk_index": lambda s: s._bulk_index([_new("Q")]),
     "upsert": lambda s: s.upsert(_new("Q")),
     "add_row": lambda s: s.add_row(_new("Q")),
     "replace_row": lambda s: s.replace_row(_node(s, "A")),

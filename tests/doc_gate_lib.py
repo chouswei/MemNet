@@ -475,16 +475,23 @@ def snapshot_load_cap_report() -> dict[str, Any]:
     store = MEM_STORE_PY.read_text(encoding="utf-8")
     load_fn = "def load_snapshot_text"
     load_body = snap[snap.find(load_fn) : snap.find("\ndef ", snap.find(load_fn) + 1)]
+    bulk_fn = "def load_snapshot_rows"
+    bulk_body = store[store.find(bulk_fn) : store.find("\n    def ", store.find(bulk_fn) + 1)]
     return {
         "load_calls_parse_line": "parse_line(" in load_body,
-        "load_calls_upsert": "store.upsert(" in load_body,
+        # Load inserts through MemStore.load_snapshot_rows: the same row / LAW /
+        # relation checks as upsert, and any refused row is replayed through upsert.
+        "load_calls_upsert": "store.load_snapshot_rows(" in load_body
+        and "self.upsert(rec, relations=relations)" in store
+        and "self.effective_max_rows()" in bulk_body,
         "load_mentions_ingest_budget": "ingest_budget" in snap,
         "ingest_budget_in_pin_map_ingest": "ingest_budget" in ingest,
         "upsert_checks_row_count_non_law": "row_count_non_law()" in store
         and "limit_exceeded" in store,
         "code_path": (
             "cli.session_load -> snapshot.load_snapshot -> load_snapshot_text "
-            "(parse_line + MemStore.upsert). ingest_budget is Path-B only "
+            "(parse_line + MemStore.load_snapshot_rows, upsert's caps). "
+            "ingest_budget is Path-B only "
             "(pin_map_ingest / catalog_snap), not this path."
         ),
     }
