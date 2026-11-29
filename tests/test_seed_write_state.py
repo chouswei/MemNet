@@ -220,6 +220,19 @@ def test_seed_on_empty_and_on_leftover_collision(memnet_temp):
     _assert_seeded_equals_rebuilt(ss)
 
 
+def test_seed_on_raw_stored_names_equals_rebuild(memnet_temp):
+    """Load stores standard relation names; seed still folds a raw one as save does."""
+    ss = load_snapshot_text(_text(_rows(random.Random(2), 300)))
+    for rec in ss.store.list_records("EDG"):
+        if rec.fields.get("relation") == "hasFact":
+            rec.fields["relation"] = "HAS_FACT"  # a pre-fix store kept the raw name
+    entry = get_entry(ss.session_id)
+    seeded = SessionBytes()
+    seeded.seed(entry)
+    assert _ledger_state(seeded) == _ledger_state(_rebuilt_ledger(ss))
+    assert seeded._total(ss) == full_recount_total(ss)
+
+
 # --- every load path seeds; checkpoint verify does not
 
 
@@ -363,7 +376,6 @@ def test_session_byte_cap_boundary_unchanged(memnet_temp, tmp_path, monkeypatch)
     path = _write(tmp_path, _rows(random.Random(5), 1_500))
     ss = load_snapshot(path)
     before = full_recount_total(ss)
-    get_entry(ss.session_id)
     line = "@DOC: DCAP|cap|boundary"
     after = before + len(line.encode("utf-8"))
     at_cap = _cap_reply(path, after, seed=True, monkeypatch=monkeypatch)
