@@ -193,3 +193,32 @@ def test_usage_errors_are_usage_not_internal(served, args):
     assert "internal" not in out["stderr"]
     time.sleep(0.2)
     assert _lines(log)[-1]["outcome"] == "usage"
+
+
+def test_nodes_touched_counts_write_and_read(served):
+    """MN-REQ-06.21: store writes and replied records fill nodes_touched; unmeasured is null."""
+    port, log = served
+    opened = send_command(
+        ["session", "open", "--map", "SCHEMA CST ; fields=id name role"], port=port
+    )
+    sid = next(
+        ln.split("|", 1)[0].replace("@SESSION:", "").strip()
+        for ln in opened["stdout"].splitlines()
+        if ln.startswith("@SESSION:")
+    )
+    line = f"CREATE (:CST {{id: 'CST_A', name: '{SECRET_TEXT}', role: 'person'}})"
+    assert send_command(["mutate", line, "--session", sid], port=port)["exit_code"] == 0
+    find = ["query", "find", "--kind", "CST", "--limit", "5", "--session", sid]
+    assert send_command(find, port=port)["exit_code"] == 0
+    pin = ["query", "pin-map", "--cue", "CST_A", "--session", sid]
+    assert send_command(pin, port=port)["exit_code"] == 0
+    send_command(["version"], port=port)
+    time.sleep(0.2)
+    by_op = {r["op"]: r for r in _lines(log)}
+    for op in ("mutate", "query find", "query pin-map"):
+        assert isinstance(by_op[op]["nodes_touched"], int), op
+        assert by_op[op]["nodes_touched"] >= 1, op
+    assert by_op["query find"]["nodes_touched"] == 1  # one record in the reply, not bytes
+    assert by_op["version"]["nodes_touched"] is None  # no row hook: unmeasured, not 0
+    raw = log.read_text(encoding="utf-8")
+    assert sid not in raw and SECRET_TEXT not in raw and "mn_" not in raw

@@ -71,11 +71,19 @@ _current: contextvars.ContextVar[RequestTrace | None] = contextvars.ContextVar(
 
 
 def begin(conn_id: int) -> RequestTrace:
+    from memnet import verb_usage
+
     trace = RequestTrace(conn_id=conn_id)
     trace.received_ms = _now_ms()
     trace.t_recv = time.perf_counter()
     _current.set(trace)
+    verb_usage.begin_rows()
     return trace
+
+
+def active() -> bool:
+    """True while a serve request trace is open (``run_argv`` then does not count)."""
+    return _current.get() is not None
 
 
 def mark_received(trace: RequestTrace, body_bytes: int) -> None:
@@ -113,13 +121,7 @@ def describe_payload(trace: RequestTrace, payload: dict[str, Any]) -> None:
     if not isinstance(argv, list):
         return
     words = [a for a in argv if isinstance(a, str)]
-    if words and words[0] == "--version":
-        trace.op = "--version"
-    elif words and _OP_WORD.match(words[0]):
-        op = words[0]
-        if words[0] in _group_names() and len(words) > 1 and _OP_WORD.match(words[1]):
-            op = f"{words[0]} {words[1]}"
-        trace.op = op
+    trace.op = op_of_argv(words)
     sid: str | None = None
     for i, a in enumerate(words):
         if a == "--session" and i + 1 < len(words):
@@ -132,6 +134,17 @@ def describe_payload(trace: RequestTrace, payload: dict[str, Any]) -> None:
     stdin = payload.get("stdin")
     if isinstance(stdin, str) and stdin:
         trace.lines_in = stdin.count("\n") + (0 if stdin.endswith("\n") else 1)
+
+
+def op_of_argv(words: list[str]) -> str | None:
+    """Command words only (``mutate``, ``session save``, ``--version``); never arguments."""
+    if words and words[0] == "--version":
+        return "--version"
+    if words and _OP_WORD.match(words[0]):
+        if words[0] in _group_names() and len(words) > 1 and _OP_WORD.match(words[1]):
+            return f"{words[0]} {words[1]}"
+        return words[0]
+    return None
 
 
 _groups: frozenset[str] | None = None
@@ -162,22 +175,30 @@ def describe_response(trace: RequestTrace, response: dict[str, Any] | None) -> N
     stdout = response.get("stdout")
     if isinstance(stdout, str) and stdout:
         trace.lines_out = stdout.count("\n") + (0 if stdout.endswith("\n") else 1)
-    code = response.get("exit_code")
-    if code in (0, None):
-        trace.outcome = "ok"
-        return
+    trace.outcome = outcome_of(response)
+
+
+def outcome_of(response: dict[str, Any]) -> str:
+    """``ok``, the first ``@ERR`` code on stderr, or ``error``."""
+    if response.get("exit_code") in (0, None):
+        return "ok"
     m = _ERR.search(str(response.get("stderr", "")))
-    trace.outcome = m.group(1) if m else "error"
+    return m.group(1) if m else "error"
+
+
+def _server_ms(trace: RequestTrace) -> float:
+    done = trace.t_done or time.perf_counter()
+    work = trace.t_work if trace.t_work is not None else trace.t_recv
+    return max(0.0, done - work) * 1000
 
 
 def to_line(trace: RequestTrace) -> str:
-    done = trace.t_done or time.perf_counter()
     work = trace.t_work if trace.t_work is not None else trace.t_recv
     rec = {
         "received_ms": trace.received_ms,
         "finished_ms": trace.finished_ms,
         "queue_wait_ms": round(max(0.0, work - trace.t_recv) * 1000, 1),
-        "server_ms": round(max(0.0, done - work) * 1000, 1),
+        "server_ms": round(_server_ms(trace), 1),
         "op": trace.op,
         "session": trace.session,
         "bytes_in": trace.bytes_in,
@@ -252,13 +273,21 @@ def _get_sink() -> _Sink | None:
 
 
 def finish(trace: RequestTrace) -> None:
-    """Emit the line. Swallows every error: a log must never fail a request."""
+    """Count the request (MN-REQ-06.21) and emit the line. Swallows every error."""
     try:
-        sink = _get_sink()
-        if sink is None or trace.skip:
+        from memnet import verb_usage
+
+        rows = verb_usage.take_rows()
+        if trace.skip:
             return
+        if trace.nodes_touched is None:
+            trace.nodes_touched = rows
         trace.t_done = time.perf_counter()
         trace.finished_ms = _now_ms()
+        verb_usage.record(trace.op, trace.outcome, _server_ms(trace), trace.nodes_touched)
+        sink = _get_sink()
+        if sink is None:
+            return
         sink.write(to_line(trace))
     except Exception as exc:  # noqa: BLE001
         _LOG.debug("request log skipped: %s", type(exc).__name__)

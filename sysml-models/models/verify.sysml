@@ -2096,6 +2096,8 @@ package MemNetVerification {
       ::test_error_outcome_counts_errors, ::test_unknown_op_counts_as_other;
       histogram keys and buckets: ::test_histogram_buckets;
       reset: ::test_reset_empties_counts;
+      no double count under a serve trace:
+      ::test_run_argv_inside_a_serve_trace_counts_once;
       in-process MCP feeds the tally serve_status reads, no leak:
       ::test_in_process_mcp_counts_same_tally,
       ::test_serve_status_verbs_in_process_no_leak;

@@ -40,6 +40,7 @@ from memnet.tag_map import (
     tag_map_to_lines,
     validate_id,
 )
+from memnet.verb_usage import touch_write
 from memnet.wire import split_snapshot_lines
 
 SNAPSHOT_MAGIC = "# memnet-snapshot-v1"
@@ -848,6 +849,7 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
         # A real I/O failure is a refused save, not an internal error. Eviction
         # and session save both see the typed refusal.
         raise MemNetError("snapshot_unsaveable", f"write failed: {exc.strerror or 'I/O'}") from exc
+    touch_write(len(rec_lines))
     ss.mark_saved()
     return ss.store.row_count_non_law()
 

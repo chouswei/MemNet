@@ -20,6 +20,7 @@ from memnet.models import SHAPE_DROP_KEYS, Record, TagMap, new_hid
 from memnet.observable_rank import node_rank_key, ranked, record_rank_key
 from memnet.output import emit_wrn
 from memnet.stale_index import StaleIndex
+from memnet.verb_usage import touch_write
 
 _ENGINE_LAW_IDS = frozenset({"LAW01", "LAW02", "LAW03", "LAW04", "LAW05"})
 _LAW_LINK_RELATIONS = frozenset({"governs", "features", "constrains", "applies_to"})
@@ -402,6 +403,7 @@ class MemStore:
             self._index_tag(rec)
             if rec.tag == "EDG":
                 self._index_edge(rec)
+        touch_write(len(loaded))
 
     def row_count_non_law(self) -> int:
         return sum(len(s) for t, s in self._by_tag.items() if t != "LAW")
@@ -484,6 +486,7 @@ class MemStore:
         self.mark_dirty(rid)
         if record.tag == "EDG":
             self._index_edge(record)
+        touch_write()
         return warnings
 
     def load_snapshot_rows(self, records: list[Record], *, relations: set[str] | None) -> bool:
@@ -561,6 +564,7 @@ class MemStore:
             if norm is not None:
                 fields["relation"] = norm
         self._bulk_index(records)
+        touch_write(len(records))
         return True
 
     def _upsert_each(self, records: list[Record], relations: set[str] | None) -> bool:
@@ -717,6 +721,7 @@ class MemStore:
         self.mark_dirty(hid)
         if rec and hid in self.write_order:
             self.write_order.remove(hid)
+        touch_write()
         return rec
 
     # --- order-exact rollback (D8) --------------------------------------------

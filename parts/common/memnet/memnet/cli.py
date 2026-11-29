@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -79,6 +80,7 @@ from memnet.session import (
 )
 from memnet.snapshot import effective_session_bytes, load_snapshot, write_snapshot
 from memnet.tag_map import example_ingest_line
+from memnet.verb_usage import touch_read
 from memnet.walk_query import WalkQuery
 from memnet.warnings import emit_session_warnings
 
@@ -753,6 +755,14 @@ def session_expire_status() -> None:
     emit_stat("save_on_expire", int(flags["save_on_expire"]))
     emit_stat("expire_snapshot_dir_set", int(flags["expire_snapshot_dir_set"]))
     emit_stat("expire_snapshot_failed", expire_hold_count())
+
+
+@session_app.command("verb-usage")
+def session_verb_usage() -> None:
+    """Per-verb usage counters of this process, one JSON line (MN-REQ-06.21). Peek only."""
+    from memnet import verb_usage
+
+    sys.stdout.write(json.dumps(verb_usage.snapshot(), separators=(",", ":")) + "\n")
 
 
 @session_app.command("close")
@@ -1686,7 +1696,9 @@ def read_list(
         _handle_error(exc)
     ss, lock = _load_session(session)
     with lock:
-        for rec in ss.store.list_records(tag, active_only=active_only, where=filters or None):
+        records = ss.store.list_records(tag, active_only=active_only, where=filters or None)
+        touch_read(len(records))
+        for rec in records:
             emit_stdout(emit_record(rec, ss.tag_map))
 
 
@@ -1877,6 +1889,7 @@ def _run_pin_map(
         except MemNetError as exc:
             _handle_error(exc)
             return
+        touch_read(len(_rows))
         if text:
             for line in text.splitlines():
                 emit_stdout(line)
@@ -2036,6 +2049,7 @@ def query_find(
         except MemNetError as exc:
             _handle_error(exc)
             return
+        touch_read(len(found.seeds))
         if found.conflict:
             from memnet.pin_map_composer import emit_cue_conflict
 
@@ -2073,7 +2087,9 @@ def query_walk(
     with lock:
         walk = WalkQuery(ss)
         try:
-            for line in walk.hops(anchor=anchor or "", depth=depth, max_rows=max_rows):
+            hops = walk.hops(anchor=anchor or "", depth=depth, max_rows=max_rows)
+            touch_read(len(hops))
+            for line in hops:
                 emit_stdout(line)
         except MemNetError as exc:
             _handle_error(exc)
@@ -2166,9 +2182,12 @@ def query_typed_walk(
             _handle_error(exc)
             return
         if json_handles:
+            touch_read(len(result.paths))
             emit_stdout(tw.walk_json(result, ss.store, ss.session_id))
             return
-        for line in tw.emit_walk(result):
+        lines = tw.emit_walk(result)
+        touch_read(sum(1 for line in lines if line.startswith("@PATH: ")))
+        for line in lines:
             emit_stdout(line)
 
 
@@ -2216,6 +2235,7 @@ def query_follow(
     except MemNetError as exc:
         _handle_error(exc)
         return
+    touch_read(1 if result.node is not None else 0)
     for line in result.lines():
         emit_stdout(line)
 
