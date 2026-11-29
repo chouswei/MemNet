@@ -425,7 +425,9 @@ def refuse_snapshot_text_budget(map_lines: list[str], rec_lines: list[str], caps
             raise MemNetError("limit_exceeded", f"session_bytes|{total}/{budget}")
 
 
-def _emit_checked(ss: SessionStore | FrozenSessionView, *, warn: bool, budget: bool) -> str:
+def _emit_checked(
+    ss: SessionStore | FrozenSessionView, *, warn: bool, budget: bool
+) -> tuple[str, int]:
     """The one snapshot emission path: live session or frozen view.
 
     Optional ``snapshot_schema_drop`` warnings, emit, format, the reload check
@@ -441,11 +443,11 @@ def _emit_checked(ss: SessionStore | FrozenSessionView, *, warn: bool, budget: b
         # MN-REQ-14.11: a file over budget would not reload. Same check as
         # refuse_session_budget, counted on the lines already emitted above.
         _refuse_emitted_budget(tag_map_to_lines(emit_map), rec_lines, ss.caps.max_session_bytes)
-    return text
+    return text, len(rec_lines)
 
 
 def snapshot_text(ss: SessionStore) -> str:
-    return _emit_checked(ss, warn=False, budget=False)
+    return _emit_checked(ss, warn=False, budget=False)[0]
 
 
 class _FrozenRow:
@@ -562,7 +564,7 @@ def snapshot_text_from_view(view: FrozenSessionView, *, warn: bool = True) -> st
     reload check, byte budget); no file, no ``mark_saved``. ``warn=False``
     skips the ``snapshot_schema_drop`` lines (a caller with no reply stream).
     """
-    return _emit_checked(view, warn=warn, budget=True)
+    return _emit_checked(view, warn=warn, budget=True)[0]
 
 
 def _acl_line(acl: SessionAcl) -> str:
@@ -840,7 +842,7 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
     ``#`` lines (the upgrade passport), which readers skip. A format 1 file
     at ``path`` is backed up once to ``<file>.v1.bak`` before it is replaced.
     """
-    text = _emit_checked(ss, warn=True, budget=True)
+    text, n_rec = _emit_checked(ss, warn=True, budget=True)
     dest = Path(path)
     try:
         backup_v1_before_v2(dest)
@@ -849,7 +851,7 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
         # A real I/O failure is a refused save, not an internal error. Eviction
         # and session save both see the typed refusal.
         raise MemNetError("snapshot_unsaveable", f"write failed: {exc.strerror or 'I/O'}") from exc
-    touch_write(len(rec_lines))
+    touch_write(n_rec)
     ss.mark_saved()
     return ss.store.row_count_non_law()
 
