@@ -45,7 +45,7 @@ SoftwareAllocate                            // logical → code
 
 **Title:** Droplet and Pi run the same wheel; allocate names the files; sysmledge stays cousin
 
-**Premise:** `pyproject.toml` ships `memnet` (`memnet.cli:main`) and `memnet-mcp` (`memnet_mcp.server:main`) from one Hatch target. A droplet and a Pi both install that wheel. The SysML allocate package records the mapping. Product invent face remains cousin `sysmledge` (not a path in this repo).
+**Premise:** `pyproject.toml` ships `memnet` (`memnet.serve_client:main`) and `memnet-mcp` (`memnet_mcp.server:main`) from one Hatch target. A droplet and a Pi both install that wheel. The SysML allocate package records the mapping. Product invent face remains cousin `sysmledge` (not a path in this repo).
 
 **Actors:**
 
