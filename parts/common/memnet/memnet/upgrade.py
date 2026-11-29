@@ -5,6 +5,8 @@ blocks ready-to-stop unless the operator passes allow-unsaved. Every serve
 start restores the newest valid snapshot set, checkpoint or upgrade-prepare.
 A clean restore of the upgrade set marks it retired, and it stays a
 candidate. Snapshot files are not deleted, and a failed restore does not retire.
+With MEMNET_PERSIST=full the live dir is a further source (MN-REQ-06.17 (13)):
+authoritative when complete and current, else a per-session override.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -396,6 +399,32 @@ def prepare_upgrade(
 
 
 @dataclass
+class LiveRestore:
+    """What restart restore took from the live dir (MN-REQ-06.17 (13)). Counts, no sids."""
+
+    authoritative: bool
+    ok: int = 0
+    fallback: int = 0
+    stale: int = 0
+    warnings: list[str] = field(default_factory=list)  # codes, one @WARN line each
+    session_ids: list[str] = field(default_factory=list)  # report file only
+
+    @property
+    def stat(self) -> str:
+        return f"@STAT: restore_live|ok|{self.ok}|fallback|{self.fallback}|stale|{self.stale}"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "authoritative": self.authoritative,
+            "ok": self.ok,
+            "fallback": self.fallback,
+            "stale": self.stale,
+            "warnings": list(self.warnings),
+            "session_ids": list(self.session_ids),
+        }
+
+
+@dataclass
 class RestoreReport:
     ok: int = 0
     failed: int = 0
@@ -408,6 +437,8 @@ class RestoreReport:
     rejected: list[dict[str, str]] = field(default_factory=list)
     timestamp_source: str | None = None
     manifest: str | None = None
+    # MEMNET_PERSIST=full with a live dir on disk only; None keeps today's output.
+    live: LiveRestore | None = None
 
     @property
     def stat(self) -> str:
@@ -418,6 +449,12 @@ class RestoreReport:
         return f"@STAT: restore_source|{self.source}|{self.timestamp}"
 
     def as_dict(self) -> dict[str, Any]:
+        out = self._base_dict()
+        if self.live is not None:
+            out["live"] = self.live.as_dict()
+        return out
+
+    def _base_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
             "failed": self.failed,
@@ -690,6 +727,336 @@ def _restore_one(
             atomic_write_bytes(path, before)
 
 
+# --- live candidate (MN-REQ-06.17 (13), MN-REQ-06.20; MEMNET_PERSIST=full only) -------
+
+SOURCE_LIVE = "live"
+_FAILED_DIR_RE = re.compile(r"^(?P<sid>.+)\.failed\.(?P<stamp>\d{8}T\d{6}Z)$")
+
+
+@dataclass
+class _LiveDir:
+    """One ``<live>/<sid>/`` as restore finds it. ``code`` set = invalid (never loaded)."""
+
+    sid: str
+    path: Path
+    manifest: dict[str, Any] | None
+    code: str | None = None
+    updated: datetime | None = None
+
+    @property
+    def oversize(self) -> bool:
+        from memnet.persist import SKIPPED_OVERSIZE
+
+        man = self.manifest or {}
+        return self.code is None and man.get("skipped") == SKIPPED_OVERSIZE and "base" not in man
+
+
+def _live_sids(live: Path) -> list[str]:
+    """Sid dirs in the live dir; set-aside (``.stale``/``.failed``) and unsafe names skipped."""
+    from memnet.persist import sid_dir_name
+
+    try:
+        names = sorted(os.listdir(live))
+    except OSError:
+        return []
+    return [
+        name
+        for name in names
+        if (live / name).is_dir() and not (live / name).is_symlink() and sid_dir_name(name) == name
+    ]
+
+
+def _live_root(root: Path) -> Path | None:
+    """The live dir when MEMNET_PERSIST=full and it holds STATE.json or a sid dir; else None.
+
+    None means today's restore, byte for byte (off, or no live dir on disk).
+    """
+    from memnet.persist import STATE_NAME, restore_live_dir
+
+    live = restore_live_dir(root)
+    if live is None or not live.is_dir():
+        return None
+    if (live / STATE_NAME).is_file() or _live_sids(live):
+        return live
+    return None
+
+
+def _live_state(live: Path) -> tuple[bool, str | None]:
+    """(complete, heartbeat) from STATE.json; (False, None) when it does not parse."""
+    from memnet.persist import STATE_FORMAT, STATE_NAME
+
+    try:
+        data = json.loads((live / STATE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False, None
+    if not isinstance(data, dict) or data.get("state_format") != STATE_FORMAT:
+        return False, None
+    heartbeat = data.get("heartbeat")
+    if _parse_stamp(heartbeat) is None:
+        return False, None
+    return data.get("complete") is True, str(heartbeat)
+
+
+def _scan_live(live: Path) -> dict[str, _LiveDir]:
+    """Read every sid MANIFEST (no base read yet). Reads only."""
+    from memnet.persist import read_manifest
+
+    found: dict[str, _LiveDir] = {}
+    for sid in _live_sids(live):
+        path = live / sid
+        man = read_manifest(path, sid)
+        item = _LiveDir(sid=sid, path=path, manifest=man)
+        found[sid] = item
+        if man is None:
+            item.code = "persist_manifest"
+            continue
+        item.updated = _parse_stamp(man.get("updated"))
+        if item.updated is None:
+            item.code = "persist_manifest"
+            continue
+        if item.oversize:
+            continue
+        base = man.get("base")
+        if not isinstance(base, dict) or base.get("file") != f"base.{man['gen']}.snap":
+            item.code = "persist_manifest"
+        elif not (path / base["file"]).is_file():
+            item.code = "snapshot_not_found"
+    return found
+
+
+def _resumed_failed(live: Path, heartbeat: str | None) -> set[str]:
+    """Sids whose live dir a restore set aside as failed since the last worker heartbeat.
+
+    A start that crashed after renaming ``<sid>.failed.<stamp>`` left no live dir
+    for that sid; the next start must still fall back to its set row
+    (idempotent restore). The worker rewrites the heartbeat once it starts, so
+    older ``.failed`` dirs are not picked up again.
+    """
+    when = _parse_stamp(heartbeat)
+    if when is None:
+        return set()
+    floor = when.astimezone(UTC).replace(microsecond=0)
+    out: set[str] = set()
+    try:
+        names = os.listdir(live)
+    except OSError:
+        return out
+    for name in names:
+        hit = _FAILED_DIR_RE.match(name)
+        if hit is None:
+            continue
+        stamp = datetime.strptime(hit.group("stamp"), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        if stamp >= floor:
+            out.add(hit.group("sid"))
+    return out
+
+
+def _load_live(
+    item: _LiveDir, report: RestoreReport, live: LiveRestore, product: str | None
+) -> str | None:
+    """Load one live base (keep_id, preserve_clocks). Returns an error code, None when loaded."""
+    from memnet.config import Caps
+    from memnet.persist import note_restored_from_live
+
+    man = item.manifest or {}
+    base = man.get("base") or {}
+    loaded_sid = ""
+    displaced: Any = None
+    try:
+        data = (item.path / str(base.get("file"))).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != base.get("sha256"):
+            return "persist_checksum"
+        text = data.decode("utf-8")
+        if not text.startswith(SNAPSHOT_MAGIC):
+            return "bad_snapshot"
+        before = {e.meta.session_id: e for e in list_entries()}
+        ss = load_snapshot_text(text, caps=Caps(), keep_id=True, preserve_clocks=True)
+        loaded_sid = ss.session_id
+        displaced = before.get(loaded_sid)
+        if ss.session_id != item.sid:
+            return "persist_session_id"
+        entry = get_entry(ss.session_id)
+        if entry is None:
+            return "upgrade_restore"
+        rows = entry.store.row_count_non_law()
+        edges = _edge_count(entry.store)
+        if rows != base.get("rows") or edges != base.get("edges"):
+            return "persist_counts"
+        entry.meta.product = man["product"] if "product" in man else product
+        loaded_sid = ""
+    except OSError:
+        return "snapshot_not_found"
+    except UnicodeDecodeError:
+        return "bad_snapshot"
+    except MemNetError as exc:
+        return exc.code
+    except Exception:  # noqa: BLE001 - a bad base must fall back, not stop every start
+        return "persist_load"
+    finally:
+        _drop_restored(loaded_sid)
+        if displaced is not None:
+            from memnet.registry import register
+
+            register(displaced.meta.session_id, displaced)
+    report.ok += 1
+    report.session_ids.append(item.sid)
+    live.ok += 1
+    live.session_ids.append(item.sid)
+    bind = entry.acl.bind.mission_id if entry.acl and entry.acl.bind else None
+    report.details.append(
+        {
+            "session_id": item.sid,
+            "expires_at": entry.meta.expires_at,
+            "ttl_minutes": entry.meta.ttl_minutes,
+            "acl_enabled": bool(entry.acl and entry.acl.enabled),
+            "bind_mission": bind,
+            "rows": rows,
+            "edges": edges,
+            "product": entry.meta.product,
+        }
+    )
+    note_restored_from_live(item.sid, entry, int(man["gen"]), digest)
+    return None
+
+
+def _set_aside_live(item: _LiveDir, kind: str, live: LiveRestore, code: str | None) -> None:
+    """``<sid>.failed.<stamp>`` or ``<sid>.stale.<stamp>``: renamed, never deleted."""
+    from memnet import persist
+
+    persist.set_aside(item.path, kind)
+    if kind == "stale":
+        live.stale += 1
+    if code is not None:
+        live.fallback += 1
+        live.warnings.append(code)
+
+
+def _restore_with_live(
+    root: Path,
+    ranked: list[tuple[RestoreCandidate, dict[str, Any] | None]],
+    live_dir: Path,
+) -> RestoreReport:
+    """MN-REQ-06.17 (13): the live dir, authoritative or as a per-session override."""
+    from memnet.persist import STATE_NAME
+
+    chosen: tuple[RestoreCandidate, dict[str, Any]] | None = None
+    rejected: list[dict[str, str]] = []
+    for cand, manifest in ranked:
+        if cand.error_code is None and manifest is not None:
+            chosen = (cand, manifest)
+            break
+        rejected.append(
+            {"source": cand.source, "code": str(cand.error_code), "detail": cand.error_detail}
+        )
+    complete, heartbeat = _live_state(live_dir)
+    beat = _parse_stamp(heartbeat)
+    if chosen is None:
+        # No set on disk: live is all there is. Sets on disk but none valid: live
+        # only when authoritative, else today's loud failure (rule (7)).
+        authoritative = not ranked or (complete and beat is not None)
+        if not authoritative:
+            newest = ranked[0][0]
+            raise MemNetError(str(newest.error_code), newest.error_detail, exit_code=3)
+        set_stamp = None
+    else:
+        set_stamp = _parse_stamp(chosen[0].timestamp)
+        authoritative = complete and beat is not None and set_stamp is not None
+        authoritative = authoritative and beat >= set_stamp  # type: ignore[operator]
+    if count() > 0:
+        raise MemNetError("upgrade_restore_registry_busy", "registry is not empty", exit_code=3)
+    state_path = live_dir / STATE_NAME
+    live = LiveRestore(authoritative=authoritative)
+    if authoritative:
+        report = RestoreReport(
+            source=SOURCE_LIVE,
+            timestamp=heartbeat or "-",
+            timestamp_source="heartbeat" if heartbeat else "none",
+            manifest=(
+                str(state_path.relative_to(root))
+                if state_path.is_relative_to(root)
+                else str(state_path)
+            ),
+            rejected=rejected,
+        )
+    else:
+        assert chosen is not None
+        cand = chosen[0]
+        report = RestoreReport(
+            source=cand.source,
+            timestamp=cand.timestamp,
+            timestamp_source=cand.timestamp_source,
+            manifest=str(cand.manifest_path.relative_to(root)),
+            rejected=rejected,
+        )
+    report.live = live
+    rows: dict[str, dict[str, Any]] = {}
+    if chosen is not None:
+        for row in chosen[1].get("sessions") or []:
+            rows.setdefault(str(row.get("session_id") or ""), row)
+
+    def from_set(sid: str) -> None:
+        row = rows.get(sid)
+        if row is not None and chosen is not None:
+            _restore_one(chosen[0].snap_root, row, report, chosen[0].source)
+
+    def product_of(sid: str) -> str | None:
+        return (rows.get(sid) or {}).get("product")
+
+    dirs = _scan_live(live_dir)
+    if authoritative:
+        # Live decides which sessions exist: a set row whose sid has no live dir
+        # was closed or expired after the set and is not brought back.
+        resumed = _resumed_failed(live_dir, heartbeat) - set(dirs)
+        for sid, item in dirs.items():
+            if item.oversize:
+                if sid not in rows:
+                    live.fallback += 1
+                    live.warnings.append("persist_oversize")
+                from_set(sid)
+                continue
+            code = item.code or _load_live(item, report, live, product_of(sid))
+            if code is None:
+                continue
+            _set_aside_live(item, "failed", live, code)
+            from_set(sid)
+        for sid in sorted(resumed):
+            live.fallback += 1
+            live.warnings.append("persist_failed_dir")
+            from_set(sid)
+    else:
+        # Today's set-level restore, row by row, with a per-session live override.
+        assert set_stamp is not None and chosen is not None
+        set_rows = list(chosen[1].get("sessions") or [])
+        order = [str(row.get("session_id") or "") for row in set_rows]
+        order += [sid for sid in dirs if sid not in rows]
+        for idx, sid in enumerate(order):
+            item = dirs.pop(sid, None)
+            if item is None:
+                if idx < len(set_rows):
+                    _restore_one(chosen[0].snap_root, set_rows[idx], report, chosen[0].source)
+                continue
+            if item.code is not None:
+                _set_aside_live(item, "failed", live, item.code)
+            elif item.updated is None or item.updated < set_stamp:
+                _set_aside_live(item, "stale", live, None)
+            elif item.oversize:
+                if sid not in rows:
+                    live.fallback += 1
+                    live.warnings.append("persist_oversize")
+            else:
+                code = _load_live(item, report, live, product_of(sid))
+                if code is None:
+                    continue
+                _set_aside_live(item, "failed", live, code)
+            from_set(sid)
+    _atomic_write(
+        root / RESTORE_NAME,
+        json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n",
+    )
+    return report
+
+
 def restore_manifest(directory: Path | None = None) -> RestoreReport:
     """Reload the newest valid snapshot set. Does not delete snapshot files.
 
@@ -699,6 +1066,9 @@ def restore_manifest(directory: Path | None = None) -> RestoreReport:
     """
     root = directory or state_dir()
     ranked = _ranked(root)
+    live = _live_root(root)
+    if live is not None:
+        return _restore_with_live(root, ranked, live)
     if not ranked:
         return RestoreReport(skipped=True)
     chosen: tuple[RestoreCandidate, dict[str, Any]] | None = None
@@ -750,8 +1120,13 @@ def startup_restore_or_exit(directory: Path | None = None) -> RestoreReport:
         return report
     for item in report.rejected:
         _emit(f"@WARN: restore_fallback|{item['source']}|{item['code']}|{item['detail']}")
+    if report.live is not None:
+        for code in report.live.warnings:
+            _emit(f"@WARN: restore_fallback|{SOURCE_LIVE}|{code}")  # no sid (MN-REQ-06.17 (13))
     _emit(report.source_stat)
     _emit(report.stat)
+    if report.live is not None:
+        _emit(report.live.stat)
     if report.failed:
         raise SystemExit(3)
     if report.source == SOURCE_UPGRADE:

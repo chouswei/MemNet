@@ -43,10 +43,10 @@
     MN-REQ-06.14       Safe serve upgrade inside memnet serve: drain, manifest, restore, retire (audit mark; a later restart still restores, 06.17); no silent session loss
     MN-REQ-06.15       Admin checkpoint of every loaded session: lossless snaps, no drain, no traffic refuse
     MN-REQ-06.16       Session snapshot carries the ACL (enabled, grants, digest-only bind); format 2 SHALL carry #@ACL:; format 1 loads ACL off (@ACL: absent|off); files 0600; first v2 write over v1 keeps <file>.v1.bak once (0600); no dual write
-    MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3 (implemented; tests/test_restart_restore.py)
+    MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3; (13) live candidate when MEMNET_PERSIST=full (implemented; tests/test_restart_restore.py, tests/test_restore_live.py)
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
-    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (worker implemented in PR 3; restore from live planned, PR 4; stage 2 delta planned, not approved)
+    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -1707,8 +1707,8 @@ package MemNetRequirements {
           or tests. Verify: MN-VER-06-S15. Behaviour:
           RestartRestoreChoice. Evidence: tests/test_restart_restore.py,
           tests/test_safe_upgrade.py::test_clean_restore_retires_and_a_later_start_still_restores.
-          (13) Live candidate (planned, PR 4; MN-REQ-06.20; not yet
-          implemented). Only when MEMNET_PERSIST=full; with off, start-up
+          (13) Live candidate (implemented, PR 4; MN-REQ-06.20;
+          upgrade.py _restore_with_live). Only when MEMNET_PERSIST=full; with off, start-up
           ignores the live dir and (1) to (12) are exactly today's
           behaviour. The live dir is AUTHORITATIVE when
           <live>/STATE.json parses, complete=true and its heartbeat is at
@@ -1730,8 +1730,34 @@ package MemNetRequirements {
           Report: @STAT: restore_source|live|<timestamp> when live is
           authoritative, the existing line otherwise, plus
           @STAT: restore_live|ok|n|fallback|m|stale|k. Restored sessions
-          are then persisted by the worker as usual. Verify:
-          MN-VER-06-S22 (planned).
+          are then persisted by the worker as usual.
+          (14) Implementation choices (PR 4). The live candidate is used
+          only when the live dir holds STATE.json or a sid dir; otherwise
+          (and with off, or an invalid MEMNET_PERSIST* value, which then
+          stops the serve with config_conflict as before) start-up output
+          and files are byte-identical to (1) to (12). No set on disk:
+          the live dir is the source (restore_source|live). Sets on disk
+          but none valid: live is used only when STATE is complete (the
+          rejected sets are still warned); else rule (7), exit 3. The
+          STATE heartbeat names the start of the last finished worker
+          pass and MANIFEST updated the capture time, both UTC with
+          microseconds, so a heartbeat at or after a set means every
+          session dirty at that instant was captured after the set. The
+          MANIFEST carries the session product (a PR 3 MANIFEST without
+          it takes the set row's). Live codes: persist_manifest,
+          persist_checksum, snapshot_not_found, persist_counts,
+          persist_session_id, persist_load or the loader's own code
+          (bad_snapshot, ...); an oversize sid with no set row is lost
+          and warned persist_oversize. Idempotent: a start that died
+          after renaming <sid>.failed.<stamp> left no live dir for that
+          sid; a .failed dir stamped at or after the heartbeat second
+          still sends that sid to its set row (persist_failed_dir).
+          Renames never overwrite (the next free second is used) and
+          never delete. upgrade-restore.json adds a "live" object only
+          when the live candidate ran. A session restored from its live
+          base is adopted by the worker as current (no rewrite).
+          .stale and .failed dirs are kept until an operator removes
+          them. Verify: MN-VER-06-S22.
         */
         attribute requirementId : String = "MN-REQ-06.17";
       }
@@ -1817,8 +1843,9 @@ package MemNetRequirements {
           config, memnet-persist thread and watchdog, live dir, STATE,
           removal, failure backoff, SIGTERM drain, @STAT lines). It uses
           the PR 1 seam snapshot.capture_view and snapshot_text_from_view.
-          Restart restore from live (13 of MN-REQ-06.17) is PR 4 and not
-          yet implemented: restore still ignores the live dir. Stage 2 (delta
+          Restart restore from live (13 of MN-REQ-06.17) is implemented
+          (PR 4, upgrade.py): with full, start-up reads the live dir before
+          the worker starts. Stage 2 (delta
           log, compaction child, durable ack, lazy restore) is planned
           and not approved; nothing below claims it. Design note:
           docs/design/incremental-persist.md.
@@ -1894,9 +1921,10 @@ package MemNetRequirements {
           watchdog and counted.
           (11) STATE.json is written at worker start with
           complete=false, its heartbeat on every tick at most every 5 s,
-          and complete=true after the first pass in which every
-          registered session, except oversize or unsafe ones, has a
-          current MANIFEST.
+          and complete=true after a pass in which every registered
+          session, except oversize or unsafe ones, has a current
+          MANIFEST and no failing save; complete=false again after a
+          pass in which one does not.
           (12) Graceful stop, only when full. A SIGTERM or SIGINT
           handler in the serve main process: a helper thread puts the
           drain gate into quiesce (new requests get
@@ -1914,7 +1942,7 @@ package MemNetRequirements {
           save) and MN-REQ-01.9 (byte-exact round trip) are unchanged.
           MN-REQ-06.15 checkpoint is unchanged in stage 1: the worker
           does not replace or source it. Restart restore from live is
-          MN-REQ-06.17 (live candidate, PR 4). ACL and file modes:
+          MN-REQ-06.17 (13) (live candidate, implemented in PR 4). ACL and file modes:
           MN-REQ-06.16. No agent-wire change. No real session id in
           docs or tests.
           (15) Implementation choices (PR 3). The @STAT: persist lines
@@ -1926,14 +1954,14 @@ package MemNetRequirements {
           serve log gets @WRN: persist_schema_drop|<n>). At worker start
           a sid dir whose session is not registered is renamed
           <sid>.stale.<UTC stamp> when it holds a MANIFEST (never
-          deleted; nothing in PR 3 reads these) and deleted otherwise; a
+          deleted; restart restore has already read the live dir) and deleted otherwise; a
           trusted dir of a registered session loses the files its
           MANIFEST does not name. A second signal during the drain exits
           at once with status 128 + signal number. A failure of the
           directory fsync after the MANIFEST rename counts as a failed
           save (the new generation is already named).
           Verify: MN-VER-06-S18 (PR 1), S19, S20, S21 (PR 3), S22
-          (planned, PR 4). Parts: PersistWorker, PersistMod.
+          (PR 4). Parts: PersistWorker, PersistMod.
         */
         attribute requirementId : String = "MN-REQ-06.20";
       }

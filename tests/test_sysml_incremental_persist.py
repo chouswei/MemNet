@@ -1,4 +1,4 @@
-"""Honesty-c: MN-REQ-06.20 stage 1: worker (PR 3) built and traced; live restore (PR 4) is not."""
+"""Honesty-c: MN-REQ-06.20 stage 1: worker (PR 3) and restart restore from live (PR 4) traced."""
 
 from __future__ import annotations
 
@@ -32,7 +32,8 @@ def test_requirement_is_stage_one_worker_implemented():
     body = _block(req, "requirement def MN_REQ_06_20_IncrementalLivePersist")
     assert 'attribute requirementId : String = "MN-REQ-06.20"' in body
     assert "stage 1 worker implemented (PR 3, memnet/persist.py" in body
-    assert "PR 4 and not\n          yet implemented" in body, "restore from live stays planned"
+    assert "is implemented\n          (PR 4, upgrade.py)" in body, "restore from live is built"
+    assert "not\n          yet implemented" not in body
     assert "planned" in body and "not approved" in body
     for choice in ("|unsafe|<n>", "|schema_drop|<n>", "<sid>.stale.<UTC stamp>", "128 + signal"):
         assert choice in body, choice
@@ -52,10 +53,14 @@ def test_requirement_is_stage_one_worker_implemented():
     assert 'requirementId : String = "MN-REQ-06.18"' in mcp_extra
 
 
-def test_amendments_mark_live_restore_planned():
+def test_amendments_mark_live_restore_implemented():
     req = _text("requirements.sysml")
     restore = _block(req, "requirement def MN_REQ_06_17_RestartRestoreNewestSet")
-    assert "(13) Live candidate (planned, PR 4" in restore
+    assert "(13) Live candidate (implemented, PR 4" in restore
+    assert "(14) Implementation choices (PR 4)" in restore
+    assert "MN-VER-06-S22 (planned)" not in restore
+    for code in ("persist_checksum", "persist_manifest", "persist_failed_dir", "persist_oversize"):
+        assert code in restore, code
     assert "@STAT: restore_live|ok|n|fallback|m|stale|k" in restore
     assert "<sid>.stale.<stamp>" in restore and "<sid>.failed.<UTC stamp>" in restore
     acl = _block(req, "requirement def MN_REQ_06_16_SnapshotAcl")
@@ -95,7 +100,9 @@ def test_worker_part_defaults_off_and_built():
     assert "MN_REQ_06_20_IncrementalLivePersist;" in worker
     assert "part persistWorker : PersistWorker;" in deploy
     upgrade = _block(deploy, "part def SafeServeUpgrade")
-    assert "liveCandidateImplemented : Boolean = false" in upgrade
+    assert "liveCandidateImplemented : Boolean = true" in upgrade
+    assert "liveCandidatePlanned : Boolean = false" in upgrade
+    assert "restoredLiveSessionRewritten : Boolean = false" in upgrade
 
 
 def test_module_is_allocated_and_matches_the_code():
@@ -146,17 +153,16 @@ def test_behaviour_items_and_verifications():
     ):
         body = _block(ver, f"verification def MN_VER_06_{vid}_{name}")
         assert f'verificationId : String = "MN-VER-06-{vid}"' in body
-        if vid == "S22":
-            assert "PLANNED" in body, "restore from live is PR 4"
-        else:
-            assert "PLANNED" not in body, vid
-            for test in re.findall(r"tests/(test_\w+\.py)", body):
-                assert (ROOT / "tests" / test).is_file(), test
-            for name_ in re.findall(r"::(test_\w+)", body):
-                assert any(
-                    f"def {name_}(" in (ROOT / "tests" / t).read_text(encoding="utf-8")
-                    for t in ("test_persist.py", "test_persist_drain.py")
-                ), name_
+        assert "PLANNED" not in body, vid
+        files = re.findall(r"tests/(test_\w+\.py)", body)
+        assert files, vid
+        for test in files:
+            assert (ROOT / "tests" / test).is_file(), test
+        for name_ in re.findall(r"::(test_\w+)", body):
+            assert any(
+                f"def {name_}(" in (ROOT / "tests" / t).read_text(encoding="utf-8")
+                for t in ("test_persist.py", "test_persist_drain.py", "test_restore_live.py")
+            ), name_
         assert "MN_REQ_06_20_IncrementalLivePersist" in body
         assert f": MN_VER_06_{vid}_{name};" in ver
 

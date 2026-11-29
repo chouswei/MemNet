@@ -1856,14 +1856,16 @@ package MemNetBehaviour {
     }
     action liveCandidate {
       doc /*
-        Planned (MN-REQ-06.17 (13), MN-REQ-06.20; PR 4; not yet
-        implemented). Skipped when MEMNET_PERSIST=off. Live
+        Implemented (MN-REQ-06.17 (13), MN-REQ-06.20; PR 4,
+        upgrade.py _restore_with_live; verify MN-VER-06-S22). Skipped
+        when MEMNET_PERSIST=off or no live dir is on disk. Live
         authoritative (STATE.json complete=true, heartbeat at or after
         the newest valid set): restore each valid <sid> MANIFEST, never
         a sid absent from live; oversize from its set row. Else per
         session: live updated at or after the set timestamp overrides
         that sid's row; older dirs renamed <sid>.stale.<stamp>. Invalid
         dir renamed <sid>.failed.<stamp>, @WARN: restore_fallback|live|<code>.
+        Then @STAT: restore_live|ok|n|fallback|m|stale|k.
       */
     }
     action load {

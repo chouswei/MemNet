@@ -483,8 +483,9 @@ package MemNetConnections {
       MN-REQ-06.20, stage 1 (PR 3). Engine-owned
       <live>/<sid>/MANIFEST.json written by the PersistWorker:
       {manifest_format:1, session_id, serve_version, gen, base {file
-      "base.<G>.snap", sha256, rows, edges, bytes}, updated (UTC Z)}, or
-      "skipped":"oversize" with no base. The named base is a
+      "base.<G>.snap", sha256, rows, edges, bytes}, product, updated
+      (capture time, UTC Z with microseconds)}, or "skipped":"oversize"
+      with no base. product is added in PR 4 (restart restore keeps it). The named base is a
       SessionSnapshotBlob byte-identical to write_snapshot (format 2).
       Files not named by it are deleted on recovery. Mode 0600,
       atomic (tmp, fsync, rename, fsync dir). Not a user file.
@@ -501,8 +502,9 @@ package MemNetConnections {
       MN-REQ-06.20, stage 1 (PR 3). <live>/STATE.json:
       {state_format:1, serve_version, started, heartbeat, complete}.
       complete=false at worker start; heartbeat each tick, at most every
-      5 s; complete=true after the first pass in which every registered
-      session (except oversize or unsafe) has a current MANIFEST. Restart
+      5 s, naming the start of the last finished pass (PR 4); complete=true after a pass in which every registered
+      session (except oversize or unsafe) has a current MANIFEST and no failing
+      save; back to false after a pass in which one does not. Restart
       restore treats live as authoritative only when complete=true and
       the heartbeat is at or after the newest valid set (MN-REQ-06.17).
     */
