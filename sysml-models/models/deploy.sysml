@@ -1344,6 +1344,7 @@ package MemNet {
     port apiIn : InProcessInPort;
     port envelopeOut : JsonEnvelopeOutPort;
     part memory : AgentMemory;
+    part verbUsage : VerbUsageTally;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary;
   }
@@ -1643,6 +1644,47 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
   }
 
+  part def VerbUsageTally {
+    doc /*
+      Per-verb usage counters (MN-REQ-06.21), one tally per process,
+      always on, in memory, reset at process start. Keyed by op (the
+      request-log family; MCP tools under the argv they build; unknown
+      names as other). Per op: n, errors, rows_touched (measured only,
+      null when none), server_ms histogram counts. Recorded once per
+      request: from request_log.finish on serve, from run_argv only
+      when no request trace is active (in-process CLI and MCP). Under
+      MEMNET_MCP_TRANSPORT=tcp the serve counts, not the MCP client.
+      Exposed as the verbs object on admin usage-report and on MCP
+      serve_status (serve totals via session verb-usage when TCP
+      serve is up). Counts only: no mn_ ids, no payload, no paths.
+    */
+    attribute implemented : Boolean = true;
+    attribute noSemVerBump : Boolean = true;
+    attribute processLifetime : Boolean = true;
+    attribute alwaysOn : Boolean = true;
+    attribute durableFile : Boolean = false;
+    attribute noSessionIds : Boolean = true;
+    attribute emitsGraphContent : Boolean = false;
+    attribute perSessionBreakdown : Boolean = false;
+    attribute inProcessMcpCounted : Boolean = true;
+    attribute tcpCountedOnServe : Boolean = true;
+    attribute tcpCountedOnMcpClient : Boolean = false;
+    attribute doubleCounts : Boolean = false;
+    attribute skipsProbes : Boolean = true;
+    attribute unmeasuredRowsAreNull : Boolean = true;
+    attribute rowsTouchedRule : String = "max(writes, reads)";
+    attribute histogramBuckets : String = "le_1|le_5|le_10|le_25|le_50|le_100|le_250|le_500|le_1000|le_2500|le_5000|gt_5000";
+    attribute histogramRawSamples : Boolean = false;
+    attribute histogramMetric : String = "server_ms";
+    attribute serveStatusExposesAggregates : Boolean = true;
+    attribute adminReportExposesAggregates : Boolean = true;
+    attribute serveStatusNeedsAdminToken : Boolean = false;
+    attribute peekArgv : String = "session verb-usage";
+    attribute requestLogNodesTouched : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_21_PerVerbUsageCounters;
+  }
+
   part def TcpServeBridge {
     doc /*
       Migration / multi-process fallback: length-prefixed JSON over TCP
@@ -1664,6 +1706,7 @@ package MemNet {
     port adminCmdIn : AdminUsageCommandInPort;
     port adminReportOut : AdminUsageReportOutPort;
     part adminUsage : AdminUsageReport;
+    part verbUsage : VerbUsageTally;
     part safeUpgrade : SafeServeUpgrade;
     part serveCheckpoint : ServeCheckpoint;
     part clientRetry : ServeClientRetry;

@@ -2087,6 +2087,50 @@ package MemNetVerification {
     }
   }
 
+  // ----- MN-REQ-06.21 per-verb usage counters -----
+  verification def MN_VER_06_S23_PerVerbUsageCounters {
+    doc /*
+      MN-REQ-06.21 — per-verb counters, counted once per command.
+      In-process ops counted with errors and rows:
+      tests/test_verb_usage.py::test_in_process_verbs_counted,
+      ::test_error_outcome_counts_errors, ::test_unknown_op_counts_as_other;
+      histogram keys and buckets: ::test_histogram_buckets;
+      reset: ::test_reset_empties_counts;
+      in-process MCP feeds the tally serve_status reads, no leak:
+      ::test_in_process_mcp_counts_same_tally,
+      ::test_serve_status_verbs_in_process_no_leak;
+      TCP serve counts once, on the serve:
+      ::test_tcp_serve_counts_once_on_serve,
+      ::test_serve_status_reads_serve_totals_when_up;
+      admin report verbs block and refusals:
+      ::test_admin_report_has_verbs_and_still_refuses.
+      Request log nodes_touched:
+      tests/test_request_log.py::test_nodes_touched_counts_write_and_read.
+    */
+    attribute verificationId : String = "MN-VER-06-S23";
+
+    subject tally : VerbUsageTally;
+    subject verbUsageMod : VerbUsageMod;
+
+    objective perVerbUsageCounters {
+      doc /* Implemented: in-process, in-process MCP and a loopback serve. */
+      verify requirement perVerbUsageCountersReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_21_PerVerbUsageCounters;
+      require constraint {
+        tally.implemented == true
+          and verbUsageMod.implemented == true
+          and tally.noSessionIds == true
+          and tally.inProcessMcpCounted == true
+          and tally.tcpCountedOnServe == true
+          and tally.tcpCountedOnMcpClient == false
+          and tally.doubleCounts == false
+          and tally.unmeasuredRowsAreNull == true
+          and tally.histogramRawSamples == false
+          and tally.serveStatusExposesAggregates == true
+          and tally.adminReportExposesAggregates == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S14_SnapshotAcl {
     doc /*
       MN-REQ-06.16 — the session ACL persists in the snapshot as one
@@ -3751,6 +3795,8 @@ package MemNetVerification {
     : MN_VER_06_S21_PersistFailureKeepsRam;
   verification restoreFromLiveVerify
     : MN_VER_06_S22_RestoreFromLive;
+  verification perVerbUsageCountersVerify
+    : MN_VER_06_S23_PerVerbUsageCounters;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify

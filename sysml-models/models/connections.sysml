@@ -626,6 +626,21 @@ package MemNetConnections {
     */
   }
 
+  item def VerbUsageSnapshot {
+    doc /*
+      The verbs object (MN-REQ-06.21) on admin usage-report and MCP
+      serve_status: since=process_start, totals n / errors /
+      rows_touched and per-op records with server_ms_buckets. Counts
+      only. MUST NOT carry graph content, payload text, paths or real
+      session ids; rows_touched is null when nothing was measured.
+    */
+    attribute since : String = "process_start";
+    attribute n : Integer;
+    attribute errors : Integer;
+    attribute rowsTouched : Integer;
+    attribute countsOnly : Boolean = true;
+  }
+
   item def AdminUsageReportSnapshot {
     doc /*
       Read-only admin usage JSON (not GQL agent wire; not 06.5
