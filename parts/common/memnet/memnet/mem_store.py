@@ -573,7 +573,10 @@ class MemStore:
 
         Dict and set insertion order follows the rows, as ``upsert`` per row
         leaves it, and the change counters advance by the same amounts
-        (per node: store 2, table 4; per edge: store 3, table 8).
+        (per node: store 2, table 2; per edge: store 3, table 2). The table's
+        2 is ``__setitem__`` plus ``_index`` for a new hid; ``_index_edge`` skips
+        its re-read because the row was just indexed. ``change_count`` reaches
+        the wire in paging cursors, so these must stay equal to ``upsert``'s.
         """
         by_hid = self._by_hid
         seq = by_hid._seq
@@ -653,7 +656,7 @@ class MemStore:
             tag_keys[tag] = counter
         nodes = len(records) - edges
         self._version += 2 * nodes + 3 * edges
-        by_hid.version += 4 * nodes + 8 * edges
+        by_hid.version += 2 * len(records)
 
     def add_row(
         self,

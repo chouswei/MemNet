@@ -648,8 +648,8 @@ package MemNetImplementation {
            rollback mutate_gate.py:608, :723-761; verb cli.py:1948-2000.
       14.4 id index and linear load (implemented): RecordTable
            mem_store.py:34-175 (high-water kept by clear(), :127-133),
-           match_nickname :812, load_records :357, snapshot load
-           load_snapshot_rows :469-637; #@IDHW: line
+           match_nickname :835, load_records :377, snapshot load
+           load_snapshot_rows :489-658; #@IDHW: line
            snapshot.py:393-438 and load :795, :842; find by id
            pin_map_composer.py:494-512.
       14.5 record cap: config.py:125, mem_store.py:267-272.

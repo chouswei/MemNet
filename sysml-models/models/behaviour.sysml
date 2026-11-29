@@ -1653,7 +1653,7 @@ package MemNetBehaviour {
     doc /*
       Implemented (MN-REQ-14.4; verify MN-VER-14-S04; tests
       tests/test_id_index.py, tests/test_id_index_perf.py). Snapshot load
-      and restore (MemStore.load_snapshot_rows, mem_store.py:469-637) keep
+      and restore (MemStore.load_snapshot_rows, mem_store.py:489-658) keep
       one nickname -> hid map of the rows so far and resolve each edge end
       by dict lookup, then build every index in one pass, so time is
       linear in records: the same store as upsert per row, to which a
@@ -1662,7 +1662,7 @@ package MemNetBehaviour {
       on bb4a4dc. The nickname index lives
       in RecordTable (mem_store.py:34) and is rebuilt as rows are stored;
       it is never written to the snapshot. Reads return the same rows in
-      the same order as a scan (match_nickname, mem_store.py:812). Pass
+      the same order as a scan (match_nickname, mem_store.py:835). Pass
       bar: tests/test_id_index_perf.py::test_snapshot_load_is_linear
       (8,000 rows at most 8 x the 2,000-row time). The record cap (5,000
       default, MEMNET_MAX_ROWS, config.py:125) is raisable only after this
