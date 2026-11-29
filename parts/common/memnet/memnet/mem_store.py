@@ -321,6 +321,12 @@ class MemStore:
         self._version = 0
         # Rank keys (observable_rank) by hid, valid for one ``change_count``.
         self._rank_cache: tuple[int, dict[str, tuple]] | None = None
+        # match_nodes property index, valid for one ``change_count``:
+        # (version, (tag, key) -> str(value) -> rows in ``_by_tag[tag]`` order,
+        # (tag, key) pairs asked once at this version).
+        self._prop_cache: (
+            tuple[int, dict[tuple[str, str], dict[str, list[Record]]], set[tuple[str, str]]] | None
+        ) = None
 
     @property
     def change_count(self) -> int:
@@ -1009,19 +1015,23 @@ class MemStore:
         """Pattern lookup (labels + properties the node actually has)."""
         tag_u = tag.upper() if tag else None
         id_val = str(props["id"]) if props and props.get("id") is not None else ""
+        want = [(k, str(v)) for k, v in (props or {}).items() if v is not None]
         if id_val:
             # Nickname index: candidates are the id hits, not the whole store.
             rows = self.match_nickname(id_val)
             if tag_u:
                 rows = [r for r in rows if r.tag == tag_u]
         elif tag_u:
-            rows = [self._by_hid[i] for i in self._by_tag.get(tag_u, set()) if i in self._by_hid]
+            # Every relationship end of a CREATE batch lands here: read a
+            # property-index bucket, not every row of the tag.
+            rows = self._prop_rows(tag_u, want) if want else None
+            if rows is None:
+                by_hid = self._by_hid
+                rows = [by_hid[i] for i in self._by_tag.get(tag_u, set()) if i in by_hid]
         else:
             rows = [r for r in self._by_hid.values() if r.tag != "EDG"]
-        want = [(k, str(v)) for k, v in (props or {}).items() if v is not None]
         out: list[Record] = []
-        # Hot path (every relationship end of every CREATE batch scans the store):
-        # plain loop with early exit instead of all() over a generator per record.
+        # Plain loop with early exit instead of all() over a generator per record.
         for rec in rows:
             if rec.tag == "EDG":
                 continue
@@ -1032,6 +1042,50 @@ class MemStore:
             else:
                 out.append(rec)
         return ranked(out, resolve=self.resolve_one)
+
+    def _prop_rows(self, tag_u: str, want: list[tuple[str, str]]) -> list[Record] | None:
+        """Candidate rows for ``match_nodes`` from the property index, or None to scan.
+
+        A bucket holds the non-EDG rows of ``tag_u`` with ``str(fields.get(key, ""))``
+        equal to its value, in ``_by_tag[tag_u]`` iteration order: the scan's rows,
+        in the scan's order. The smallest built bucket of the wanted pairs wins.
+        An index is built only for a (tag, key) asked twice at one ``change_count``
+        (a batch of relationship ends), so a write between every lookup (import
+        keep policy) still scans once per lookup. Every write drops the index whole,
+        under the contract of ``rank_key_function`` (in-place field edits go
+        through a mutator before the next read). Only queried keys are held.
+        """
+        version = self.change_count
+        cache = self._prop_cache
+        if cache is None or cache[0] != version:
+            cache = self._prop_cache = (version, {}, set())
+        built, asked = cache[1], cache[2]
+        best: list[Record] | None = None
+        for k, val in want:
+            ix = built.get((tag_u, k))
+            if ix is not None:
+                rows = ix.get(val, [])
+                if best is None or len(rows) < len(best):
+                    best = rows
+        if best is not None:
+            return best
+        key, val = want[0]
+        if (tag_u, key) not in asked:
+            asked.add((tag_u, key))
+            return None
+        ix = built[(tag_u, key)] = {}
+        by_hid = self._by_hid
+        for i in self._by_tag.get(tag_u, ()):
+            rec = dict.get(by_hid, i)
+            if rec is None or rec.tag == "EDG":
+                continue
+            v = str(rec.fields.get(key, ""))
+            bucket = ix.get(v)
+            if bucket is None:
+                ix[v] = [rec]
+            else:
+                bucket.append(rec)
+        return ix.get(val, [])
 
     def get(self, record_id: str) -> Record | None:
         """Leftover engine lookup (nickname or hid). Not a product command."""
