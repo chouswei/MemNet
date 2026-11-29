@@ -247,6 +247,7 @@ _STORE_NON_MUTATORS = {
     "verify_indexes",
     "resolve_one",
     "match_nodes",
+    "_prop_rows",
     "get",
     "list_records",
     "_edge_records",
@@ -365,6 +366,8 @@ def test_readers_leave_change_count_alone():
     store.nickname_set()
     store.list_records()
     store.match_nodes()
+    store.match_nodes(tag=a.tag, props={"name": "A"})
+    store.match_nodes(tag=a.tag, props={"name": "A"})  # second ask builds the index
     store.neighbors("A")
     store.find_path("A", "B")
     store.typed_edges(a.hid, "links", "out")
