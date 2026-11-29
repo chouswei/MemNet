@@ -73,7 +73,8 @@
   tests/test_frozen_view.py, tests/test_order_invariant.py,
   tests/test_persist.py); S19 crash recovery, S20 drain on stop
   (tests/test_persist_drain.py), S21 failure keeps RAM (PR 3,
-  implemented); S22 restore from live (PLANNED, PR 4, MN-REQ-06.17 (13)). Stage 2
+  implemented); S22 restore from live (PR 4, MN-REQ-06.17 (13), implemented:
+  tests/test_restore_live.py). Stage 2
   delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
@@ -1935,8 +1936,8 @@ package MemNetVerification {
   }
 
   // ----- MN-REQ-06.20 incremental live persist, stage 1 -----
-  // S18 to S21 are implemented (PR 1 seam, PR 3 worker) and name their
-  // runtime tests; S22 (restore from live, PR 4) is still PLANNED. T-ids
+  // S18 to S22 are implemented (PR 1 seam, PR 3 worker, PR 4 restore)
+  // and name their runtime tests. T-ids
   // are the design plan's (docs/design/incremental-persist.md).
 
   verification def MN_VER_06_S18_FrozenViewByteExact {
@@ -2032,7 +2033,7 @@ package MemNetVerification {
       ::test_final_flush_equals_session_save_before_stop,
       ::test_second_signal_exits_at_once, ::test_off_keeps_default_sigterm;
       tests/test_persist.py ::test_flush_all_writes_the_last_state.
-      The next-start restore half is S22 (PR 4).
+      The next-start restore half is S22 (PR 4, implemented).
     */
     attribute verificationId : String = "MN-VER-06-S20";
 
@@ -2090,7 +2091,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S22_RestoreFromLive {
     doc /*
-      MN-REQ-06.17 (13) and MN-REQ-06.20 (PLANNED, PR 4) — with
+      MN-REQ-06.17 (13) and MN-REQ-06.20 (implemented, PR 4) — with
       MEMNET_PERSIST=full and a complete live dir newer than the newest
       set, restart restores every valid live sid and no sid absent from
       live (a session closed after the last checkpoint stays closed);
@@ -2100,6 +2101,21 @@ package MemNetVerification {
       is renamed .stale.<stamp>; @STAT: restore_live|ok|n|fallback|m|stale|k.
       With off, restore is exactly MN-VER-06-S15. Proof: T6 corruption
       fallback, T4 recovery at start, real-process restart test.
+      Runtime: tests/test_restore_live.py
+      ::test_restore_matrix_in_process and ::test_restore_matrix_real_serve
+      (authoritative; corrupt sha, garbage MANIFEST, missing base,
+      unloadable base; corrupt with no set row; closed after the last
+      checkpoint; oversize; live not complete with override and .stale;
+      heartbeat older than the checkpoint; no set),
+      ::test_off_ignores_the_live_dir, ::test_invalid_persist_config_restores_as_off,
+      ::test_restore_keeps_ids_acl_lim_clocks_product_and_is_byte_exact,
+      ::test_pr3_manifest_without_product_takes_it_from_the_set_row,
+      ::test_restore_twice_is_idempotent,
+      ::test_failed_dir_from_an_older_start_is_not_reused,
+      ::test_set_aside_never_overwrites,
+      ::test_crash_during_restore_converges,
+      ::test_kill9_restart_restores_the_last_persisted_base,
+      ::test_checkpoint_during_a_pass_is_not_overruled_by_its_heartbeat.
     */
     attribute verificationId : String = "MN-VER-06-S22";
 
@@ -2107,12 +2123,14 @@ package MemNetVerification {
     subject worker : PersistWorker;
 
     objective restoreFromLive {
-      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      doc /* Implemented (PR 4): runtime tests named in the def doc. */
       verify requirement restartRestoreNewestSetReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet;
       verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
       require constraint {
-        upgrade.liveCandidatePlanned == true
+        upgrade.liveCandidateImplemented == true
           and upgrade.liveIgnoredWhenOff == true
+          and upgrade.restoredLiveSessionRewritten == false
+          and upgrade.setAsideOverwrites == false
           and upgrade.closedSessionsReturnFromLive == false
           and upgrade.invalidLiveDirDeleted == false
       }

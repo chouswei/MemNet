@@ -106,6 +106,8 @@ It prints `@STAT: upgrade_rollback|ok|<n>` when every saved session was restored
 
 **This loses every write made after the upgrade** (they stay in the moved-aside directory).
 
+With `MEMNET_PERSIST=full` on the new build, run `memnet admin checkpoint` before stopping it: older builds (0.20.8 included) never read `live/` and restore only from the checkpoint or upgrade set, so the checkpoint is what carries the latest state back. `live/` stays on disk; a later roll-forward sees it as older than the old build's checkpoint and renames it `.stale`.
+
 The manual equivalent follows.
 
 
@@ -158,7 +160,18 @@ A checkpoint written half-way (a crash or a full disk) leaves files that do not 
 
 **No set.** With no manifest on disk (a fresh state directory) the serve starts with 0 sessions. When manifests exist but none passes the check, the serve prints `@ERR: <code>|<detail>` with the newest set's own code and exits `3`. It never starts silently empty while a manifest exists. A newest set that is valid and empty wins: it records that no session was loaded. A session that fails to load from a set that passed the check also exits `3`, with no fallback.
 
-**Accepted risk.** A restart replays the newest set, so a session closed after that set was written comes back until the next checkpoint. Run `memnet admin checkpoint` after closing sessions and before a planned restart; the hourly checkpoint ([backup.md](backup.md)) bounds the rest. Both manifests are stamped by the running serve's clock: on a host without a real-time clock, restart after NTP has synchronised.
+**Live dir (`MEMNET_PERSIST=full`).** With live persist on ([live-persist.md](live-persist.md)) there is a third source, `<state>/live/`, read before the worker starts. It is *authoritative* when `live/STATE.json` has `complete: true` and its heartbeat is at or after the newest valid set: every session with a valid live dir is restored from its base (ids, ACL, limits, clocks, product kept) and a session with no live dir is not restored. Oversize sessions come from their set row. Otherwise the newest set is restored as above and each session whose live dir is at least as new as that set is taken from live instead; older live dirs are renamed `<session>.stale.<stamp>`. A live dir that does not check out is renamed `<session>.failed.<stamp>` and that session falls back to its set row:
+
+```text
+@WARN: restore_fallback|live|<code>
+@STAT: restore_source|live|<heartbeat>
+@STAT: upgrade_restore|ok|<n>|failed|<m>
+@STAT: restore_live|ok|<n>|fallback|<m>|stale|<k>
+```
+
+No line names a session. `upgrade-restore.json` adds a `live` object. With `off`, or with no live dir on disk, start-up is exactly as described above. Nothing under `live/` is ever deleted by restore.
+
+**Accepted risk.** A restart replays the newest set, so a session closed after that set was written comes back until the next checkpoint (with live persist authoritative it does not: a closed session has no live dir). Run `memnet admin checkpoint` after closing sessions and before a planned restart; the hourly checkpoint ([backup.md](backup.md)) bounds the rest. Both manifests are stamped by the running serve's clock: on a host without a real-time clock, restart after NTP has synchronised.
 
 ## Mixed versions
 

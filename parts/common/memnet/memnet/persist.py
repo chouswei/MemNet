@@ -67,8 +67,9 @@ HEARTBEAT_MAX_S = 5.0
 SKIPPED_OVERSIZE = "oversize"
 
 _BASE_RE = re.compile(r"^base\.(\d+)\.snap(?:\.tmp)?$")
-# Dirs set aside by start-up (here) or restore (PR 4): never touched again.
+# Dirs set aside by start-up (here) or restart restore (upgrade.py): never touched again.
 _SET_ASIDE_RE = re.compile(r"\.(?:stale|failed)\.\d{8}T\d{6}Z$")
+SET_ASIDE_FORMAT = "%Y%m%dT%H%M%SZ"
 
 
 # --- config ---------------------------------------------------------------------
@@ -192,11 +193,36 @@ def _quiet_unlink(path: Path) -> None:
 
 
 def _utc_stamp() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    """UTC with microseconds and Z, the format of the checkpoint and upgrade set stamps.
+
+    Restart restore compares these with a set timestamp (MN-REQ-06.17 (13)); a
+    whole-second stamp would sort before a set written later in the same second.
+    """
+    from memnet.session import iso_timestamp
+
+    return iso_timestamp()
 
 
-def _compact_stamp() -> str:
-    return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+def set_aside(path: Path, kind: str, io: PersistIO | None = None) -> Path:
+    """Rename a sid dir to ``<name>.<kind>.<UTC stamp>``; never deletes, never overwrites.
+
+    ``kind`` is ``stale`` or ``failed``. When the name for this second is taken
+    the next free second is used. The parent dir is fsynced after the rename.
+    """
+    from memnet.atomic_file import _sync_dir
+
+    now = int(time.time())
+    for step in range(86400):
+        stamp = time.strftime(SET_ASIDE_FORMAT, time.gmtime(now + step))
+        target = path.with_name(f"{path.name}.{kind}.{stamp}")
+        if not target.exists():
+            break
+    else:  # pragma: no cover - a day of names for one sid
+        raise OSError(errno.EEXIST, "no free set-aside name")
+    (io or PersistIO()).step("set_aside")
+    os.rename(path, target)
+    _sync_dir(path.parent)
+    return target
 
 
 def _log(line: str) -> None:
@@ -383,6 +409,7 @@ class _Captured:
     cc: int
     hdr: tuple
     meta: tuple
+    at: str  # UTC capture time: the MANIFEST "updated" stamp
 
 
 class PersistWorker:
@@ -405,6 +432,7 @@ class PersistWorker:
         self._complete = False
         self._started_utc = _utc_stamp()
         self._last_heartbeat = -1e18
+        self._pass_started_utc: str | None = None
         self._pass_lock = threading.Lock()
         self._stats_lock = threading.Lock()
         self._stop = threading.Event()
@@ -430,18 +458,41 @@ class PersistWorker:
                 self._set_aside(path, name)
                 continue
             reading = recover_dir(self.io, path, name)
-            self._states[name] = _SidState(entry=entry, gen=reading.max_gen_seen)
+            self._states[name] = self._adopt_restored(name, entry, reading) or _SidState(
+                entry=entry, gen=reading.max_gen_seen
+            )
+        _restored_from_live.clear()
         self._write_state(force=True)
+
+    def _adopt_restored(self, sid: str, entry: Any, reading: DirReading) -> _SidState | None:
+        """A sid restart restore loaded from this very base: current, no rewrite needed.
+
+        The restored session is ``load_snapshot_text`` of the base (keep_id,
+        preserve_clocks), so ``session save`` of it gives the same bytes
+        (MN-REQ-01.9). Nothing writes to it before the worker starts.
+        """
+        noted = _restored_from_live.get(sid)
+        if noted is None or noted[0] is not entry or not reading.trusted:
+            return None
+        if reading.skipped is not None or (reading.gen, reading.sha256) != noted[1:]:
+            return None
+        return _SidState(
+            entry=entry,
+            gen=reading.max_gen_seen,
+            persisted=True,
+            has_base=True,
+            last_cc=entry.store.change_count,
+            last_hdr=_header_fingerprint(entry),
+            last_meta=_meta_fingerprint(entry),
+            last_persist_mono=self.clock(),
+        )
 
     def _set_aside(self, path: Path, name: str) -> None:
         """A dir for a sid not registered at start: renamed, never deleted, if it has a MANIFEST."""
         if (path / MANIFEST_NAME).exists():
-            target = path.with_name(f"{name}.stale.{_compact_stamp()}")
-            if not target.exists():
-                self.io.step("set_aside")
-                os.rename(path, target)
-                self.stats.set_aside += 1
-                return
+            set_aside(path, "stale", self.io)
+            self.stats.set_aside += 1
+            return
         self._remove_dir(path)
 
     def start(self) -> None:
@@ -494,6 +545,9 @@ class PersistWorker:
 
         with self._pass_lock:
             now = self.clock()
+            # The heartbeat names the start of the last finished pass: every session
+            # dirty at that instant was captured after it (MN-REQ-06.17 (13)).
+            pass_started = _utc_stamp()
             live = {}
             unsafe = 0
             for entry in list_entries():
@@ -522,6 +576,7 @@ class PersistWorker:
                 if not st.persisted:
                     all_current = False
             self._oversize = sum(1 for s in self._states.values() if s.oversize)
+            self._pass_started_utc = pass_started
             if all_current and not self._complete:
                 self._complete = True
                 self._write_state(force=True)
@@ -606,13 +661,14 @@ class PersistWorker:
             cc = entry.store.change_count
             hdr = _header_fingerprint(entry)
             meta = _meta_fingerprint(entry)
+            at = _utc_stamp()
         finally:
             lock.release()
         ms = (time.perf_counter() - t0) * 1000.0
         with self._stats_lock:
             self.stats.capture_ms_last = ms
             self.stats.capture_ms_max = max(self.stats.capture_ms_max, ms)
-        return _Captured(view, cc, hdr, meta)
+        return _Captured(view, cc, hdr, meta, at)
 
     # -- save (off the lock) --------------------------------------------------------
 
@@ -653,7 +709,8 @@ class PersistWorker:
                     "edges": _edge_count(cap.view.store),
                     "bytes": len(data),
                 },
-                "updated": _utc_stamp(),
+                "product": st.entry.meta.product,
+                "updated": cap.at,
             }
             _atomic_json(self.io, path / MANIFEST_NAME, manifest, "manifest")
         except (OSError, MemNetError) as exc:
@@ -698,6 +755,7 @@ class PersistWorker:
                 "gen": gen,
                 "skipped": SKIPPED_OVERSIZE,
                 "rows": rows,
+                "product": st.entry.meta.product,
                 "updated": _utc_stamp(),
             }
             _atomic_json(self.io, path / MANIFEST_NAME, manifest, "manifest")
@@ -794,7 +852,7 @@ class PersistWorker:
             "state_format": STATE_FORMAT,
             "serve_version": __version__,
             "started": self._started_utc,
-            "heartbeat": _utc_stamp(),
+            "heartbeat": self._pass_started_utc or _utc_stamp(),
             "complete": self._complete,
         }
         try:
@@ -840,6 +898,29 @@ class PersistWorker:
 
 _worker: PersistWorker | None = None
 _signal_state: dict[str, Any] = {}
+# sid -> (entry, gen, sha256) of each base restart restore loaded (upgrade.py).
+_restored_from_live: dict[str, tuple[Any, int, str]] = {}
+
+
+def note_restored_from_live(sid: str, entry: Any, gen: int, sha256: str) -> None:
+    """Restart restore loaded ``entry`` from this base; the worker adopts it as current."""
+    _restored_from_live[sid] = (entry, gen, sha256)
+
+
+def restore_live_dir(state_root: Path) -> Path | None:
+    """The live dir restart restore reads, or None (off, or an invalid persist config).
+
+    An invalid config is left to :func:`start_from_env`, which stops the serve
+    with config_conflict right after restore; restore then behaves as off.
+    """
+    try:
+        config = load_config()
+    except MemNetError:
+        return None
+    if not config.enabled:
+        return None
+    raw_dir = (os.environ.get(ENV_DIR) or "").strip()
+    return Path(raw_dir) if raw_dir else state_root / "live"
 
 
 def active_worker() -> PersistWorker | None:
@@ -909,3 +990,4 @@ def reset_for_test() -> None:
         _worker.stop(5.0)
     _worker = None
     _signal_state.clear()
+    _restored_from_live.clear()

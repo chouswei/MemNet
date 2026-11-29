@@ -231,8 +231,10 @@ package MemNetImplementation {
       seam, STATE.json, live dir removal, failure backoff, the SIGTERM /
       SIGINT drain and the @STAT: persist lines. Started by serve.py and
       local_ipc_gateway.py after start-up restore; off starts nothing.
-      Live candidate in start-up restore is PR 4 (SafeUpgradeMod,
-      MN-REQ-06.17 (13)).
+      Live candidate in start-up restore: SafeUpgradeMod (upgrade.py,
+      PR 4, MN-REQ-06.17 (13)) reads the live dir before the worker
+      starts; the worker adopts sessions restored from their own base
+      without a rewrite.
     */
     attribute path : String = "parts/common/memnet/memnet/persist.py";
     attribute pyName : String = "memnet.persist";

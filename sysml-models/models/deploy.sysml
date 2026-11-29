@@ -1485,9 +1485,12 @@ package MemNet {
     attribute preservesHouse : Boolean = true;
     attribute retiresAfterCleanRestore : Boolean = true;
     attribute statUpgradeRestore : String = "upgrade_restore";
-    // Live candidate (MN-REQ-06.17 (13), MN-REQ-06.20): planned for PR 4.
-    attribute liveCandidatePlanned : Boolean = true;
-    attribute liveCandidateImplemented : Boolean = false;
+    // Live candidate (MN-REQ-06.17 (13), MN-REQ-06.20): implemented in PR 4.
+    attribute liveCandidatePlanned : Boolean = false;
+    attribute liveCandidateImplemented : Boolean = true;
+    attribute liveReadBeforeWorker : Boolean = true;
+    attribute restoredLiveSessionRewritten : Boolean = false;
+    attribute setAsideOverwrites : Boolean = false;
     attribute liveIgnoredWhenOff : Boolean = true;
     attribute closedSessionsReturnFromLive : Boolean = false;
     attribute invalidLiveDirDeleted : Boolean = false;
@@ -1581,7 +1584,7 @@ package MemNet {
     doc /*
       Incremental live persist, stage 1 (MN-REQ-06.20). Worker
       implemented (PR 3, PersistMod memnet/persist.py); restore from
-      live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=false). MEMNET_PERSIST off (default) | full; off is zero change (no
+      live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=true). MEMNET_PERSIST off (default) | full; off is zero change (no
       thread, no files, no SIGTERM handler; restore ignores the live
       dir). When full: one in-process daemon thread memnet-persist in
       serve and the local IPC gateway, started after start-up restore.
