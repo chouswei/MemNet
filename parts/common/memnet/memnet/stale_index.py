@@ -172,12 +172,63 @@ class StaleIndex:
         if new.nick:
             tokens.add(new.nick)
 
+    def _build(self, table) -> None:
+        """Full rebuild in one pass: the state ``_settle`` reaches with every hid touched.
+
+        Every row is admitted first, so each edge end resolves against the final
+        owners once (memoised per token) rather than through the touched-token
+        walk. Writes that land after the row list is taken stay queued.
+        """
+        self._reset()
+        self.full = False
+        self.touched.clear()
+        snap, owners, tok_edges = self.snap, self.owners, self.tok_edges
+        edges: list[str] = []
+        recyclable = 0
+        for hid, rec in list(dict.items(table)):
+            new = snap[hid] = _snap(hid, rec)
+            if new.recyclable:
+                recyclable += 1
+            for tok in new.tokens:
+                bucket = owners.get(tok)
+                if bucket is None:
+                    owners[tok] = {hid}
+                else:
+                    bucket.add(hid)
+            if new.is_edge:
+                edges.append(hid)
+                for tok in (new.src, new.dist):
+                    bucket = tok_edges.get(tok)
+                    if bucket is None:
+                        tok_edges[tok] = {hid}
+                    else:
+                        bucket.add(hid)
+        self.recyclable = recyclable
+        res, refs, dangling = self.res, self.refs, self.dangling
+        memo: dict[str, str | None] = {}
+        for eid in edges:
+            new = snap[eid]
+            ends = []
+            for tok in (new.src, new.dist):
+                if tok in memo:
+                    target = memo[tok]
+                else:
+                    target = memo[tok] = self._resolve(table, tok)
+                ends.append(target)
+                if target is not None:
+                    refs[target] = refs.get(target, 0) + 1
+            src, dist = ends
+            res[eid] = (src, dist)
+            if src is None or dist is None:
+                dangling.add(eid)
+        self.orphans = {
+            hid for hid, new in snap.items() if new.orphan_candidate and hid not in refs
+        }
+
     def _settle(self, table) -> None:
         if self.full:
-            self._reset()
-            self.full = False
-            self.touched.clear()
-            self.touched.update(list(dict.keys(table)))
+            self._build(table)
+            return
         touched = self.touched
         if not touched:
             return

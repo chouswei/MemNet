@@ -36,6 +36,7 @@ import os
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from memnet.config import standard_relation
 from memnet.exceptions import MemNetError
 from memnet.fixed_tags import FIXED_TAGS
 from memnet.models import Record, TagDef, TagMap
@@ -158,6 +159,170 @@ class SessionBytes:
         emit_map = self._refresh_emit_map(ss)
         for rid in order:
             self._set_line(ss, rid, store._by_hid[rid], emit_map)
+
+    def seed(self, ss) -> None:
+        """Build at load the state the first sync's ``_rebuild`` would build.
+
+        Snapshot load calls this once on the new entry, so the first write after
+        a load syncs incrementally instead of re-emitting every row. Same dicts,
+        counters and flags as ``_rebuild`` (tests compare them field by field);
+        the per-tag and per-key-set work is memoised, and each line's length is
+        measured over the same values ``snapshot._emit_one_record_line`` joins.
+        ``ss`` needs ``tag_map`` and ``store`` (the registry entry will do).
+        """
+        store = ss.store
+        self._store = store
+        store.drain_dirty()
+        tag_map = ss.tag_map
+        sig = tuple((tag, tuple(td.fields)) for tag, td in tag_map.tags.items())
+        self._reset()
+        self.schema_sig = sig
+        tags = tag_map.tags
+        self._bases = bases = {tag: frozenset(td.fields) for tag, td in tags.items()}
+        self._no_id = no_id = frozenset(
+            tag for tag, td in tags.items() if "id" not in td.fields and tag not in FIXED_TAGS
+        )
+        by_hid = store._by_hid
+        order = [rid for rid in store.write_order if rid in by_hid]
+        canonical = _snap()._canonical_tag
+        nick_of, kind_of, undecl = self.nick, self._nick_kind, self.undecl
+        id_count, leftover, nick_bytes = self.id_count, self.leftover, self.nick_bytes
+        tag_info: dict[str, tuple[str, frozenset[str], bool]] = {}
+        key_info: dict[tuple[str, tuple[str, ...]], tuple[tuple[str, ...], bool, bool]] = {}
+        extra_rows: list[str] = []
+        for rid in order:
+            rec = by_hid[rid]
+            fields = rec.fields
+            raw_tag = rec.tag
+            nick, kind = _nick_for(rec)
+            nick_of[rid] = nick
+            kind_of[rid] = kind
+            if kind == _ID:
+                id_count[nick] += 1
+            elif kind == _LEFT:
+                leftover[nick] += 1
+            info = tag_info.get(raw_tag)
+            if info is None:
+                canon = canonical(ss, raw_tag)
+                td = tag_map.get(canon)
+                base = bases.get(td.tag) or frozenset(td.fields) if td else frozenset(("id",))
+                fixed_tag = canon in FIXED_TAGS or raw_tag in FIXED_TAGS
+                info = tag_info[raw_tag] = (canon, base, fixed_tag)
+            canon, base, fixed_tag = info
+            shape = (raw_tag, tuple(fields))
+            kinfo = key_info.get(shape)
+            if kinfo is None:
+                keys = [k for k in fields if k not in base]
+                fixed = bool(keys) and fixed_tag
+                has_id = "id" in keys
+                if has_id:
+                    keys.remove("id")
+                kinfo = key_info[shape] = (tuple(keys), has_id, fixed)
+            keys, has_id, fixed = kinfo
+            values = tuple(escaped_utf8_len(fields[k]) for k in keys) if keys and not fixed else ()
+            enick = escaped_utf8_len(nick) if canon in no_id else 0
+            undecl[rid] = (canon, keys, values, has_id, fixed, enick)
+            if fixed:
+                self.fixed_extra += 1
+                continue
+            nick_bytes[canon] += enick
+            if keys or has_id:
+                extra_rows.append(rid)
+        for rid in extra_rows:  # rare: undeclared keys, same counts as _set_meta
+            canon, keys, values, has_id, _fixed, _enick = undecl[rid]
+            refs = self.extras.setdefault(canon, {})
+            sums = self.extra_bytes.setdefault(canon, Counter())
+            for key, n in zip(keys, values, strict=True):
+                refs[key] = refs.get(key, 0) + 1
+                sums[key] += n
+            if has_id:
+                refs["id"] = refs.get("id", 0) + 1
+        self._tainted = any(n > 1 or id_count[nick] for nick, n in leftover.items() if n)
+        self.n_seen = len(nick_of)
+        self.valid = not self._tainted
+        if self._tainted:
+            return
+        emit_map = self._refresh_emit_map(ss)
+        self._seed_lines(ss, order, emit_map)
+
+    def _seed_lines(self, ss, order: list[str], emit_map: TagMap) -> None:
+        """``_set_line`` for every row in ``order``, without a per-row record copy.
+
+        The values are the ones ``snapshot._emit_one_record_line`` hands to
+        ``emit_record_line``: ``"@" + tag + ": "`` then each value escaped and
+        joined with ``|``. Escaping the raw ``"|".join(values)`` instead costs one
+        extra byte per separator (``|`` escapes to two), so the line length is
+        ``prefix + escaped_utf8_len(raw) - (len(values) - 1)``.
+        """
+        by_hid = ss.store._by_hid
+        nick_of, undecl = self.nick, self.undecl
+        core_of, ctag = self.core, self.ctag
+        tag_n, tag_core = self.tag_n, self.tag_core
+        relation_memo: dict[str, str] = {}
+        # canon -> (emit fields or None, prefix bytes, k - 1,
+        #           indexes of the id, src/dist and relation columns)
+        plan: dict[str, tuple] = {}
+        for rid in order:
+            rec = by_hid[rid]
+            entry = undecl[rid]
+            tag = entry[0]
+            p = plan.get(tag)
+            if p is None:
+                td = emit_map.get(tag)
+                efields = list(td.fields) if td is not None else None
+                cols = efields or ()
+                p = plan[tag] = (
+                    efields,
+                    len(f"@{tag}: ".encode()),
+                    self._k(tag) - 1,
+                    [i for i, f in enumerate(cols) if f == "id"],
+                    [i for i, f in enumerate(cols) if f in ("src", "dist")],
+                    [i for i, f in enumerate(cols) if f == "relation"],
+                )
+            efields, prefix, seps, id_cols, end_cols, rel_cols = p
+            fields = rec.fields
+            nick = nick_of[rid]
+            if efields is None:
+                values = self._seed_values_unmapped(rec, nick, tag)
+            else:
+                get = fields.get
+                values = [get(f, "") for f in efields]
+                for i in id_cols:
+                    values[i] = nick
+                if rec.tag == "EDG":
+                    # Same folds as the record copy save emits: relation, end nicks.
+                    for i in rel_cols:
+                        rel = values[i]
+                        if rel:
+                            std = relation_memo.get(rel)
+                            if std is None:
+                                std = relation_memo[rel] = standard_relation(rel)
+                            values[i] = std
+                    for i in end_cols:
+                        token = values[i]
+                        values[i] = nick_of.get(token, token)
+            core = prefix + escaped_utf8_len("|".join(values)) - (len(values) - 1) - seps
+            if entry[1] or entry[5]:
+                core -= self._extra_line_bytes(rid)
+            core_of[rid] = core
+            ctag[rid] = tag
+            tag_n[tag] += 1
+            tag_core[tag] += core
+
+    def _seed_values_unmapped(self, rec: Record, nick: str, tag: str) -> list[str]:
+        """Line values of a row whose tag has no emit row (``emit_record``'s fallback)."""
+        fields = dict(rec.fields)
+        fields["id"] = nick
+        if rec.tag == "EDG":
+            if not nick:
+                raise MemNetError("snapshot_unsaveable", f"{tag} nick=- no emit row")
+            if fields.get("relation"):
+                fields["relation"] = standard_relation(fields["relation"])
+            for key in ("src", "dist"):
+                token = fields.get(key, "")
+                if token in self.nick:
+                    fields[key] = self.nick[token]
+        return [nick, *(v for k, v in fields.items() if k != "id")]
 
     def _apply(self, ss: SessionStore, dirty: set[str]) -> None:
         store = ss.store
