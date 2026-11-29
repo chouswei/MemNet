@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.20.9] - 2026-11-29
+
 ### Breaking
 
 - **User tag named `PROXY`.** `PROXY` is now a fixed one-hop pointer tag. A map file or a 0.20.8 snapshot that declared `SCHEMA PROXY` as a user tag is refused `user_proxy_tag` on `session open`, `session load`, and upgrade restore. Nothing is loaded or remapped; the file is left intact; a failed restore does not leave a half-live session. Migration: rename the user tag (for example to `PROXYH`) in the SCHEMA line and in every row, then open or load on this build. Houses that never defined a `PROXY` tag are unchanged.
