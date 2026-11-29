@@ -833,7 +833,9 @@ package MemNetImplementation {
       re-encodes the changed nodes plus the incident edges of changed
       nodes. The
       total equals full_recount_total at every point
-      (MEMNET_DEBUG_SESSION_BYTES=1 asserts it). A bypass_guard rollback or
+      (MEMNET_DEBUG_SESSION_BYTES=1 asserts it). Snapshot load builds it
+      once (SessionBytes.seed, snapshot._seed_write_state), equal to the
+      rebuild the first write used to run. A bypass_guard rollback or
       a failure inside the sync invalidates the ledger; the next check
       rebuilds it from the store.
     */

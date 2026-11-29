@@ -3315,7 +3315,9 @@ package MemNetVerification {
       update, delete, import and load the incremental total
       equals full_recount_total (MEMNET_DEBUG_SESSION_BYTES=1 asserts it);
       (b) a write re-encodes only changed nodes plus the incident edges of
-      changed nodes, with one full rebuild only after load, a
+      changed nodes; a snapshot load builds the ledger once, equal field
+      by field to a full rebuild (tests/test_seed_write_state.py), and one
+      full rebuild happens only after a
       store swap (MemStore replaced), a SCHEMA change, a rollback, a
       row-count check mismatch (row count differs from rows seen) or a
       leftover-nick collision; (c) SCHEMA widening by an undeclared key, a
@@ -3327,7 +3329,7 @@ package MemNetVerification {
       order; (f) join_payload (str.translate) is byte-identical to the
       former per-character loop (no complexity bound is claimed for
       join_payload); (g) the ledger is dropped on expire and on
-      save-on-expire and the next load rebuilds a total equal to a full
+      save-on-expire and the next load builds a total equal to a full
       recount, run by
       tests/test_d02_followups.py::test_ledger_dropped_on_expire*.
       Behaviour: SessionByteBudgetStates.
@@ -3337,7 +3339,7 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective atelierBoardS12 {
-      doc /* Implemented: tests/test_session_bytes_incremental.py, tests/test_join_payload_vectorised.py; (g) tests/test_d02_followups.py::test_ledger_dropped_on_expire*. */
+      doc /* Implemented: tests/test_session_bytes_incremental.py, tests/test_join_payload_vectorised.py, tests/test_seed_write_state.py; (g) tests/test_d02_followups.py::test_ledger_dropped_on_expire*. */
       verify incrementalByteBudgetReq;
     }
   }

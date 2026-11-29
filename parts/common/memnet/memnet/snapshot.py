@@ -21,7 +21,7 @@ from memnet.exceptions import MemNetError
 from memnet.fixed_tags import FIXED_TAGS
 from memnet.mem_store import MemStore, _split_suffix
 from memnet.models import Record, SessionMeta, TagDef, TagMap
-from memnet.output import emit_record, emit_record_line, emit_wrn
+from memnet.output import emit_record_line, emit_wrn
 from memnet.registry import SessionEntry
 from memnet.session import (
     SessionStore,
@@ -253,7 +253,13 @@ def _emit_one_record_line(
     hid_to_nick: dict[str, str],
     emit_map: TagMap,
 ) -> str:
-    """One record line exactly as snapshot save writes it."""
+    """One record line exactly as snapshot save writes it.
+
+    Builds the line the way ``emit_record`` would for a copy of ``rec`` with the
+    canonical tag and the substituted fields, without making that copy (the
+    session byte ledger calls this once per row on a load). On an EDG row the
+    copy's ``edge_handle`` is its non-empty ``id``, so the id column is ``id``.
+    """
     fields = dict(rec.fields)
     fields["id"] = hid_to_nick[rec.hid]
     if rec.tag == "EDG":
@@ -264,18 +270,19 @@ def _emit_one_record_line(
             token = fields.get(key, "")
             if token in hid_to_nick:
                 fields[key] = hid_to_nick[token]
-    clone = rec.model_copy(update={"fields": fields, "tag": _canonical_tag(ss, rec.tag)})
-    if rec.tag == "EDG" and not fields.get("id"):
-        # Id-less edge: write the stored (empty) id, not the _elN display handle.
-        td = emit_map.get(clone.tag)
-        if td is None:
+    tag = _canonical_tag(ss, rec.tag)
+    td = emit_map.get(tag)
+    if td is None:
+        if rec.tag == "EDG" and not fields["id"]:
+            # Id-less edge: write the stored (empty) id, not the _elN display handle.
             raise MemNetError(
                 "snapshot_unsaveable",
-                f"{clone.tag} nick=- no emit row",
+                f"{tag} nick=- no emit row",
             )
-        values = [fields.get(f, "") for f in td.fields]
-        return emit_record_line(clone.tag, values)
-    return emit_record(clone, emit_map)
+        values = [fields["id"]]
+        values.extend(v for k, v in fields.items() if k != "id")
+        return emit_record_line(tag, values)
+    return emit_record_line(tag, [fields.get(f, "") for f in td.fields])
 
 
 def _emit_record_lines(
@@ -910,6 +917,7 @@ def load_snapshot_text(
         touch_seq=_next_touch_seq(),
     )
     apply_limits(entry, _clamped_limits(limits, caps))
+    _seed_write_state(entry)
     claim_slot(caps)
     try:
         register_claimed(session_id, entry)
@@ -920,6 +928,33 @@ def load_snapshot_text(
     loaded.restored = True
     _freeze_loaded_heap()
     return loaded
+
+
+def _seed_write_state(entry: SessionEntry) -> None:
+    """Build the byte ledger and stale index now, while the new entry is private.
+
+    Without this the first write after a load rebuilt both from every row
+    (seconds at 100k rows). The ledger state equals the first sync's
+    ``_rebuild``; the stale index is the same full build a first read runs.
+    A row the ledger cannot emit leaves it unbuilt, so the first write
+    rebuilds it and refuses exactly as before.
+    """
+    from memnet.session_bytes import ledger_for
+
+    ledger = ledger_for(entry)
+    # Every object built here outlives the load; the freeze that follows collects
+    # once, so a cyclic GC pass over the young load heap mid-build is pure cost.
+    gc_was_on = gc.isenabled()
+    gc.disable()
+    try:
+        try:
+            ledger.seed(entry)
+        except MemNetError:
+            ledger.invalidate()
+        entry.store._by_hid.stale_counts()
+    finally:
+        if gc_was_on:
+            gc.enable()
 
 
 def _freeze_loaded_heap() -> None:

@@ -3171,11 +3171,12 @@ package MemNetRequirements {
           sum of escaped UTF-8 line bytes, updated on create, update,
           delete, import and load. The rows re-encoded per write
           SHALL be the changed nodes plus the incident edges of changed
-          nodes; only the first check after load, a store swap
+          nodes. A snapshot load builds the ledger once while it loads, so
+          the first check after a load is incremental too; only a store swap
           (MemStore replaced), a SCHEMA change, a bypass_guard rollback, a
           row-count tripwire or a leftover-nick collision pays one full
           rebuild. The ledger is dropped on expire and on save-on-expire
-          (it lives on the registry entry) and is rebuilt on the next load.
+          (it lives on the registry entry) and is built again on the next load.
           The
           running total SHALL equal a full recount of the SCHEMA and record
           lines at every point; the debug flag MEMNET_DEBUG_SESSION_BYTES=1
