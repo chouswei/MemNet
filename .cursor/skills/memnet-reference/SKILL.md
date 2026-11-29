@@ -46,7 +46,7 @@ Do **not** keep a second code-map table in this skill. Logical parts → live mo
 | Allocate structure | `sysml-models/models/implementation.sysml` |
 | Skill | [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md) |
 
-Console entries: `memnet.serve_client:main` (forwards to a serve without importing `parts/common/memnet/memnet/cli.py`; `memnet.cli:main` does the same) and `memnet_mcp.server:main`. Serve daemon: `memnet/serve.py`. TCP `:18765`; `--ipc`. When you add, move, or drop a shipped module: update the allocate row, sync the map, run `pytest tests/test_sysml_ssot_to_code.py`. MUST NOT invent a `sysmledge` path.
+Console entries: `memnet.cli:main` (`parts/common/memnet/memnet/cli.py`) and `memnet_mcp.server:main`. Serve daemon: `memnet/serve.py`. TCP `:18765`; `--ipc`. When you add, move, or drop a shipped module: update the allocate row, sync the map, run `pytest tests/test_sysml_ssot_to_code.py`. MUST NOT invent a `sysmledge` path.
 
 Wire: `docs/grammar/gql-wire-profile.md`. ADR: `docs/adr/ADR-001-gql-agent-wire.md`.
 
