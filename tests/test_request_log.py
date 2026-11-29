@@ -30,6 +30,8 @@ FIELDS = {
     "outcome",
     "conn_id",
     "seq",
+    "recv_ms",
+    "send_ms",
 }
 
 
@@ -222,3 +224,114 @@ def test_nodes_touched_counts_write_and_read(served):
     assert by_op["version"]["nodes_touched"] is None  # no row hook: unmeasured, not 0
     raw = log.read_text(encoding="utf-8")
     assert sid not in raw and SECRET_TEXT not in raw and "mn_" not in raw
+
+
+def _frame(payload: dict) -> bytes:
+    body = json.dumps(payload).encode("utf-8")
+    return len(body).to_bytes(4, "big") + body
+
+
+def _read_reply(sock: socket.socket) -> dict:
+    def exact(n: int) -> bytes:
+        buf = b""
+        while len(buf) < n:
+            part = sock.recv(n - len(buf))
+            assert part, "serve closed early"
+            buf += part
+        return buf
+
+    return json.loads(exact(int.from_bytes(exact(4), "big")))
+
+
+def test_recv_ms_covers_a_slow_upload_and_server_ms_does_not(served):
+    """recv_ms: header read start to body end; the upload stays out of queue and work."""
+    port, log = served
+    data = _frame({"args": ["version"]})
+    half = 4 + (len(data) - 4) // 2
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.sendall(data[:4])
+        time.sleep(0.2)
+        sock.sendall(data[4:half])
+        time.sleep(0.15)
+        sock.sendall(data[half:])
+        assert _read_reply(sock)["exit_code"] == 0
+    time.sleep(0.2)
+    rec = _lines(log)[-1]
+    assert rec["op"] == "version"
+    assert rec["recv_ms"] >= 330
+    assert rec["server_ms"] < 200 and rec["queue_wait_ms"] < 200
+    assert rec["finished_ms"] - rec["received_ms"] < 300  # received_ms still post-body
+    assert isinstance(rec["send_ms"], float) and rec["send_ms"] >= 0
+    assert list(rec)[-2:] == ["recv_ms", "send_ms"]  # appended after the old keys
+
+
+def test_keep_alive_frame_measured_from_its_own_header(served):
+    """Idle time between kept-alive frames is not upload time."""
+    port, log = served
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(_frame({"args": ["version"], "keep_alive": True}))
+        assert _read_reply(sock)["keep_alive"] is True
+        time.sleep(0.4)  # client think time on the kept socket
+        data = _frame({"args": ["version"]})
+        sock.sendall(data[:4])
+        time.sleep(0.2)
+        sock.sendall(data[4:])
+        assert _read_reply(sock)["exit_code"] == 0
+    time.sleep(0.2)
+    first, second = _lines(log)[-2:]
+    assert (first["seq"], second["seq"]) == (1, 2)
+    assert first["conn_id"] == second["conn_id"]
+    assert first["recv_ms"] < 150
+    assert 180 <= second["recv_ms"] < 380  # the 0.2 s split, not the 0.4 s idle
+    assert second["send_ms"] >= 0
+
+
+def test_send_ms_counts_a_blocked_reply_send(served):
+    """send_ms is the sendall time: a reader that holds off a large reply makes it grow."""
+    port, log = served
+    opened = send_command(["session", "open", "--map", "SCHEMA CST ; fields=id name"], port=port)
+    sid = next(
+        ln.split("|", 1)[0].replace("@SESSION:", "").strip()
+        for ln in opened["stdout"].splitlines()
+        if ln.startswith("@SESSION:")
+    )
+    lines = "\n".join(f"CREATE (:CST {{id: 'CST_{i}', name: '{'x' * 200}'}})" for i in range(300))
+    added = send_command(["add", "--stdin", "--session", sid], stdin=lines, port=port)
+    assert added["exit_code"] == 0, added
+    # serve --ipc runs the same handler; a socketpair with small buffers blocks sendall.
+    server_end, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    server_end.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+    client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    worker = threading.Thread(target=_Handler, args=(server_end, "ipc", None), daemon=True)
+    worker.start()
+    find = ["query", "find", "--kind", "CST", "--limit", "300", "--session", sid]
+    with client:
+        client.sendall(_frame({"args": find}))
+        time.sleep(0.4)  # hold off reading while the reply is ready
+        reply = _read_reply(client)
+    worker.join(5)
+    server_end.close()
+    assert reply["exit_code"] == 0
+    rec = _lines(log)[-1]
+    assert rec["op"] == "query find"
+    assert rec["bytes_out"] > 32 * 1024
+    assert rec["send_ms"] >= 200
+    assert rec["queue_wait_ms"] < 200
+
+
+def test_wire_keys_on_protocol_errors(served, monkeypatch):
+    """A read body has recv_ms even when it is refused; a refused header has none."""
+    port, log = served
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((5).to_bytes(4, "big") + b"{oops")
+        assert _read_reply(sock)["exit_code"] != 0
+    monkeypatch.setenv("MEMNET_SERVE_MAX_FRAME_BYTES", "64")
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((1000).to_bytes(4, "big"))
+        assert _read_reply(sock)["exit_code"] != 0
+    time.sleep(0.2)
+    bad, big = _lines(log)[-2:]
+    assert bad["bytes_in"] == 5 and isinstance(bad["recv_ms"], float)
+    assert big["recv_ms"] is None  # body never read
+    assert bad["send_ms"] >= 0 and big["send_ms"] >= 0

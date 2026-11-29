@@ -51,6 +51,8 @@ class RequestTrace:
     seq: int = 1
     received_ms: int = 0
     t_recv: float = 0.0
+    t_frame: float | None = None
+    send_s: float | None = None
     t_work: float | None = None
     t_done: float = 0.0
     finished_ms: int = 0
@@ -87,8 +89,12 @@ def active() -> bool:
 
 
 def mark_received(trace: RequestTrace, body_bytes: int) -> None:
-    """Frame fully read: the clock for queue wait starts here."""
+    """Frame fully read: the clock for queue wait starts here.
+
+    The clock set by ``begin`` (header read start) is kept as ``t_frame`` for ``recv_ms``.
+    """
     trace.bytes_in = body_bytes
+    trace.t_frame = trace.t_recv
     trace.received_ms = _now_ms()
     trace.t_recv = time.perf_counter()
 
@@ -105,6 +111,11 @@ def mark_lock_acquired() -> None:
     trace = _current.get()
     if trace is not None:
         trace.t_work = time.perf_counter()
+
+
+def add_send_time(trace: RequestTrace, seconds: float) -> None:
+    """Add one reply ``sendall`` duration (summed if the handler sent twice)."""
+    trace.send_s = (trace.send_s or 0.0) + max(0.0, seconds)
 
 
 def describe_payload(trace: RequestTrace, payload: dict[str, Any]) -> None:
@@ -209,6 +220,10 @@ def to_line(trace: RequestTrace) -> str:
         "outcome": trace.outcome,
         "conn_id": trace.conn_id,
         "seq": trace.seq,
+        "recv_ms": (
+            None if trace.t_frame is None else round((trace.t_recv - trace.t_frame) * 1000, 1)
+        ),
+        "send_ms": None if trace.send_s is None else round(trace.send_s * 1000, 1),
     }
     return json.dumps(rec, separators=(",", ":"))
 
