@@ -19,6 +19,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 ### Changed
 
 - **Bare `$name` parameters are refused** — a `$ident` in a property map, SET, or WHERE (including `typed_walk` / `query typed-walk --where`) is `@ERR: parameter_unsupported` and writes nothing. Before this cut the same text was stored as the literal `"$name"`. Quoted `'$name'` is still a string. Mixed versions: a 0.20.8-era client sending `$name` to a newer server gets a clean `@ERR` and nothing is written; existing rows that hold literal `"$name"` text still load, match when quoted, patch, and round-trip. MN-REQ-09.2.
+- **Faster session save** — no change to replies, ids or files. Save used to emit every record line a second time just to count the session byte budget (MN-REQ-14.11); it now counts the lines it has already written. The check still runs after the reload check, against the same cap (`MEMNET_MAX_SESSION_BYTES`), and a refusal is the same `limit_exceeded` `session_bytes|<n>/<max>` with the same number. Checkpoint, upgrade, expire-save and cap-eviction saves get the same speed-up. Measured on synthetic sessions (median of 7 interleaved runs, base vs this change): `session save` 35k rows 1.03 → 0.75 s, 351k rows 12.5 → 8.8 s; saved files are byte-identical.
 
 ## [0.20.8] - 2026-11-27
 
