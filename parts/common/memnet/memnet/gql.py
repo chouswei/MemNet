@@ -1374,19 +1374,43 @@ def _needs_graphglot(stmt: str) -> bool:
 
 
 # GraphGlot accepts or rejects a statement by its shape, not by the text inside a
-# simple string literal. A bulk upload is thousands of lines of a few shapes, and
-# GraphGlot costs ~4-17 ms a line, so a passed shape is remembered. Only plain
-# single-quoted literals are folded; anything with escapes, double quotes,
-# backticks or comments is parsed in full every time. Failures are never cached.
-_SIMPLE_LITERAL = re.compile(r"'[A-Za-z0-9_ .:/-]*'")
-_SHAPE_UNSAFE = re.compile(r"""["`\\']|//|/\*|--|\n|\r""")
+# string literal: its lexer keeps the text as the token value and nothing checks
+# it. A bulk upload is thousands of lines of a few shapes, and GraphGlot costs
+# ~3-8 ms a line, so a passed shape is remembered. Failures are never cached.
+#
+# A literal is folded only where our boundaries match GraphGlot's lexer (neo4j
+# dialect: quotes ' and ", escapes ' doubling and backslash, comments // /* {#):
+# - no backslash anywhere and no line break in the literal;
+# - not doubled ('a''b'), not glued to a prefix (x'..', n'..', @'..');
+# - a double-quoted literal must not hold ' before u/U: GraphGlot reads that as
+#   a unicode escape;
+# - outside literals: no stray quote, backtick, # or comment start.
+# Anything else is parsed in full every time.
+_FOLD_LITERAL = re.compile(r"'[^'\\\r\n]*'|\"[^\"\\\r\n]*\"")
+_FOLD_SINGLE = re.compile(r"'[^'\\\r\n]*'")
+_SHAPE_UNSAFE = re.compile(r"""["`\\'#]|//|/\*|--|\n|\r""")
+_SHAPE_GLUED = re.compile(r"(['\"])(?:_\1\1|(?<=[\w@]['\"])_)")
 _ACCEPTED_SHAPES: set[str] = set()
 _ACCEPTED_SHAPES_MAX = 512
 
 
+def _fold_literal(m: re.Match[str]) -> str:
+    text = m.group(0)
+    if text[0] == "'":
+        return "'_'"
+    if "'u" in text or "'U" in text:
+        return "\\"  # unsafe marker: no fold, parse in full
+    return '"_"'
+
+
 def _accepted_shape(s: str) -> str | None:
-    shape = _SIMPLE_LITERAL.sub("'_'", s)
-    if _SHAPE_UNSAFE.search(shape.replace("'_'", "")):
+    if '"' in s:
+        shape = _FOLD_LITERAL.sub(_fold_literal, s)
+    else:  # same result without a Python call per literal
+        shape = _FOLD_SINGLE.sub("'_'", s)
+    if _SHAPE_UNSAFE.search(shape.replace("'_'", "").replace('"_"', "")):
+        return None
+    if _SHAPE_GLUED.search(shape):
         return None
     return shape
 
