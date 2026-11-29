@@ -91,6 +91,60 @@ def classify_batch(lines: list[str]) -> str:
     )
 
 
+class _PendingIndex:
+    """Same-batch rows (``pending``) indexed for relationship-end lookups.
+
+    A batch of k lines resolves up to 2k ends; scanning ``pending`` per end was
+    O(k^2). Lookups here give the same rows in the same (batch) order as the
+    scan they replace, in O(hits). Built once the batch's rows are final; it
+    reads each row's fields at build time.
+    """
+
+    def __init__(self, rows: list[Record]) -> None:
+        self.rows = rows
+        self._nodes = [r for r in rows if r.tag != "EDG"]
+        self.hids = {r.hid for r in rows}
+        self._by_tag: dict[str, list[Record]] | None = None
+        self._by_prop: dict[str, dict[str, list[Record]]] = {}
+        # First row (batch order) whose hid or id equals the token.
+        self._token: dict[str | None, Record] = {}
+        for r in rows:
+            self._token.setdefault(r.hid, r)
+            self._token.setdefault(r.fields.get("id"), r)
+
+    def by_token(self, token: str) -> Record | None:
+        return self._token.get(token)
+
+    def _prop_rows(self, key: str, val: str) -> list[Record]:
+        idx = self._by_prop.get(key)
+        if idx is None:
+            idx = {}
+            for r in self._nodes:
+                idx.setdefault(str(r.fields.get(key, "")), []).append(r)
+            self._by_prop[key] = idx
+        return idx.get(val, [])
+
+    def match(self, tag_u: str | None, want: dict[str, str]) -> list[Record]:
+        """Non-EDG rows with tag ``tag_u`` (case-folded) and every ``want`` property."""
+        if want:
+            key = "id" if "id" in want else next(iter(want))
+            cands = self._prop_rows(key, want[key])
+        elif tag_u:
+            if self._by_tag is None:
+                self._by_tag = {}
+                for r in self._nodes:
+                    self._by_tag.setdefault(r.tag.upper(), []).append(r)
+            cands = self._by_tag.get(tag_u, [])
+        else:
+            cands = self._nodes
+        return [
+            r
+            for r in cands
+            if (not tag_u or r.tag.upper() == tag_u)
+            and all(str(r.fields.get(k, "")) == v for k, v in want.items())
+        ]
+
+
 @dataclass
 class MutateResult:
     records: list[Record] = field(default_factory=list)
@@ -509,6 +563,8 @@ class MutateGate:
                     it.edge_id = edge_alloc.mint("E")
             for rec in id_less_patch:
                 rec.fields["id"] = edge_alloc.mint("E")
+        # pending is final here (ids minted above): index it once, not per end.
+        pending_ix = _PendingIndex(pending)
         for it in deferred_edges:
             for f in it.fields:
                 if f.op in ("+=", "-="):
@@ -517,8 +573,8 @@ class MutateGate:
                         f"{f.key}{f.op} illegal on create; use =",
                         example=f"{f.key}={f.value}",
                     )
-            it.frm = self._resolve_end(it.frm, it.frm_label, it.frm_props, pending=pending)
-            it.to = self._resolve_end(it.to, it.to_label, it.to_props, pending=pending)
+            it.frm = self._resolve_end(it.frm, it.frm_label, it.frm_props, pending=pending_ix)
+            it.to = self._resolve_end(it.to, it.to_label, it.to_props, pending=pending_ix)
             rec = self._item_to_record(it)
             records.append(rec)
             ack_items.append(it)
@@ -854,14 +910,15 @@ class MutateGate:
         label: str,
         props: dict[str, str],
         *,
-        pending: list[Record] | None = None,
+        pending: list[Record] | _PendingIndex | None = None,
     ) -> str:
         store = self.ss.store
+        if not isinstance(pending, _PendingIndex):
+            pending = _PendingIndex(pending or [])
         want = {k: str(v) for k, v in (props or {}).items() if str(v) != ""}
         if label or want:
             hits = self._match_nodes_with_pending(tag=label or None, props=want, pending=pending)
-            pending_set = {r.hid for r in (pending or [])}
-            pending_hits = [h for h in hits if h.hid in pending_set]
+            pending_hits = [h for h in hits if h.hid in pending.hids]
             # Same-batch CREATE wins for wiring; not absorb of historical twins.
             if len(pending_hits) == 1:
                 return pending_hits[0].hid
@@ -880,9 +937,9 @@ class MutateGate:
         rec = store.resolve_one(token)
         if rec is not None:
             return rec.hid
-        for row in pending or []:
-            if row.hid == token or row.fields.get("id") == token:
-                return row.hid
+        row = pending.by_token(token)
+        if row is not None:
+            return row.hid
         raise MemNetError(
             "not_found",
             f"relationship end {token!r} unmatched (labels+properties)",
@@ -893,18 +950,15 @@ class MutateGate:
         *,
         tag: str | None,
         props: dict[str, str],
-        pending: list[Record] | None,
+        pending: list[Record] | _PendingIndex | None,
     ) -> list[Record]:
         hits = list(self.ss.store.match_nodes(tag=tag, props=props))
         seen = {r.hid for r in hits}
-        tag_u = tag.upper() if tag else None
         want = {k: str(v) for k, v in (props or {}).items() if v is not None}
-        for rec in pending or []:
-            if rec.tag == "EDG" or rec.hid in seen:
-                continue
-            if tag_u and rec.tag.upper() != tag_u:
-                continue
-            if all(str(rec.fields.get(k, "")) == val for k, val in want.items()):
+        if not isinstance(pending, _PendingIndex):
+            pending = _PendingIndex(pending or [])
+        for rec in pending.match(tag.upper() if tag else None, want):
+            if rec.hid not in seen:
                 hits.append(rec)
                 seen.add(rec.hid)
         hits.sort(key=lambda r: r.hid)
