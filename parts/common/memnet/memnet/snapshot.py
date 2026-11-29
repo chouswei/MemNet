@@ -391,6 +391,21 @@ def refuse_session_budget(ss: SessionStore) -> None:
     _refuse_session_bytes(ss, _snapshot_nicks(ss), emit_map, total, budget)
 
 
+def _refuse_emitted_budget(schema_lines: list[str], rec_lines: list[str], budget: int) -> None:
+    """:func:`refuse_session_budget` on lines save has already emitted.
+
+    Same sum and message: every SCHEMA line, then record lines in write order up to
+    and including the first one that takes the total over the budget.
+    """
+    total = sum(len(line.encode("utf-8")) for line in schema_lines)
+    for line in rec_lines:
+        total += len(line.encode("utf-8"))
+        if total > budget:
+            break
+    if total > budget:
+        raise MemNetError("limit_exceeded", f"session_bytes|{total}/{budget}")
+
+
 def refuse_snapshot_text_budget(map_lines: list[str], rec_lines: list[str], caps: Caps) -> None:
     """Load: refuse a snapshot whose stored SCHEMA + record lines exceed the budget."""
     budget = caps.max_session_bytes
@@ -688,7 +703,9 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
     rec_lines, hid_to_nick, emit_map = _emit_record_lines(ss)
     text = _format_snapshot(ss, rec_lines, emit_map)
     _verify_emitted_snapshot(ss, text, hid_to_nick, emit_map)
-    refuse_session_budget(ss)  # MN-REQ-14.11: a file over budget would not reload
+    # MN-REQ-14.11: a file over budget would not reload. Same check as
+    # refuse_session_budget, counted on the lines already emitted above.
+    _refuse_emitted_budget(tag_map_to_lines(emit_map), rec_lines, ss.caps.max_session_bytes)
     dest = Path(path)
     try:
         backup_v1_before_v2(dest)

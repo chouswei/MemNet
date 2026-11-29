@@ -664,7 +664,8 @@ package MemNetImplementation {
            MEMNET_MAX_SESSION_BYTES, default 163,840,000 (escaped
            snapshot line bytes); refusal limit_exceeded|session_bytes.
       14.11 bypass paths: bypass_caps.py (checkpoint, verify, rollback) used by
-           import_absorb.py, cli.py delete and housekeep.py prune; snapshot.py refuse_session_budget (save) and
+           import_absorb.py, cli.py delete and housekeep.py prune; snapshot.py refuse_session_budget (save; write_snapshot runs
+           the same check on its emitted lines, _refuse_emitted_budget) and
            refuse_snapshot_text_budget (load).
       14.12 incremental budget check: session_bytes.py (SessionBytes ledger,
            incremental_total, full_recount_total, check_budget) with a
