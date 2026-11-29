@@ -478,6 +478,41 @@ package MemNetConnections {
     attribute storageRole : String = "file_snapshot";
   }
 
+  item def LivePersistManifest {
+    doc /*
+      Planned (MN-REQ-06.20, stage 1). Engine-owned
+      <live>/<sid>/MANIFEST.json written by the PersistWorker:
+      {manifest_format:1, session_id, serve_version, gen, base {file
+      "base.<G>.snap", sha256, rows, edges, bytes}, updated (UTC Z)}, or
+      "skipped":"oversize" with no base. The named base is a
+      SessionSnapshotBlob byte-identical to write_snapshot (format 2).
+      Files not named by it are deleted on recovery. Mode 0600,
+      atomic (tmp, fsync, rename, fsync dir). Not a user file.
+    */
+    attribute manifestFormat : Integer = 1;
+    attribute fileName : String = "MANIFEST.json";
+    attribute baseFilePattern : String = "base.<G>.snap";
+    attribute fileMode : String = "0600";
+    attribute implemented : Boolean = false;
+  }
+
+  item def LivePersistState {
+    doc /*
+      Planned (MN-REQ-06.20, stage 1). <live>/STATE.json:
+      {state_format:1, serve_version, started, heartbeat, complete}.
+      complete=false at worker start; heartbeat each tick, at most every
+      5 s; complete=true after the first pass in which every registered
+      session (except oversize or unsafe) has a current MANIFEST. Restart
+      restore treats live as authoritative only when complete=true and
+      the heartbeat is at or after the newest valid set (MN-REQ-06.17).
+    */
+    attribute stateFormat : Integer = 1;
+    attribute fileName : String = "STATE.json";
+    attribute heartbeatMaxS : Integer = 5;
+    attribute fileMode : String = "0600";
+    attribute implemented : Boolean = false;
+  }
+
   item def PinMapProjection {
     doc /*
       Selective Node|Edge pin map into/out of SysML, codebase, PCBA

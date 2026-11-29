@@ -1484,6 +1484,13 @@ package MemNet {
     attribute preservesHouse : Boolean = true;
     attribute retiresAfterCleanRestore : Boolean = true;
     attribute statUpgradeRestore : String = "upgrade_restore";
+    // Live candidate (MN-REQ-06.17 (13), MN-REQ-06.20): planned for PR 4.
+    attribute liveCandidatePlanned : Boolean = true;
+    attribute liveCandidateImplemented : Boolean = false;
+    attribute liveIgnoredWhenOff : Boolean = true;
+    attribute closedSessionsReturnFromLive : Boolean = false;
+    attribute invalidLiveDirDeleted : Boolean = false;
+    attribute statRestoreLive : String = "restore_live";
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_14_SafeServeUpgrade;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_9_SnapshotLosslessRoundTrip;
@@ -1569,6 +1576,73 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_19_RestartSafeTransport;
   }
 
+  part def PersistWorker {
+    doc /*
+      Incremental live persist, stage 1 (MN-REQ-06.20). Specified, not
+      yet implemented (implemented=false; worker PR 3, restore from live
+      PR 4). MEMNET_PERSIST off (default) | full; off is zero change (no
+      thread, no files, no SIGTERM handler; restore ignores the live
+      dir). When full: one in-process daemon thread memnet-persist in
+      serve and the local IPC gateway, started after start-up restore.
+      Each tick it captures a dirty session's copy-on-write
+      FrozenSessionView under the session lock only (try-acquire; after
+      5 misses one blocking acquire, 2 s timeout), then emits, runs the
+      unchanged full verify guard and the budget check, and writes
+      <live>/<sid>/base.<G>.snap (byte-identical to write_snapshot) and
+      MANIFEST.json off the lock: tmp, fsync, rename, fsync dir; 0600
+      files, 0700 dirs. Ack = applied in RAM. Over fullMaxRowsDefault
+      rows: MANIFEST "skipped":"oversize", no base. Close, expire drop
+      or evict deletes <live>/<sid>. OSError or snapshot_unsaveable keeps
+      the previous files and RAM, backs off 1 s to 60 s and keeps
+      accepting writes. SIGTERM / SIGINT: quiesce, drain, flush_all,
+      STATE heartbeat, shutdown. Stage 2 (delta log, compaction) is
+      planned, not approved, and not modelled here.
+    */
+    attribute implemented : Boolean = false;
+    attribute noSemVerBump : Boolean = true;
+    attribute modeEnv : String = "MEMNET_PERSIST";
+    attribute defaultMode : String = "off";
+    attribute allowedModes : String = "off|full";
+    attribute dirEnv : String = "MEMNET_PERSIST_DIR";
+    attribute liveDirDefault : String = "<MEMNET_STATE_DIR>/live";
+    attribute intervalMsEnv : String = "MEMNET_PERSIST_INTERVAL_MS";
+    attribute intervalMsDefault : Integer = 1000;
+    attribute metaSecondsEnv : String = "MEMNET_PERSIST_META_S";
+    attribute metaSecondsDefault : Integer = 60;
+    attribute fullMaxRowsEnv : String = "MEMNET_PERSIST_FULL_MAX_ROWS";
+    attribute fullMaxRowsDefault : Integer = 20000;
+    attribute threadName : String = "memnet-persist";
+    attribute inProcessThread : Boolean = true;
+    attribute sessionLockOnlyForCapture : Boolean = true;
+    attribute lockHeldDuringEmitOrIo : Boolean = false;
+    attribute captureTryMisses : Integer = 5;
+    attribute captureBlockingTimeoutS : Real = 2.0;
+    attribute baseByteIdenticalToSave : Boolean = true;
+    attribute fullVerifyGuard : Boolean = true;
+    attribute ackBeforePersist : Boolean = true;
+    attribute drainFlushOnSigterm : Boolean = true;
+    attribute offIsZeroChange : Boolean = true;
+    attribute fileMode : String = "0600";
+    attribute dirMode : String = "0700";
+    attribute atomicWrite : Boolean = true;
+    attribute deletesLiveDirOnSessionRemoval : Boolean = true;
+    attribute blocksSessionRemoval : Boolean = false;
+    attribute keepAcceptingOnPersistFailure : Boolean = true;
+    attribute backoffMinS : Real = 1.0;
+    attribute backoffMaxS : Real = 60.0;
+    attribute lagWarnS : Integer = 10;
+    attribute lagAlertS : Integer = 60;
+    attribute watchdogRestartsThread : Boolean = true;
+    attribute logsSessionIds : Boolean = false;
+    attribute warnOversize : String = "persist_oversize";
+    attribute statPersist : String = "persist";
+    attribute statPersistFlush : String = "persist_flush";
+    attribute statPersistHealth : String = "persist_health";
+    attribute deltaLogApproved : Boolean = false;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+  }
+
   part def TcpServeBridge {
     doc /*
       Migration / multi-process fallback: length-prefixed JSON over TCP
@@ -1580,6 +1654,7 @@ package MemNet {
       safeUpgrade = MN-REQ-06.14 drain, manifest, and startup restore.
       serveCheckpoint = MN-REQ-06.15 per-session checkpoint; no drain.
       clientRetry = MN-REQ-06.19 client pause through restart or drain.
+      persistWorker = MN-REQ-06.20 live persist (planned; off by default).
       Many mn_* sessions in one registry. Not a projectId map.
       Not a second graph. Admin report MUST NOT emit those mn_* ids.
     */
@@ -1592,6 +1667,7 @@ package MemNet {
     part safeUpgrade : SafeServeUpgrade;
     part serveCheckpoint : ServeCheckpoint;
     part clientRetry : ServeClientRetry;
+    part persistWorker : PersistWorker;
     attribute host : String = "127.0.0.1";
     attribute listenPort : Integer = 18765;
     attribute requestOutputIsolated : Boolean = true;

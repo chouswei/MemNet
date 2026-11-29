@@ -67,6 +67,13 @@ Multitask MUST for this product. Index: [`operations/README.md`](operations/READ
 | [`operations/backup.md`](operations/backup.md) | Hourly checkpoint of loaded sessions, restic to R2, weekly restore check (MN-REQ-06.15) |
 | [`operations/one-session-per-document.md`](operations/one-session-per-document.md) | One MemNet session per document over loopback serve (no MCP front) |
 
+## Design notes — `design/`
+
+| Doc | Role |
+|-----|------|
+| [`design/serve-concurrency.md`](design/serve-concurrency.md) | Serve concurrency under desk load (proposal; nothing built) |
+| [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; specified, not yet implemented; stage 2 delta log planned, not approved) |
+
 Product skill: [`.cursor/skills/memnet-reference/`](../.cursor/skills/memnet-reference/). SysML trail: MN-REQ-12 → [`sysml-models/outputs/multitask-case-study.md`](../sysml-models/outputs/multitask-case-study.md).
 
 ---

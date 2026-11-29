@@ -68,6 +68,11 @@
   refuse, reset before send and serve_draining; READ only after
   send; write never replayed. Runtime:
   tests/test_serve_restart_retry.py, tests/test_mcp_http.py.
+  Incremental live persist (MN-VER-06-S18..S22, PLANNED, model-level
+  only): MN-REQ-06.20 stage 1 PersistWorker; S18 frozen view byte-exact
+  (PR 1); S19 crash recovery, S20 drain on stop, S21 failure keeps RAM
+  (PR 3); S22 restore from live (PR 4, MN-REQ-06.17 (13)). Stage 2
+  delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
   counted as verified):
@@ -1927,6 +1932,149 @@ package MemNetVerification {
     }
   }
 
+  // ----- MN-REQ-06.20 incremental live persist, stage 1 (planned) -----
+  // PLANNED: no runtime test yet; model-level trace only. Proof names are
+  // the plan's (docs/design/incremental-persist.md; T-ids from the design
+  // plan section 5). Each def turns to implemented when its PR lands.
+
+  verification def MN_VER_06_S18_FrozenViewByteExact {
+    doc /*
+      MN-REQ-06.20 (PLANNED, PR 1) — the copy-on-write FrozenSessionView
+      taken under the session lock emits bytes identical to
+      write_snapshot of the live session at capture time, and later
+      in-place edits of the live store (rename_id, endpoint retarget,
+      set-limits, ACL grant) do not change the frozen emit. Proof: T1
+      differential byte-exact (random operation scripts; also the
+      synthetic s1k, s10k, s100k corpora: load then save body sha256
+      unchanged), plus the I1 order test (capture order equals
+      write_order). MN-REQ-01.9 contract unchanged.
+    */
+    attribute verificationId : String = "MN-VER-06-S18";
+
+    subject worker : PersistWorker;
+
+    objective frozenViewByteExact {
+      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.baseByteIdenticalToSave == true
+          and worker.sessionLockOnlyForCapture == true
+          and worker.lockHeldDuringEmitOrIo == false
+      }
+    }
+  }
+
+  verification def MN_VER_06_S19_PersistCrashRecovery {
+    doc /*
+      MN-REQ-06.20 (PLANNED, PR 3) — a crash at every step of a save
+      (after base tmp write, after base rename, after MANIFEST tmp, after
+      MANIFEST rename, before cleanup) recovers to the previous or the
+      new generation, never a torn one; files not named by MANIFEST are
+      deleted; a second recovery is a no-op. Base files are 0600 in 0700
+      dirs. Proof: T4 crash injection through a PersistIO seam, T2
+      idempotency, T6 corruption (sha mismatch, garbage MANIFEST fails
+      closed for that sid), T10 old-version compatibility (the 0.20.8
+      wheel loads base.<G>.snap as a normal v2 save).
+    */
+    attribute verificationId : String = "MN-VER-06-S19";
+
+    subject worker : PersistWorker;
+
+    objective persistCrashRecovery {
+      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.atomicWrite == true
+          and worker.fileMode == "0600"
+          and worker.dirMode == "0700"
+          and worker.offIsZeroChange == true
+      }
+    }
+  }
+
+  verification def MN_VER_06_S20_PersistDrainOnStop {
+    doc /*
+      MN-REQ-06.20 (PLANNED, PR 3) — with MEMNET_PERSIST=full, SIGTERM
+      during client load: new requests get serve_draining|retry_after_s,
+      in-flight requests finish within MEMNET_UPGRADE_DRAIN_WAIT_S,
+      flush_all writes every dirty session, exit 0, and no acked write
+      is lost on the next start. A second signal exits at once. With off
+      no handler is installed (behaviour unchanged). Proof: T9 drain.
+    */
+    attribute verificationId : String = "MN-VER-06-S20";
+
+    subject worker : PersistWorker;
+
+    objective persistDrainOnStop {
+      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.drainFlushOnSigterm == true
+          and worker.ackBeforePersist == true
+          and worker.offIsZeroChange == true
+      }
+    }
+  }
+
+  verification def MN_VER_06_S21_PersistFailureKeepsRam {
+    doc /*
+      MN-REQ-06.20 (PLANNED, PR 3) — ENOSPC or EIO on a live write, or
+      snapshot_unsaveable from the verify guard, keeps the previous
+      files, removes tmp, reports persist_failed in @STAT:
+      persist_health, backs off 1 s to 60 s, and every write keeps being
+      accepted with RAM authoritative; recovery after space frees.
+      Oversize sessions get MANIFEST "skipped":"oversize". Close, expire
+      drop and evict delete <live>/<sid> and are never blocked by the
+      worker. Proof: T7 disk full (small tmpfs), T8 concurrency (no
+      deadlock; the worker never holds two session locks).
+    */
+    attribute verificationId : String = "MN-VER-06-S21";
+
+    subject worker : PersistWorker;
+
+    objective persistFailureKeepsRam {
+      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.keepAcceptingOnPersistFailure == true
+          and worker.deletesLiveDirOnSessionRemoval == true
+          and worker.blocksSessionRemoval == false
+          and worker.fullMaxRowsDefault == 20000
+      }
+    }
+  }
+
+  verification def MN_VER_06_S22_RestoreFromLive {
+    doc /*
+      MN-REQ-06.17 (13) and MN-REQ-06.20 (PLANNED, PR 4) — with
+      MEMNET_PERSIST=full and a complete live dir newer than the newest
+      set, restart restores every valid live sid and no sid absent from
+      live (a session closed after the last checkpoint stays closed);
+      oversize sids come from their set row; an invalid sid dir is
+      renamed .failed.<stamp> and falls back with @WARN:
+      restore_fallback|live|<code>; a live dir older than the chosen set
+      is renamed .stale.<stamp>; @STAT: restore_live|ok|n|fallback|m|stale|k.
+      With off, restore is exactly MN-VER-06-S15. Proof: T6 corruption
+      fallback, T4 recovery at start, real-process restart test.
+    */
+    attribute verificationId : String = "MN-VER-06-S22";
+
+    subject upgrade : SafeServeUpgrade;
+    subject worker : PersistWorker;
+
+    objective restoreFromLive {
+      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      verify requirement restartRestoreNewestSetReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet;
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        upgrade.liveCandidatePlanned == true
+          and upgrade.liveIgnoredWhenOff == true
+          and upgrade.closedSessionsReturnFromLive == false
+          and upgrade.invalidLiveDirDeleted == false
+      }
+    }
+  }
+
   verification def MN_VER_06_S14_SnapshotAcl {
     doc /*
       MN-REQ-06.16 — the session ACL persists in the snapshot as one
@@ -3581,6 +3729,16 @@ package MemNetVerification {
     : MN_VER_06_S15_RestartRestoreNewestSet;
   verification mcpExtraFailFastVerify
     : MN_VER_06_S16_McpExtraFailFast;
+  verification frozenViewByteExactVerify
+    : MN_VER_06_S18_FrozenViewByteExact;
+  verification persistCrashRecoveryVerify
+    : MN_VER_06_S19_PersistCrashRecovery;
+  verification persistDrainOnStopVerify
+    : MN_VER_06_S20_PersistDrainOnStop;
+  verification persistFailureKeepsRamVerify
+    : MN_VER_06_S21_PersistFailureKeepsRam;
+  verification restoreFromLiveVerify
+    : MN_VER_06_S22_RestoreFromLive;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify

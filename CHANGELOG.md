@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Added
+
+- **Incremental live persist, stage 1: model and design note only** (MN-REQ-06.20) — no runtime change. The SysML model now specifies an opt-in persist worker (`MEMNET_PERSIST=off|full`, default `off`, which changes nothing): when `full`, a `memnet-persist` thread keeps a byte-identical full snapshot of each session of up to 20,000 rows under `<MEMNET_STATE_DIR>/live`, taking the session lock only to capture a copy-on-write view and writing off the lock (0600 files, atomic), with a graceful SIGTERM drain and `@STAT: persist` lines in admin `serve_status`. Replies still mean "applied in RAM". Restart restore from the live dir is added to MN-REQ-06.17 as planned; MN-REQ-06.15 checkpoint and the snapshot format are unchanged. New `PersistWorker` part, planned `PersistMod` (`memnet/persist.py`, not built), `SessionPersistState`, and planned verifications MN-VER-06-S18 to S22; design note `docs/design/incremental-persist.md`. A delta log and compaction (stage 2) are planned and not approved.
+
 ## [0.20.9] - 2026-11-29
 
 ### Breaking

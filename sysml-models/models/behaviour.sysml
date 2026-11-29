@@ -128,6 +128,22 @@ package MemNetBehaviour {
   attribute def EvSettleRecycle {
     doc /* housekeep settle / mark recyclable / prune. */
   }
+  attribute def EvPersistTick {
+    doc /*
+      MN-REQ-06.20 (planned): a persist worker tick finds the session
+      dirty (change_count or header fingerprint moved; meta-only after
+      META_S; never persisted) and takes the session lock.
+    */
+  }
+  attribute def EvPersistSaved {
+    doc /* MN-REQ-06.20 (planned): base and MANIFEST renamed and dir fsynced. */
+  }
+  attribute def EvPersistFailed {
+    doc /* MN-REQ-06.20 (planned): OSError or snapshot_unsaveable; previous files kept. */
+  }
+  attribute def EvPersistOversize {
+    doc /* MN-REQ-06.20 (planned): rows over MEMNET_PERSIST_FULL_MAX_ROWS. */
+  }
   attribute def EvError {
     doc /* Hard @ERR; command aborts without necessarily closing session. */
   }
@@ -1838,6 +1854,18 @@ package MemNetBehaviour {
     action fallback {
       doc /* First valid set wins; @WARN: restore_fallback per newer rejected set; none valid exits 3. */
     }
+    action liveCandidate {
+      doc /*
+        Planned (MN-REQ-06.17 (13), MN-REQ-06.20; PR 4; not yet
+        implemented). Skipped when MEMNET_PERSIST=off. Live
+        authoritative (STATE.json complete=true, heartbeat at or after
+        the newest valid set): restore each valid <sid> MANIFEST, never
+        a sid absent from live; oversize from its set row. Else per
+        session: live updated at or after the set timestamp overrides
+        that sid's row; older dirs renamed <sid>.stale.<stamp>. Invalid
+        dir renamed <sid>.failed.<stamp>, @WARN: restore_fallback|live|<code>.
+      */
+    }
     action load {
       doc /* keep_id, preserve_clocks; per-session failure exits 3, no fallback. */
     }
@@ -1847,12 +1875,128 @@ package MemNetBehaviour {
     first candidates then preflight;
     first preflight then order;
     first order then fallback;
-    first fallback then load;
+    first fallback then liveCandidate;
+    first liveCandidate then load;
     first load then reportRestore;
   }
 
   // Serve start-up performs this choice once per start (SafeUpgradeMod).
   action serveStartRestore : RestartRestoreChoice;
+
+  state def SessionPersistState {
+    doc /*
+      Planned (MN-REQ-06.20, stage 1; not yet implemented; worker PR 3).
+      One registered session as seen by the PersistWorker when
+      MEMNET_PERSIST=full. With off there is no worker and no state.
+      A reply never waits on this machine (ack = applied in RAM). The
+      session lock is held in capturing only; saving runs off the lock.
+    */
+    entry;
+    then dirty;
+
+    state clean {
+      doc /* MANIFEST names a base equal to the last captured view. */
+    }
+    transition clean_to_dirty
+      first clean
+      accept EvMutateGraph
+      then dirty;
+    transition clean_to_dirty_limits
+      first clean
+      accept EvSetLimits
+      then dirty;
+    transition clean_to_removed
+      first clean
+      accept EvCloseOrExpire
+      then removed;
+
+    state dirty {
+      doc /*
+        change_count or header fingerprint differs from the last persist,
+        a meta-only change is at least META_S old, or never persisted.
+      */
+    }
+    transition dirty_to_capturing
+      first dirty
+      accept EvPersistTick
+      then capturing;
+    transition dirty_to_removed
+      first dirty
+      accept EvCloseOrExpire
+      then removed;
+
+    state capturing {
+      doc /*
+        Under entry.lock only: copy-on-write FrozenSessionView and
+        fingerprints (try-acquire; after 5 misses one blocking acquire,
+        2 s timeout). Then the lock is released.
+      */
+    }
+    transition capturing_to_saving
+      first capturing
+      then saving;
+    transition capturing_to_oversize
+      first capturing
+      accept EvPersistOversize
+      then oversize;
+
+    state saving {
+      doc /*
+        Off the lock: emit, full verify guard, budget check, then
+        base.<G>.snap and MANIFEST.json by tmp, fsync, rename, fsync dir.
+      */
+    }
+    transition saving_to_clean
+      first saving
+      accept EvPersistSaved
+      then clean;
+    transition saving_to_failed
+      first saving
+      accept EvPersistFailed
+      then failed;
+    transition saving_to_removed
+      first saving
+      accept EvCloseOrExpire
+      then removed;
+
+    state failed {
+      doc /*
+        persist_failed=<code>; previous files kept, tmp removed; backoff
+        1 s to 60 s; RAM authoritative and writes still accepted.
+      */
+    }
+    transition failed_to_capturing
+      first failed
+      accept EvPersistTick
+      then capturing;
+    transition failed_to_removed
+      first failed
+      accept EvCloseOrExpire
+      then removed;
+
+    state oversize {
+      doc /*
+        Rows over FULL_MAX_ROWS: MANIFEST "skipped":"oversize", no base;
+        @WRN persist_oversize once; checkpoint still covers it.
+      */
+    }
+    transition oversize_to_dirty
+      first oversize
+      accept EvMutateGraph
+      then dirty;
+    transition oversize_to_removed
+      first oversize
+      accept EvCloseOrExpire
+      then removed;
+
+    state removed {
+      doc /*
+        Close, expire drop or evict: <live>/<sid> deleted once the sid is
+        still absent from the registry. Removal is never blocked by the
+        worker.
+      */
+    }
+  }
 
   action def ValueLineCapEnforce {
     doc /*
