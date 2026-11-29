@@ -318,3 +318,20 @@ def test_send_ms_counts_a_blocked_reply_send(served):
     assert rec["bytes_out"] > 32 * 1024
     assert rec["send_ms"] >= 200
     assert rec["queue_wait_ms"] < 200
+
+
+def test_wire_keys_on_protocol_errors(served, monkeypatch):
+    """A read body has recv_ms even when it is refused; a refused header has none."""
+    port, log = served
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((5).to_bytes(4, "big") + b"{oops")
+        assert _read_reply(sock)["exit_code"] != 0
+    monkeypatch.setenv("MEMNET_SERVE_MAX_FRAME_BYTES", "64")
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((1000).to_bytes(4, "big"))
+        assert _read_reply(sock)["exit_code"] != 0
+    time.sleep(0.2)
+    bad, big = _lines(log)[-2:]
+    assert bad["bytes_in"] == 5 and isinstance(bad["recv_ms"], float)
+    assert big["recv_ms"] is None  # body never read
+    assert bad["send_ms"] >= 0 and big["send_ms"] >= 0
