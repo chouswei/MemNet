@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, KeysView
 
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
@@ -855,6 +855,10 @@ class MemStore:
         out.update(f"{p}{n}" for p, n in by_hid._hw.items())
         return out
 
+    def live_nicknames(self) -> KeysView[str]:
+        """Every nickname some stored row is indexed under (no high-water entries)."""
+        return self._by_hid._nick.keys()
+
     def reindex(self, hid: str) -> None:
         """Re-read one row into the indexes after an in-place field edit.
 
@@ -936,6 +940,9 @@ class MemStore:
                 if split is not None:
                     live_max[split[0]] = max(live_max.get(split[0], -1), split[1])
             keys_want.setdefault(rec.tag, Counter()).update(rec.fields.keys())
+        # I1: write_order is the table (first-insert seq) order, hid for hid.
+        if self.write_order != list(dict.keys(by_hid)):
+            problems.append("write_order differs from table order")
         live = set(dict.keys(by_hid))
         if set(by_hid._ix) - live:
             problems.append("index holds rows not in the store")

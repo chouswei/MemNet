@@ -239,6 +239,7 @@ _STORE_NON_MUTATORS = {
     "law_count",
     "match_nickname",
     "nickname_set",
+    "live_nicknames",
     "typed_edges",
     "id_high_water",
     "field_keys_by_tag",
