@@ -373,3 +373,57 @@ def test_same_records_same_iteration_order(memnet_temp, seed):
     assert bulk is True
     assert _state(a, same_hids=True) == _state(b, same_hids=True)
     assert list(a.nickname_set()) == list(b.nickname_set())
+
+
+def test_clean_load_takes_the_bulk_path(memnet_temp, monkeypatch):
+    """Load, restore and checkpoint-verify do not go row by row on a clean file."""
+    calls = []
+    real = MemStore.load_snapshot_rows
+
+    def spy(self, records, *, relations):
+        calls.append(real(self, records, relations=relations))
+        return calls[-1]
+
+    monkeypatch.setattr(MemStore, "load_snapshot_rows", spy)
+    monkeypatch.setattr(MemStore, "upsert", lambda *a, **k: pytest.fail("per-row upsert"))
+    text = _snap(_MIXED + _FORWARD)
+    materialise_snapshot_text(text)
+    load_snapshot_text(text)
+    load_snapshot_text(text, keep_id=True, preserve_clocks=True)
+    assert calls == [True, True, True]
+
+
+def test_direct_records_mixed_keys_and_raw_relations(memnet_temp):
+    """Rows built in code (not parsed): key orders vary per row, relations are raw."""
+    from memnet.models import Record
+
+    def recs():
+        return [
+            Record(tag="DOC", fields={"id": "D1", "title": "a", "body": "b"}),
+            Record(tag="DOC", fields={"body": "b", "id": "D2"}),
+            Record(tag="DOC", fields={"zz": "1", "title": "t", "id": "D3", "extra": "x"}),
+            Record(
+                tag="EDG",
+                fields={"id": "E1", "src": "D1", "relation": "HAS_FACT", "dist": "D2"},
+            ),
+            Record(
+                tag="EDG",
+                fields={"relation": "Contains", "dist": "D3", "src": "D2", "id": ""},
+            ),
+            Record(tag="EDG", fields={"src": "D3", "dist": "D1", "relation": ""}),
+            Record(tag="DOC", fields={"title": "t", "id": "D7"}),
+        ]
+
+    base = recs()
+    rels = {"hasFact", "contains"}
+    tag_map = materialise_snapshot_text(_snap([])).tag_map
+    a, b = MemStore(tag_map, Caps()), MemStore(tag_map, Caps())
+    assert a.load_snapshot_rows(copy.deepcopy(base), relations=set(rels)) is True
+    b._upsert_each(copy.deepcopy(base), set(rels))
+    assert _state(a, same_hids=True) == _state(b, same_hids=True)
+    rows = list(dict.values(a._by_hid))
+    assert [r.fields.get("relation") for r in rows if r.tag == "EDG"] == [
+        "hasFact",
+        "contains",
+        "",
+    ]

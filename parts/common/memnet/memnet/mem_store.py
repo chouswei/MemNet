@@ -569,7 +569,6 @@ class MemStore:
         write_order = self.write_order
         dirty = self._dirty
         key_groups: dict[str, dict[tuple[str, ...], int]] = {}
-        std_memo: dict[str, str] = {}
         split_memo: dict[str, tuple[str, int] | None] = {}
         clock = time.time
         n = by_hid._next_seq
@@ -615,10 +614,8 @@ class MemStore:
                     src_ix.setdefault(src, set()).add(hid)
                 if dist:
                     dist_ix.setdefault(dist, set()).add(hid)
-                raw = fields.get("relation") or ""
-                rel = std_memo.get(raw)
-                if rel is None:
-                    rel = std_memo[raw] = standard_relation(raw)
+                # Already standard: the check pass stored normalize_relation's result.
+                rel = fields.get("relation") or ""
                 eix[hid] = (src or "", dist or "", rel)
                 if src:
                     adj.setdefault((src, rel, "out"), set()).add(hid)
