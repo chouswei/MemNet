@@ -1809,8 +1809,10 @@ package MemNetRequirements {
       requirement def MN_REQ_06_20_IncrementalLivePersist {
         doc /*
           Status: stage 1 specified, not yet implemented. Persist
-          worker in PR 3, restart restore from live in PR 4 (PR 1 adds
-          the copy-on-write FrozenSessionView seam). Stage 2 (delta
+          worker in PR 3, restart restore from live in PR 4. Built so
+          far (PR 1, no behaviour change): the copy-on-write
+          FrozenSessionView seam, snapshot.capture_view and
+          snapshot_text_from_view, which nothing calls yet. Stage 2 (delta
           log, compaction child, durable ack, lazy restore) is planned
           and not approved; nothing below claims it. Design note:
           docs/design/incremental-persist.md.

@@ -1,6 +1,6 @@
 # Incremental live persist, stage 1 (design note, no code yet)
 
-Status: **specified, not yet implemented.** SysML: MN-REQ-06.20 (new), amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml), planned module `PersistMod` (`memnet/persist.py`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, and verifications MN-VER-06-S18 to S22 (all planned). Delivery: PR 1 adds the copy-on-write view seam, PR 3 the worker, PR 4 restart restore from the live dir. **Stage 2** (append-only delta log, compaction child, durable ack, lazy restore) is **planned and not approved**. Nothing in stage 1 depends on it.
+Status: **specified, not yet implemented.** SysML: MN-REQ-06.20 (new), amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml), planned module `PersistMod` (`memnet/persist.py`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, and verifications MN-VER-06-S18 to S22 (all planned). Delivery: PR 1 added the copy-on-write view seam (`snapshot.capture_view` / `snapshot_text_from_view`, no behaviour change, nothing calls it yet), PR 3 the worker, PR 4 restart restore from the live dir. **Stage 2** (append-only delta log, compaction child, durable ack, lazy restore) is **planned and not approved**. Nothing in stage 1 depends on it.
 
 ## Why
 

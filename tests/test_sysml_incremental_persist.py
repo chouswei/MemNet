@@ -129,3 +129,21 @@ def test_behaviour_items_and_verifications():
         assert "PLANNED" in body
         assert "MN_REQ_06_20_IncrementalLivePersist" in body
         assert f": MN_VER_06_{vid}_{name};" in ver
+
+
+def test_frozen_view_seam_is_built_and_named():
+    """PR 1: the seam S18 names exists; the worker it constrains (PR 3) does not yet."""
+    from memnet import snapshot
+
+    assert callable(snapshot.capture_view) and callable(snapshot.snapshot_text_from_view)
+    body = _block(_text("verify.sysml"), "verification def MN_VER_06_S18_FrozenViewByteExact")
+    for name in (
+        "snapshot.capture_view",
+        "tests/test_frozen_view.py",
+        "tests/test_order_invariant.py",
+    ):
+        assert name in body, name
+        if name.startswith("tests/"):
+            assert (ROOT / name).is_file(), name
+    req = _block(_text("requirements.sysml"), "requirement def MN_REQ_06_20_IncrementalLivePersist")
+    assert "snapshot.capture_view" in req and "nothing calls yet" in req

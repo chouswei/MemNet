@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import gc
 import json
 import os
@@ -423,11 +424,144 @@ def refuse_snapshot_text_budget(map_lines: list[str], rec_lines: list[str], caps
             raise MemNetError("limit_exceeded", f"session_bytes|{total}/{budget}")
 
 
-def snapshot_text(ss: SessionStore) -> str:
+def _emit_checked(ss: SessionStore | FrozenSessionView, *, warn: bool, budget: bool) -> str:
+    """The one snapshot emission path: live session or frozen view.
+
+    Optional ``snapshot_schema_drop`` warnings, emit, format, the reload check
+    and, with ``budget``, the process byte budget (MN-REQ-14.11), in that order.
+    """
+    if warn:
+        for msg in snapshot_locator_schema_warnings(ss):
+            emit_wrn("snapshot_schema_drop", msg)
     rec_lines, hid_to_nick, emit_map = _emit_record_lines(ss)
     text = _format_snapshot(ss, rec_lines, emit_map)
     _verify_emitted_snapshot(ss, text, hid_to_nick, emit_map)
+    if budget:
+        # MN-REQ-14.11: a file over budget would not reload. Same check as
+        # refuse_session_budget, counted on the lines already emitted above.
+        _refuse_emitted_budget(tag_map_to_lines(emit_map), rec_lines, ss.caps.max_session_bytes)
     return text
+
+
+def snapshot_text(ss: SessionStore) -> str:
+    return _emit_checked(ss, warn=False, budget=False)
+
+
+class _FrozenRow:
+    """A row as emission reads it: hid, tag and a private copy of the fields."""
+
+    __slots__ = ("hid", "tag", "fields")
+
+    def __init__(self, hid: str, tag: str, fields: dict[str, str]) -> None:
+        self.hid = hid
+        self.tag = tag
+        self.fields = fields
+
+
+class _FrozenStore:
+    """The part of :class:`MemStore` that snapshot emission reads, captured."""
+
+    __slots__ = ("write_order", "_by_hid", "_nicknames", "_high_water", "_rows_non_law")
+
+    def __init__(
+        self,
+        write_order: tuple[str, ...],
+        by_hid: dict[str, _FrozenRow],
+        nicknames: tuple[str, ...],
+        high_water: dict[str, int],
+        rows_non_law: int,
+    ) -> None:
+        self.write_order = write_order
+        self._by_hid = by_hid
+        self._nicknames = nicknames
+        self._high_water = high_water
+        self._rows_non_law = rows_non_law
+
+    def live_nicknames(self) -> tuple[str, ...]:
+        return self._nicknames
+
+    def id_high_water(self) -> dict[str, int]:
+        return dict(self._high_water)
+
+    def row_count_non_law(self) -> int:
+        return self._rows_non_law
+
+
+class FrozenSessionView:
+    """Copy-on-write capture of everything snapshot emission reads from a session.
+
+    Built by :func:`capture_view` under the session lock; emitted by
+    :func:`snapshot_text_from_view` after the lock is released. Nothing here
+    points back into the live session: rows, fields, header and indexes read
+    by emission are copies, so later writes (including in-place edits such as
+    ``rename_id``) do not reach it. Read-only by convention; it has no
+    ``mark_saved`` (a caller that persists marks the live session itself).
+    """
+
+    __slots__ = ("store", "tag_map", "caps", "meta", "acl", "relations")
+
+    def __init__(
+        self,
+        store: _FrozenStore,
+        tag_map: TagMap,
+        caps: Caps,
+        meta: SessionMeta,
+        acl: SessionAcl,
+        relations: frozenset[str],
+    ) -> None:
+        self.store = store
+        self.tag_map = tag_map
+        self.caps = caps
+        self.meta = meta
+        self.acl = acl
+        self.relations = relations
+
+
+def capture_view(ss: SessionStore) -> FrozenSessionView:
+    """Capture ``ss`` for an off-lock save. The caller holds the session lock.
+
+    O(rows): one shallow ``dict`` copy per row (field values are ``str``), in
+    ``write_order``. The cyclic GC is paused for the copy, as on load: every
+    object built here is acyclic and lives until the emit.
+    """
+    store = ss.store
+    by_hid = store._by_hid
+    gc_was_on = gc.isenabled()
+    gc.disable()
+    try:
+        rows: dict[str, _FrozenRow] = {}
+        for rid in store.write_order:
+            rec = by_hid.get(rid)
+            if rec is not None and rid not in rows:
+                rows[rid] = _FrozenRow(rec.hid, rec.tag, dict(rec.fields))
+        frozen = _FrozenStore(
+            tuple(store.write_order),
+            rows,
+            tuple(store.live_nicknames()),
+            store.id_high_water(),
+            store.row_count_non_law(),
+        )
+    finally:
+        if gc_was_on:
+            gc.enable()
+    return FrozenSessionView(
+        frozen,
+        ss.tag_map.model_copy(deep=True),
+        copy.copy(ss.caps),
+        ss.meta.model_copy(),
+        copy.deepcopy(ss.acl),
+        frozenset(ss.relations),
+    )
+
+
+def snapshot_text_from_view(view: FrozenSessionView, *, warn: bool = True) -> str:
+    """The text :func:`write_snapshot` would write for the session at capture time.
+
+    Same checks, order, errors and messages as ``write_snapshot`` (warnings,
+    reload check, byte budget); no file, no ``mark_saved``. ``warn=False``
+    skips the ``snapshot_schema_drop`` lines (a caller with no reply stream).
+    """
+    return _emit_checked(view, warn=warn, budget=True)
 
 
 def _acl_line(acl: SessionAcl) -> str:
@@ -441,7 +575,7 @@ def _idhw_line(ss: SessionStore) -> str | None:
     if not hw:
         return None
     live: dict[str, int] = {}
-    for nick in ss.store._by_hid._nick:  # live nicknames (index keys); save walks rows anyway
+    for nick in ss.store.live_nicknames():
         split = _split_suffix(nick)
         if split is not None and split[1] > live.get(split[0], -1):
             live[split[0]] = split[1]
@@ -705,14 +839,7 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
     ``#`` lines (the upgrade passport), which readers skip. A format 1 file
     at ``path`` is backed up once to ``<file>.v1.bak`` before it is replaced.
     """
-    for msg in snapshot_locator_schema_warnings(ss):
-        emit_wrn("snapshot_schema_drop", msg)
-    rec_lines, hid_to_nick, emit_map = _emit_record_lines(ss)
-    text = _format_snapshot(ss, rec_lines, emit_map)
-    _verify_emitted_snapshot(ss, text, hid_to_nick, emit_map)
-    # MN-REQ-14.11: a file over budget would not reload. Same check as
-    # refuse_session_budget, counted on the lines already emitted above.
-    _refuse_emitted_budget(tag_map_to_lines(emit_map), rec_lines, ss.caps.max_session_bytes)
+    text = _emit_checked(ss, warn=True, budget=True)
     dest = Path(path)
     try:
         backup_v1_before_v2(dest)
