@@ -130,19 +130,19 @@ package MemNetBehaviour {
   }
   attribute def EvPersistTick {
     doc /*
-      MN-REQ-06.20 (planned): a persist worker tick finds the session
+      MN-REQ-06.20 (PR 3): a persist worker tick finds the session
       dirty (change_count or header fingerprint moved; meta-only after
       META_S; never persisted) and takes the session lock.
     */
   }
   attribute def EvPersistSaved {
-    doc /* MN-REQ-06.20 (planned): base and MANIFEST renamed and dir fsynced. */
+    doc /* MN-REQ-06.20 (PR 3): base and MANIFEST renamed and dir fsynced. */
   }
   attribute def EvPersistFailed {
-    doc /* MN-REQ-06.20 (planned): OSError or snapshot_unsaveable; previous files kept. */
+    doc /* MN-REQ-06.20 (PR 3): OSError or snapshot_unsaveable; previous files kept. */
   }
   attribute def EvPersistOversize {
-    doc /* MN-REQ-06.20 (planned): rows over MEMNET_PERSIST_FULL_MAX_ROWS. */
+    doc /* MN-REQ-06.20 (PR 3): rows over MEMNET_PERSIST_FULL_MAX_ROWS. */
   }
   attribute def EvError {
     doc /* Hard @ERR; command aborts without necessarily closing session. */
@@ -1885,7 +1885,7 @@ package MemNetBehaviour {
 
   state def SessionPersistState {
     doc /*
-      Planned (MN-REQ-06.20, stage 1; not yet implemented; worker PR 3).
+      MN-REQ-06.20, stage 1; implemented by PersistMod (PR 3).
       One registered session as seen by the PersistWorker when
       MEMNET_PERSIST=full. With off there is no worker and no state.
       A reply never waits on this machine (ack = applied in RAM). The

@@ -755,6 +755,10 @@ def session_expire_status() -> None:
     emit_stat("save_on_expire", int(flags["save_on_expire"]))
     emit_stat("expire_snapshot_dir_set", int(flags["expire_snapshot_dir_set"]))
     emit_stat("expire_snapshot_failed", expire_hold_count())
+    from memnet.persist import status_lines
+
+    for line in status_lines():  # MN-REQ-06.20: only while the worker runs (full)
+        emit_stdout(line)
 
 
 @session_app.command("verb-usage")

@@ -65,6 +65,7 @@ Multitask MUST for this product. Index: [`operations/README.md`](operations/READ
 | [`operations/admin-usage-report.md`](operations/admin-usage-report.md) | Admin-only serve usage JSON for a product-gate admin MCP (opaque alias; not agent MCP) |
 | [`operations/safe-upgrade.md`](operations/safe-upgrade.md) | Drain, restart, and restore a live serve inside memnet serve (MN-REQ-06.14) |
 | [`operations/backup.md`](operations/backup.md) | Hourly checkpoint of loaded sessions, restic to R2, weekly restore check (MN-REQ-06.15) |
+| [`operations/live-persist.md`](operations/live-persist.md) | Opt-in live persist worker: enable, files, metrics, drain on stop (MN-REQ-06.20) |
 | [`operations/one-session-per-document.md`](operations/one-session-per-document.md) | One MemNet session per document over loopback serve (no MCP front) |
 
 ## Design notes — `design/`
@@ -72,7 +73,7 @@ Multitask MUST for this product. Index: [`operations/README.md`](operations/READ
 | Doc | Role |
 |-----|------|
 | [`design/serve-concurrency.md`](design/serve-concurrency.md) | Serve concurrency under desk load (proposal; nothing built) |
-| [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; specified, not yet implemented; stage 2 delta log planned, not approved) |
+| [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; worker built, off by default; restore from live planned; stage 2 delta log planned, not approved) |
 
 Product skill: [`.cursor/skills/memnet-reference/`](../.cursor/skills/memnet-reference/). SysML trail: MN-REQ-12 → [`sysml-models/outputs/multitask-case-study.md`](../sysml-models/outputs/multitask-case-study.md).
 

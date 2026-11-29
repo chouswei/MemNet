@@ -81,6 +81,10 @@ def run_ipc_serve(path: str | None = None) -> None:
     from memnet.upgrade import startup_restore_or_exit
 
     startup_restore_or_exit()
+    # MN-REQ-06.20: live persist worker after restore; MEMNET_PERSIST=off starts nothing.
+    from memnet.persist import install_stop_handler, start_from_env
+
+    worker = start_from_env()
     try:
         from memnet.cheap_llm_import_guard import maybe_install_cheap_llm_import_guard
 
@@ -100,6 +104,7 @@ def run_ipc_serve(path: str | None = None) -> None:
     server = _UnixServer(sock_path, _Handler)
     try:
         with server:
+            install_stop_handler(server, worker)
             server.serve_forever()
     finally:
         try:

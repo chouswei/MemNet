@@ -1,6 +1,6 @@
-# Incremental live persist, stage 1 (design note, no code yet)
+# Incremental live persist, stage 1 (design note)
 
-Status: **specified, not yet implemented.** SysML: MN-REQ-06.20 (new), amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml), planned module `PersistMod` (`memnet/persist.py`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, and verifications MN-VER-06-S18 to S22 (all planned). Delivery: PR 1 added the copy-on-write view seam (`snapshot.capture_view` / `snapshot_text_from_view`, no behaviour change, nothing calls it yet), PR 3 the worker, PR 4 restart restore from the live dir. **Stage 2** (append-only delta log, compaction child, durable ack, lazy restore) is **planned and not approved**. Nothing in stage 1 depends on it.
+Status: **worker implemented (PR 3), off by default; restart restore from the live dir planned (PR 4).** SysML: MN-REQ-06.20, amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml, `implemented=true`), module `PersistMod` (`parts/common/memnet/memnet/persist.py`, allocated as `persistWorkerToMod`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, verifications MN-VER-06-S18 to S21 (implemented, with runtime tests) and S22 (planned). PR 1 added the copy-on-write view seam (`snapshot.capture_view` / `snapshot_text_from_view`); PR 3 the worker; PR 4 adds restart restore from the live dir. **Stage 2** (append-only delta log, compaction child, durable ack, lazy restore) is **planned and not approved**. Nothing in stage 1 depends on it. Operations: [`../operations/live-persist.md`](../operations/live-persist.md).
 
 ## Why
 
@@ -67,6 +67,41 @@ A SIGTERM/SIGINT handler in the serve main process. A helper thread puts the dra
 @STAT: persist_health|failed_sessions|<n>|lag_alert|<n>|thread_restarts|<n>|complete|<0|1>
 ```
 
+## As built (PR 3)
+
+Code: `memnet/persist.py`. Hooks: `serve.run_serve` and `local_ipc_gateway.run_ipc_serve` call `persist.start_from_env()` right after `startup_restore_or_exit()` and `persist.install_stop_handler(server, worker)` before `serve_forever()`; `session expire-status` prints `persist.status_lines()`; MCP `serve_status` copies those lines into a `persist` key. With `off`, `start_from_env()` returns `None` after reading the env, and nothing else runs.
+
+- **IO seam**: every file step goes through `PersistIO` (`base_write`, `base_fsync`, `base_rename`, `base_dirsync`, `manifest_*`, `state_*`, `cleanup`, `remove`, `set_aside`). Tests raise `OSError` or call `os._exit` at a named step.
+- **Generations**: `G` is per session and never reused while a file of that number exists; the worker starts at one past the highest number it sees on disk. The MANIFEST is the commit point: `inspect_dir` trusts a dir only when the MANIFEST parses, names `base.<G>.snap` for its own `gen` and sid, and the file's sha256 matches. An untrusted dir is never read; the next save writes a fresh generation and its cleanup removes the rest.
+- **Start-up** (`prepare`): stray files in the live root are removed; a trusted dir of a registered session loses the files its MANIFEST does not name; a dir of a session that is **not** registered is renamed `<sid>.stale.<UTC stamp>` when it holds a MANIFEST (never deleted: in PR 3 restore does not read live, so after a crash it may be the only copy of newer data) and deleted otherwise. A second start is a no-op.
+- **Removal** is detected by the worker: on each pass, a tracked sid that is absent from the registry loses its dir (the MANIFEST is deleted first, so a half-removed dir is never trusted); a session closed while its off-lock save ran is removed right after that save. No hook in close, expire or evict, so the worker can never block them. A re-load of the same sid (`--keep-id`) is a new entry and is persisted again.
+- **Failures**: `OSError` and `MemNetError` (`snapshot_unsaveable`, `limit_exceeded`) from emit or IO keep the previous files, remove the tmp file and any base no MANIFEST names, and set `persist_failed=<errno name or code>` with backoff 1, 2, 4 ... 60 s. A failed directory fsync after the MANIFEST rename counts as a failed save (as in `atomic_file`). Any other exception for one session is `persist_internal` with the same backoff, so one session never stops the others; the watchdog restarts the loop if it dies.
+- **Status extras**: the persist line ends with `|unsafe|<n>` and persist_health with `|schema_drop|<n>`. The lines appear only while the worker runs, so `off` output is unchanged.
+- **Drain**: the signal handler only starts a helper thread (quiesce, `wait_idle`, `flush_all`, STATE, `server.shutdown()`); it never calls `shutdown()` itself. `flush_all` stops the loop first, so there is only ever one writer. A second signal is `os._exit(128 + signum)`.
+
+**Lock order.** The worker holds at most one session lock at a time, taken by try-acquire (or one 2 s timed acquire after 5 misses), and only for `capture_view` plus the fingerprints. Under it the worker only reads the registry (`get_entry`, as `SessionStore.lock` already does). It never takes the cap lock or a second session lock. Its own locks (`_pass_lock`, `_stats_lock`) are leaves that request threads never hold together with a session lock (`status_lines` takes only `_stats_lock`). Request threads never wait for emit or IO: a mutate or `pin_map` on the session being saved proceeds while the worker emits (tested, and measured below). Close waits at most one capture; eviction skips a session whose lock is busy, as before.
+
+### Measured (dev box, x86-64)
+
+Lock hold per capture vs the save, fresh process per run, `taskset -c 0,1`, n=7, median (min-max):
+
+| rows | lock held to capture | worker save pass | `pin_map` on the same session during the worker save | same, with the lock held for the whole save (checkpoint style) |
+|---|---|---|---|---|
+| 3,510 | 2.6 ms (2.4-3.3) | 63 ms | 0.9 ms | 52 ms |
+| 35,100 | 26 ms (25-27) | 0.63 s | 1.2 ms | 0.60 s |
+| 351,000 | 0.48 s (0.46-0.49) | 8.1 s | 1.2 ms | 7.1 s |
+
+Latency of a small `pin_map` on session A while session B receives continuous 10-line mutates, fresh serve per configuration, `taskset -c 0,1`, 2 rounds x 5 batches x 300 requests (B is persisted on every 1 s tick because it is always dirty; the 35k-row case raises `MEMNET_PERSIST_FULL_MAX_ROWS`):
+
+| B rows | persist | p50 | p99 (median of 10 batches) | p99 range | B mutate throughput |
+|---|---|---|---|---|---|
+| 3.5k | off | 1.98 ms | 4.1 ms | 3.4-15.4 | 5,622 batches |
+| 3.5k | full | 2.00 ms | 21.6 ms | 3.6-33.3 | 5,364 (-5 %) |
+| 35k | off | 2.03 ms | 3.8 ms | 3.4-4.9 | 5,365 |
+| 35k | full | 2.05 ms | 29.1 ms | 3.6-45.7 | 4,375 (-18 %) |
+
+**The GIL cost is real.** The save runs in the serve process and holds the GIL in pure-Python emit and verify for its whole duration (about 60 ms at 3.5k rows, about 0.6 s at 35k), handing it back every 5 ms switch interval. Requests that arrive during a save therefore wait for the GIL several times; the median does not move, but p99 rises by about 18 ms at 3.5k rows and 25 ms at 35k, and a writer on the saved session loses up to about 18 % throughput while it is saved every second. Under two cores with a concurrent writer the save itself also takes longer (0.36 s at 3.5k, 1.1 s at 35k, against 63 ms and 0.63 s alone). The session lock, which is what stage 1 promised to keep short, is held only for the copy. Mitigations, not built: raise `MEMNET_PERSIST_INTERVAL_MS` for busy large sessions; a minimum gap between saves of one session proportional to its last save time; or moving the emit out of process (stage 2 territory). Pi numbers: `pi_bench.sh` in the job dir (not run from here).
+
 ## Restart restore (PR 4; MN-REQ-06.17 (13))
 
 Only when `full`; with `off` restore is exactly today's.
@@ -89,9 +124,9 @@ Only when `full`; with `off` restore is exactly today's.
 | Verification | PR | Proof |
 |---|---|---|
 | MN-VER-06-S18 frozen view byte-exact | 1 | T1 differential byte-exact (random scripts; s1k/s10k/s100k load+save sha256 unchanged); I1 capture order |
-| MN-VER-06-S19 crash recovery | 3 | T4 crash injection at every save step; T2 idempotent recovery; T6 corruption; T10 0.20.8 loads `base.<G>.snap` |
-| MN-VER-06-S20 drain on stop | 3 | T9 SIGTERM under load: no acked write lost, exit 0, `serve_draining` for new requests |
-| MN-VER-06-S21 failure keeps RAM | 3 | T7 small tmpfs ENOSPC; T8 concurrency (no deadlock; the worker never holds two session locks) |
+| MN-VER-06-S19 crash recovery | 3 | built: `tests/test_persist.py` (crash in a child process at every save step, torn base, garbage MANIFEST, sha mismatch, idempotent start-up); T10: the 0.20.8 wheel loads a live base and re-saves it byte-identically (PROXY-free corpus; 0.20.8 refuses PROXY rows in any 0.20.9 save) |
+| MN-VER-06-S20 drain on stop | 3 | built: `tests/test_persist_drain.py` (real `memnet serve`: in-flight mutate finishes, new requests get `serve_draining`, final base equals `session save`, exit 0; second signal; off unchanged) |
+| MN-VER-06-S21 failure keeps RAM | 3 | built: ENOSPC and EIO at every write step, backoff to 60 s, `snapshot_unsaveable`, real EFBIG under `RLIMIT_FSIZE` (no tmpfs without root), removal on close / expire / evict / close during a save; T8 3-minute soak on the box |
 | MN-VER-06-S22 restore from live | 4 | authoritative vs per-session override, `.failed` / `.stale` renames, closed sessions stay closed |
 
 ## Stage 2 (planned, not approved)

@@ -1579,9 +1579,9 @@ package MemNet {
 
   part def PersistWorker {
     doc /*
-      Incremental live persist, stage 1 (MN-REQ-06.20). Specified, not
-      yet implemented (implemented=false; worker PR 3, restore from live
-      PR 4). MEMNET_PERSIST off (default) | full; off is zero change (no
+      Incremental live persist, stage 1 (MN-REQ-06.20). Worker
+      implemented (PR 3, PersistMod memnet/persist.py); restore from
+      live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=false). MEMNET_PERSIST off (default) | full; off is zero change (no
       thread, no files, no SIGTERM handler; restore ignores the live
       dir). When full: one in-process daemon thread memnet-persist in
       serve and the local IPC gateway, started after start-up restore.
@@ -1599,7 +1599,7 @@ package MemNet {
       STATE heartbeat, shutdown. Stage 2 (delta log, compaction) is
       planned, not approved, and not modelled here.
     */
-    attribute implemented : Boolean = false;
+    attribute implemented : Boolean = true;
     attribute noSemVerBump : Boolean = true;
     attribute modeEnv : String = "MEMNET_PERSIST";
     attribute defaultMode : String = "off";
@@ -1640,6 +1640,12 @@ package MemNet {
     attribute statPersistFlush : String = "persist_flush";
     attribute statPersistHealth : String = "persist_health";
     attribute deltaLogApproved : Boolean = false;
+    attribute statLinesOnlyWhenFull : Boolean = true;
+    attribute statUnsafeField : String = "persist.unsafe";
+    attribute statSchemaDropField : String = "persist_health.schema_drop";
+    attribute holdsTwoSessionLocks : Boolean = false;
+    attribute unregisteredDirAtStart : String = "stale rename if MANIFEST, else delete";
+    attribute secondSignalExitStatus : String = "128+signum";
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
   }
@@ -1696,7 +1702,7 @@ package MemNet {
       safeUpgrade = MN-REQ-06.14 drain, manifest, and startup restore.
       serveCheckpoint = MN-REQ-06.15 per-session checkpoint; no drain.
       clientRetry = MN-REQ-06.19 client pause through restart or drain.
-      persistWorker = MN-REQ-06.20 live persist (planned; off by default).
+      persistWorker = MN-REQ-06.20 live persist (worker built; off by default).
       Many mn_* sessions in one registry. Not a projectId map.
       Not a second graph. Admin report MUST NOT emit those mn_* ids.
     */

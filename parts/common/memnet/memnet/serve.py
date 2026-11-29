@@ -352,6 +352,10 @@ def run_serve(host: str | None = None, port: int | None = None) -> None:
     from memnet.upgrade import startup_restore_or_exit
 
     startup_restore_or_exit()
+    # MN-REQ-06.20: live persist worker after restore; MEMNET_PERSIST=off starts nothing.
+    from memnet.persist import install_stop_handler, start_from_env
+
+    worker = start_from_env()
     try:
         from memnet.admin_usage import mark_serve_start
 
@@ -367,6 +371,7 @@ def run_serve(host: str | None = None, port: int | None = None) -> None:
     except Exception:  # noqa: BLE001 — serve must start even if guard install fails
         _LOG.exception("CheapLlmImportGuard install skipped")
     with _Server((host, port), _Handler) as server:
+        install_stop_handler(server, worker)
         server.serve_forever()
 
 

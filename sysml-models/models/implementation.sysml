@@ -221,6 +221,24 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/checkpoint.py";
     attribute pyName : String = "memnet.checkpoint";
   }
+  part def PersistMod {
+    doc /*
+      Live persist worker, stage 1 (MN-REQ-06.20; logical part
+      PersistWorker in deploy.sysml): MEMNET_PERSIST config (refused at
+      start when invalid), the memnet-persist thread and its watchdog,
+      copy-on-write capture under the session lock only, off-lock emit,
+      verify and atomic writes to <live>/<sid>/ through the PersistIO
+      seam, STATE.json, live dir removal, failure backoff, the SIGTERM /
+      SIGINT drain and the @STAT: persist lines. Started by serve.py and
+      local_ipc_gateway.py after start-up restore; off starts nothing.
+      Live candidate in start-up restore is PR 4 (SafeUpgradeMod,
+      MN-REQ-06.17 (13)).
+    */
+    attribute path : String = "parts/common/memnet/memnet/persist.py";
+    attribute pyName : String = "memnet.persist";
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+  }
   part def SnapshotAclMod {
     doc /*
       Session ACL in session save / load (MN-REQ-06.16): the #@ACL:
@@ -373,35 +391,6 @@ package MemNetImplementation {
     attribute reusesTipBearer : Boolean = false;
   }
 
-  // ----- Planned module (MN-REQ-06.20 incremental live persist, stage 1) -----
-  // Target only, like the MN-REQ-14 targets below: implemented=false, no
-  // SoftwareAllocate, no CodeModule "path" attribute (the tracker fails CI on
-  // a missing path), no satisfy. plannedFile names the file PR 3 adds; when
-  // it ships, rename plannedFile to path, add the allocate row and the
-  // satisfy, and drop the target trace.
-
-  part def PersistMod {
-    doc /*
-      Planned (MN-REQ-06.20; not yet implemented). The persist worker
-      (logical part PersistWorker in deploy.sysml): MEMNET_PERSIST config,
-      the memnet-persist thread, copy-on-write capture under the session
-      lock only, off-lock emit, verify and atomic writes to <live>/<sid>/,
-      STATE.json, live dir removal, failure backoff, SIGTERM drain and the
-      @STAT: persist lines. Live candidate in start-up restore is PR 4
-      (SafeUpgradeMod, MN-REQ-06.17 (13)).
-    */
-    attribute plannedFile : String = "parts/common/memnet/memnet/persist.py";
-    attribute pyName : String = "memnet.persist";
-    attribute implemented : Boolean = false;
-    attribute track : Boolean = false;
-    // No satisfy: implemented=false must not look done to a tracker.
-  }
-  dependency targetTrace_PersistMod_06_20
-    from PersistMod
-    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
-    doc /* Planned target trace; not a satisfy; tracker does not count it. */
-  }
-
   // ----- Cousin product face: NOT in this repo -----
 
   part def CousinSysMLEdgeNotInRepo {
@@ -427,6 +416,7 @@ package MemNetImplementation {
   part verbUsageMod : VerbUsageMod;
   part safeUpgradeMod : SafeUpgradeMod;
   part serveCheckpointMod : ServeCheckpointMod;
+  part persistMod : PersistMod;
   part serveRetryMod : ServeRetryMod;
   part snapAclMod : SnapshotAclMod;
   part cliMod : CliFacadeMod;
@@ -528,6 +518,11 @@ package MemNetImplementation {
     doc /* Per-session checkpoint snaps on memnet-serve. Not agent MCP. */
     end logical ::> memNetSystem.core.transport.tcp.serveCheckpoint;
     end code ::> serveCheckpointMod;
+  }
+  allocation persistWorkerToMod : SoftwareAllocate {
+    doc /* Live persist worker on memnet-serve and the IPC gateway (MN-REQ-06.20). Off by default. */
+    end logical ::> memNetSystem.core.transport.tcp.persistWorker;
+    end code ::> persistMod;
   }
   allocation snapshotAclToMod : SoftwareAllocate {
     doc /* Session ACL in snapshot save / load (MN-REQ-06.16). */

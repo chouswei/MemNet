@@ -68,12 +68,12 @@
   refuse, reset before send and serve_draining; READ only after
   send; write never replayed. Runtime:
   tests/test_serve_restart_retry.py, tests/test_mcp_http.py.
-  Incremental live persist (MN-VER-06-S18..S22, PLANNED, model-level
-  only): MN-REQ-06.20 stage 1 PersistWorker; S18 frozen view byte-exact
-  (PR 1 seam built and tested: tests/test_frozen_view.py,
-  tests/test_order_invariant.py; the worker objective stays planned
-  until PR 3); S19 crash recovery, S20 drain on stop, S21 failure keeps RAM
-  (PR 3); S22 restore from live (PR 4, MN-REQ-06.17 (13)). Stage 2
+  Incremental live persist (MN-VER-06-S18..S22): MN-REQ-06.20 stage 1
+  PersistWorker; S18 frozen view byte-exact (PR 1 seam, PR 3 worker:
+  tests/test_frozen_view.py, tests/test_order_invariant.py,
+  tests/test_persist.py); S19 crash recovery, S20 drain on stop
+  (tests/test_persist_drain.py), S21 failure keeps RAM (PR 3,
+  implemented); S22 restore from live (PLANNED, PR 4, MN-REQ-06.17 (13)). Stage 2
   delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
@@ -1934,14 +1934,14 @@ package MemNetVerification {
     }
   }
 
-  // ----- MN-REQ-06.20 incremental live persist, stage 1 (planned) -----
-  // PLANNED: no runtime test yet; model-level trace only. Proof names are
-  // the plan's (docs/design/incremental-persist.md; T-ids from the design
-  // plan section 5). Each def turns to implemented when its PR lands.
+  // ----- MN-REQ-06.20 incremental live persist, stage 1 -----
+  // S18 to S21 are implemented (PR 1 seam, PR 3 worker) and name their
+  // runtime tests; S22 (restore from live, PR 4) is still PLANNED. T-ids
+  // are the design plan's (docs/design/incremental-persist.md).
 
   verification def MN_VER_06_S18_FrozenViewByteExact {
     doc /*
-      MN-REQ-06.20 (PLANNED, PR 1) — the copy-on-write FrozenSessionView
+      MN-REQ-06.20 (implemented, PR 1 seam and PR 3 worker) — the copy-on-write FrozenSessionView
       taken under the session lock emits bytes identical to
       write_snapshot of the live session at capture time, and later
       in-place edits of the live store (rename_id, endpoint retarget,
@@ -1958,15 +1958,19 @@ package MemNetVerification {
       tests/test_order_invariant.py (verify_indexes reports
       "write_order differs from table order"; I1 holds on mutate,
       refused-batch rollback, bypass rollback, rename, merge, delete,
-      re-create). The objective below stays PLANNED: it constrains the
-      PersistWorker, which is PR 3.
+      re-create). Worker (PR 3): tests/test_persist.py
+      ::test_base_is_byte_identical_to_session_save (live base equals
+      write_snapshot after random scripts),
+      ::test_lock_is_free_during_emit_and_io (the session lock is free to
+      another thread during emit and every file step, held during
+      capture) and ::test_write_during_save_is_not_blocked.
     */
     attribute verificationId : String = "MN-VER-06-S18";
 
     subject worker : PersistWorker;
 
     objective frozenViewByteExact {
-      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      doc /* Implemented (PR 3): runtime tests named in the def doc. */
       verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
       require constraint {
         worker.baseByteIdenticalToSave == true
@@ -1978,7 +1982,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S19_PersistCrashRecovery {
     doc /*
-      MN-REQ-06.20 (PLANNED, PR 3) — a crash at every step of a save
+      MN-REQ-06.20 (implemented, PR 3) — a crash at every step of a save
       (after base tmp write, after base rename, after MANIFEST tmp, after
       MANIFEST rename, before cleanup) recovers to the previous or the
       new generation, never a torn one; files not named by MANIFEST are
@@ -1987,13 +1991,24 @@ package MemNetVerification {
       idempotency, T6 corruption (sha mismatch, garbage MANIFEST fails
       closed for that sid), T10 old-version compatibility (the 0.20.8
       wheel loads base.<G>.snap as a normal v2 save).
+      Runtime: tests/test_persist.py ::test_crash_at_every_step_recovers
+      (the child script persist_crash_child.py exits at each of base
+      write, fsync, rename, dir fsync, MANIFEST write, fsync, rename, dir
+      fsync and twice in cleanup; recovery is trusted, the base is the
+      previous or the new captured state, a second recovery is a no-op),
+      ::test_torn_base_is_never_trusted_and_is_overwritten,
+      ::test_garbage_manifest_is_not_trusted, ::test_sha_mismatch_is_not_trusted,
+      ::test_startup_sets_aside_unregistered_dirs_and_is_idempotent,
+      ::test_layout_modes_manifest_and_state (0600 / 0700),
+      ::test_off_is_zero_change. T10 (0.20.8 wheel) is a release proof,
+      not a CI test (docs/design/incremental-persist.md).
     */
     attribute verificationId : String = "MN-VER-06-S19";
 
     subject worker : PersistWorker;
 
     objective persistCrashRecovery {
-      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      doc /* Implemented (PR 3): runtime tests named in the def doc. */
       verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
       require constraint {
         worker.atomicWrite == true
@@ -2006,19 +2021,25 @@ package MemNetVerification {
 
   verification def MN_VER_06_S20_PersistDrainOnStop {
     doc /*
-      MN-REQ-06.20 (PLANNED, PR 3) — with MEMNET_PERSIST=full, SIGTERM
+      MN-REQ-06.20 (implemented, PR 3) — with MEMNET_PERSIST=full, SIGTERM
       during client load: new requests get serve_draining|retry_after_s,
       in-flight requests finish within MEMNET_UPGRADE_DRAIN_WAIT_S,
       flush_all writes every dirty session, exit 0, and no acked write
       is lost on the next start. A second signal exits at once. With off
       no handler is installed (behaviour unchanged). Proof: T9 drain.
+      Runtime (real memnet serve subprocess): tests/test_persist_drain.py
+      ::test_sigterm_drains_flushes_and_exits_zero,
+      ::test_final_flush_equals_session_save_before_stop,
+      ::test_second_signal_exits_at_once, ::test_off_keeps_default_sigterm;
+      tests/test_persist.py ::test_flush_all_writes_the_last_state.
+      The next-start restore half is S22 (PR 4).
     */
     attribute verificationId : String = "MN-VER-06-S20";
 
     subject worker : PersistWorker;
 
     objective persistDrainOnStop {
-      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      doc /* Implemented (PR 3): runtime tests named in the def doc. */
       verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
       require constraint {
         worker.drainFlushOnSigterm == true
@@ -2030,7 +2051,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S21_PersistFailureKeepsRam {
     doc /*
-      MN-REQ-06.20 (PLANNED, PR 3) — ENOSPC or EIO on a live write, or
+      MN-REQ-06.20 (implemented, PR 3) — ENOSPC or EIO on a live write, or
       snapshot_unsaveable from the verify guard, keeps the previous
       files, removes tmp, reports persist_failed in @STAT:
       persist_health, backs off 1 s to 60 s, and every write keeps being
@@ -2039,13 +2060,24 @@ package MemNetVerification {
       drop and evict delete <live>/<sid> and are never blocked by the
       worker. Proof: T7 disk full (small tmpfs), T8 concurrency (no
       deadlock; the worker never holds two session locks).
+      Runtime: tests/test_persist.py
+      ::test_io_error_keeps_previous_files_and_ram (ENOSPC and EIO at every
+      write step), ::test_backoff_caps_at_sixty_seconds,
+      ::test_unsaveable_session_is_failed_not_fatal,
+      ::test_real_small_file_limit_efbig (real IO under RLIMIT_FSIZE:
+      EFBIG; no tmpfs without root), ::test_oversize_writes_skipped_manifest_once,
+      ::test_close_expire_and_evict_remove_the_live_dir,
+      ::test_evict_removes_the_live_dir, ::test_reload_same_sid_is_persisted_again,
+      ::test_close_during_save_removes_the_dir,
+      ::test_busy_lock_backs_off_then_blocks_once,
+      ::test_thread_and_watchdog_restart. T8 (3 min soak) is a box proof.
     */
     attribute verificationId : String = "MN-VER-06-S21";
 
     subject worker : PersistWorker;
 
     objective persistFailureKeepsRam {
-      doc /* PLANNED: no runtime test yet; model-level trace only. */
+      doc /* Implemented (PR 3): runtime tests named in the def doc. */
       verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
       require constraint {
         worker.keepAcceptingOnPersistFailure == true
