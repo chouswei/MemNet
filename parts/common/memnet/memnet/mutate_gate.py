@@ -126,6 +126,8 @@ class _PendingIndex:
 
     def match(self, tag_u: str | None, want: dict[str, str]) -> list[Record]:
         """Non-EDG rows with tag ``tag_u`` (case-folded) and every ``want`` property."""
+        if not self._nodes:
+            return []
         if want:
             key = "id" if "id" in want else next(iter(want))
             cands = self._prop_rows(key, want[key])
