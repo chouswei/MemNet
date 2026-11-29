@@ -48,6 +48,8 @@ def clean_graphglot_message(exc: BaseException) -> str:
 
 
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# Characters that start an _IDENT match (ASCII only), derived from _IDENT.
+_IDENT_START = frozenset(ch for ch in map(chr, range(128)) if _IDENT.match(ch))
 _ALPHA_KEYWORDS: frozenset[str] | None = None
 
 
@@ -96,7 +98,10 @@ def quote_reserved_idents(text: str) -> str:
             out.append(text[i:end])
             i = end
             continue
-        if c == ":" and i + 1 < n and (text[i + 1].isalpha() or text[i + 1] == "_"):
+        # Identifier = _IDENT (ASCII), the same as MemNet lowering. A non-ASCII
+        # letter is not an identifier start here: it passes through unchanged
+        # and the parse path refuses it with its usual clean error.
+        if c == ":" and i + 1 < n and text[i + 1] in _IDENT_START:
             if i > 0 and text[i - 1] == ":":
                 out.append(c)
                 i += 1
@@ -106,9 +111,9 @@ def quote_reserved_idents(text: str) -> str:
                 out.append(":`" + m.group(0) + "`")
                 i = m.end()
                 continue
-        if c.isalpha() or c == "_":
+        if c in _IDENT_START:
             m = _IDENT.match(text, i)
-            assert m is not None
+            assert m is not None  # c starts an _IDENT match by construction
             k = m.end()
             while k < n and text[k] in " \t":
                 k += 1
