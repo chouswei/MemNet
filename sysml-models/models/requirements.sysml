@@ -46,6 +46,7 @@
     MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3 (implemented; tests/test_restart_restore.py)
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
+    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (specified, not yet implemented; PR 3 worker, PR 4 restore; stage 2 delta planned, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -1566,6 +1567,11 @@ package MemNetRequirements {
           check. The weekly restore test runs this helper on a
           restic-restored copy. No real session id in docs or
           tests.
+          Live persist (MN-REQ-06.20, stage 1): checkpoint is
+          unchanged. The persist worker does not replace, source or
+          trigger it, and oversize sessions are still covered only by
+          checkpoint. Sourcing checkpoint from the worker is stage 2,
+          planned and not approved.
         */
         attribute requirementId : String = "MN-REQ-06.15";
       }
@@ -1599,6 +1605,12 @@ package MemNetRequirements {
           backup SHALL NOT be overwritten; no dual write. Rollback to
           0.19.23 restores the .v1.bak files; writes after the upgrade
           are lost, and an old build refuses v2 loudly. No SemVer bump.
+          Live persist (MN-REQ-06.20, planned): every live base file
+          <live>/<sid>/base.<G>.snap is a snapshot like any other and
+          SHALL carry the #@ACL: line; live base, MANIFEST and STATE
+          files SHALL be mode 0600 in 0700 dirs and written atomically
+          (tmp, fsync, rename, fsync dir). snapshotFormatVersion stays
+          2; no new # lines.
         */
         attribute requirementId : String = "MN-REQ-06.16";
       }
@@ -1690,6 +1702,31 @@ package MemNetRequirements {
           or tests. Verify: MN-VER-06-S15. Behaviour:
           RestartRestoreChoice. Evidence: tests/test_restart_restore.py,
           tests/test_safe_upgrade.py::test_clean_restore_retires_and_a_later_start_still_restores.
+          (13) Live candidate (planned, PR 4; MN-REQ-06.20; not yet
+          implemented). Only when MEMNET_PERSIST=full; with off, start-up
+          ignores the live dir and (1) to (12) are exactly today's
+          behaviour. The live dir is AUTHORITATIVE when
+          <live>/STATE.json parses, complete=true and its heartbeat is at
+          or after the newest valid checkpoint or upgrade set timestamp
+          (rule (2)). Then every <sid>/ with a valid MANIFEST (sha256
+          matches; loads via load_snapshot_text with keep_id and
+          preserve_clocks) is restored; sessions absent from live are NOT
+          restored (closed or expired after the last set, which closes
+          the accepted risk in (12)); a sid whose MANIFEST says skipped
+          (oversize) is restored from its row in the newest valid set,
+          if any. An invalid live sid dir is renamed
+          <sid>.failed.<UTC stamp> (never deleted), that sid falls back
+          to its row in the newest valid set if any, and start-up prints
+          @WARN: restore_fallback|live|<code> (no sid). Not authoritative:
+          the set-level restore of (1) to (10), then a per-session
+          override: a live dir whose MANIFEST updated is at or after the
+          chosen set timestamp replaces that sid's set row (or adds a
+          live-only sid); an older live dir is renamed <sid>.stale.<stamp>.
+          Report: @STAT: restore_source|live|<timestamp> when live is
+          authoritative, the existing line otherwise, plus
+          @STAT: restore_live|ok|n|fallback|m|stale|k. Restored sessions
+          are then persisted by the worker as usual. Verify:
+          MN-VER-06-S22 (planned).
         */
         attribute requirementId : String = "MN-REQ-06.17";
       }
@@ -1767,6 +1804,114 @@ package MemNetRequirements {
           tests/test_mcp_http.py::test_tools_call_works_after_restart_without_session_header.
         */
         attribute requirementId : String = "MN-REQ-06.19";
+      }
+
+      requirement def MN_REQ_06_20_IncrementalLivePersist {
+        doc /*
+          Status: stage 1 specified, not yet implemented. Persist
+          worker in PR 3, restart restore from live in PR 4 (PR 1 adds
+          the copy-on-write FrozenSessionView seam). Stage 2 (delta
+          log, compaction child, durable ack, lazy restore) is planned
+          and not approved; nothing below claims it. Design note:
+          docs/design/incremental-persist.md.
+          (1) Config. Read once at serve start; an invalid value SHALL
+          fail start with a config_conflict-style error, as Caps()
+          does. MEMNET_PERSIST is off (default) or full; any other
+          value, "delta" included, SHALL be refused at start.
+          MEMNET_PERSIST_DIR defaults to R/live, R being
+          MEMNET_STATE_DIR or the default state dir.
+          MEMNET_PERSIST_INTERVAL_MS = 1000 (scan tick);
+          MEMNET_PERSIST_META_S = 60 (meta-only changes persisted at
+          most this often); MEMNET_PERSIST_FULL_MAX_ROWS = 20000.
+          (2) Off. With MEMNET_PERSIST=off there SHALL be zero
+          behaviour change: no thread, no files, no SIGTERM handler,
+          and restart restore ignores the live dir.
+          (3) Live dir. Engine-owned state, not a user file. Dirs mode
+          0700, files mode 0600. Every write SHALL be tmp, fsync,
+          rename, fsync(dir). Layout:
+          <live>/STATE.json {state_format:1, serve_version, started,
+          heartbeat, complete}, times UTC with Z;
+          <live>/<sid>/MANIFEST.json {manifest_format:1, session_id,
+          serve_version, gen, base {file "base.<G>.snap", sha256,
+          rows, edges, bytes}, updated};
+          <live>/<sid>/base.<G>.snap SHALL be byte-identical to
+          write_snapshot of the session at capture time (format 2, no
+          new # lines; the MN-REQ-01.9 contract is unchanged). The sid
+          dir name follows the expire_snap_filename safety rule; an
+          unsafe sid is not persisted and is counted. Sids SHALL NOT be
+          logged.
+          (4) Step order per save: base.<G>.snap.tmp, fsync, rename,
+          fsync dir; then MANIFEST tmp, fsync, rename, fsync dir; then
+          delete older base files and tmp files. Recovery reads
+          MANIFEST; files it does not name are deleted. Every step is
+          idempotent.
+          (5) Worker. Only when full: one daemon thread
+          "memnet-persist", started after start-up restore, in serve
+          and in the local IPC gateway. It ticks every INTERVAL_MS and
+          wakes on stop. A registered session is dirty when
+          store.change_count or the header fingerprint (ACL line, LIM
+          line, IDHW line, relations, tag_map lines, has_writes) differs
+          from the last persisted values. A meta-only change
+          (modified_at, expires_at, ttl) is dirty only when at least
+          META_S has passed since the last persist. A session never
+          persisted is dirty.
+          (6) Capture. The worker SHALL take entry.lock by a
+          non-blocking try-acquire (as _expire_drop_if_overdue does);
+          after 5 consecutive misses, one blocking acquire with a 2 s
+          timeout. Under the lock it takes only the copy-on-write
+          FrozenSessionView and the fingerprints, then releases. Emit,
+          the full verify guard, the budget check and all file IO run
+          off the lock from the frozen view. The session lock SHALL
+          NEVER be held during emit, verify or IO.
+          (7) Ack. Unchanged: a reply means applied in RAM. RPO is about
+          INTERVAL_MS plus the save time.
+          (8) Oversize. A session with more than FULL_MAX_ROWS rows SHALL
+          NOT be persisted. It is counted as oversize, @WRN
+          persist_oversize is written once per session in the serve log,
+          and the worker writes <live>/<sid>/MANIFEST.json with
+          "skipped":"oversize" and no base, so restart restore falls back
+          to that sid's checkpoint or upgrade set row instead of
+          dropping it. Checkpoint still covers it.
+          (9) Removal. A session that left the registry (close, expire
+          drop, evict) SHALL have <live>/<sid> deleted, only if the sid
+          is still absent from the registry at delete time. Removal of a
+          session SHALL never be blocked by the worker.
+          (10) Failure. OSError (ENOSPC, EIO, ...) or snapshot_unsaveable
+          SHALL keep the previous files, remove tmp, mark the session
+          persist_failed=<code> and back off exponentially from 1 s to
+          60 s. RAM stays authoritative and writes keep being accepted.
+          Lag is now minus the first dirty time; over 10 s counts
+          persist_lag (warn); over 60 s raises an alert line in status,
+          still accepting. A dead worker thread SHALL be restarted by a
+          watchdog and counted.
+          (11) STATE.json is written at worker start with
+          complete=false, its heartbeat on every tick at most every 5 s,
+          and complete=true after the first pass in which every
+          registered session, except oversize or unsafe ones, has a
+          current MANIFEST.
+          (12) Graceful stop, only when full. A SIGTERM or SIGINT
+          handler in the serve main process: a helper thread puts the
+          drain gate into quiesce (new requests get
+          serve_draining|retry_after_s, the upgrade envelope), waits for
+          in-flight requests up to MEMNET_UPGRADE_DRAIN_WAIT_S, then
+          worker flush_all (meta forced), writes the STATE heartbeat,
+          then server.shutdown(); exit 0. A second signal exits at once.
+          (13) serve_status (admin, no sids) SHALL add:
+          @STAT: persist|mode|<off|full>|sessions|<n persisted>|dirty|<n>|lag_ms_max|<ms>|oversize|<n>
+          @STAT: persist_flush|count|<n>|last_ms|<ms>|last_bytes|<b>|fail|<n>|last_fail|<code|->
+          @STAT: persist_health|failed_sessions|<n>|lag_alert|<n>|thread_restarts|<n>|complete|<0|1>
+          (14) Verify guard. Every base passes the unchanged full verify
+          guard of write_snapshot; a failure is snapshot_unsaveable and
+          handled as (10). MN-REQ-01.4 (one durable blob per explicit
+          save) and MN-REQ-01.9 (byte-exact round trip) are unchanged.
+          MN-REQ-06.15 checkpoint is unchanged in stage 1: the worker
+          does not replace or source it. Restart restore from live is
+          MN-REQ-06.17 (live candidate, PR 4). ACL and file modes:
+          MN-REQ-06.16. No agent-wire change. No real session id in
+          docs or tests. Verify: MN-VER-06-S18 (PR 1), S19, S20, S21,
+          S22 (planned). Parts: PersistWorker, PersistMod (planned).
+        */
+        attribute requirementId : String = "MN-REQ-06.20";
       }
     }
 

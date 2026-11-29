@@ -361,6 +361,35 @@ package MemNetImplementation {
     attribute reusesTipBearer : Boolean = false;
   }
 
+  // ----- Planned module (MN-REQ-06.20 incremental live persist, stage 1) -----
+  // Target only, like the MN-REQ-14 targets below: implemented=false, no
+  // SoftwareAllocate, no CodeModule "path" attribute (the tracker fails CI on
+  // a missing path), no satisfy. plannedFile names the file PR 3 adds; when
+  // it ships, rename plannedFile to path, add the allocate row and the
+  // satisfy, and drop the target trace.
+
+  part def PersistMod {
+    doc /*
+      Planned (MN-REQ-06.20; not yet implemented). The persist worker
+      (logical part PersistWorker in deploy.sysml): MEMNET_PERSIST config,
+      the memnet-persist thread, copy-on-write capture under the session
+      lock only, off-lock emit, verify and atomic writes to <live>/<sid>/,
+      STATE.json, live dir removal, failure backoff, SIGTERM drain and the
+      @STAT: persist lines. Live candidate in start-up restore is PR 4
+      (SafeUpgradeMod, MN-REQ-06.17 (13)).
+    */
+    attribute plannedFile : String = "parts/common/memnet/memnet/persist.py";
+    attribute pyName : String = "memnet.persist";
+    attribute implemented : Boolean = false;
+    attribute track : Boolean = false;
+    // No satisfy: implemented=false must not look done to a tracker.
+  }
+  dependency targetTrace_PersistMod_06_20
+    from PersistMod
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Planned target trace; not a satisfy; tracker does not count it. */
+  }
+
   // ----- Cousin product face: NOT in this repo -----
 
   part def CousinSysMLEdgeNotInRepo {
