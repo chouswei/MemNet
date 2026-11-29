@@ -1654,7 +1654,7 @@ package MemNetBehaviour {
       reserved for paging, 14.2); stop before the row that would pass
       1,048,576 reply bytes with flag bytes. The adjacency index is kept
       by every RecordTable mutator and by the order-exact rollback of a
-      refused mutate batch (mutate_gate.py:723-761), checked by
+      refused mutate batch (MutateGate._roll_back, mutate_gate.py:813-856), checked by
       verify_indexes(), never stored.
     */
     in item startId : String;
