@@ -8,7 +8,7 @@ shape, GraphGlot (plus the product gate) accepts both or neither, and
 from __future__ import annotations
 
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 import memnet.gql as gql
@@ -207,6 +207,16 @@ _SETTINGS = settings(
     a1=_content,
     b0=_content,
     b1=_content,
+)
+# Bare (unquoted) non-ASCII letter: used to crash quote_reserved_idents.
+@example(
+    tpl="CREATE (:FACT {{id: {0}, text: {1}}})",
+    q0="'",
+    q1="'",
+    a0="",
+    a1="'\u00e900/'",
+    b0="",
+    b1="'\u00e900/'",
 )
 def test_same_shape_means_same_graphglot_verdict(tpl, q0, q1, a0, a1, b0, b1):
     sa = _stmt(tpl, q0, a0, q1, a1)
