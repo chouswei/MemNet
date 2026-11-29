@@ -1127,7 +1127,8 @@ package MemNet {
       orphan counts from an incremental index kept by the row table
       (stale_counts, housekeep.py; stale_index.py; warnings.py). A write
       costs the rows it touches, not the session size; load and restore
-      rebuild once. The full categorising pass (_categorise) stays as the
+      build it once while they load (StaleIndex._build, one pass), so the
+      first command after a load does not. The full categorising pass (_categorise) stays as the
       reference and as the source for housekeep stats and prune. Warning
       text is unchanged
       (tests/test_stale_index_random.py, tests/test_stale_scan_cache.py,
