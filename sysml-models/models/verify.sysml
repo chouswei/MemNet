@@ -70,7 +70,9 @@
   tests/test_serve_restart_retry.py, tests/test_mcp_http.py.
   Incremental live persist (MN-VER-06-S18..S22, PLANNED, model-level
   only): MN-REQ-06.20 stage 1 PersistWorker; S18 frozen view byte-exact
-  (PR 1); S19 crash recovery, S20 drain on stop, S21 failure keeps RAM
+  (PR 1 seam built and tested: tests/test_frozen_view.py,
+  tests/test_order_invariant.py; the worker objective stays planned
+  until PR 3); S19 crash recovery, S20 drain on stop, S21 failure keeps RAM
   (PR 3); S22 restore from live (PR 4, MN-REQ-06.17 (13)). Stage 2
   delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
@@ -1948,6 +1950,16 @@ package MemNetVerification {
       synthetic s1k, s10k, s100k corpora: load then save body sha256
       unchanged), plus the I1 order test (capture order equals
       write_order). MN-REQ-01.9 contract unchanged.
+      PR 1 seam built (no behaviour change): snapshot.capture_view and
+      snapshot_text_from_view share _emit_checked with write_snapshot.
+      Runtime tests: tests/test_frozen_view.py (view text equals
+      write_snapshot at every step of random scripts, isolation from
+      later in-place writes, refusal parity) and
+      tests/test_order_invariant.py (verify_indexes reports
+      "write_order differs from table order"; I1 holds on mutate,
+      refused-batch rollback, bypass rollback, rename, merge, delete,
+      re-create). The objective below stays PLANNED: it constrains the
+      PersistWorker, which is PR 3.
     */
     attribute verificationId : String = "MN-VER-06-S18";
 
