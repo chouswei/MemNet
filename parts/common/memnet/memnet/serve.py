@@ -315,12 +315,17 @@ class _Handler(socketserver.BaseRequestHandler):
             request_log.describe_response(trace, response)
             if too_large:
                 trace.outcome = "response_too_large"
+        frame = struct.pack(">I", len(data)) + data
+        t_send = time.perf_counter()
         try:
-            self.request.sendall(struct.pack(">I", len(data)) + data)
+            self.request.sendall(frame)
         except OSError:
             if trace is not None:
                 trace.outcome = "peer_gone"
             raise
+        finally:
+            if trace is not None:
+                request_log.add_send_time(trace, time.perf_counter() - t_send)
 
     def _read_exact(self, n: int) -> bytes | None:
         chunks: list[bytes] = []
