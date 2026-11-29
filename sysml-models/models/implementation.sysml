@@ -110,7 +110,7 @@ package MemNetImplementation {
     attribute hatchPackage : String = "memnet-llm";
     attribute hatchCorePackage : String = "parts/common/memnet/memnet";
     attribute hatchMcpPackage : String = "parts/memnet-mcp/software/memnet_mcp";
-    attribute consoleMemnet : String = "memnet.cli:main";
+    attribute consoleMemnet : String = "memnet.serve_client:main";
     attribute consoleMemnetMcp : String = "memnet_mcp.entry:main";
     attribute oneWheelManyHosts : Boolean = true;
     attribute sysmlEdgeInWheel : Boolean = false;
@@ -223,9 +223,15 @@ package MemNetImplementation {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl;
   }
   part def CliFacadeMod {
+    doc /*
+      The memnet console script is memnet.serve_client:main: a call it
+      forwards to a running serve does not import this module (typer,
+      pydantic, graphglot); a call run in this process does. memnet.cli:main
+      stays and does the same.
+    */
     attribute path : String = "parts/common/memnet/memnet/cli.py";
     attribute pyName : String = "memnet.cli";
-    attribute consoleEntry : String = "memnet.cli:main";
+    attribute consoleEntry : String = "memnet.serve_client:main";
   }
   part def SessionLifecycleMod {
     doc /*
