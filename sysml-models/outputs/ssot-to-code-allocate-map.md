@@ -23,6 +23,7 @@
 | safeUpgradeToMod | `…transport.tcp.safeUpgrade` | `safeUpgradeMod` | `parts/common/memnet/memnet/upgrade.py` | `memnet.upgrade` | true |
 | serveRetryToMod | `…transport.tcp.clientRetry` | `serveRetryMod` | `parts/common/memnet/memnet/serve_retry.py` | `memnet.serve_retry` | true |
 | serveCheckpointToMod | `…transport.tcp.serveCheckpoint` | `serveCheckpointMod` | `parts/common/memnet/memnet/checkpoint.py` | `memnet.checkpoint` | true |
+| persistWorkerToMod | `…transport.tcp.persistWorker` | `persistMod` | `parts/common/memnet/memnet/persist.py` | `memnet.persist` | true |
 | cliToMod | `memNetSystem.core.cli` | `cliMod` | `parts/common/memnet/memnet/cli.py` | `memnet.cli` | true |
 | sessionsToMod | `…sessions` | `sessionsMod` | `parts/common/memnet/memnet/session.py` | `memnet.session` | true |
 | storeToMod | `…sessions.store` | `storeMod` | `parts/common/memnet/memnet/mem_store.py` | `memnet.mem_store` | true |

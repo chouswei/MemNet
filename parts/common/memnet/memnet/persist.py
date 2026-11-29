@@ -1,0 +1,911 @@
+"""Incremental live persist, stage 1: full copy-on-write snapshots (MN-REQ-06.20).
+
+Opt-in with ``MEMNET_PERSIST=full`` (default ``off``: nothing in this module
+runs; no thread, no files, no signal handler). When full, one daemon thread
+``memnet-persist`` in ``memnet serve`` (TCP or ``--ipc``) keeps, for every
+registered session, a base file byte-identical to ``session save`` under
+``<live>/<sid>/`` plus a ``MANIFEST.json`` naming it, and ``<live>/STATE.json``.
+
+Lock rules (docs/design/incremental-persist.md):
+- The session lock is taken by try-acquire, held only for
+  :func:`memnet.snapshot.capture_view` and the fingerprints, then released.
+  Emit, the full reload check, the byte budget and every file step run off
+  the lock. The worker never holds two session locks and never takes the
+  cap lock; under a session lock it only reads the registry (as
+  ``SessionStore.lock`` already does).
+- A reply still means "applied in RAM". The live dir is engine state.
+
+Every on-disk step is tmp, fsync, rename, fsync(dir); the MANIFEST is the
+commit point and files it does not name are deleted (idempotent recovery).
+Session ids are never logged.
+"""
+
+from __future__ import annotations
+
+import errno
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import sys
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from memnet import __version__
+from memnet.exceptions import MemNetError
+
+ENV_MODE = "MEMNET_PERSIST"
+ENV_DIR = "MEMNET_PERSIST_DIR"
+ENV_INTERVAL_MS = "MEMNET_PERSIST_INTERVAL_MS"
+ENV_META_S = "MEMNET_PERSIST_META_S"
+ENV_FULL_MAX_ROWS = "MEMNET_PERSIST_FULL_MAX_ROWS"
+MODE_OFF = "off"
+MODE_FULL = "full"
+DEFAULT_INTERVAL_MS = 1000
+DEFAULT_META_S = 60
+DEFAULT_FULL_MAX_ROWS = 20000
+
+THREAD_NAME = "memnet-persist"
+WATCHDOG_NAME = "memnet-persist-watchdog"
+STATE_NAME = "STATE.json"
+MANIFEST_NAME = "MANIFEST.json"
+STATE_FORMAT = 1
+MANIFEST_FORMAT = 1
+CAPTURE_TRY_MISSES = 5
+CAPTURE_BLOCK_TIMEOUT_S = 2.0
+BACKOFF_MIN_S = 1.0
+BACKOFF_MAX_S = 60.0
+LAG_WARN_S = 10.0
+LAG_ALERT_S = 60.0
+HEARTBEAT_MAX_S = 5.0
+SKIPPED_OVERSIZE = "oversize"
+
+_BASE_RE = re.compile(r"^base\.(\d+)\.snap(?:\.tmp)?$")
+# Dirs set aside by start-up (here) or restore (PR 4): never touched again.
+_SET_ASIDE_RE = re.compile(r"\.(?:stale|failed)\.\d{8}T\d{6}Z$")
+
+
+# --- config ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PersistConfig:
+    mode: str
+    live_dir: Path
+    interval_ms: int
+    meta_s: int
+    full_max_rows: int
+
+    @property
+    def enabled(self) -> bool:
+        return self.mode == MODE_FULL
+
+
+def _positive_int(name: str, default: int) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise MemNetError("config_conflict", f"{name} must be a positive integer")
+    return value
+
+
+def load_config() -> PersistConfig:
+    """Read the persist env once. Refuses an unknown mode (``delta`` included)."""
+    mode = (os.environ.get(ENV_MODE) or "").strip().lower() or MODE_OFF
+    if mode not in (MODE_OFF, MODE_FULL):
+        raise MemNetError("config_conflict", f"{ENV_MODE} must be off or full")
+    raw_dir = (os.environ.get(ENV_DIR) or "").strip()
+    if raw_dir:
+        live = Path(raw_dir)
+    else:
+        from memnet.upgrade import state_dir
+
+        live = state_dir() / "live"
+    return PersistConfig(
+        mode=mode,
+        live_dir=live,
+        interval_ms=_positive_int(ENV_INTERVAL_MS, DEFAULT_INTERVAL_MS),
+        meta_s=_positive_int(ENV_META_S, DEFAULT_META_S),
+        full_max_rows=_positive_int(ENV_FULL_MAX_ROWS, DEFAULT_FULL_MAX_ROWS),
+    )
+
+
+# --- IO seam ----------------------------------------------------------------------
+
+
+class PersistIO:
+    """Every file step the worker takes. Tests override :meth:`step` to inject faults.
+
+    ``step(name)`` runs before the named step; raising there (OSError) or
+    calling ``os._exit`` simulates a failure or crash at exactly that point.
+    """
+
+    def step(self, name: str) -> None:  # pragma: no cover - default is a no-op
+        return None
+
+    def mkdir(self, path: Path) -> None:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(path, 0o700)
+
+    def write_file(self, path: Path, data: bytes, kind: str) -> None:
+        """``<kind>_write`` then ``<kind>_fsync``: a 0600 file, written and fsynced."""
+        self.step(f"{kind}_write")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            view = memoryview(data)
+            while view:
+                n = os.write(fd, view)
+                view = view[n:]
+            self.step(f"{kind}_fsync")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def rename(self, src: Path, dst: Path, kind: str) -> None:
+        self.step(f"{kind}_rename")
+        os.replace(src, dst)
+
+    def sync_dir(self, path: Path, kind: str) -> None:
+        self.step(f"{kind}_dirsync")
+        from memnet.atomic_file import _sync_dir
+
+        _sync_dir(path)
+
+    def unlink(self, path: Path) -> None:
+        self.step("cleanup")
+        path.unlink(missing_ok=True)
+
+    def rmdir(self, path: Path) -> None:
+        self.step("remove")
+        os.rmdir(path)
+
+
+def _atomic_json(io: PersistIO, path: Path, obj: dict[str, Any], kind: str) -> None:
+    data = (json.dumps(obj, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        io.write_file(tmp, data, kind)
+        io.rename(tmp, path, kind)
+    except BaseException:
+        _quiet_unlink(tmp)
+        raise
+    io.sync_dir(path.parent, kind)
+
+
+def _quiet_unlink(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _utc_stamp() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _compact_stamp() -> str:
+    return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+
+
+def _log(line: str) -> None:
+    """Serve log line (process stderr). Never carries a session id."""
+    try:
+        sys.__stderr__.write(line + "\n")
+        sys.__stderr__.flush()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def sid_dir_name(session_id: str) -> str | None:
+    """The live dir name for a sid: the ``expire_snap_filename`` safety rule."""
+    from memnet.session import expire_snap_filename
+
+    if expire_snap_filename(session_id) is None or _SET_ASIDE_RE.search(session_id):
+        return None
+    return session_id
+
+
+# --- on-disk recovery -------------------------------------------------------------
+
+
+@dataclass
+class DirReading:
+    """What a sid dir holds. ``trusted`` = MANIFEST parses and names a base whose sha matches."""
+
+    trusted: bool
+    gen: int
+    max_gen_seen: int
+    sha256: str | None
+    skipped: str | None
+
+
+def read_manifest(path: Path, session_id: str) -> dict[str, Any] | None:
+    try:
+        data = json.loads((path / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict) or data.get("manifest_format") != MANIFEST_FORMAT:
+        return None
+    if data.get("session_id") != session_id or not isinstance(data.get("gen"), int):
+        return None
+    return data
+
+
+def inspect_dir(path: Path, session_id: str) -> DirReading:
+    """Read-only check of one sid dir (MANIFEST + base sha256)."""
+    max_gen = -1
+    try:
+        names = os.listdir(path)
+    except OSError:
+        names = []
+    for name in names:
+        m = _BASE_RE.match(name)
+        if m:
+            max_gen = max(max_gen, int(m.group(1)))
+    man = read_manifest(path, session_id)
+    if man is None:
+        return DirReading(False, -1, max_gen, None, None)
+    gen = int(man["gen"])
+    max_gen = max(max_gen, gen)
+    if man.get("skipped") == SKIPPED_OVERSIZE and "base" not in man:
+        return DirReading(True, gen, max_gen, None, SKIPPED_OVERSIZE)
+    base = man.get("base")
+    if not isinstance(base, dict) or base.get("file") != f"base.{gen}.snap":
+        return DirReading(False, gen, max_gen, None, None)
+    try:
+        digest = hashlib.sha256((path / base["file"]).read_bytes()).hexdigest()
+    except OSError:
+        return DirReading(False, gen, max_gen, None, None)
+    if digest != base.get("sha256"):
+        return DirReading(False, gen, max_gen, None, None)
+    return DirReading(True, gen, max_gen, digest, None)
+
+
+def named_files(path: Path, session_id: str) -> set[str]:
+    """Files a trusted MANIFEST keeps (itself and its base). Empty when untrusted."""
+    reading = inspect_dir(path, session_id)
+    if not reading.trusted:
+        return set()
+    keep = {MANIFEST_NAME}
+    if reading.skipped is None:
+        keep.add(f"base.{reading.gen}.snap")
+    return keep
+
+
+def cleanup_dir(io: PersistIO, path: Path, keep: set[str]) -> int:
+    """Delete every file in ``path`` not in ``keep``. Returns the number removed."""
+    removed = 0
+    try:
+        names = sorted(os.listdir(path))
+    except OSError:
+        return 0
+    for name in names:
+        if name in keep:
+            continue
+        target = path / name
+        if target.is_dir() and not target.is_symlink():
+            continue
+        io.unlink(target)
+        removed += 1
+    return removed
+
+
+def recover_dir(io: PersistIO, path: Path, session_id: str) -> DirReading:
+    """Start-up recovery of one sid dir: drop what a trusted MANIFEST does not name.
+
+    An untrusted dir (garbage MANIFEST, sha mismatch, missing base) is left as
+    it is: the next save writes a fresh generation and its cleanup removes the
+    rest. A second call is a no-op.
+    """
+    reading = inspect_dir(path, session_id)
+    if reading.trusted:
+        cleanup_dir(io, path, named_files(path, session_id))
+    return reading
+
+
+# --- per-session state -----------------------------------------------------------
+
+
+@dataclass
+class _SidState:
+    entry: Any
+    gen: int = -1  # last generation on disk (any file); next save is gen + 1
+    persisted: bool = False  # this process wrote a MANIFEST for this entry
+    has_base: bool = False
+    last_cc: int | None = None
+    last_hdr: tuple | None = None
+    last_meta: tuple | None = None
+    last_persist_mono: float = 0.0
+    first_dirty_mono: float | None = None
+    lag_warned: bool = False
+    failed: str | None = None
+    backoff_s: float = 0.0
+    next_try_mono: float = 0.0
+    misses: int = 0
+    oversize: bool = False
+    oversize_warned: bool = False
+
+
+def _header_fingerprint(entry: Any) -> tuple:
+    """Everything in a snapshot header besides the clocks (spec: ACL, LIM, IDHW, ...)."""
+    from memnet.snapshot import _acl_line, _lim_line
+    from memnet.tag_map import tag_map_to_lines
+
+    acl = entry.acl
+    meta = entry.meta
+    return (
+        _acl_line(acl) if acl is not None else None,
+        _lim_line(meta),
+        tuple(sorted(entry.store.id_high_water().items())),
+        tuple(sorted(entry.relations)),
+        tuple(tag_map_to_lines(entry.tag_map)),
+        meta.has_writes,
+        meta.created_at,
+    )
+
+
+def _meta_fingerprint(entry: Any) -> tuple:
+    meta = entry.meta
+    return (meta.modified_at, meta.expires_at, meta.ttl_minutes)
+
+
+@dataclass
+class PersistStats:
+    flush_count: int = 0
+    last_ms: int = 0
+    last_bytes: int = 0
+    fail: int = 0
+    last_fail: str = "-"
+    thread_restarts: int = 0
+    lag_warn: int = 0
+    schema_drop: int = 0
+    removed: int = 0
+    set_aside: int = 0
+    capture_ms_last: float = 0.0
+    capture_ms_max: float = 0.0
+
+
+@dataclass
+class _Captured:
+    view: Any
+    cc: int
+    hdr: tuple
+    meta: tuple
+
+
+class PersistWorker:
+    """The ``memnet-persist`` thread and everything it writes. See the module doc."""
+
+    def __init__(
+        self,
+        config: PersistConfig,
+        *,
+        io: PersistIO | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.config = config
+        self.io = io or PersistIO()
+        self.clock = clock
+        self.stats = PersistStats()
+        self._states: dict[str, _SidState] = {}
+        self._unsafe = 0
+        self._oversize = 0
+        self._complete = False
+        self._started_utc = _utc_stamp()
+        self._last_heartbeat = -1e18
+        self._pass_lock = threading.Lock()
+        self._stats_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._watchdog: threading.Thread | None = None
+        self._started = False
+
+    # -- lifecycle ------------------------------------------------------------------
+
+    def prepare(self) -> None:
+        """Create the live dir, recover sid dirs, set aside unregistered ones, write STATE."""
+        from memnet.registry import get_entry
+
+        root = self.config.live_dir
+        self.io.mkdir(root)
+        cleanup_dir(self.io, root, keep={STATE_NAME})
+        for name in sorted(os.listdir(root)):
+            path = root / name
+            if not path.is_dir() or path.is_symlink() or _SET_ASIDE_RE.search(name):
+                continue
+            entry = get_entry(name)
+            if entry is None:
+                self._set_aside(path, name)
+                continue
+            reading = recover_dir(self.io, path, name)
+            self._states[name] = _SidState(entry=entry, gen=reading.max_gen_seen)
+        self._write_state(force=True)
+
+    def _set_aside(self, path: Path, name: str) -> None:
+        """A dir for a sid not registered at start: renamed, never deleted, if it has a MANIFEST."""
+        if (path / MANIFEST_NAME).exists():
+            target = path.with_name(f"{name}.stale.{_compact_stamp()}")
+            if not target.exists():
+                self.io.step("set_aside")
+                os.rename(path, target)
+                self.stats.set_aside += 1
+                return
+        self._remove_dir(path)
+
+    def start(self) -> None:
+        self.prepare()
+        self._started = True
+        self._spawn()
+        self._watchdog = threading.Thread(target=self._watch, name=WATCHDOG_NAME, daemon=True)
+        self._watchdog.start()
+
+    def _spawn(self) -> None:
+        self._thread = threading.Thread(target=self._loop, name=THREAD_NAME, daemon=True)
+        self._thread.start()
+
+    def _watch(self) -> None:
+        period = max(0.05, self.config.interval_ms / 1000.0)
+        while not self._stop.wait(period):
+            thread = self._thread
+            if thread is not None and not thread.is_alive() and not self._stop.is_set():
+                with self._stats_lock:
+                    self.stats.thread_restarts += 1
+                _log("@WRN: persist_thread_restart|watchdog")
+                self._spawn()
+
+    def _loop(self) -> None:
+        period = self.config.interval_ms / 1000.0
+        while not self._stop.is_set():
+            self.run_pass()
+            self._stop.wait(period)
+
+    def stop(self, timeout: float = 30.0) -> None:
+        self._stop.set()
+        for thread in (self._thread, self._watchdog):
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout)
+
+    def flush_all(self, timeout: float = 60.0) -> None:
+        """Graceful stop: stop the loop, then one pass that saves every dirty session.
+
+        Meta-only changes and backoff are forced; capture takes each lock with
+        the normal blocking 2 s timeout (in-flight requests were drained first).
+        """
+        self.stop(timeout)
+        self.run_pass(force=True)
+        self._write_state(force=True)
+
+    # -- one pass -------------------------------------------------------------------
+
+    def run_pass(self, *, force: bool = False) -> None:
+        from memnet.registry import get_entry, list_entries
+
+        with self._pass_lock:
+            now = self.clock()
+            live = {}
+            unsafe = 0
+            for entry in list_entries():
+                sid = entry.meta.session_id
+                if sid_dir_name(sid) is None:
+                    unsafe += 1
+                    continue
+                live[sid] = entry
+            self._unsafe = unsafe
+            # Removal first: sessions that left the registry lose their live dir.
+            for sid in [s for s in self._states if s not in live]:
+                if get_entry(sid) is None:
+                    self._remove_session(sid)
+            all_current = True
+            for sid, entry in live.items():
+                st = self._states.get(sid)
+                if st is None:
+                    st = self._states[sid] = self._adopt(sid, entry)
+                elif st.entry is not entry:
+                    # Re-load of the same sid (keep_id): a new session, persisted afresh.
+                    st = self._states[sid] = _SidState(entry=entry, gen=st.gen)
+                try:
+                    self._service(sid, st, now, force=force)
+                except Exception as exc:  # noqa: BLE001 - one session must not stop the rest
+                    self._fail(st, MemNetError("persist_internal", type(exc).__name__), now)
+                if not st.persisted:
+                    all_current = False
+            self._oversize = sum(1 for s in self._states.values() if s.oversize)
+            if all_current and not self._complete:
+                self._complete = True
+                self._write_state(force=True)
+            else:
+                self._write_state(force=False)
+
+    def _adopt(self, sid: str, entry: Any) -> _SidState:
+        path = self.config.live_dir / sid
+        gen = -1
+        if path.is_dir():
+            gen = recover_dir(self.io, path, sid).max_gen_seen
+        return _SidState(entry=entry, gen=gen)
+
+    def _dirty(self, st: _SidState, now: float, force: bool) -> bool:
+        if not st.persisted:
+            return True
+        entry = st.entry
+        try:
+            if entry.store.change_count != st.last_cc or _header_fingerprint(entry) != st.last_hdr:
+                return True
+            meta_moved = _meta_fingerprint(entry) != st.last_meta
+        except Exception:  # noqa: BLE001 - unlocked peek raced a write: re-check under the lock
+            return True
+        if not meta_moved:
+            return False
+        return force or now - st.last_persist_mono >= self.config.meta_s
+
+    def _service(self, sid: str, st: _SidState, now: float, *, force: bool) -> None:
+        if not self._dirty(st, now, force):
+            st.first_dirty_mono = None
+            st.lag_warned = False
+            return
+        if st.first_dirty_mono is None:
+            st.first_dirty_mono = now
+        lag = now - st.first_dirty_mono
+        if lag > LAG_WARN_S and not st.lag_warned:
+            st.lag_warned = True
+            with self._stats_lock:
+                self.stats.lag_warn += 1
+            _log(f"@WRN: persist_lag|{int(lag * 1000)}")
+        if not force and now < st.next_try_mono:
+            return
+        try:
+            rows = st.entry.store.row_count_non_law()
+        except Exception:  # noqa: BLE001
+            rows = 0
+        if rows > self.config.full_max_rows:
+            self._save_oversize(sid, st, rows, now)
+            return
+        captured = self._capture(sid, st, block=force)
+        if captured is None:
+            return
+        self._save(sid, st, captured, now)
+
+    # -- capture (the only part under the session lock) ------------------------------
+
+    def _capture(self, sid: str, st: _SidState, *, block: bool) -> _Captured | None:
+        from memnet.registry import get_entry
+        from memnet.session import SessionStore
+        from memnet.snapshot import capture_view
+
+        entry = st.entry
+        lock = entry.lock
+        if lock.acquire(blocking=False):
+            got = True
+        elif block or st.misses + 1 >= CAPTURE_TRY_MISSES:
+            got = lock.acquire(timeout=CAPTURE_BLOCK_TIMEOUT_S)
+        else:
+            got = False
+        if not got:
+            st.misses += 1
+            return None
+        t0 = time.perf_counter()
+        try:
+            st.misses = 0
+            if get_entry(sid) is not entry or entry.evicting:
+                return None
+            if getattr(entry.store, "_order_journal", None) is not None:
+                return None  # a batch is open on this thread's lock (cannot happen; be safe)
+            ss = SessionStore(sid, entry.store.caps)
+            view = capture_view(ss)
+            cc = entry.store.change_count
+            hdr = _header_fingerprint(entry)
+            meta = _meta_fingerprint(entry)
+        finally:
+            lock.release()
+        ms = (time.perf_counter() - t0) * 1000.0
+        with self._stats_lock:
+            self.stats.capture_ms_last = ms
+            self.stats.capture_ms_max = max(self.stats.capture_ms_max, ms)
+        return _Captured(view, cc, hdr, meta)
+
+    # -- save (off the lock) --------------------------------------------------------
+
+    def _save(self, sid: str, st: _SidState, cap: _Captured, now: float) -> None:
+        from memnet.checkpoint import _edge_count
+        from memnet.snapshot import snapshot_locator_schema_warnings, snapshot_text_from_view
+
+        t0 = time.perf_counter()
+        path = self.config.live_dir / sid
+        gen = st.gen + 1
+        base_name = f"base.{gen}.snap"
+        tmp = path / f"{base_name}.tmp"
+        final = path / base_name
+        renamed = False
+        try:
+            drops = len(snapshot_locator_schema_warnings(cap.view))
+            if drops:
+                with self._stats_lock:
+                    self.stats.schema_drop += drops
+                _log(f"@WRN: persist_schema_drop|{drops}")
+            data = snapshot_text_from_view(cap.view, warn=False).encode("utf-8")
+            digest = hashlib.sha256(data).hexdigest()
+            self.io.mkdir(path)
+            st.gen = gen  # the name is used on disk from here on
+            self.io.write_file(tmp, data, "base")
+            self.io.rename(tmp, final, "base")
+            renamed = True
+            self.io.sync_dir(path, "base")
+            manifest = {
+                "manifest_format": MANIFEST_FORMAT,
+                "session_id": sid,
+                "serve_version": __version__,
+                "gen": gen,
+                "base": {
+                    "file": base_name,
+                    "sha256": digest,
+                    "rows": cap.view.store.row_count_non_law(),
+                    "edges": _edge_count(cap.view.store),
+                    "bytes": len(data),
+                },
+                "updated": _utc_stamp(),
+            }
+            _atomic_json(self.io, path / MANIFEST_NAME, manifest, "manifest")
+        except (OSError, MemNetError) as exc:
+            _quiet_unlink(tmp)
+            if renamed and (read_manifest(path, sid) or {}).get("gen") != gen:
+                _quiet_unlink(final)  # a base no MANIFEST names: free the space now
+            self._fail(st, exc, now)
+            return
+        self._committed(sid, st, cap, now, len(data), t0)
+        st.has_base = True
+        st.oversize = False
+        self._cleanup(path, {MANIFEST_NAME, base_name})
+        self._drop_if_gone(sid, st)
+
+    def _drop_if_gone(self, sid: str, st: _SidState) -> None:
+        """Closed (or replaced) while its save ran off the lock: remove at once."""
+        from memnet.registry import get_entry
+
+        current = get_entry(sid)
+        if current is None:
+            self._remove_session(sid)
+        elif current is not st.entry:
+            self._states[sid] = _SidState(entry=current, gen=st.gen)
+
+    def _save_oversize(self, sid: str, st: _SidState, rows: int, now: float) -> None:
+        if not st.oversize_warned:
+            st.oversize_warned = True
+            _log(f"@WRN: persist_oversize|{rows}/{self.config.full_max_rows}")
+        if st.oversize and st.persisted:
+            # Skipped manifest already written; nothing to persist until it shrinks.
+            st.first_dirty_mono = None
+            return
+        path = self.config.live_dir / sid
+        gen = st.gen + 1
+        try:
+            self.io.mkdir(path)
+            st.gen = gen
+            manifest = {
+                "manifest_format": MANIFEST_FORMAT,
+                "session_id": sid,
+                "serve_version": __version__,
+                "gen": gen,
+                "skipped": SKIPPED_OVERSIZE,
+                "rows": rows,
+                "updated": _utc_stamp(),
+            }
+            _atomic_json(self.io, path / MANIFEST_NAME, manifest, "manifest")
+        except OSError as exc:
+            self._fail(st, exc, now)
+            return
+        st.oversize = True
+        st.has_base = False
+        st.persisted = True
+        st.failed = None
+        st.backoff_s = 0.0
+        st.next_try_mono = 0.0
+        st.first_dirty_mono = None
+        st.last_persist_mono = now
+        self._cleanup(path, {MANIFEST_NAME})
+
+    def _cleanup(self, path: Path, keep: set[str]) -> None:
+        try:
+            cleanup_dir(self.io, path, keep)
+        except OSError:
+            pass  # leftovers are removed by the next save or the next start
+
+    def _committed(
+        self, sid: str, st: _SidState, cap: _Captured, now: float, nbytes: int, t0: float
+    ) -> None:
+        st.persisted = True
+        st.last_cc, st.last_hdr, st.last_meta = cap.cc, cap.hdr, cap.meta
+        st.last_persist_mono = now
+        st.first_dirty_mono = None
+        st.lag_warned = False
+        st.failed = None
+        st.backoff_s = 0.0
+        st.next_try_mono = 0.0
+        with self._stats_lock:
+            self.stats.flush_count += 1
+            self.stats.last_ms = int((time.perf_counter() - t0) * 1000)
+            self.stats.last_bytes = nbytes
+
+    def _fail(self, st: _SidState, exc: BaseException, now: float) -> None:
+        if isinstance(exc, MemNetError):
+            code = exc.code
+        else:
+            code = errno.errorcode.get(getattr(exc, "errno", None) or 0, "oserror")
+        st.failed = code
+        st.backoff_s = (
+            BACKOFF_MIN_S if st.backoff_s <= 0 else min(BACKOFF_MAX_S, st.backoff_s * 2.0)
+        )
+        st.next_try_mono = now + st.backoff_s
+        with self._stats_lock:
+            self.stats.fail += 1
+            self.stats.last_fail = code
+        _log(f"@WRN: persist_failed|{code}|backoff_s={st.backoff_s:g}")
+
+    # -- removal --------------------------------------------------------------------
+
+    def _remove_session(self, sid: str) -> None:
+        from memnet.registry import contains
+
+        path = self.config.live_dir / sid
+        if contains(sid):
+            return  # re-registered since the scan: keep, the next pass persists it
+        try:
+            self._remove_dir(path)
+        except OSError as exc:
+            with self._stats_lock:
+                self.stats.fail += 1
+                self.stats.last_fail = errno.errorcode.get(exc.errno or 0, "oserror")
+            return  # retried next pass (state kept)
+        self._states.pop(sid, None)
+        with self._stats_lock:
+            self.stats.removed += 1
+
+    def _remove_dir(self, path: Path) -> None:
+        """MANIFEST first (the dir stops being a valid live dir), then the rest."""
+        if not path.is_dir():
+            return
+        self.io.unlink(path / MANIFEST_NAME)
+        cleanup_dir(self.io, path, keep=set())
+        try:
+            self.io.rmdir(path)
+        except OSError as exc:
+            if exc.errno == errno.ENOTEMPTY:
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                raise
+
+    # -- STATE.json -----------------------------------------------------------------
+
+    def _write_state(self, *, force: bool) -> None:
+        now = self.clock()
+        if not force and now - self._last_heartbeat < HEARTBEAT_MAX_S:
+            return
+        state = {
+            "state_format": STATE_FORMAT,
+            "serve_version": __version__,
+            "started": self._started_utc,
+            "heartbeat": _utc_stamp(),
+            "complete": self._complete,
+        }
+        try:
+            _atomic_json(self.io, self.config.live_dir / STATE_NAME, state, "state")
+        except OSError as exc:
+            with self._stats_lock:
+                self.stats.fail += 1
+                self.stats.last_fail = errno.errorcode.get(exc.errno or 0, "oserror")
+            return
+        self._last_heartbeat = now
+
+    # -- status ---------------------------------------------------------------------
+
+    def status_lines(self) -> list[str]:
+        """The three ``@STAT: persist*`` lines (MN-REQ-06.20 (13)). Counts only, no sids."""
+        now = self.clock()
+        states = list(self._states.values())
+        persisted = sum(1 for s in states if s.persisted and s.has_base)
+        dirty_lags = [now - s.first_dirty_mono for s in states if s.first_dirty_mono is not None]
+        lag_ms = int(max(dirty_lags) * 1000) if dirty_lags else 0
+        alert = sum(1 for lag in dirty_lags if lag > LAG_ALERT_S)
+        failed = sum(1 for s in states if s.failed)
+        with self._stats_lock:
+            st = self.stats
+            flush = (
+                f"@STAT: persist_flush|count|{st.flush_count}|last_ms|{st.last_ms}"
+                f"|last_bytes|{st.last_bytes}|fail|{st.fail}|last_fail|{st.last_fail}"
+            )
+            health = (
+                f"@STAT: persist_health|failed_sessions|{failed}|lag_alert|{alert}"
+                f"|thread_restarts|{st.thread_restarts}|complete|{int(self._complete)}"
+                f"|schema_drop|{st.schema_drop}"
+            )
+        return [
+            f"@STAT: persist|mode|{self.config.mode}|sessions|{persisted}|dirty|{len(dirty_lags)}"
+            f"|lag_ms_max|{lag_ms}|oversize|{self._oversize}|unsafe|{self._unsafe}",
+            flush,
+            health,
+        ]
+
+
+# --- process wiring ---------------------------------------------------------------
+
+_worker: PersistWorker | None = None
+_signal_state: dict[str, Any] = {}
+
+
+def active_worker() -> PersistWorker | None:
+    return _worker
+
+
+def status_lines() -> list[str]:
+    """``@STAT: persist*`` lines when the worker runs in this process; else none (off)."""
+    worker = _worker
+    return worker.status_lines() if worker is not None else []
+
+
+def start_from_env() -> PersistWorker | None:
+    """Serve start, after start-up restore. Off: returns None and does nothing at all."""
+    global _worker
+    try:
+        config = load_config()
+    except MemNetError as exc:
+        _log(f"@ERR: {exc.code}|{exc.message}")
+        raise SystemExit(2) from exc
+    if not config.enabled:
+        return None
+    worker = PersistWorker(config)
+    worker.start()
+    _worker = worker
+    return worker
+
+
+def install_stop_handler(server: Any, worker: PersistWorker | None) -> bool:
+    """SIGTERM / SIGINT drain (full only). Returns False when nothing was installed.
+
+    The handler only starts a helper thread: quiesce the drain gate, wait for
+    in-flight requests (MEMNET_UPGRADE_DRAIN_WAIT_S), flush_all, STATE
+    heartbeat, then ``server.shutdown()``. A second signal exits at once.
+    """
+    if worker is None or threading.current_thread() is not threading.main_thread():
+        return False
+
+    def _drain() -> None:
+        from memnet.upgrade import _drain_wait_s, _retry_after_s, drain_gate
+
+        try:
+            drain_gate.enter_quiesce(_retry_after_s())
+            idle = drain_gate.wait_idle(_drain_wait_s())
+            if not idle:
+                _log("@WRN: persist_drain|inflight_timeout")
+            worker.flush_all()
+            _log("@STAT: persist_drain|flushed")
+        finally:
+            server.shutdown()
+
+    def _handler(signum: int, _frame: Any) -> None:
+        if _signal_state.get("draining"):
+            os._exit(128 + signum)
+        _signal_state["draining"] = True
+        threading.Thread(target=_drain, name="memnet-persist-drain", daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _handler)
+    signal.signal(signal.SIGINT, _handler)
+    return True
+
+
+def reset_for_test() -> None:
+    """Stop and forget the process worker (tests)."""
+    global _worker
+    if _worker is not None:
+        _worker.stop(5.0)
+    _worker = None
+    _signal_state.clear()

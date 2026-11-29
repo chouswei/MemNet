@@ -46,7 +46,7 @@
     MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3 (implemented; tests/test_restart_restore.py)
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
-    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (specified, not yet implemented; PR 3 worker, PR 4 restore; stage 2 delta planned, not approved)
+    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (worker implemented in PR 3; restore from live planned, PR 4; stage 2 delta planned, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -1610,7 +1610,7 @@ package MemNetRequirements {
           backup SHALL NOT be overwritten; no dual write. Rollback to
           0.19.23 restores the .v1.bak files; writes after the upgrade
           are lost, and an old build refuses v2 loudly. No SemVer bump.
-          Live persist (MN-REQ-06.20, planned): every live base file
+          Live persist (MN-REQ-06.20, PR 3): every live base file
           <live>/<sid>/base.<G>.snap is a snapshot like any other and
           SHALL carry the #@ACL: line; live base, MANIFEST and STATE
           files SHALL be mode 0600 in 0700 dirs and written atomically
@@ -1813,11 +1813,12 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_20_IncrementalLivePersist {
         doc /*
-          Status: stage 1 specified, not yet implemented. Persist
-          worker in PR 3, restart restore from live in PR 4. Built so
-          far (PR 1, no behaviour change): the copy-on-write
-          FrozenSessionView seam, snapshot.capture_view and
-          snapshot_text_from_view, which nothing calls yet. Stage 2 (delta
+          Status: stage 1 worker implemented (PR 3, memnet/persist.py:
+          config, memnet-persist thread and watchdog, live dir, STATE,
+          removal, failure backoff, SIGTERM drain, @STAT lines). It uses
+          the PR 1 seam snapshot.capture_view and snapshot_text_from_view.
+          Restart restore from live (13 of MN-REQ-06.17) is PR 4 and not
+          yet implemented: restore still ignores the live dir. Stage 2 (delta
           log, compaction child, durable ack, lazy restore) is planned
           and not approved; nothing below claims it. Design note:
           docs/design/incremental-persist.md.
@@ -1915,8 +1916,24 @@ package MemNetRequirements {
           does not replace or source it. Restart restore from live is
           MN-REQ-06.17 (live candidate, PR 4). ACL and file modes:
           MN-REQ-06.16. No agent-wire change. No real session id in
-          docs or tests. Verify: MN-VER-06-S18 (PR 1), S19, S20, S21,
-          S22 (planned). Parts: PersistWorker, PersistMod (planned).
+          docs or tests.
+          (15) Implementation choices (PR 3). The @STAT: persist lines
+          are printed only while the worker runs (full); with off the
+          status output is byte-identical to before. The persist line
+          ends with |unsafe|<n> (registered sessions whose sid fails the
+          dir-name rule) and persist_health ends with |schema_drop|<n>
+          (snapshot_schema_drop warnings the worker could not print; the
+          serve log gets @WRN: persist_schema_drop|<n>). At worker start
+          a sid dir whose session is not registered is renamed
+          <sid>.stale.<UTC stamp> when it holds a MANIFEST (never
+          deleted; nothing in PR 3 reads these) and deleted otherwise; a
+          trusted dir of a registered session loses the files its
+          MANIFEST does not name. A second signal during the drain exits
+          at once with status 128 + signal number. A failure of the
+          directory fsync after the MANIFEST rename counts as a failed
+          save (the new generation is already named).
+          Verify: MN-VER-06-S18 (PR 1), S19, S20, S21 (PR 3), S22
+          (planned, PR 4). Parts: PersistWorker, PersistMod.
         */
         attribute requirementId : String = "MN-REQ-06.20";
       }

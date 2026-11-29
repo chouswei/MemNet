@@ -480,7 +480,7 @@ package MemNetConnections {
 
   item def LivePersistManifest {
     doc /*
-      Planned (MN-REQ-06.20, stage 1). Engine-owned
+      MN-REQ-06.20, stage 1 (PR 3). Engine-owned
       <live>/<sid>/MANIFEST.json written by the PersistWorker:
       {manifest_format:1, session_id, serve_version, gen, base {file
       "base.<G>.snap", sha256, rows, edges, bytes}, updated (UTC Z)}, or
@@ -493,12 +493,12 @@ package MemNetConnections {
     attribute fileName : String = "MANIFEST.json";
     attribute baseFilePattern : String = "base.<G>.snap";
     attribute fileMode : String = "0600";
-    attribute implemented : Boolean = false;
+    attribute implemented : Boolean = true;
   }
 
   item def LivePersistState {
     doc /*
-      Planned (MN-REQ-06.20, stage 1). <live>/STATE.json:
+      MN-REQ-06.20, stage 1 (PR 3). <live>/STATE.json:
       {state_format:1, serve_version, started, heartbeat, complete}.
       complete=false at worker start; heartbeat each tick, at most every
       5 s; complete=true after the first pass in which every registered
@@ -510,7 +510,7 @@ package MemNetConnections {
     attribute fileName : String = "STATE.json";
     attribute heartbeatMaxS : Integer = 5;
     attribute fileMode : String = "0600";
-    attribute implemented : Boolean = false;
+    attribute implemented : Boolean = true;
   }
 
   item def PinMapProjection {

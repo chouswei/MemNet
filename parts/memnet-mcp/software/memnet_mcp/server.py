@@ -110,10 +110,12 @@ async def serve_status() -> str:
     flags["expire_snapshot_failed"] = expire_hold_count()
     running = probe()
     verbs: dict[str, Any] | None = verb_usage.snapshot()
+    persist: dict[str, dict[str, str]] = {}
     if running:
         raw = send_command(["session", "expire-status"])
         flags = _expire_flags_from_stat(raw.get("stdout") or "")
         verbs = _serve_verbs()
+        persist = _persist_from_stat(raw.get("stdout") or "")
     payload: dict[str, Any] = {
         "running": running,
         "host": serve_host(),
@@ -127,7 +129,22 @@ async def serve_status() -> str:
     }
     if config_error is not None:
         payload["config_error"] = config_error
+    if persist:
+        # MN-REQ-06.20: only when the serve runs MEMNET_PERSIST=full; counts, no sids.
+        payload["persist"] = persist
     return json.dumps(payload)
+
+
+def _persist_from_stat(stdout: str) -> dict[str, dict[str, str]]:
+    """``@STAT: persist*|k|v|k|v...`` lines as {line: {k: v}}. Absent with persist off."""
+    out: dict[str, dict[str, str]] = {}
+    for line in stdout.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("@STAT: persist"):
+            continue
+        parts = stripped.removeprefix("@STAT: ").split("|")
+        out[parts[0]] = dict(zip(parts[1::2], parts[2::2], strict=False))
+    return out
 
 
 @mcp.tool()

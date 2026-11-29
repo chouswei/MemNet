@@ -1,4 +1,4 @@
-"""Honesty-c: MN-REQ-06.20 incremental live persist (stage 1) is modelled as planned, not built."""
+"""Honesty-c: MN-REQ-06.20 stage 1: worker (PR 3) built and traced; live restore (PR 4) is not."""
 
 from __future__ import annotations
 
@@ -27,12 +27,15 @@ def _block(text: str, head: str) -> str:
     raise AssertionError(f"unbalanced braces after {head}")
 
 
-def test_requirement_is_stage_one_and_not_implemented():
+def test_requirement_is_stage_one_worker_implemented():
     req = _text("requirements.sysml")
     body = _block(req, "requirement def MN_REQ_06_20_IncrementalLivePersist")
     assert 'attribute requirementId : String = "MN-REQ-06.20"' in body
-    assert "not yet implemented" in body
+    assert "stage 1 worker implemented (PR 3, memnet/persist.py" in body
+    assert "PR 4 and not\n          yet implemented" in body, "restore from live stays planned"
     assert "planned" in body and "not approved" in body
+    for choice in ("|unsafe|<n>", "|schema_drop|<n>", "<sid>.stale.<UTC stamp>", "128 + signal"):
+        assert choice in body, choice
     for env in (
         "MEMNET_PERSIST ",
         "MEMNET_PERSIST_DIR",
@@ -61,12 +64,15 @@ def test_amendments_mark_live_restore_planned():
     assert "checkpoint is" in checkpoint and "unchanged" in checkpoint
 
 
-def test_worker_part_defaults_off_and_unbuilt():
+def test_worker_part_defaults_off_and_built():
     deploy = _text("deploy.sysml")
     worker = _block(deploy, "part def PersistWorker")
     for attr in (
-        "implemented : Boolean = false",
+        "implemented : Boolean = true",
         'modeEnv : String = "MEMNET_PERSIST"',
+        "statLinesOnlyWhenFull : Boolean = true",
+        'statUnsafeField : String = "persist.unsafe"',
+        "holdsTwoSessionLocks : Boolean = false",
         'defaultMode : String = "off"',
         'allowedModes : String = "off|full"',
         "intervalMsDefault : Integer = 1000",
@@ -92,18 +98,32 @@ def test_worker_part_defaults_off_and_unbuilt():
     assert "liveCandidateImplemented : Boolean = false" in upgrade
 
 
-def test_planned_module_is_not_tracked_as_built():
+def test_module_is_allocated_and_matches_the_code():
     impl = _text("implementation.sysml")
     mod = _block(impl, "part def PersistMod")
-    assert 'plannedFile : String = "parts/common/memnet/memnet/persist.py"' in mod
+    assert 'attribute path : String = "parts/common/memnet/memnet/persist.py"' in mod
     assert 'pyName : String = "memnet.persist"' in mod
-    assert "implemented : Boolean = false" in mod
-    assert "satisfy" not in mod.replace("No satisfy", "")
-    assert not re.search(r"attribute \w*[pP]ath :", mod)
-    assert "dependency targetTrace_PersistMod_06_20" in impl
-    assert "persistMod" not in MAP.read_text(encoding="utf-8")
-    # Flip this test (and the model) when PR 3 adds the module.
-    assert not (ROOT / "parts/common/memnet/memnet/persist.py").exists()
+    assert "satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::" in mod
+    assert "plannedFile" not in impl and "targetTrace_PersistMod_06_20" not in impl
+    assert "part persistMod : PersistMod;" in impl
+    alloc = _block(impl, "allocation persistWorkerToMod : SoftwareAllocate")
+    assert "memNetSystem.core.transport.tcp.persistWorker" in alloc and "persistMod" in alloc
+    assert "| persistWorkerToMod |" in MAP.read_text(encoding="utf-8")
+    assert (ROOT / "parts/common/memnet/memnet/persist.py").is_file()
+    # Model defaults equal the code's.
+    from memnet import persist
+
+    worker = _block(_text("deploy.sysml"), "part def PersistWorker")
+    for attr, value in (
+        ("intervalMsDefault : Integer", persist.DEFAULT_INTERVAL_MS),
+        ("metaSecondsDefault : Integer", persist.DEFAULT_META_S),
+        ("fullMaxRowsDefault : Integer", persist.DEFAULT_FULL_MAX_ROWS),
+        ("captureTryMisses : Integer", persist.CAPTURE_TRY_MISSES),
+    ):
+        assert f"attribute {attr} = {value};" in worker, attr
+    assert f'threadName : String = "{persist.THREAD_NAME}"' in worker
+    assert f"backoffMaxS : Real = {persist.BACKOFF_MAX_S}" in worker
+    assert f"captureBlockingTimeoutS : Real = {persist.CAPTURE_BLOCK_TIMEOUT_S}" in worker
 
 
 def test_behaviour_items_and_verifications():
@@ -126,13 +146,23 @@ def test_behaviour_items_and_verifications():
     ):
         body = _block(ver, f"verification def MN_VER_06_{vid}_{name}")
         assert f'verificationId : String = "MN-VER-06-{vid}"' in body
-        assert "PLANNED" in body
+        if vid == "S22":
+            assert "PLANNED" in body, "restore from live is PR 4"
+        else:
+            assert "PLANNED" not in body, vid
+            for test in re.findall(r"tests/(test_\w+\.py)", body):
+                assert (ROOT / "tests" / test).is_file(), test
+            for name_ in re.findall(r"::(test_\w+)", body):
+                assert any(
+                    f"def {name_}(" in (ROOT / "tests" / t).read_text(encoding="utf-8")
+                    for t in ("test_persist.py", "test_persist_drain.py")
+                ), name_
         assert "MN_REQ_06_20_IncrementalLivePersist" in body
         assert f": MN_VER_06_{vid}_{name};" in ver
 
 
 def test_frozen_view_seam_is_built_and_named():
-    """PR 1: the seam S18 names exists; the worker it constrains (PR 3) does not yet."""
+    """PR 1: the seam S18 names exists and the PR 3 worker uses it."""
     from memnet import snapshot
 
     assert callable(snapshot.capture_view) and callable(snapshot.snapshot_text_from_view)
@@ -146,4 +176,4 @@ def test_frozen_view_seam_is_built_and_named():
         if name.startswith("tests/"):
             assert (ROOT / name).is_file(), name
     req = _block(_text("requirements.sysml"), "requirement def MN_REQ_06_20_IncrementalLivePersist")
-    assert "snapshot.capture_view" in req and "nothing calls yet" in req
+    assert "snapshot.capture_view" in req and "nothing calls yet" not in req
