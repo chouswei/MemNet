@@ -105,6 +105,8 @@ _SEED = [
     "CREATE (:TSK {id: 'T1', goal: 'g1'})",
     "CREATE (:TSK {id: 'T2', goal: 'g1'})",
     "CREATE (:TSK {id: 'T3', goal: 'g2'})",
+    "MATCH (a:PRT {id: 'P1'}), (b:TSK {id: 'T1'}) CREATE (a)-[:links {id: 'E50'}]->(b)",
+    "MATCH (a:PRT {id: 'P2'}), (b:TSK {id: 'T2'}) CREATE (a)-[:links {id: 'E51'}]->(b)",
 ]
 
 
@@ -115,9 +117,11 @@ def _end(rng: random.Random, ids: list[str], names: list[str]) -> str:
         if rng.random() < 0.8:
             return f"{prt} {{id: '{rng.choice(ids)}'}}"
         return f"{prt} {{name: '{rng.choice(names)}'}}"
-    shape = rng.randrange(6)
-    if shape == 0:  # by id, wrong label
-        return f":TSK {{id: '{rng.choice(ids)}'}}"
+    shape = rng.randrange(8)
+    if shape == 0:  # by id, wrong label: falls back to the first row with that id
+        return f":TSK {{id: '{rng.choice(ids[3:] or ids)}'}}"
+    if shape == 6:  # a relationship's id / attribute (same-batch SET rows are EDG)
+        return rng.choice([f" {{id: 'E{rng.randrange(50, 53)}'}}", " {kind: 'k'}"])
     if shape == 1:
         return f"{prt} {{name: '{rng.choice(names)}', role: 'r{rng.randrange(1, 3)}'}}"
     if shape == 2:  # empty value is dropped from the pattern
@@ -151,12 +155,16 @@ def _batch(rng: random.Random) -> list[str]:
         n = rng.randrange(1, 9)
         roll = rng.randrange(10)
         if roll < 7:
-            eid = f" {{id: 'E{rng.randrange(50, 60)}'}}" if rng.random() < 0.2 else ""
+            eid = f" {{id: 'E{rng.randrange(52, 60)}'}}" if rng.random() < 0.2 else ""
             rel = rng.choice(["links", "uses"])
             a, b = _end(rng, ids, names), _end(rng, ids, names)
             tail.append(f"MATCH (a{a}), (b{b}) CREATE (a)-[:{rel}{eid}]->(b)")
         elif roll < 8:
-            tail.append(f"MATCH (n:PRT {{id: 'P{n}'}}) SET n.role = 'set{n}'")
+            if rng.random() < 0.5:
+                tail.append(f"MATCH (n:PRT {{id: 'P{n}'}}) SET n.role = 'set{n}'")
+            else:
+                eid = f"E{rng.randrange(50, 53)}"
+                tail.append(f"MATCH ()-[r:links]-() WHERE r.id = '{eid}' SET r.kind = 'k'")
         elif roll < 9:
             tail.append(f"MERGE (:PRT {{id: 'P{n}', name: 'm{n}'}})")
         else:
@@ -202,7 +210,7 @@ def test_random_batches_match_old_scan(memnet_temp, monkeypatch, mode):
                     errs += 1
                     codes.add(item[1])
     # The batches exercised both success and every refusal this path can raise.
-    assert ok > 250 and errs > 100 and edges > 150
+    assert ok > 200 and errs > 100 and edges > 150
     assert {"cue_conflict", "not_found"} <= codes
 
 
@@ -270,3 +278,33 @@ def test_index_lookups_equal_scan():
             ]
             token = rng.choice(["", "a", "b", "E1", "_el3", "_el7", "zz"])
             assert ix.by_token(token) is _old_token(rows, token)
+
+
+# --- timing guard: same-batch end lookup is linear in the batch ----------------
+
+_SMALL, _LARGE = 250, 2000  # node+edge pairs per batch (8x)
+_MAX_RATIO = 20.0  # measured ~10x here; the per-end scan of 0.20.8 was ~48x
+
+
+def _mixed_batch_s(k: int, tag: str) -> float:
+    import time
+
+    ss = open_session(map_lines=list(_MAP))
+    lines = [f"CREATE (:PRT {{id: '{tag}{j}', name: 'n{j}'}})" for j in range(k)]
+    lines += [
+        f"MATCH (a:PRT {{id: '{tag}{j}'}}), (b:prt {{name: 'n{(j + 1) % k}'}}) "
+        f"CREATE (a)-[:links]->(b)"
+        for j in range(k)
+    ]
+    t0 = time.perf_counter()
+    res = MutateGate(ss).apply(lines, mode="mutate", allow_new_relation=True)
+    took = time.perf_counter() - t0
+    assert len(res.ack_lines) == 2 * k
+    return took
+
+
+def test_mixed_batch_scales_linearly(memnet_temp, monkeypatch):
+    monkeypatch.setenv("MEMNET_MAX_ROWS", "20000")
+    small = min(_mixed_batch_s(_SMALL, f"S{i}_") for i in range(3))
+    large = min(_mixed_batch_s(_LARGE, f"L{i}_") for i in range(3))
+    assert large / small < _MAX_RATIO, (small, large)
