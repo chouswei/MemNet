@@ -206,3 +206,32 @@ def test_l_247_1_rowrev_compares_as_number():
         assert not re.search(r"bounded at 999,?999", body), where
     assert re.search(r"rowRev\s*>\s*\d+", doc), "14.1 must show rowRev compared with a number"
     assert "number literal" in doc
+
+
+def test_14_3_rollback_undoes_renames_from_snapshots_and_s03_names_tests():
+    """A refused update batch undoes renames and merge=true renames from pre-batch
+    snapshots (never rename_id), and S03 names the runtime tests that show it."""
+    doc = _req_14_3()
+    assert "SHALL NOT go through a validating write path" in doc
+    assert "merge=true onto a free id" in doc
+    assert "the refusal code is the real cause" in doc
+    assert "rollback_incomplete" in doc
+    ver = _flat(_ver("MN_VER_14_S03_TypedDirectedWalks"))
+    root = ROOT / "tests"
+    for name in (
+        "tests/test_order_invariant.py::test_refused_rename_of_dashed_id_rolls_back",
+        "tests/test_batch_rollback.py::test_refused_update_batch_restores_pre_batch_state",
+    ):
+        assert name in ver, name
+    for fn in (
+        "test_refused_rename_and_merge_keep_i1",
+        "test_refused_merge_onto_free_id_rolls_back",
+        "test_cli_update_refused_batch_rolls_back",
+        "test_undo_failure_is_loud_and_leaves_indexes_consistent",
+        "test_refused_update_batch_rollback_fuzz",
+    ):
+        assert f"::{fn}" in ver, fn
+        assert any(
+            f"def {fn}(" in p.read_text(encoding="utf-8")
+            for p in (root / "test_order_invariant.py", root / "test_batch_rollback.py")
+        ), fn

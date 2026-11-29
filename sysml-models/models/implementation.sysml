@@ -689,7 +689,7 @@ package MemNetImplementation {
            typed_walk.py:103-196, reply emit_walk :240-263; adjacency
            index in RecordTable mem_store.py:34-97, MemStore.typed_edges
            :609-617, verify_indexes adjacency check :689-699; order-exact
-           rollback mutate_gate.py:608, :723-761; verb cli.py:1948-2000.
+           rollback mutate_gate.py:675, _roll_back :813-856; verb cli.py:1948-2000.
       14.4 id index and linear load (implemented): RecordTable
            mem_store.py:34-175 (high-water kept by clear(), :127-133),
            match_nickname :835, load_records :377, snapshot load
@@ -774,8 +774,9 @@ package MemNetImplementation {
       every dict mutator and by _index_edge reindex (:781-790), checked by
       verify_indexes() (:689-699), never stored, rebuilt on load. The
       mutate_gate rollback of a refused batch is order-exact (delete
-      journal mutate_gate.py:608; undo :723-761; MemStore.restore_row /
-      finish_restore mem_store.py:450-499). Read verb cli.py query
+      journal mutate_gate.py:675; undo MutateGate._roll_back :813-856 from
+      pre-batch row snapshots, never rename_id; MemStore.restore_row /
+      finish_restore mem_store.py:745-783). Read verb cli.py query
       typed-walk (:1948-2000), read ACL as pin_map. No MCP tool (waits for
       14.7 handles); agent RETURN stays product-gated.
     */

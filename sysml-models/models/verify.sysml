@@ -3286,6 +3286,20 @@ package MemNetVerification {
       ::test_cli_session_save_load_keeps_output;
       tests/test_walk_index.py::test_refused_batch_rollback_is_order_exact,
       ::test_refused_batch_rollback_keeps_walk_rows_from_both_ends.
+      Refused update batch undo by pre-batch snapshots, never rename_id
+      (any id spelling, merge=true onto a free id, real refusal code,
+      only #@IDHW: may differ):
+      tests/test_order_invariant.py::test_refused_rename_of_dashed_id_rolls_back,
+      ::test_refused_rename_and_merge_keep_i1,
+      ::test_refused_merge_onto_free_id_rolls_back;
+      tests/test_batch_rollback.py::test_refused_update_batch_restores_pre_batch_state
+      (snapshot text, write_order, nicknames, verify_indexes, save and
+      reload, later writes equal a twin where the batch never ran),
+      ::test_numeric_suffix_target_burns_only_the_high_water,
+      ::test_change_count_moves_forward_on_rollback,
+      ::test_cli_update_refused_batch_rolls_back,
+      ::test_undo_failure_is_loud_and_leaves_indexes_consistent,
+      ::test_refused_update_batch_rollback_fuzz (25 fixed seeds).
       Each bound: tests/test_typed_walk.py::test_hops_out_of_range,
       ::test_max_hops_ten_is_allowed, ::test_invalid_direction,
       ::test_limit_out_of_range, ::test_limit_500_is_allowed,

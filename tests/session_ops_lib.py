@@ -15,7 +15,6 @@ import random
 
 from memnet.bypass_caps import bypass_guard
 from memnet.exceptions import MemNetError
-from memnet.mem_store import _ID_TOKEN_RE
 from memnet.models import Record
 from memnet.mutate_gate import MutateGate
 from memnet.session import set_session_limits
@@ -62,20 +61,6 @@ class Script:
             return self.rng.choice(nicks)
         return f"MISS{self.rng.randint(0, 3)}"
 
-    def _pick_renamable(self) -> str:
-        """A rename source whose nickname ``rename_id`` would accept back.
-
-        Undoing a rename of any other row (an id such as ``p-1``, valid on
-        CREATE) raises inside the mutate rollback and leaves the batch half
-        applied: a pre-existing bug, held as strict xfails in
-        test_order_invariant.py. The scripts stay off that trigger and off
-        the merge-onto-a-free-id one (``_op_refused_rename``).
-        """
-        nicks = [n for n in self._nicks() if _ID_TOKEN_RE.match(n)]
-        if nicks and self.rng.random() < 0.9:
-            return self.rng.choice(nicks)
-        return f"MISS{self.rng.randint(0, 3)}"
-
     def _apply(self, lines: list[str], mode: str = "mutate", **kw) -> None:
         if self.acl:
             kw.setdefault("caller", CALLER)
@@ -87,9 +72,15 @@ class Script:
     def _create(self) -> str:
         self.n += 1
         tag = self.rng.choice(("PRT", "TSK"))
-        nick = (
-            f"{tag[0]}{self.n}" if self.rng.random() < 0.8 else f"{tag[0]}{self.rng.randint(0, 9)}"
-        )
+        roll = self.rng.random()
+        if roll < 0.7:
+            nick = f"{tag[0]}{self.n}"
+        elif roll < 0.9:
+            nick = f"{tag[0]}{self.rng.randint(0, 9)}"
+        else:
+            # Valid on CREATE, refused by rename_id: a refused batch must still undo
+            # a rename of this row.
+            nick = f"{tag[0].lower()}-{self.n}"
         if tag == "PRT":
             return f"CREATE (:PRT {{id: '{nick}', name: 'n{self.n}', role: 'r|x'}})"
         return f"CREATE (:TSK {{id: '{nick}', goal: 'g{self.rng.randint(0, 4)}', status: 'open'}})"
@@ -130,12 +121,10 @@ class Script:
 
     def _op_rename(self) -> None:
         self.n += 1
-        self._apply(
-            [f"MATCH (n {{id: '{self._pick_renamable()}'}}) SET n.id = 'R{self.n}'"], mode="update"
-        )
+        self._apply([f"MATCH (n {{id: '{self._pick()}'}}) SET n.id = 'R{self.n}'"], mode="update")
 
     def _op_merge(self) -> None:
-        a, b = self._pick_renamable(), self._pick()
+        a, b = self._pick(), self._pick()
         self._apply([f"MATCH (n {{id: '{a}'}}) SET n.id = '{b}', n.merge = true"], mode="update")
 
     def _op_absorb(self) -> None:
@@ -179,12 +168,10 @@ class Script:
     def _op_refused_rename(self) -> None:
         """Rename then merge in one update batch, refused after both applied."""
         self.n += 1
-        a, b = self._pick_renamable(), self._pick_renamable()
-        # The merge target must still exist when the merge runs (not renamed away by
-        # the first line): a merge onto a free id is not undone (second xfail gap).
-        targets = [n for n in self._nicks() if n not in (a, b)]
-        if not targets:
-            return
+        a, b = self._pick(), self._pick()
+        # The merge target may be any nickname: live, renamed away by the first
+        # line (a merge onto a free id is a plain rename) or missing.
+        targets = [*self._nicks(), f"MISS{self.rng.randint(0, 3)}"]
         big = "y" * 30000
         lines = [
             f"MATCH (n {{id: '{a}'}}) SET n.id = 'RR{self.n}'",

@@ -15,6 +15,7 @@ import random
 
 import pytest
 
+from memnet.exceptions import MemNetError
 from memnet.models import Record
 from memnet.mutate_gate import MutateGate
 from memnet.output import capture_request_stdio
@@ -119,12 +120,6 @@ def test_load_records_repeated_hid_keeps_i1(memnet_temp):
     assert ss.store.verify_indexes() == []
 
 
-_ROLLBACK_GAP = (
-    "pre-existing (0.20.8 and master): undoing a rename in a refused update batch calls "
-    "rename_id(hid, original id), which refuses an id CREATE accepted (p-1: rename_id allows "
-    "only [A-Za-z_][A-Za-z0-9_]*). The rollback stops there: earlier writes stay, the refusal "
-    "reads invalid_id, and finish_restore never runs. Recorded, not fixed in PR 1."
-)
 _BIG = "y" * 30000
 _OVER_LINE_CAP = (
     f"MATCH (n {{id: 'A'}}) SET n.name = '{_BIG}', n.role = '{_BIG}', n.a = '{_BIG}', "
@@ -141,23 +136,35 @@ def _rollback_gap_session():
     return ss
 
 
-@pytest.mark.xfail(strict=True, reason=_ROLLBACK_GAP)
+def _no_idhw(text: str) -> str:
+    """Snapshot text minus ``#@IDHW:`` (gate ruling M1: a refused batch's ids are burnt)."""
+    return "\n".join(ln for ln in text.split("\n") if not ln.startswith("#@IDHW:"))
+
+
+# Rollback of a refused update batch (formerly strict xfails): undo restores
+# pre-batch snapshots, never rename_id, so any stored id spelling and a merge
+# onto a free id roll back. More in tests/test_batch_rollback.py.
+
+
 def test_refused_rename_of_dashed_id_rolls_back(memnet_temp):
     ss = _rollback_gap_session()
     before = snapshot_text(ss)
-    with pytest.raises(Exception, match="line_bytes"):
+    with pytest.raises(MemNetError, match="line_bytes") as ei:
         MutateGate(ss).apply(
             ["MATCH (n {id: 'p-1'}) SET n.id = 'RR1'", _OVER_LINE_CAP], mode="update"
         )
-    assert snapshot_text(ss) == before
+    assert ei.value.code == "limit_exceeded"
+    # RR1 raised the RR high-water: burnt, so only the #@IDHW: line may differ.
+    assert _no_idhw(snapshot_text(ss)) == _no_idhw(before)
+    assert ss.store.verify_indexes() == []
 
 
-@pytest.mark.xfail(strict=True, reason=_ROLLBACK_GAP)
 def test_refused_rename_and_merge_keep_i1(memnet_temp):
-    """The same gap with a merge in the batch: the merged row is back in the table
-    (RecordTable.restore) but not in write_order, so I1 breaks."""
+    """With a merge in the batch too, the merged row goes back in the table and in
+    write_order (I1), and the refusal is the real one."""
     ss = _rollback_gap_session()
-    with pytest.raises(Exception):  # noqa: B017 - the code is part of the gap
+    before = snapshot_text(ss)
+    with pytest.raises(MemNetError, match="line_bytes"):
         MutateGate(ss).apply(
             [
                 "MATCH (n {id: 'p-1'}) SET n.id = 'RR1'",
@@ -166,16 +173,10 @@ def test_refused_rename_and_merge_keep_i1(memnet_temp):
             ],
             mode="update",
         )
-    assert I1 not in ss.store.verify_indexes()
+    assert ss.store.verify_indexes() == []
+    assert _no_idhw(snapshot_text(ss)) == _no_idhw(before)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pre-existing (0.20.8 and master): in a refused update batch, `SET n.id = X, "
-    "n.merge = true` with no row X is applied as a plain rename, but the rollback takes the "
-    "merge branch and never renames the row back. With an earlier rename to undo, the "
-    "rollback then stops on id_occupied and keeps the whole batch. Recorded, not fixed in PR 1.",
-)
 @pytest.mark.parametrize("pair", [False, True])
 def test_refused_merge_onto_free_id_rolls_back(memnet_temp, pair):
     ss = _rollback_gap_session()
@@ -187,6 +188,7 @@ def test_refused_merge_onto_free_id_rolls_back(memnet_temp, pair):
             "MATCH (n {id: 'M1'}) SET n.id = 'M2', n.merge = true",
             _OVER_LINE_CAP,
         ]
-    with pytest.raises(Exception):  # noqa: B017 - the code is part of the gap
+    with pytest.raises(MemNetError, match="line_bytes"):
         MutateGate(ss).apply(lines, mode="update")
-    assert snapshot_text(ss) == before
+    assert _no_idhw(snapshot_text(ss)) == _no_idhw(before)
+    assert ss.store.verify_indexes() == []

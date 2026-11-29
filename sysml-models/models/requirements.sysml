@@ -3163,13 +3163,27 @@ package MemNetRequirements {
           (MemStore.typed_edges, mem_store.py:609-617), never other edges;
           WalkResult.examined counts those reads. It is never written to a
           snapshot and is rebuilt on load. A refused mutate batch is rolled
-          back order-exact: deletes are journalled (mutate_gate.py:608) and
+          back order-exact: deletes are journalled (mutate_gate.py:675) and
           restored under their first-insert seq and write_order index
-          (mutate_gate.py:723-761; mem_store.py:450-499 and
-          RecordTable.restore :226-245; the legacy add / update path
-          restores live rows in place, mutate_gate.py:1241), so write_order,
+          (MutateGate._roll_back mutate_gate.py:813-856; mem_store.py:745-783
+          and RecordTable.restore :268-288; the legacy add / update path
+          restores live rows in place, mutate_gate.py:1320-1326), so write_order,
           RecordTable order, walk output and snapshot text equal the state
-          before the batch.
+          before the batch. Undo SHALL NOT go through a validating write
+          path: before a write changes a stored row in place or deletes it
+          (SET, MERGE, DELETE, SameThingAbsorb, an id rename and a
+          merge=true rename, including the edges a merge retargets), the
+          gate keeps a pre-batch snapshot of that row (first touch wins);
+          on a refusal it deletes the rows the batch added and puts the
+          snapshots back. So any stored id spelling (p-1 from CREATE, an id
+          only load accepts) rolls back, a merge=true onto a free id (applied
+          as a plain rename) rolls back, the refusal code is the real cause
+          (e.g. limit_exceeded line_bytes, not invalid_id or id_occupied), and
+          the session stays saveable. Only the #@IDHW: high-water may differ
+          (a refused batch's ids are burnt, MN-REQ-14.6). An undo step that
+          fails (a defect, not a refusal) does not stop the others; the
+          indexes are rebuilt from the rows and the call is refused internal
+          (rollback_incomplete|code).
           (8) Reply (typed_walk.py:199-263). One line each:
           @WALK: type=<folded>|dir=<d>|hops=<min>..<max>|limit=<n>; then
           @PATH: <row>|<hops>|<shaped path> per row (start and intermediate

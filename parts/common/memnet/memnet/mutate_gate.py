@@ -628,37 +628,47 @@ class MutateGate:
 
         warnings: list[str] = list(norm_warns)
         added: list[str] = []
+        added_ids: set[str] = set()
+        # Pre-batch snapshot of every stored row the batch changes in place or
+        # deletes (first touch wins). A refusal puts these back as they were,
+        # never through a validating write path (rename_id refuses ids that
+        # CREATE and load accept, e.g. ``p-1``).
         replaced: list[Record] = []
         deleted_backup: list[Record] = []
-        # Successful rename_id ops — inverted on MemNetError (before upsert/drop undo).
-        # Entry: (old_id, new_id, merge, source_backup, endpoint_changes).
-        # endpoint_changes: (edge_id, "src"|"dist") that pointed at old_id before rename.
-        applied_renames: list[tuple[str, str, bool, Record, list[tuple[str, str]]]] = []
+        # Applied renames, for the line-cap / PROXY re-check only (undo is the
+        # snapshots above): (survivor nickname, edges retargeted at it).
+        applied_renames: list[tuple[str, list[str]]] = []
         replaced_ids: set[str] = set()
 
         def _snapshot(rec: Record) -> Record:
-            return Record(tag=rec.tag, fields=dict(rec.fields), hid=rec.hid)
+            return Record(
+                tag=rec.tag,
+                fields=dict(rec.fields),
+                hid=rec.hid,
+                agent=rec.agent,
+                written_at=rec.written_at,
+            )
 
         def _remember_replaced(rec: Record) -> None:
-            if rec.hid not in replaced_ids:
+            # A row this batch added has no pre-batch state: rollback deletes it.
+            if rec.hid not in replaced_ids and rec.hid not in added_ids:
                 replaced.append(_snapshot(rec))
                 replaced_ids.add(rec.hid)
 
-        def _endpoint_changes_for(oid: str) -> list[tuple[str, str]]:
+        def _endpoint_changes_for(oid: str) -> list[str]:
+            """Edges whose src or dist is ``oid`` (a merge retargets them in place)."""
             store = self.ss.store
-            changes: list[tuple[str, str]] = []
             affected = set(store._edges_by_src.get(oid, ())) | set(
                 store._edges_by_dist.get(oid, ())
             )
+            out: list[str] = []
             for eid in affected:
                 edge = store._by_hid.get(eid)
                 if edge is None or edge.tag != "EDG":
                     continue
-                if edge.fields.get("src") == oid:
-                    changes.append((eid, "src"))
-                if edge.fields.get("dist") == oid:
-                    changes.append((eid, "dist"))
-            return changes
+                if oid in (edge.fields.get("src"), edge.fields.get("dist")):
+                    out.append(eid)
+            return out
 
         # Deletes are journalled so a refused batch puts rows back in place:
         # write_order, RecordTable order and so walk output stay as before (D8).
@@ -686,6 +696,7 @@ class MutateGate:
                 old = self.ss.store._by_hid.get(rec.hid)
                 if old is None:
                     added.append(rec.hid)
+                    added_ids.add(rec.hid)
                 else:
                     _remember_replaced(old)
                 if rec.hid in merge_upsert_ids and old is not None:
@@ -724,8 +735,15 @@ class MutateGate:
                 old = self.ss.store.get(old_id)
                 if old is None:
                     raise MemNetError("not_found", f"id {old_id}|use add")
-                source_backup = _snapshot(old)
+                # The rows rename_id can touch are snapshotted first: the source
+                # (renamed in place, or deleted by a merge) and, with merge=true
+                # (merged or, onto a free id, renamed), the edges a merge retargets.
                 ep_changes = _endpoint_changes_for(old.hid)
+                _remember_replaced(old)
+                if merge_flag:
+                    for eid in ep_changes:
+                        _remember_replaced(self.ss.store._by_hid[eid])
+                orig_nick = old.fields.get("id") or ""
                 field_keys = {k for k in explicit if k != "id"}
                 if merge_flag:
                     if field_keys:
@@ -734,7 +752,7 @@ class MutateGate:
                             _remember_replaced(target_pre)
                     warns = self.ss.store.rename_id(old.hid, new_id, merge=True)
                     warnings.extend(warns)
-                    applied_renames.append((old.hid, new_id, True, source_backup, ep_changes))
+                    applied_renames.append((new_id, ep_changes))
                     if field_keys:
                         target = self.ss.store.get(new_id)
                         if target is None:
@@ -752,7 +770,6 @@ class MutateGate:
                         warnings.extend(warns)
                 else:
                     if field_keys:
-                        _remember_replaced(old)
                         merged = dict(old.fields)
                         for k in field_keys:
                             merged[k] = patch_rec.fields[k]
@@ -765,56 +782,21 @@ class MutateGate:
                         warnings.extend(warns)
                     warns = self.ss.store.rename_id(old.hid, new_id, merge=False)
                     warnings.extend(warns)
-                    orig_nick = source_backup.fields.get("id") or ""
                     if orig_nick != new_id:
-                        applied_renames.append((old.hid, new_id, False, source_backup, ep_changes))
+                        applied_renames.append((new_id, ep_changes))
             self._refuse_over_field_cap()
             touched_lines = set(added) | {r.hid for r in replaced}
-            for _old_hid, new_id, _merge, _backup, ep_changes in applied_renames:
+            for new_id, ep_changes in applied_renames:
                 survivor = self.ss.store.resolve_one(new_id)
                 if survivor is not None:
                     touched_lines.add(survivor.hid)
-                touched_lines.update(eid for eid, _field in ep_changes)
+                touched_lines.update(ep_changes)
             # SET / MERGE / absorb / rename merge into stored rows: re-check PROXY shape.
             proxy.check_stored(self.ss.store, touched_lines)
             self._refuse_over_line_cap(touched_lines)
             self.ss.mark_written()
-        except MemNetError:
-            # Undo renames first (commit order: drops → upserts → renames).
-            store = self.ss.store
-            journal = store.end_order_journal()
-            for old_id, new_id, merge_flag, source_backup, ep_changes in reversed(applied_renames):
-                if merge_flag:
-                    # Restore deleted source, then put retargeted endpoints back.
-                    if old_id not in store._by_hid:
-                        store.restore_row(source_backup, journal)
-                    survivor = store.resolve_one(new_id)
-                    survivor_hid = survivor.hid if survivor is not None else new_id
-                    for eid, field in ep_changes:
-                        edge = store._by_hid.get(eid)
-                        if edge is None or edge.tag != "EDG":
-                            continue
-                        if edge.fields.get(field) != survivor_hid:
-                            continue
-                        store._unindex_edge(edge)
-                        store.mark_dirty(eid)
-                        edge.fields[field] = old_id
-                        store._index_edge(edge)
-                else:
-                    orig_nick = source_backup.fields.get("id") or ""
-                    cur = store._by_hid.get(source_backup.hid)
-                    if cur is not None and orig_nick and cur.fields.get("id") != orig_nick:
-                        store.rename_id(source_backup.hid, orig_nick, merge=False)
-            for rid in added:
-                store.delete(rid)
-            # Pre-batch snapshots win: a row both replaced and deleted is put back
-            # from its replaced snapshot, once.
-            for old in deleted_backup:
-                if old.hid not in replaced_ids:
-                    store.restore_row(old, journal)
-            for old in replaced:
-                store.restore_row(old, journal)
-            store.finish_restore(journal)
+        except MemNetError as refusal:
+            self._roll_back(refusal, added, deleted_backup, replaced, replaced_ids)
             raise
         finally:
             self.ss.store.end_order_journal()
@@ -827,6 +809,51 @@ class MutateGate:
             warnings=warnings,
             dialect="gql",
         )
+
+    def _roll_back(
+        self,
+        refusal: MemNetError,
+        added: list[str],
+        deleted_backup: list[Record],
+        replaced: list[Record],
+        replaced_ids: set[str],
+    ) -> None:
+        """Put the store back to its pre-batch state after ``refusal``.
+
+        Only non-validating store primitives run here (``delete`` of rows the
+        batch added, ``restore_row`` of pre-batch snapshots, ``finish_restore``),
+        so no id spelling or occupancy check can stop the undo part-way. Every
+        step runs even if one fails; if any does (a defect, not a refusal), the
+        indexes are rebuilt from the rows left so the session stays consistent
+        and saveable, and ``internal`` is raised with the refusal chained.
+        """
+        store = self.ss.store
+        journal = store.end_order_journal()
+        failures: list[BaseException] = []
+
+        def step(fn, *args) -> None:
+            try:
+                fn(*args)
+            except Exception as exc:  # noqa: BLE001 - keep undoing; reported below
+                failures.append(exc)
+
+        for rid in added:
+            step(store.delete, rid)
+        # Pre-batch snapshots win: a row both replaced and deleted is put back
+        # from its replaced snapshot, once.
+        for old in deleted_backup:
+            if old.hid not in replaced_ids:
+                step(store.restore_row, old, journal)
+        for old in replaced:
+            step(store.restore_row, old, journal)
+        step(store.finish_restore, journal)
+        if failures:
+            store.load_records(list(dict.values(store._by_hid)))
+            raise MemNetError(
+                "internal",
+                f"rollback_incomplete|{refusal.code}: {len(failures)} undo step(s) failed "
+                f"({type(failures[0]).__name__}); indexes rebuilt, batch may be part-applied",
+            ) from failures[0]
 
     def _refuse_over_field_cap(self) -> None:
         from memnet.snapshot import refuse_mutate_field_cap
