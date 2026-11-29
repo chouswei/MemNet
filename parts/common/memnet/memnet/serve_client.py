@@ -8,6 +8,10 @@ running) or to proxy via LocalIpcGateway (AF_UNIX, MN-REQ-06.2) or TCP memnet se
 
 Low-level TCP helpers (send_command, probe) live in memnet.serve and are re-exported here
 for advanced clients that need direct control.
+
+``main`` is the ``memnet`` console script. This module and its imports stay light (no typer,
+pydantic or graphglot), so a call forwarded to a running serve does not pay for loading the
+full CLI; the CLI is imported only when the call runs in this process.
 """
 
 from __future__ import annotations
@@ -16,7 +20,6 @@ import os
 import sys
 
 from memnet.exceptions import MemNetError
-from memnet.output import emit_err
 from memnet.serve import probe as probe_tcp
 from memnet.serve import send_command as send_command_tcp
 
@@ -61,6 +64,8 @@ def dispatch(argv: list[str] | None = None) -> int:
     if probe_tcp():
         stdin_text = _stdin_for_proxy(argv)
         return _emit_proxy_response(send_command_tcp(argv, stdin=stdin_text))
+    from memnet.output import emit_err
+
     emit_err(
         MemNetError(
             "serve_required",
@@ -68,6 +73,11 @@ def dispatch(argv: list[str] | None = None) -> int:
         )
     )
     return 2
+
+
+def main() -> None:
+    """``memnet`` console script entry."""
+    raise SystemExit(dispatch())
 
 
 def _run_app(argv: list[str]) -> int:
