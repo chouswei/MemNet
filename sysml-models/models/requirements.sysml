@@ -1377,6 +1377,11 @@ package MemNetRequirements {
           gate attaches a product label without changing the
           agent usage method — unbuilt; MUST NOT invent an MCP
           arg in this cut. No SemVer bump.
+          Verbs block (MN-REQ-06.21): the report SHALL include a
+          verbs object of per-verb usage counters since process
+          start. It is counts only (calls, errors, rows touched, a
+          server_ms histogram) keyed by verb; the privacy rules
+          above still apply to it.
         */
         attribute requirementId : String = "MN-REQ-06.11";
       }
@@ -1914,6 +1919,70 @@ package MemNetRequirements {
           S22 (planned). Parts: PersistWorker, PersistMod (planned).
         */
         attribute requirementId : String = "MN-REQ-06.20";
+      }
+
+      requirement def MN_REQ_06_21_PerVerbUsageCounters {
+        doc /*
+          SHALL keep process-lifetime, aggregate-only usage counters
+          for every MemNet command that runs, so an operator can see
+          what is called without reading session content.
+          (1) Count once per command, wherever it runs: memnet serve
+          (TCP or AF_UNIX), in-process CLI (run_argv /
+          InProcessEngine) and in-process MCP (run_memnet default
+          transport). The serve records from request_log.finish
+          (skip probes excluded); run_argv records only when no
+          request trace is active, so nothing is counted twice. With
+          MEMNET_MCP_TRANSPORT=tcp the serve process counts the
+          request and the MCP client process does not.
+          (2) Key: the op, the same string family as the request
+          log (mutate, session save, query pin-map, admin
+          usage-report, --version, leftover aliases); MCP tools
+          count under the CLI argv they build (pin_map counts as
+          query pin-map). An op that is not a known command name
+          counts as other; envelope-only requests use their flag
+          name (admin_usage). Never a session id, token, path or
+          payload text.
+          (3) Per op since process start: n (calls); errors (calls
+          whose outcome is not ok, same outcome family as the
+          request log: @ERR code, error, usage, peer_gone,
+          response_too_large, incomplete_frame); rows_touched (sum
+          over calls that measured it; null while none did; an
+          unmeasured call SHALL NOT count as zero); and a server_ms
+          histogram (work time, not queue wait) with counts only in
+          fixed buckets le_1, le_5, le_10, le_25, le_50, le_100,
+          le_250, le_500, le_1000, le_2500, le_5000, gt_5000 (the
+          10000+ overflow). No raw samples. Totals n, errors and
+          rows_touched (measured only) across ops.
+          (4) Rows touched in one request: each MemStore upsert, each
+          successful delete and each snapshot bulk-load row on the
+          write path, each snapshot row written by a save; each
+          record in a pin_map, find, read list, query walk, typed
+          walk or query follow reply on the read path (records, not
+          bytes). The request value is max(writes, reads), so a
+          record both written and emitted is not counted twice. A
+          ContextVar integer per request; never parsed from stdin or
+          stdout. A command with no such hook is unmeasured (null).
+          The request log nodes_touched field carries this value.
+          (5) Reset at process start; no durable file. Tests MAY call
+          a reset helper. Bounded: one record per distinct op.
+          (6) Surfaces: admin usage-report (MN-REQ-06.11) gains a
+          verbs object, still admin-token gated and still not an
+          agent MCP tool. MCP serve_status gains the same verbs
+          object without the admin token, no session rows, no
+          aliases; when TCP serve is up it SHALL show the serve
+          process totals via the peek-only argv session verb-usage,
+          else the in-process totals.
+          (7) Privacy: no graph content, node text, locators, real
+          mn_ ids, request or reply text, or file paths. No
+          per-session breakdown.
+          (8) Overhead: one lock and a few integer adds per request;
+          one integer add per touched row; no logging or JSON on the
+          hot path. Off-by-default request log unchanged except
+          nodes_touched may be an integer. No SemVer bump.
+          Verify: MN-VER-06-S23. Part: VerbUsageTally; module
+          memnet.verb_usage (VerbUsageMod).
+        */
+        attribute requirementId : String = "MN-REQ-06.21";
       }
     }
 

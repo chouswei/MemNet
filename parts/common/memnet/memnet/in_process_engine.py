@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from typing import Any
 
 import click
@@ -42,7 +43,29 @@ def invoke_cli(argv: list[str]) -> Any:
 
 
 def run_argv(argv: list[str], *, stdin: str | None = None) -> dict[str, Any]:
-    """Execute memnet CLI argv in-process; return JSON-shaped envelope."""
+    """Execute memnet CLI argv in-process; return JSON-shaped envelope.
+
+    Counted once in the per-verb tally (MN-REQ-06.21) unless a serve request
+    trace is open, which counts in ``request_log.finish`` instead.
+    """
+    from memnet import request_log, verb_usage
+
+    if request_log.active():
+        return _run_argv(argv, stdin=stdin)
+    token = verb_usage.begin_rows()
+    t0 = time.perf_counter()
+    env: dict[str, Any] = {"exit_code": 1, "stderr": ""}
+    try:
+        env = _run_argv(argv, stdin=stdin)
+        return env
+    finally:
+        ms = (time.perf_counter() - t0) * 1000
+        rows = verb_usage.take_rows(token)
+        words = [a for a in argv if isinstance(a, str)]
+        verb_usage.record(request_log.op_of_argv(words), request_log.outcome_of(env), ms, rows)
+
+
+def _run_argv(argv: list[str], *, stdin: str | None = None) -> dict[str, Any]:
     os.environ.setdefault("MEMNET_TEST_INLINE", "1")
     os.environ["MEMNET_SERVE_INTERNAL"] = "1"
     code = 0

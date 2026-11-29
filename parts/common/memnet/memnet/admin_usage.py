@@ -18,7 +18,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
-from memnet import __version__
+from memnet import __version__, verb_usage
 from memnet.config import Caps, expire_save_status, serve_max_frame_bytes
 from memnet.exceptions import MemNetError
 from memnet.registry import count as registry_count
@@ -192,6 +192,7 @@ def build_report(token: str) -> dict[str, Any]:
         },
         "pressure": _pressure_snapshot(),
         "unavailable": unavailable,
+        "verbs": verb_usage.snapshot(),  # MN-REQ-06.21: counts only
     }
     _assert_no_session_ids(report)
     return report

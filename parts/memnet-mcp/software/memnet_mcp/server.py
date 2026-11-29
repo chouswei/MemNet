@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+from typing import Any
 
 try:
     import anyio
@@ -75,13 +76,27 @@ def _expire_flags_from_stat(stdout: str) -> dict[str, bool | int]:
     return flags
 
 
+def _serve_verbs() -> dict[str, Any] | None:
+    """The serve process tally; None when that serve cannot report it (never ours)."""
+    raw = send_command(["session", "verb-usage"])
+    if raw.get("exit_code") != 0:
+        return None
+    try:
+        verbs = json.loads(raw.get("stdout") or "")
+    except ValueError:
+        return None
+    return verbs if isinstance(verbs, dict) else None
+
+
 @mcp.tool()
 async def serve_status() -> str:
     """Transport probe for TCP ``memnet serve`` (optional under default in-process).
 
-    Also reports whether expire-save is armed (booleans only; path redacted).
-    When TCP serve is up, flags come from the serve process.
+    Also reports whether expire-save is armed (booleans only; path redacted)
+    and the per-verb usage counters (``verbs``, MN-REQ-06.21; counts only).
+    When TCP serve is up, flags and verbs come from the serve process.
     """
+    from memnet import verb_usage
     from memnet.session import eviction_status, expire_hold_count
 
     # Conflicting snapshot dirs refuse start; here the code is reported and no path is.
@@ -94,10 +109,12 @@ async def serve_status() -> str:
         flags = {"save_on_expire": save_on_expire(), "expire_snapshot_dir_set": True}
     flags["expire_snapshot_failed"] = expire_hold_count()
     running = probe()
+    verbs: dict[str, Any] | None = verb_usage.snapshot()
     if running:
         raw = send_command(["session", "expire-status"])
         flags = _expire_flags_from_stat(raw.get("stdout") or "")
-    payload: dict[str, bool | int | str | None] = {
+        verbs = _serve_verbs()
+    payload: dict[str, Any] = {
         "running": running,
         "host": serve_host(),
         "port": serve_port(),
@@ -106,6 +123,7 @@ async def serve_status() -> str:
         "expire_snapshot_failed": int(flags.get("expire_snapshot_failed") or 0),
         # Admin only (MN-REQ-05.5): names and counts, never a session id.
         **eviction_status(),
+        "verbs": verbs,
     }
     if config_error is not None:
         payload["config_error"] = config_error

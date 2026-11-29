@@ -142,6 +142,18 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/admin_usage.py";
     attribute pyName : String = "memnet.admin_usage";
   }
+  part def VerbUsageMod {
+    doc /*
+      Per-verb usage counters (MN-REQ-06.21): record() once per request,
+      the per-request rows-touched ContextVar, snapshot() for the verbs
+      object and reset() for tests. request_log.finish, run_argv,
+      admin_usage, the session verb-usage command and MCP serve_status
+      call it. Runtime tests: tests/test_verb_usage.py.
+    */
+    attribute path : String = "parts/common/memnet/memnet/verb_usage.py";
+    attribute pyName : String = "memnet.verb_usage";
+    attribute implemented : Boolean = true;
+  }
   part def SafeUpgradeMod {
     doc /*
       Serve drain, manifest, startup restore, and retire (MN-REQ-06.14).
@@ -412,6 +424,7 @@ package MemNetImplementation {
   part tcpMod : TcpServeBridgeMod;
   part serveDaemonMod : ServeDaemonMod;
   part adminUsageMod : AdminUsageReportMod;
+  part verbUsageMod : VerbUsageMod;
   part safeUpgradeMod : SafeUpgradeMod;
   part serveCheckpointMod : ServeCheckpointMod;
   part serveRetryMod : ServeRetryMod;
@@ -495,6 +508,11 @@ package MemNetImplementation {
   allocation adminUsageToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.tcp.adminUsage;
     end code ::> adminUsageMod;
+  }
+  allocation verbUsageToMod : SoftwareAllocate {
+    doc /* Per-verb usage counters, in-process and on memnet-serve (MN-REQ-06.21). */
+    end logical ::> memNetSystem.core.transport.inProcess.verbUsage;
+    end code ::> verbUsageMod;
   }
   allocation safeUpgradeToMod : SoftwareAllocate {
     doc /* Drain, manifest, startup restore (newest valid set, MN-REQ-06.17), and retire on memnet-serve. */

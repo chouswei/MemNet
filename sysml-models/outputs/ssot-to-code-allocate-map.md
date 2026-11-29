@@ -19,6 +19,7 @@
 | tcpToMod | `…transport.tcp` | `tcpMod` | `parts/common/memnet/memnet/serve.py` | `memnet.serve` | true |
 | tcpDaemonToMod | `…transport.tcp` | `serveDaemonMod` | `parts/common/memnet/memnet/serve.py` | `memnet.serve` | true |
 | adminUsageToMod | `…transport.tcp.adminUsage` | `adminUsageMod` | `parts/common/memnet/memnet/admin_usage.py` | `memnet.admin_usage` | true |
+| verbUsageToMod | `…transport.inProcess.verbUsage` | `verbUsageMod` | `parts/common/memnet/memnet/verb_usage.py` | `memnet.verb_usage` | true |
 | safeUpgradeToMod | `…transport.tcp.safeUpgrade` | `safeUpgradeMod` | `parts/common/memnet/memnet/upgrade.py` | `memnet.upgrade` | true |
 | serveRetryToMod | `…transport.tcp.clientRetry` | `serveRetryMod` | `parts/common/memnet/memnet/serve_retry.py` | `memnet.serve_retry` | true |
 | serveCheckpointToMod | `…transport.tcp.serveCheckpoint` | `serveCheckpointMod` | `parts/common/memnet/memnet/checkpoint.py` | `memnet.checkpoint` | true |

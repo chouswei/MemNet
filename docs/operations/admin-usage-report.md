@@ -136,6 +136,28 @@ Peek only: the report does not `session_open` / close / load / save / mutate / p
 
 `pressure` is since serve start (process tallies). leftover silent clips are **not** Truncation.
 
+## Verbs block (MN-REQ-06.21)
+
+The report also carries `verbs`: per-verb usage counters since process start. Counts only, always on, in memory, reset when the process starts.
+
+```json
+"verbs": {
+  "since": "process_start", "n": 42, "errors": 3, "rows_touched": 180,
+  "ops": {
+    "mutate": {"n": 10, "errors": 1, "rows_touched": 120,
+      "server_ms_buckets": {"le_1": 4, "le_5": 5, "le_10": 1, "le_25": 0, "le_50": 0, "le_100": 0,
+        "le_250": 0, "le_500": 0, "le_1000": 0, "le_2500": 0, "le_5000": 0, "gt_5000": 0}}
+  }
+}
+```
+
+- Key: the op, as in the request log (`mutate`, `session save`, `query pin-map`, `admin usage-report`, `--version`). MCP tools count under the argv they build (`pin_map` is `query pin-map`). A word that is not a known command counts as `other`; the envelope-only report counts as `admin_usage`.
+- `errors`: calls whose outcome is not `ok` (`@ERR` code, `error`, `usage`, `peer_gone`, `response_too_large`, `incomplete_frame`).
+- `rows_touched`: sum over calls that measured it (see `nodes_touched` in [request-log.md](request-log.md)); `null` when none did. An unmeasured call is not counted as zero.
+- `server_ms_buckets`: work time, not queue wait. Bucket `le_N` counts calls of at most N ms not counted in a smaller bucket; `gt_5000` is the overflow (over 5000 ms, 10000+ included). No raw samples.
+- Counted once per command: on `memnet serve` from the request trace (bare probes skipped), in-process CLI and in-process MCP from `run_argv`. With `MEMNET_MCP_TRANSPORT=tcp` the serve counts, not the MCP client.
+- MCP `serve_status` shows the same `verbs` object without the admin token: from the serve (`memnet session verb-usage`, peek only) when TCP serve is up, else the in-process tally. No session rows, aliases or ids; no per-session breakdown.
+
 ## Optional product label
 
 CLI `session open --product <slug>` may attach a short slug (`^[a-z][a-z0-9_.-]{0,31}$`, not `mn_*`). Product gates that already wrap serve argv can pass it. **MCP `session_open` does not take this argument** (would appear on the agent tool list).

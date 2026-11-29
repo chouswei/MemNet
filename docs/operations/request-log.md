@@ -48,7 +48,7 @@ Each line is one JSON object.
 | `bytes_out` | Bytes sent in the reply. |
 | `lines_in` | Lines on stdin for the request. |
 | `lines_out` | Lines on stdout for the reply. |
-| `nodes_touched` | Currently always `null`. The dispatch layer does not know this. |
+| `nodes_touched` | Rows touched by the request (MN-REQ-06.21): on the write path each store upsert, each successful delete, each row of a snapshot bulk load and each row written by a save; on the read path each record in a `pin_map`, `find`, `read list`, `query walk`, `typed-walk` or `query follow` reply (records, not bytes). The value is the larger of writes and reads, so a record written and then shown is not counted twice. `null` when the command has no counting hook or failed before one ran; never a guessed zero. Counted with a per-request integer, never parsed from stdin or stdout. |
 | `outcome` | `ok`, an `@ERR` code (`usage` for an unknown option or command, `internal` for a crash), `error`, `peer_gone`, `response_too_large` or `incomplete_frame`. |
 | `conn_id` | Per-connection counter. |
 | `seq` | Request number on that connection. Always `1` today, because the protocol is one request per connection. |

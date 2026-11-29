@@ -89,6 +89,7 @@ _NO_SESSION_ARG = frozenset(
         ("session", "list"),
         ("session", "close"),
         ("session", "expire-status"),
+        ("session", "verb-usage"),
     }
 )
 
