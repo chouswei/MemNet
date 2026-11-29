@@ -1914,7 +1914,7 @@ package MemNet {
       (+ serve_client). Command flow: every argv (in-process run_argv, as MCP uses it,
       serve request, serve_client fallback) runs on one click command
       built once per process (cli_command / invoke_cli,
-      in_process_engine.py:18, :39; serve.py:146, serve_client.py:75);
+      in_process_engine.py:18, :39; serve.py:146, serve_client.py:87);
       a serve usage error keeps exit 2 and SystemExit codes are kept
       (tests/test_command_cost.py::test_run_argv_builds_click_command_once,
       ::test_serve_and_mcp_build_click_command_once,
