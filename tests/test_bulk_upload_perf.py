@@ -49,7 +49,7 @@ def test_different_shape_is_parsed_again(monkeypatch):
 def test_unusual_literals_are_never_cached(monkeypatch):
     calls = _count_graphglot(monkeypatch)
     for _ in range(2):
-        parse('CREATE (:PRT {id: "dq"})')
+        parse('CREATE (:PRT {id: "it\\"s"})')
         parse("CREATE (:PRT {id: 'it\\'s'})")
     assert len(calls) == 4
     assert not gql._ACCEPTED_SHAPES
