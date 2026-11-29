@@ -69,26 +69,42 @@ class RecordTable(dict):
     def _index(self, hid: str, rec: Record) -> None:
         self.version += 1
         self._stale.touched.add(hid)
-        nick = rec.fields.get("id") or ""
-        keys = tuple(rec.fields)
-        self._ix[hid] = (nick, rec.tag, keys)
+        fields = rec.fields
+        tag = rec.tag
+        nick = fields.get("id") or ""
+        keys = tuple(fields)
+        self._ix[hid] = (nick, tag, keys)
+        # Per-row hot path (every load row): look a bucket up before building one,
+        # rather than setdefault, which allocates an empty set / Counter every call.
         if nick:
-            self._nick.setdefault(nick, set()).add(hid)
+            bucket = self._nick.get(nick)
+            if bucket is None:
+                self._nick[nick] = {hid}
+            else:
+                bucket.add(hid)
             split = _split_suffix(nick)
             if split is not None:
                 prefix, n = split
                 if n > self._hw.get(prefix, -1):
                     self._hw[prefix] = n
-        self._tag_keys.setdefault(rec.tag, Counter()).update(keys)
-        if rec.tag == "EDG":
-            src = rec.fields.get("src") or ""
-            dist = rec.fields.get("dist") or ""
-            rel = standard_relation(rec.fields.get("relation") or "")
+        counter = self._tag_keys.get(tag)
+        if counter is None:
+            counter = self._tag_keys[tag] = Counter()
+        counter.update(keys)
+        if tag == "EDG":
+            src = fields.get("src") or ""
+            dist = fields.get("dist") or ""
+            rel = standard_relation(fields.get("relation") or "")
             self._eix[hid] = (src, dist, rel)
-            if src:
-                self._adj.setdefault((src, rel, "out"), set()).add(hid)
-            if dist:
-                self._adj.setdefault((dist, rel, "in"), set()).add(hid)
+            adj = self._adj
+            for node, direction in ((src, "out"), (dist, "in")):
+                if node:
+                    key = (node, rel, direction)
+                    bucket = adj.get(key)
+                    if bucket is None:
+                        adj[key] = {hid}
+                    else:
+                        bucket.add(hid)
 
     def _unindex_adj(self, hid: str) -> None:
         self.version += 1
@@ -142,7 +158,11 @@ class RecordTable(dict):
         if not dict.__contains__(self, hid):
             self._seq[hid] = self._next_seq
             self._next_seq += 1
-        self._unindex(hid)
+            # A new hid has nothing to unindex: every index entry is dropped when
+            # its row leaves the table (``__delitem__``, ``popitem``, ``clear``).
+            # ``_index`` below still notes the hid for the stale index.
+        else:
+            self._unindex(hid)
         dict.__setitem__(self, hid, rec)
         self._index(hid, rec)
 
@@ -1041,8 +1061,25 @@ class MemStore:
         if dist:
             self._edges_by_dist.setdefault(dist, set()).add(edge.hid)
         # Re-read the row too, so an in-place endpoint edit reaches the adjacency.
-        if dict.get(self._by_hid, edge.hid) is edge:
-            self._by_hid.reindex(edge.hid)
+        # Skip the re-read when the row's index snapshots already match its fields
+        # (every load row and every fresh write: ``__setitem__`` just indexed it);
+        # the stale index still hears about the hid, as it did through ``reindex``.
+        by_hid = self._by_hid
+        hid = edge.hid
+        if dict.get(by_hid, hid) is edge:
+            fields = edge.fields
+            if by_hid._ix.get(hid) == (
+                fields.get("id") or "",
+                edge.tag,
+                tuple(fields),
+            ) and by_hid._eix.get(hid) == (
+                src or "",
+                dist or "",
+                standard_relation(fields.get("relation") or ""),
+            ):
+                by_hid._stale.touched.add(hid)
+            else:
+                by_hid.reindex(hid)
 
     def _unindex_edge(self, edge: Record) -> None:
         self._version += 1

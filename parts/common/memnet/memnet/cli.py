@@ -2411,9 +2411,10 @@ def _prune_rows(
 
 
 def main() -> None:
-    from memnet.serve_client import dispatch
+    """Same as the ``memnet`` console script (``memnet.serve_client:main``)."""
+    from memnet.serve_client import main as client_main
 
-    raise SystemExit(dispatch())
+    client_main()
 
 
 if __name__ == "__main__":

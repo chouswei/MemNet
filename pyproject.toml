@@ -51,7 +51,7 @@ mcp = [
 ]
 
 [project.scripts]
-memnet = "memnet.cli:main"
+memnet = "memnet.serve_client:main"
 memnet-mcp = "memnet_mcp.entry:main"
 
 [tool.hatch.version]

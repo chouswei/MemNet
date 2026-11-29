@@ -1350,7 +1350,7 @@ package MemNetVerification {
           and wheel.hatchPackage == "memnet-llm"
           and wheel.hatchCorePackage == "parts/common/memnet/memnet"
           and wheel.hatchMcpPackage == "parts/memnet-mcp/software/memnet_mcp"
-          and wheel.consoleMemnet == "memnet.cli:main"
+          and wheel.consoleMemnet == "memnet.serve_client:main"
           and wheel.consoleMemnetMcp == "memnet_mcp.entry:main"
           and mcpMod.tipIsFace == false
           and mcpMod.track == true
