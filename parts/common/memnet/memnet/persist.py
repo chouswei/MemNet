@@ -573,12 +573,14 @@ class PersistWorker:
                     self._service(sid, st, now, force=force)
                 except Exception as exc:  # noqa: BLE001 - one session must not stop the rest
                     self._fail(st, MemNetError("persist_internal", type(exc).__name__), now)
-                if not st.persisted:
+                if not st.persisted or st.failed is not None:
+                    # A failing session's live base is older than its RAM state, so the
+                    # live dir must not be authoritative until it saves again.
                     all_current = False
             self._oversize = sum(1 for s in self._states.values() if s.oversize)
             self._pass_started_utc = pass_started
-            if all_current and not self._complete:
-                self._complete = True
+            if all_current != self._complete:
+                self._complete = all_current
                 self._write_state(force=True)
             else:
                 self._write_state(force=False)

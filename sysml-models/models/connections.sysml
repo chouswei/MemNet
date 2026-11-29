@@ -502,8 +502,9 @@ package MemNetConnections {
       MN-REQ-06.20, stage 1 (PR 3). <live>/STATE.json:
       {state_format:1, serve_version, started, heartbeat, complete}.
       complete=false at worker start; heartbeat each tick, at most every
-      5 s, naming the start of the last finished pass (PR 4); complete=true after the first pass in which every registered
-      session (except oversize or unsafe) has a current MANIFEST. Restart
+      5 s, naming the start of the last finished pass (PR 4); complete=true after a pass in which every registered
+      session (except oversize or unsafe) has a current MANIFEST and no failing
+      save; back to false after a pass in which one does not. Restart
       restore treats live as authoritative only when complete=true and
       the heartbeat is at or after the newest valid set (MN-REQ-06.17).
     */

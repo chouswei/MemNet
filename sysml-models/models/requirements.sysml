@@ -1921,9 +1921,10 @@ package MemNetRequirements {
           watchdog and counted.
           (11) STATE.json is written at worker start with
           complete=false, its heartbeat on every tick at most every 5 s,
-          and complete=true after the first pass in which every
-          registered session, except oversize or unsafe ones, has a
-          current MANIFEST.
+          and complete=true after a pass in which every registered
+          session, except oversize or unsafe ones, has a current
+          MANIFEST and no failing save; complete=false again after a
+          pass in which one does not.
           (12) Graceful stop, only when full. A SIGTERM or SIGINT
           handler in the serve main process: a helper thread puts the
           drain gate into quiesce (new requests get

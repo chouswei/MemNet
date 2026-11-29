@@ -463,6 +463,35 @@ def test_unsaveable_session_is_failed_not_fatal(memnet_temp, tmp_path, monkeypat
     assert json.loads((w.config.live_dir / STATE_NAME).read_text())["complete"] is False
 
 
+def test_complete_clears_while_a_persisted_session_fails(memnet_temp, tmp_path, monkeypatch):
+    """A session that saved once and then fails makes STATE complete=false until it saves again."""
+    ss = open_session(map_lines=list(MAP))
+    import memnet.snapshot as snapshot
+
+    w = _worker(tmp_path)
+    w.run_pass()
+    state_path = w.config.live_dir / STATE_NAME
+    assert json.loads(state_path.read_text())["complete"] is True
+    real = snapshot.snapshot_text_from_view
+    broken = {"on": True}
+
+    def refuse(view, *, warn=True):
+        if broken["on"]:
+            raise MemNetError("snapshot_unsaveable", "reload mismatch")
+        return real(view, warn=warn)
+
+    monkeypatch.setattr(snapshot, "snapshot_text_from_view", refuse)
+    w._states[ss.session_id].last_cc = -1  # force dirty
+    w.run_pass(force=True)
+    assert w._states[ss.session_id].failed == "snapshot_unsaveable"
+    assert json.loads(state_path.read_text())["complete"] is False
+    broken["on"] = False
+    w._states[ss.session_id].next_try_mono = 0.0
+    w.run_pass(force=True)
+    assert w._states[ss.session_id].failed is None
+    assert json.loads(state_path.read_text())["complete"] is True
+
+
 def test_real_small_file_limit_efbig(tmp_path):
     """Real IO, no injection: RLIMIT_FSIZE makes the base write fail with EFBIG."""
     code = r"""
