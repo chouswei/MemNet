@@ -110,7 +110,7 @@ package MemNetImplementation {
     attribute hatchPackage : String = "memnet-llm";
     attribute hatchCorePackage : String = "parts/common/memnet/memnet";
     attribute hatchMcpPackage : String = "parts/memnet-mcp/software/memnet_mcp";
-    attribute consoleMemnet : String = "memnet.cli:main";
+    attribute consoleMemnet : String = "memnet.serve_client:main";
     attribute consoleMemnetMcp : String = "memnet_mcp.entry:main";
     attribute oneWheelManyHosts : Boolean = true;
     attribute sysmlEdgeInWheel : Boolean = false;
@@ -223,9 +223,15 @@ package MemNetImplementation {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl;
   }
   part def CliFacadeMod {
+    doc /*
+      The memnet console script is memnet.serve_client:main: a call it
+      forwards to a running serve does not import this module (typer,
+      pydantic, graphglot); a call run in this process does. memnet.cli:main
+      stays and does the same.
+    */
     attribute path : String = "parts/common/memnet/memnet/cli.py";
     attribute pyName : String = "memnet.cli";
-    attribute consoleEntry : String = "memnet.cli:main";
+    attribute consoleEntry : String = "memnet.serve_client:main";
   }
   part def SessionLifecycleMod {
     doc /*
@@ -658,7 +664,8 @@ package MemNetImplementation {
            MEMNET_MAX_SESSION_BYTES, default 163,840,000 (escaped
            snapshot line bytes); refusal limit_exceeded|session_bytes.
       14.11 bypass paths: bypass_caps.py (checkpoint, verify, rollback) used by
-           import_absorb.py, cli.py delete and housekeep.py prune; snapshot.py refuse_session_budget (save) and
+           import_absorb.py, cli.py delete and housekeep.py prune; snapshot.py refuse_session_budget (save; write_snapshot runs
+           the same check on its emitted lines, _refuse_emitted_budget) and
            refuse_snapshot_text_budget (load).
       14.12 incremental budget check: session_bytes.py (SessionBytes ledger,
            incremental_total, full_recount_total, check_budget) with a
