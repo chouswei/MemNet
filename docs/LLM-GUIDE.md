@@ -109,6 +109,7 @@ Repeat only when a later turn needs memory: `pin_map(q)` with a real cue. Drop t
 | `session_close` | Close that id (does not dump \(S\)) |
 | `session_limits` / `session_set_limits` | Read or change the live TTL and row / byte caps (never above the serve cap; below usage refuses, rows are never dropped) |
 | `session_save` / `session_load` | Snapshot durability |
+| `session_copy` | Exact in-memory copy of a live session under a new id (fresh TTL; source untouched; no file) |
 | `pin_map` | **Live pin map** — primary read (`query_warm` = leftover alias) |
 | `mutate` | **Product Commit** — gated GQL CREATE / MERGE / SET / DELETE |
 | leftover `add` / `update` | leftover façades (GQL; no NEW mint). Prefer `mutate` |

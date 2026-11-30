@@ -351,6 +351,20 @@ async def session_save(
     return await _run(argv, session=session)
 
 
+@mcp.tool()
+async def session_copy(session: str, caller: str | None = None) -> str:
+    """Copy a live session in memory under a new session id (same graph, fresh TTL).
+
+    The source is left untouched (no TTL slide, never evicted for the copy). Reads on
+    the copy match the source, order included. No file is written. Needs pin_map on
+    the source when its ACL is on. The reply carries the new id only.
+    """
+    argv = ["session", "copy", "--from", session]
+    if caller:
+        argv.extend(["--caller", caller])
+    return await _run(argv)
+
+
 async def _pin_map(
     cue: str | None = None,
     anchor: str | None = None,

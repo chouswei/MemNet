@@ -65,6 +65,7 @@ session_open(map) → cue / find → pin_map → reason → mutate → pin_map
 | `session_close` | Close that id (SessionLifecycle; does not dump \(S\)) |
 | `session_limits` / `session_set_limits` | Live TTL and row / byte caps (MN-REQ-05.6); `"default"` clears a cap; below usage refuses `limit_below_usage` |
 | `session_save` / `session_load` / `session_current` | Snapshot / resume. `session_load(session=sid)` restores expire-dir snap |
+| `session_copy` | Exact in-memory copy under a new id (MN-REQ-01.11); same reads, order included; source untouched; needs pin_map when ACL is on |
 | `pin_map` | Primary read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline |
 | `find` | Bounded seed (`limit` required). Not RAG |
 | `mutate` | Product Commit |

@@ -445,15 +445,16 @@ def _evict_victim(entry: SessionEntry, caps: Caps) -> bool:
     return True
 
 
-def claim_slot(caps: Caps) -> None:
+def claim_slot(caps: Caps, *, keep: frozenset[str] = frozenset()) -> None:
     """Claim one slot for an open or load; at cap, evict the oldest saveable session.
 
     Returns with the slot claimed. The caller registers it with register_claimed.
     Raises limit_exceeded "all sessions are in use" when nothing can be evicted;
-    nothing is dropped and nothing is written then.
+    nothing is dropped and nothing is written then. Sessions in ``keep`` are never
+    the victim (a copy's source, MN-REQ-01.11).
     """
     global _pending_slots
-    skipped: set[str] = set()
+    skipped: set[str] = set(keep)
     while True:
         with _cap_lock:
             if count() + _pending_slots < caps.max_sessions:

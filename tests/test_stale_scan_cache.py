@@ -211,6 +211,7 @@ _STORE_MUTATORS = {
     "load_snapshot_rows": lambda s: s.load_snapshot_rows([_new("Q")], relations=None),
     "_upsert_each": lambda s: s._upsert_each([_new("Q")], None),
     "_bulk_index": lambda s: s._bulk_index([_new("Q")]),
+    "load_copied_rows": lambda s: s.load_copied_rows([_new("Q")], {"Z": 9}),
     "upsert": lambda s: s.upsert(_new("Q")),
     "add_row": lambda s: s.add_row(_new("Q")),
     "replace_row": lambda s: s.replace_row(_node(s, "A")),

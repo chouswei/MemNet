@@ -882,6 +882,15 @@ def _session_of(payload: dict[str, Any], argv: list[str]) -> str | None:
         from_args = argv[idx + 1]
     elif len(argv) >= 3 and argv[0] == "session" and argv[1] == "close":
         from_args = argv[2]
+    elif argv[:2] == ["session", "copy"]:
+        # The copy reads its source: ownership is checked on --from (MN-REQ-01.11).
+        values = [a.split("=", 1)[1] for a in argv if a.startswith("--from=")]
+        if "--from" in argv:
+            idx = argv.index("--from")
+            values.append(argv[idx + 1] if idx + 1 < len(argv) else "")
+        if len(values) != 1 or not values[0]:
+            raise ValueError("copy needs one --from value")
+        from_args = values[0]
     if from_field and from_args and from_field != from_args:
         raise ValueError("session field and args disagree")
     return from_field or from_args
