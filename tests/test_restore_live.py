@@ -84,7 +84,7 @@ class Box:
         monkeypatch.setenv("MEMNET_ADMIN_TOKEN", TOKEN)
         monkeypatch.delenv("MEMNET_PERSIST", raising=False)
         self.clock = Clock()
-        cfg = PersistConfig("full", self.live, 1000, 60, max_rows)
+        cfg = PersistConfig("full", self.live, 1000, 60, max_rows, 0)
         self.worker = PersistWorker(cfg, clock=self.clock)
         self.worker.prepare()
         self.sid: dict[str, str] = {}

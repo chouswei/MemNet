@@ -43,6 +43,7 @@ def test_requirement_is_stage_one_worker_implemented():
         "MEMNET_PERSIST_INTERVAL_MS = 1000",
         "MEMNET_PERSIST_META_S = 60",
         "MEMNET_PERSIST_FULL_MAX_ROWS = 20000",
+        "MEMNET_PERSIST_SAVE_GAP_FACTOR = 99",
     ):
         assert env in body, env
     for stat in ("@STAT: persist|mode|", "@STAT: persist_flush|count|", "@STAT: persist_health|"):
@@ -94,6 +95,10 @@ def test_worker_part_defaults_off_and_built():
         "deletesLiveDirOnSessionRemoval : Boolean = true",
         "keepAcceptingOnPersistFailure : Boolean = true",
         "deltaLogApproved : Boolean = false",
+        'saveGapFactorEnv : String = "MEMNET_PERSIST_SAVE_GAP_FACTOR"',
+        "saveGapFactorMin : Integer = 0",
+        "saveGapIgnoredOnDrain : Boolean = true",
+        "saveGapUsedForFailureBackoff : Boolean = false",
     ):
         assert f"attribute {attr};" in worker, attr
     assert "satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::" in worker
@@ -125,6 +130,7 @@ def test_module_is_allocated_and_matches_the_code():
         ("intervalMsDefault : Integer", persist.DEFAULT_INTERVAL_MS),
         ("metaSecondsDefault : Integer", persist.DEFAULT_META_S),
         ("fullMaxRowsDefault : Integer", persist.DEFAULT_FULL_MAX_ROWS),
+        ("saveGapFactorDefault : Integer", persist.DEFAULT_SAVE_GAP_FACTOR),
         ("captureTryMisses : Integer", persist.CAPTURE_TRY_MISSES),
     ):
         assert f"attribute {attr} = {value};" in worker, attr
@@ -150,6 +156,7 @@ def test_behaviour_items_and_verifications():
         ("S20", "PersistDrainOnStop"),
         ("S21", "PersistFailureKeepsRam"),
         ("S22", "RestoreFromLive"),
+        ("S24", "PersistSaveSpacing"),
     ):
         body = _block(ver, f"verification def MN_VER_06_{vid}_{name}")
         assert f'verificationId : String = "MN-VER-06-{vid}"' in body

@@ -15,9 +15,10 @@ MEMNET_PERSIST_DIR=/var/lib/memnet/live      # default <MEMNET_STATE_DIR>/live
 MEMNET_PERSIST_INTERVAL_MS=1000              # scan tick
 MEMNET_PERSIST_META_S=60                     # clock-only changes at most this often
 MEMNET_PERSIST_FULL_MAX_ROWS=20000           # larger sessions are skipped (checkpoint covers them)
+MEMNET_PERSIST_SAVE_GAP_FACTOR=99            # after a save, wait k x that save before the next (0 = every tick)
 ```
 
-A value other than `off` or `full` (including `delta`), or a non-positive number, stops the serve at start with `@ERR: config_conflict|...` and exit 2.
+A value other than `off` or `full` (including `delta`), a non-positive number, or a negative or non-integer `MEMNET_PERSIST_SAVE_GAP_FACTOR`, stops the serve at start with `@ERR: config_conflict|...` and exit 2.
 
 ## Files
 
@@ -49,17 +50,23 @@ Watch `persist_health|failed_sessions` and `lag_alert` (sessions dirty for over 
 
 A failing disk (ENOSPC, EIO, EFBIG, ...) never refuses a write: RAM stays authoritative, the previous files stay, and the worker retries with backoff 1 s to 60 s. Free the space and the next try catches up.
 
+## Save spacing
+
+After a successful save, a session is not saved again until `MEMNET_PERSIST_SAVE_GAP_FACTOR` (k, default 99) times the duration of that save has passed (emit plus file steps, measured as a float, so a 0.4 ms save still waits 40 ms). A session that stays dirty therefore costs the worker at most about 1/(1+k) of its time (1% at 99) instead of one save per tick. The first save of a session is not delayed. `k=0` gives the old cadence (every tick). Failure backoff (1 s to 60 s) is separate and unchanged. SIGTERM / SIGINT drain and `flush_all` save every dirty session at once, inside the gap or not.
+
+The trade is durability. A session that keeps changing waits up to k x its last save before its live base catches up: about 8 s for a 3.3k-row session that saves in 80 ms, about 6 to 15 minutes for a 119k-row session (raised caps) that saves in 3.5 to 9 s. A session that waits longer than 10 s counts in `persist_lag` and one waiting over 60 s raises `lag_alert`; with large sessions these are expected under this spacing, and the thresholds are not changed. A lower k shortens the wait and raises the worker's share of the GIL.
+
 ## Stop
 
 With `full`, SIGTERM or SIGINT drains: new requests get `serve_draining|retry_after_s=<MEMNET_UPGRADE_RETRY_AFTER_S>` (clients pause, MN-REQ-06.19), in-flight requests get up to `MEMNET_UPGRADE_DRAIN_WAIT_S` (default 20 s), then every dirty session is saved, `STATE.json` is written, and the process exits 0. A second signal exits at once (status 128 + signal).
 
-**systemd**: set `TimeoutStopSec` to at least `MEMNET_UPGRADE_DRAIN_WAIT_S` + the save time of the largest persisted session + 10 s (for the defaults, 20 s + about 1 s + 10 s: `TimeoutStopSec=35`). Otherwise systemd's SIGKILL cuts the final flush; the previous base files stay valid, and the last up to `INTERVAL_MS` plus save time of writes are lost.
+**systemd**: set `TimeoutStopSec` to at least `MEMNET_UPGRADE_DRAIN_WAIT_S` + the save time of the largest persisted session + 10 s (for the defaults, 20 s + about 1 s + 10 s: `TimeoutStopSec=35`). Otherwise systemd's SIGKILL cuts the final flush; the previous base files stay valid, and writes since each session's last save (up to `INTERVAL_MS` plus k x its last save, see Save spacing) are lost.
 
 With `off`, SIGTERM kills the process as before.
 
 ## Cost
 
-The session lock is held only to copy the session (about 3 ms at 3.5k rows and 25 ms at 35k on the dev box). The save itself runs off the lock but in the same process, so it competes for the Python GIL with requests: while a large session is being saved, other requests run slower (measured numbers in the design note). Keep `MEMNET_PERSIST_FULL_MAX_ROWS` near the default, or raise `MEMNET_PERSIST_INTERVAL_MS` if many sessions churn.
+The session lock is held only to copy the session (about 3 ms at 3.5k rows and 25 ms at 35k on the dev box). The save itself runs off the lock but in the same process, so it competes for the Python GIL with requests: while a large session is being saved, other requests run slower (measured numbers in the design note). Save spacing (above) bounds that share to about 1/(1+k) per continuously dirty session. Keep `MEMNET_PERSIST_FULL_MAX_ROWS` near the default, or raise `MEMNET_PERSIST_INTERVAL_MS` if many sessions churn.
 
 ## Restart
 
@@ -70,7 +77,7 @@ With `full`, start-up restore reads the live dir first:
 - A live dir that fails (bad MANIFEST, checksum, missing or unloadable base) is renamed `.failed` and that session falls back to its set row, with `@WARN: restore_fallback|live|<code>` (no session id).
 - Start-up prints `@STAT: restore_source|live|<heartbeat>` (or the set's line) and `@STAT: restore_live|ok|<n>|fallback|<m>|stale|<k>`. Sessions restored from their own base are not rewritten by the worker.
 
-After `kill -9` the restart state is the last persisted base of each session: writes from the last `MEMNET_PERSIST_INTERVAL_MS` plus save time may be lost, and clock-only changes (a TTL slide on a read) from the last `MEMNET_PERSIST_META_S`.
+After `kill -9` the restart state is the last persisted base of each session: writes since each session's last save may be lost (up to `MEMNET_PERSIST_INTERVAL_MS` plus k x its last save, see Save spacing), and clock-only changes (a TTL slide on a read) from the last `MEMNET_PERSIST_META_S`.
 
 ## Roll back
 

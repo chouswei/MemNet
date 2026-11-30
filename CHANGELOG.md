@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Changed
+
+- **Live persist save spacing** (MN-REQ-06.20 (16); MN-VER-06-S24) — only with `MEMNET_PERSIST=full`; `off` is unchanged. After a successful save, a session is not saved again until `MEMNET_PERSIST_SAVE_GAP_FACTOR` (k, default 99) times that save's duration has passed (emit plus file steps, as a float). A session that stays dirty now costs the worker about 1/(1+k) of its time (1% at 99) instead of one save per `MEMNET_PERSIST_INTERVAL_MS`, so the GIL stalls that raised other requests' p99 while a session was being saved come at most once per k x save on a busy session instead of every tick. The first save of a session is not delayed, failure backoff is unchanged, and SIGTERM / SIGINT drain and `flush_all` still save every dirty session at once. The trade is durability: a session that keeps changing reaches its live base up to k x its last save late (about 8 s for an 80 ms save, minutes for a session of seconds per save), so a `kill -9` can lose that much, and large sessions will show `persist_lag` / `lag_alert` (thresholds unchanged). `0` restores the old every-tick cadence; a negative or non-integer value stops the serve at start with `config_conflict`. Benchmark harness: `scripts/bench_persist/`. Operations: `docs/operations/live-persist.md` (Save spacing).
+
 ## [0.20.10] - 2026-11-29
 
 ### Added

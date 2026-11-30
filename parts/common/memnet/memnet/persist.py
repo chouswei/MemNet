@@ -45,11 +45,15 @@ ENV_DIR = "MEMNET_PERSIST_DIR"
 ENV_INTERVAL_MS = "MEMNET_PERSIST_INTERVAL_MS"
 ENV_META_S = "MEMNET_PERSIST_META_S"
 ENV_FULL_MAX_ROWS = "MEMNET_PERSIST_FULL_MAX_ROWS"
+ENV_SAVE_GAP_FACTOR = "MEMNET_PERSIST_SAVE_GAP_FACTOR"
 MODE_OFF = "off"
 MODE_FULL = "full"
 DEFAULT_INTERVAL_MS = 1000
 DEFAULT_META_S = 60
 DEFAULT_FULL_MAX_ROWS = 20000
+# After a successful save a session waits k x that save before the next one, so a
+# session that stays dirty costs the worker at most 1/(1+k) of the time (1% at 99).
+DEFAULT_SAVE_GAP_FACTOR = 99
 
 THREAD_NAME = "memnet-persist"
 WATCHDOG_NAME = "memnet-persist-watchdog"
@@ -82,22 +86,24 @@ class PersistConfig:
     interval_ms: int
     meta_s: int
     full_max_rows: int
+    save_gap_factor: int = DEFAULT_SAVE_GAP_FACTOR
 
     @property
     def enabled(self) -> bool:
         return self.mode == MODE_FULL
 
 
-def _positive_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
     raw = (os.environ.get(name) or "").strip()
     if not raw:
         return default
     try:
         value = int(raw)
     except ValueError:
-        value = 0
-    if value < 1:
-        raise MemNetError("config_conflict", f"{name} must be a positive integer")
+        value = minimum - 1
+    if value < minimum:
+        kind = "positive" if minimum > 0 else "non-negative"
+        raise MemNetError("config_conflict", f"{name} must be a {kind} integer")
     return value
 
 
@@ -116,9 +122,10 @@ def load_config() -> PersistConfig:
     return PersistConfig(
         mode=mode,
         live_dir=live,
-        interval_ms=_positive_int(ENV_INTERVAL_MS, DEFAULT_INTERVAL_MS),
-        meta_s=_positive_int(ENV_META_S, DEFAULT_META_S),
-        full_max_rows=_positive_int(ENV_FULL_MAX_ROWS, DEFAULT_FULL_MAX_ROWS),
+        interval_ms=_env_int(ENV_INTERVAL_MS, DEFAULT_INTERVAL_MS),
+        meta_s=_env_int(ENV_META_S, DEFAULT_META_S),
+        full_max_rows=_env_int(ENV_FULL_MAX_ROWS, DEFAULT_FULL_MAX_ROWS),
+        save_gap_factor=_env_int(ENV_SAVE_GAP_FACTOR, DEFAULT_SAVE_GAP_FACTOR, minimum=0),
     )
 
 
@@ -790,10 +797,12 @@ class PersistWorker:
         st.lag_warned = False
         st.failed = None
         st.backoff_s = 0.0
-        st.next_try_mono = 0.0
+        save_s = time.perf_counter() - t0
+        # Spacing, not backoff: the next save waits k x this one; force (drain) ignores it.
+        st.next_try_mono = self.clock() + self.config.save_gap_factor * save_s
         with self._stats_lock:
             self.stats.flush_count += 1
-            self.stats.last_ms = int((time.perf_counter() - t0) * 1000)
+            self.stats.last_ms = int(save_s * 1000)
             self.stats.last_bytes = nbytes
 
     def _fail(self, st: _SidState, exc: BaseException, now: float) -> None:
