@@ -45,7 +45,7 @@ def main() -> None:
         int(sys.argv[4]),
     )
     io = CrashIO()
-    worker = PersistWorker(PersistConfig("full", live, 1000, 60, 20000), io=io)
+    worker = PersistWorker(PersistConfig("full", live, 1000, 60, 20000, 0), io=io)
     ss = open_session(map_lines=MAP)
     gate = MutateGate(ss)
     gate.apply(

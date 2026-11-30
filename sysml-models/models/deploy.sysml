@@ -1598,7 +1598,10 @@ package MemNet {
       rows: MANIFEST "skipped":"oversize", no base. Close, expire drop
       or evict deletes <live>/<sid>. OSError or snapshot_unsaveable keeps
       the previous files and RAM, backs off 1 s to 60 s and keeps
-      accepting writes. SIGTERM / SIGINT: quiesce, drain, flush_all,
+      accepting writes. After a successful save a session waits
+      saveGapFactorDefault x that save (float seconds) before its next
+      save (busy share about 1/(1+k)); drain and flush_all ignore the
+      gap. SIGTERM / SIGINT: quiesce, drain, flush_all,
       STATE heartbeat, shutdown. Stage 2 (delta log, compaction) is
       planned, not approved, and not modelled here.
     */
@@ -1615,6 +1618,12 @@ package MemNet {
     attribute metaSecondsDefault : Integer = 60;
     attribute fullMaxRowsEnv : String = "MEMNET_PERSIST_FULL_MAX_ROWS";
     attribute fullMaxRowsDefault : Integer = 20000;
+    attribute saveGapFactorEnv : String = "MEMNET_PERSIST_SAVE_GAP_FACTOR";
+    attribute saveGapFactorDefault : Integer = 99;
+    attribute saveGapFactorMin : Integer = 0;
+    attribute saveGapUsesFloatSaveTime : Boolean = true;
+    attribute saveGapIgnoredOnDrain : Boolean = true;
+    attribute saveGapUsedForFailureBackoff : Boolean = false;
     attribute threadName : String = "memnet-persist";
     attribute inProcessThread : Boolean = true;
     attribute sessionLockOnlyForCapture : Boolean = true;

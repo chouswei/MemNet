@@ -59,8 +59,9 @@ class Clock:
         return self.t
 
 
-def _worker(tmp_path, *, io=None, clock=None, max_rows=20000, meta_s=60) -> PersistWorker:
-    cfg = PersistConfig("full", tmp_path / "live", 1000, meta_s, max_rows)
+def _worker(tmp_path, *, io=None, clock=None, max_rows=20000, meta_s=60, gap=0) -> PersistWorker:
+    # gap=0: one pass per mutate saves (these tests do not move the clock between them).
+    cfg = PersistConfig("full", tmp_path / "live", 1000, meta_s, max_rows, gap)
     w = PersistWorker(cfg, io=io, clock=clock or Clock())
     w.prepare()
     return w
@@ -249,6 +250,101 @@ def test_only_dirty_sessions_are_saved(memnet_temp, tmp_path):
     w.run_pass(force=True)
     assert w.stats.flush_count == 6, "flush_all forces meta"
     assert _base(w, ss.session_id) == _expected(ss, tmp_path)
+
+
+# --- save gap: k x last save after a successful save ------------------------------------
+
+
+class SlowIO(PersistIO):
+    """A base write that takes at least 50 ms, so the gap is seconds at k=99."""
+
+    def write_file(self, path: Path, data: bytes, kind: str) -> None:
+        if kind == "base":
+            time.sleep(0.05)
+        super().write_file(path, data, kind)
+
+
+def _gap_worker(tmp_path, monkeypatch, factor: str | None, clock) -> PersistWorker:
+    """A worker built from the env, as serve start builds it."""
+    monkeypatch.setenv("MEMNET_PERSIST", "full")
+    monkeypatch.setenv("MEMNET_PERSIST_DIR", str(tmp_path / "live"))
+    if factor is None:
+        monkeypatch.delenv("MEMNET_PERSIST_SAVE_GAP_FACTOR", raising=False)
+    else:
+        monkeypatch.setenv("MEMNET_PERSIST_SAVE_GAP_FACTOR", factor)
+    w = PersistWorker(load_config(), io=SlowIO(), clock=clock)
+    w.prepare()
+    return w
+
+
+def test_dirty_session_waits_k_times_its_last_save(memnet_temp, tmp_path, monkeypatch):
+    clock = Clock()
+    ss = open_session(map_lines=list(MAP))
+    w = _gap_worker(tmp_path, monkeypatch, None, clock)  # default k = 99
+    t0 = clock.t
+    w.run_pass()
+    assert w.stats.flush_count == 1, "first save is not delayed"
+    last_ms = int(_stat(w)["persist_flush"]["last_ms"])
+    assert last_ms >= 50
+    # gap = 99 x save_s, save_s in [last_ms, last_ms + 1) ms
+    lo, hi = 99 * last_ms / 1000.0, 99 * (last_ms + 1) / 1000.0
+    _mutate(ss, _nodes("P", 2))
+    w.run_pass()
+    assert w.stats.flush_count == 1, "dirty inside the gap: not saved"
+    clock.t = t0 + lo - 0.01
+    w.run_pass()
+    assert w.stats.flush_count == 1, "still inside the gap"
+    stat = _stat(w)["persist"]
+    assert stat["dirty"] == "1" and int(stat["lag_ms_max"]) > 0, "waiting session counts as dirty"
+    clock.t = t0 + hi + 0.01
+    w.run_pass()
+    assert w.stats.flush_count == 2, "saved once past the gap"
+    assert _base(w, ss.session_id) == _expected(ss, tmp_path)
+    assert _stat(w)["persist"]["dirty"] == "0"
+
+
+def test_drain_and_force_ignore_the_gap(memnet_temp, tmp_path, monkeypatch):
+    clock = Clock()
+    ss = open_session(map_lines=list(MAP))
+    w = _gap_worker(tmp_path, monkeypatch, "99", clock)
+    w.run_pass()
+    _mutate(ss, _nodes("P", 2))
+    w.run_pass()
+    assert w.stats.flush_count == 1, "inside the gap"
+    w.run_pass(force=True)
+    assert w.stats.flush_count == 2, "force saves inside the gap"
+    assert _base(w, ss.session_id) == _expected(ss, tmp_path)
+    _mutate(ss, _nodes("Q", 2))
+    w.run_pass()
+    assert w.stats.flush_count == 2, "the forced save opened a new gap"
+    w.flush_all()
+    assert w.stats.flush_count == 3, "flush_all (SIGTERM drain) saves inside the gap"
+    assert _base(w, ss.session_id) == _expected(ss, tmp_path)
+
+
+def test_gap_factor_zero_is_interval_only(memnet_temp, tmp_path, monkeypatch):
+    clock = Clock()
+    ss = open_session(map_lines=list(MAP))
+    w = _gap_worker(tmp_path, monkeypatch, "0", clock)
+    w.run_pass()
+    _mutate(ss, _nodes("P", 2))
+    w.run_pass()
+    assert w.stats.flush_count == 2, "k=0: next pass saves"
+    assert _base(w, ss.session_id) == _expected(ss, tmp_path)
+
+
+def test_bad_gap_factor_fails_start(memnet_temp, tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMNET_PERSIST", "full")
+    monkeypatch.setenv("MEMNET_PERSIST_DIR", str(tmp_path / "live"))
+    for bad in ("-1", "x", "1.5", "99s"):
+        monkeypatch.setenv("MEMNET_PERSIST_SAVE_GAP_FACTOR", bad)
+        with pytest.raises(MemNetError) as exc:
+            load_config()
+        assert exc.value.code == "config_conflict", bad
+        with pytest.raises(SystemExit) as stop:
+            persist.start_from_env()
+        assert stop.value.code == 2, bad
+    assert persist.active_worker() is None
 
 
 # --- the session lock is not held off the capture --------------------------------------
@@ -503,7 +599,7 @@ from memnet.persist import PersistConfig, PersistWorker
 from memnet.session import open_session
 from memnet.output import capture_request_stdio
 live = Path(sys.argv[1])
-w = PersistWorker(PersistConfig("full", live, 1000, 60, 20000))
+w = PersistWorker(PersistConfig("full", live, 1000, 60, 20000, 0))
 w.prepare()
 ss = open_session(map_lines=["SCHEMA PRT ; fields=id name role"])
 w.run_pass()

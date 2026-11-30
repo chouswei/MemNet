@@ -1740,7 +1740,9 @@ package MemNetRequirements {
           but none valid: live is used only when STATE is complete (the
           rejected sets are still warned); else rule (7), exit 3. The
           STATE heartbeat names the start of the last finished worker
-          pass and MANIFEST updated the capture time, both UTC with
+          pass (or, when a session is still dirty after that pass, the
+          older start of the pass that last saved it: MN-REQ-06.20 (16))
+          and MANIFEST updated the capture time, both UTC with
           microseconds, so a heartbeat at or after a set means every
           session dirty at that instant was captured after the set. The
           MANIFEST carries the session product (a PR 3 MANIFEST without
@@ -1857,7 +1859,10 @@ package MemNetRequirements {
           MEMNET_STATE_DIR or the default state dir.
           MEMNET_PERSIST_INTERVAL_MS = 1000 (scan tick);
           MEMNET_PERSIST_META_S = 60 (meta-only changes persisted at
-          most this often); MEMNET_PERSIST_FULL_MAX_ROWS = 20000.
+          most this often); MEMNET_PERSIST_FULL_MAX_ROWS = 20000;
+          MEMNET_PERSIST_SAVE_GAP_FACTOR = 99 (save spacing, see (16);
+          a non-negative integer, 0 valid; negative or non-integer is
+          config_conflict at start).
           (2) Off. With MEMNET_PERSIST=off there SHALL be zero
           behaviour change: no thread, no files, no SIGTERM handler,
           and restart restore ignores the live dir.
@@ -1899,7 +1904,8 @@ package MemNetRequirements {
           off the lock from the frozen view. The session lock SHALL
           NEVER be held during emit, verify or IO.
           (7) Ack. Unchanged: a reply means applied in RAM. RPO is about
-          INTERVAL_MS plus the save time.
+          INTERVAL_MS plus the save time, plus up to k x the last save
+          for a session that keeps changing (16).
           (8) Oversize. A session with more than FULL_MAX_ROWS rows SHALL
           NOT be persisted. It is counted as oversize, @WRN
           persist_oversize is written once per session in the serve log,
@@ -1960,8 +1966,29 @@ package MemNetRequirements {
           at once with status 128 + signal number. A failure of the
           directory fsync after the MANIFEST rename counts as a failed
           save (the new generation is already named).
+          (16) Save spacing. After a successful save of a session that
+          took save_s seconds (emit plus file steps, measured as a float,
+          never truncated to whole ms), the worker SHALL NOT save that
+          session again until k x save_s has passed, k being
+          MEMNET_PERSIST_SAVE_GAP_FACTOR (default 99). A session that
+          stays dirty then costs the worker at most about 1/(1+k) of its
+          time (1% at 99). The first save of a session is not delayed;
+          k = 0 is every tick (the PR 3 cadence). A failed save keeps
+          the (10) backoff and does not use k. flush_all and the (12)
+          drain SHALL ignore the gap and save every dirty session. A
+          session waiting for its gap stays dirty: its first dirty time
+          is kept, so lag, persist_lag and lag_alert count the wait (a
+          large session is expected to trip them; thresholds unchanged).
+          While a session is still dirty after a pass (waiting for its
+          gap, or its lock was busy), the STATE heartbeat SHALL NOT be
+          later than the start of the pass that last saved it, so a
+          checkpoint taken during the wait keeps the write on restart
+          (MN-REQ-06.17 (13)).
+          Durability cost: a session that keeps changing reaches disk up
+          to k x its last save late (about 8 s at 80 ms, minutes on a
+          raised-cap session of seconds per save).
           Verify: MN-VER-06-S18 (PR 1), S19, S20, S21 (PR 3), S22
-          (PR 4). Parts: PersistWorker, PersistMod.
+          (PR 4), S24 (save spacing). Parts: PersistWorker, PersistMod.
         */
         attribute requirementId : String = "MN-REQ-06.20";
       }

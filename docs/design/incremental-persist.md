@@ -18,6 +18,7 @@ Read once at serve start. An invalid value fails start with a `config_conflict`-
 | `MEMNET_PERSIST_DIR` | `<R>/live` | `R` is `MEMNET_STATE_DIR`, else the default state dir. |
 | `MEMNET_PERSIST_INTERVAL_MS` | `1000` | Scan tick. |
 | `MEMNET_PERSIST_META_S` | `60` | Meta-only changes (`modified_at`, `expires_at`, `ttl`) are persisted at most this often. |
+| `MEMNET_PERSIST_SAVE_GAP_FACTOR` | `99` | After a successful save, the session waits k x that save's duration before the next save (busy share about 1/(1+k)); `0` = every tick; drain ignores it. |
 | `MEMNET_PERSIST_FULL_MAX_ROWS` | `20000` | Larger sessions are not persisted (oversize; checkpoint still covers them). |
 
 **Off is zero change**: no thread, no files, no SIGTERM handler, and restart restore ignores the live dir.
@@ -47,7 +48,7 @@ One daemon thread, `memnet-persist`, started after start-up restore, in serve an
 - **Dirty rule**: `store.change_count` or the header fingerprint (ACL line, LIM line, IDHW line, relations, tag_map lines, `has_writes`) differs from the last persisted values. A meta-only change counts only once `META_S` has passed since the last persist. A session that was never persisted is dirty.
 - **Capture under the session lock only**: a non-blocking try-acquire of `entry.lock` (as `_expire_drop_if_overdue` does); after 5 consecutive misses, one blocking acquire with a 2 s timeout. Under the lock: a copy-on-write `FrozenSessionView` (PR 1) and the fingerprints. Then release.
 - **Off the lock**: emit, the unchanged full verify guard, the budget check, and the file writes. The session lock is never held during emit, verify or IO. The cost moves to the GIL: about 0.45 s of shallow copies at 351k rows on the dev box [measured], about 1.1 s on the Pi [estimate], which is why stage 1 has a row cap.
-- **Ack is unchanged**: a reply means "applied in RAM". RPO is about `INTERVAL_MS` plus the save time.
+- **Ack is unchanged**: a reply means "applied in RAM". RPO is about `INTERVAL_MS` plus the save time, plus up to k x the last save for a session that keeps changing (save spacing).
 - **Removal**: when a session leaves the registry (close, expire drop, evict) the worker deletes `<live>/<sid>`, only if the sid is still absent at delete time. The worker never blocks a removal.
 - **Failure**: an `OSError` (ENOSPC, EIO, ...) or `snapshot_unsaveable` keeps the previous files, removes tmp, marks the session `persist_failed=<code>` and backs off exponentially from 1 s to 60 s. RAM stays authoritative and writes keep being accepted. Lag is now minus the first dirty time: over 10 s counts `persist_lag` (warn); over 60 s adds an alert line in status (still accepting).
 - **Watchdog**: if the thread dies it is restarted and counted.
@@ -115,7 +116,7 @@ Only when `full`; with `off` restore is exactly today's.
 Implementation (PR 4, `upgrade.py` `_restore_with_live`; MN-REQ-06.17 (14)):
 
 - Runs inside `startup_restore_or_exit`, before `persist.start_from_env`, so the worker's start-up `prepare` sees the restored registry. The live candidate is used only when the live dir holds `STATE.json` or a sid dir; otherwise (and with `off` or an invalid persist config) the code path is the old one, and a golden run against the previous master gives byte-identical output and files.
-- **Stamps.** The heartbeat names the *start* of the last finished pass and MANIFEST `updated` the capture time, both UTC with microseconds (the set stamps' format). So "heartbeat at or after the set" means every session dirty at that instant was captured after the set, and a whole-second stamp cannot sort before a set written later in the same second.
+- **Stamps.** The heartbeat names the *start* of the last finished pass (or, while a session is still dirty after that pass, for example waiting for its save gap, the older start of the pass that last saved it) and MANIFEST `updated` the capture time, both UTC with microseconds (the set stamps' format). So "heartbeat at or after the set" means every session dirty at that instant was captured after the set, and a whole-second stamp cannot sort before a set written later in the same second.
 - **No set on disk**: the live dir is the source. **Sets present, none valid**: live only when complete; else exit 3 as before.
 - **Product**: the MANIFEST now carries `product`; a PR 3 MANIFEST without it takes the set row's.
 - **No needless rewrite**: restore notes `(entry, gen, sha256)` of each base it loaded; `prepare` adopts such a sid as current (fingerprints from the restored entry), so the first pass writes nothing for it. The restored session's `session save` equals the base byte for byte (MN-REQ-01.9), which the tests check.

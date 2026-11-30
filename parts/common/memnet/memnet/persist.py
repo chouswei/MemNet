@@ -45,11 +45,15 @@ ENV_DIR = "MEMNET_PERSIST_DIR"
 ENV_INTERVAL_MS = "MEMNET_PERSIST_INTERVAL_MS"
 ENV_META_S = "MEMNET_PERSIST_META_S"
 ENV_FULL_MAX_ROWS = "MEMNET_PERSIST_FULL_MAX_ROWS"
+ENV_SAVE_GAP_FACTOR = "MEMNET_PERSIST_SAVE_GAP_FACTOR"
 MODE_OFF = "off"
 MODE_FULL = "full"
 DEFAULT_INTERVAL_MS = 1000
 DEFAULT_META_S = 60
 DEFAULT_FULL_MAX_ROWS = 20000
+# After a successful save a session waits k x that save before the next one, so a
+# session that stays dirty costs the worker at most 1/(1+k) of the time (1% at 99).
+DEFAULT_SAVE_GAP_FACTOR = 99
 
 THREAD_NAME = "memnet-persist"
 WATCHDOG_NAME = "memnet-persist-watchdog"
@@ -82,22 +86,24 @@ class PersistConfig:
     interval_ms: int
     meta_s: int
     full_max_rows: int
+    save_gap_factor: int = DEFAULT_SAVE_GAP_FACTOR
 
     @property
     def enabled(self) -> bool:
         return self.mode == MODE_FULL
 
 
-def _positive_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
     raw = (os.environ.get(name) or "").strip()
     if not raw:
         return default
     try:
         value = int(raw)
     except ValueError:
-        value = 0
-    if value < 1:
-        raise MemNetError("config_conflict", f"{name} must be a positive integer")
+        value = minimum - 1
+    if value < minimum:
+        kind = "positive" if minimum > 0 else "non-negative"
+        raise MemNetError("config_conflict", f"{name} must be a {kind} integer")
     return value
 
 
@@ -116,9 +122,10 @@ def load_config() -> PersistConfig:
     return PersistConfig(
         mode=mode,
         live_dir=live,
-        interval_ms=_positive_int(ENV_INTERVAL_MS, DEFAULT_INTERVAL_MS),
-        meta_s=_positive_int(ENV_META_S, DEFAULT_META_S),
-        full_max_rows=_positive_int(ENV_FULL_MAX_ROWS, DEFAULT_FULL_MAX_ROWS),
+        interval_ms=_env_int(ENV_INTERVAL_MS, DEFAULT_INTERVAL_MS),
+        meta_s=_env_int(ENV_META_S, DEFAULT_META_S),
+        full_max_rows=_env_int(ENV_FULL_MAX_ROWS, DEFAULT_FULL_MAX_ROWS),
+        save_gap_factor=_env_int(ENV_SAVE_GAP_FACTOR, DEFAULT_SAVE_GAP_FACTOR, minimum=0),
     )
 
 
@@ -354,6 +361,7 @@ class _SidState:
     last_hdr: tuple | None = None
     last_meta: tuple | None = None
     last_persist_mono: float = 0.0
+    saved_pass_utc: str | None = None  # start of the pass that last saved it
     first_dirty_mono: float | None = None
     lag_warned: bool = False
     failed: str | None = None
@@ -433,6 +441,7 @@ class PersistWorker:
         self._started_utc = _utc_stamp()
         self._last_heartbeat = -1e18
         self._pass_started_utc: str | None = None
+        self._pass_utc: str | None = None
         self._pass_lock = threading.Lock()
         self._stats_lock = threading.Lock()
         self._stop = threading.Event()
@@ -545,9 +554,10 @@ class PersistWorker:
 
         with self._pass_lock:
             now = self.clock()
-            # The heartbeat names the start of the last finished pass: every session
-            # dirty at that instant was captured after it (MN-REQ-06.17 (13)).
-            pass_started = _utc_stamp()
+            # The heartbeat names the start of the last finished pass, or earlier (see
+            # `held` below): every session dirty at that instant was captured after it
+            # (MN-REQ-06.17 (13)).
+            pass_started = self._pass_utc = _utc_stamp()
             live = {}
             unsafe = 0
             for entry in list_entries():
@@ -578,7 +588,14 @@ class PersistWorker:
                     # live dir must not be authoritative until it saves again.
                     all_current = False
             self._oversize = sum(1 for s in self._states.values() if s.oversize)
-            self._pass_started_utc = pass_started
+            # A session still dirty after this pass (waiting for its save gap, or its lock
+            # was busy) holds the heartbeat at the start of the pass that last saved it.
+            held = [
+                s.saved_pass_utc
+                for s in self._states.values()
+                if s.first_dirty_mono is not None and s.saved_pass_utc is not None
+            ]
+            self._pass_started_utc = min([pass_started, *held])
             if all_current != self._complete:
                 self._complete = all_current
                 self._write_state(force=True)
@@ -786,14 +803,17 @@ class PersistWorker:
         st.persisted = True
         st.last_cc, st.last_hdr, st.last_meta = cap.cc, cap.hdr, cap.meta
         st.last_persist_mono = now
+        st.saved_pass_utc = self._pass_utc
         st.first_dirty_mono = None
         st.lag_warned = False
         st.failed = None
         st.backoff_s = 0.0
-        st.next_try_mono = 0.0
+        save_s = time.perf_counter() - t0
+        # Spacing, not backoff: the next save waits k x this one; force (drain) ignores it.
+        st.next_try_mono = self.clock() + self.config.save_gap_factor * save_s
         with self._stats_lock:
             self.stats.flush_count += 1
-            self.stats.last_ms = int((time.perf_counter() - t0) * 1000)
+            self.stats.last_ms = int(save_s * 1000)
             self.stats.last_bytes = nbytes
 
     def _fail(self, st: _SidState, exc: BaseException, now: float) -> None:

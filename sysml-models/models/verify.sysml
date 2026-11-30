@@ -74,7 +74,8 @@
   tests/test_persist.py); S19 crash recovery, S20 drain on stop
   (tests/test_persist_drain.py), S21 failure keeps RAM (PR 3,
   implemented); S22 restore from live (PR 4, MN-REQ-06.17 (13), implemented:
-  tests/test_restore_live.py). Stage 2
+  tests/test_restore_live.py); S24 save spacing (k x last save,
+  drain ignores it: tests/test_persist.py). Stage 2
   delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
@@ -2138,6 +2139,45 @@ package MemNetVerification {
   }
 
   // ----- MN-REQ-06.21 per-verb usage counters -----
+  verification def MN_VER_06_S24_PersistSaveSpacing {
+    doc /*
+      MN-REQ-06.20 (16) — after a successful save a dirty session is not
+      saved again until MEMNET_PERSIST_SAVE_GAP_FACTOR (default 99) x
+      that save has passed, and is saved once it has; the first save is
+      not delayed; a waiting session stays dirty in @STAT: persist.
+      flush_all (the SIGTERM drain) and run_pass(force=True) save inside
+      the gap. k = 0 saves on the next pass. A negative or non-integer
+      value is config_conflict and serve start exits 2. A checkpoint taken
+      while a session waits for its gap keeps the write on restart (the
+      heartbeat is held), and live is authoritative again once it saves.
+      Runtime: tests/test_restore_live.py
+      ::test_session_waiting_for_its_gap_keeps_a_later_checkpoint,
+      ::test_live_is_authoritative_again_once_the_waiting_session_saves;
+      tests/test_persist.py
+      ::test_dirty_session_waits_k_times_its_last_save,
+      ::test_drain_and_force_ignore_the_gap,
+      ::test_gap_factor_zero_is_interval_only,
+      ::test_bad_gap_factor_fails_start.
+      Bench (box, not CI): scripts/bench_persist/.
+    */
+    attribute verificationId : String = "MN-VER-06-S24";
+
+    subject worker : PersistWorker;
+
+    objective persistSaveSpacing {
+      doc /* Implemented: runtime tests named in the def doc. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.saveGapFactorDefault == 99
+          and worker.saveGapFactorMin == 0
+          and worker.saveGapUsesFloatSaveTime == true
+          and worker.saveGapIgnoredOnDrain == true
+          and worker.saveGapUsedForFailureBackoff == false
+          and worker.drainFlushOnSigterm == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S23_PerVerbUsageCounters {
     doc /*
       MN-REQ-06.21 — per-verb counters, counted once per command.
@@ -3863,6 +3903,8 @@ package MemNetVerification {
     : MN_VER_06_S22_RestoreFromLive;
   verification perVerbUsageCountersVerify
     : MN_VER_06_S23_PerVerbUsageCounters;
+  verification persistSaveSpacingVerify
+    : MN_VER_06_S24_PersistSaveSpacing;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify
