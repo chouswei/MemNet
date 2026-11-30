@@ -652,6 +652,13 @@ def dirty_wait(flushes: list[dict], labels: list[str], end: float) -> dict:
     return out
 
 
+def _rechecked(r: dict) -> dict:
+    """Re-run work_check on a stored run (this harness's runs only: they carry drain fields)."""
+    if r.get("mode") == "full" and "drain_saved" in r and r.get("cell") in CELLS:
+        r["work_check"] = work_check(r["cell"], r["mode"], r)
+    return r
+
+
 def work_check(cell: str, mode: str, res: dict) -> dict:
     pre, post = res["status_pre"], res["status_post"]
     errs = sum(v["errors"] for v in res["verbs"].values() if isinstance(v, dict))
@@ -686,11 +693,14 @@ def work_check(cell: str, mode: str, res: dict) -> dict:
             )
         else:  # with save spacing a session may get no save inside the window: the drain must save it
             out["drain_saved"], out["dirty_at_stop"] = res["drain_saved"], res["dirty_at_stop"]
-            out["green"] = (
-                c1 >= c0 > 0
-                and out["last_bytes"] > 0
+            # S-write loads nothing (c0 may be 0) and closes every session it opens: status
+            # may still count a session closed after the last pass as dirty, but no session
+            # dir is left, so there is nothing for the drain to save.
+            open_at_stop = bool({f["sess"] for f in res["live_files"]})
+            out["green"] = (c1 > c0 >= 0 if not CELLS[cell][1] else c1 >= c0 > 0) and (
+                out["last_bytes"] > 0
                 and out["fail"] == 0
-                and res["drain_saved"] >= res["dirty_at_stop"]
+                and (res["drain_saved"] >= res["dirty_at_stop"] or not open_at_stop)
             )
     out["green"] = bool(out["green"]) and errs == 0 and out["client_rc_ok"]
     return out
@@ -749,7 +759,7 @@ def summary() -> None:
     for f in sorted(RUNS.glob("*/*.json")):
         if f.parent.name in ("profile", "dryrun"):
             continue
-        rows.append(json.loads(f.read_text()))
+        rows.append(_rechecked(json.loads(f.read_text())))
     md, tsv = [], ["cell\tmode\tverb\truns\tstat\tmedian\tmin\tmax"]
 
     def mr(vals):
@@ -816,7 +826,7 @@ def load_runs(runs: Path) -> list[dict]:
     for f in sorted(runs.glob("*/*.json")):
         if f.parent.name in ("profile", "dryrun") or not re.search(r"-r\d+$", f.stem):
             continue
-        r = json.loads(f.read_text())
+        r = _rechecked(json.loads(f.read_text()))
         if r["cell"] not in CELLS:  # retired cells (e.g. the invalid L-write v1)
             continue
         if "dirty_wait" not in r:  # runs made before this field: rebuild it from the flush log
