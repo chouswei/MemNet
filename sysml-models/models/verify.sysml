@@ -2147,8 +2147,13 @@ package MemNetVerification {
       not delayed; a waiting session stays dirty in @STAT: persist.
       flush_all (the SIGTERM drain) and run_pass(force=True) save inside
       the gap. k = 0 saves on the next pass. A negative or non-integer
-      value is config_conflict and serve start exits 2.
-      Runtime: tests/test_persist.py
+      value is config_conflict and serve start exits 2. A checkpoint taken
+      while a session waits for its gap keeps the write on restart (the
+      heartbeat is held), and live is authoritative again once it saves.
+      Runtime: tests/test_restore_live.py
+      ::test_session_waiting_for_its_gap_keeps_a_later_checkpoint,
+      ::test_live_is_authoritative_again_once_the_waiting_session_saves;
+      tests/test_persist.py
       ::test_dirty_session_waits_k_times_its_last_save,
       ::test_drain_and_force_ignore_the_gap,
       ::test_gap_factor_zero_is_interval_only,

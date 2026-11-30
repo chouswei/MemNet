@@ -26,7 +26,7 @@ All under the live dir; dirs 0700, files 0600, every write tmp + fsync + rename 
 
 | File | What |
 |---|---|
-| `STATE.json` | `started`, `heartbeat` (the start of the last finished pass, written at most every 5 s), `complete` (after the last pass every registered session has a current MANIFEST and no failing save). |
+| `STATE.json` | `started`, `heartbeat` (the start of the last finished pass, or of the pass that last saved a session that is still dirty, whichever is older; written at most every 5 s), `complete` (after the last pass every registered session has a current MANIFEST and no failing save). |
 | `<sid>/MANIFEST.json` | The commit point: `gen` and the base's file name, sha256, rows, edges, bytes, the session `product`, and `updated` (the capture time); or `"skipped":"oversize"`. |
 | `<sid>/base.<G>.snap` | A normal snapshot, byte-identical to `session save` at the capture. Any build (0.20.8 included) can `session load` it. |
 | `<sid>.stale.<UTC stamp>/` | A live dir older than the set restore used (persist was off for a while, or a rollback), or a dir found by the worker for a session that is not registered. Renamed, never deleted. |

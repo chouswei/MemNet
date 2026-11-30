@@ -361,6 +361,7 @@ class _SidState:
     last_hdr: tuple | None = None
     last_meta: tuple | None = None
     last_persist_mono: float = 0.0
+    saved_pass_utc: str | None = None  # start of the pass that last saved it
     first_dirty_mono: float | None = None
     lag_warned: bool = False
     failed: str | None = None
@@ -440,6 +441,7 @@ class PersistWorker:
         self._started_utc = _utc_stamp()
         self._last_heartbeat = -1e18
         self._pass_started_utc: str | None = None
+        self._pass_utc: str | None = None
         self._pass_lock = threading.Lock()
         self._stats_lock = threading.Lock()
         self._stop = threading.Event()
@@ -552,9 +554,10 @@ class PersistWorker:
 
         with self._pass_lock:
             now = self.clock()
-            # The heartbeat names the start of the last finished pass: every session
-            # dirty at that instant was captured after it (MN-REQ-06.17 (13)).
-            pass_started = _utc_stamp()
+            # The heartbeat names the start of the last finished pass, or earlier (see
+            # `held` below): every session dirty at that instant was captured after it
+            # (MN-REQ-06.17 (13)).
+            pass_started = self._pass_utc = _utc_stamp()
             live = {}
             unsafe = 0
             for entry in list_entries():
@@ -585,7 +588,14 @@ class PersistWorker:
                     # live dir must not be authoritative until it saves again.
                     all_current = False
             self._oversize = sum(1 for s in self._states.values() if s.oversize)
-            self._pass_started_utc = pass_started
+            # A session still dirty after this pass (waiting for its save gap, or its lock
+            # was busy) holds the heartbeat at the start of the pass that last saved it.
+            held = [
+                s.saved_pass_utc
+                for s in self._states.values()
+                if s.first_dirty_mono is not None and s.saved_pass_utc is not None
+            ]
+            self._pass_started_utc = min([pass_started, *held])
             if all_current != self._complete:
                 self._complete = all_current
                 self._write_state(force=True)
@@ -793,6 +803,7 @@ class PersistWorker:
         st.persisted = True
         st.last_cc, st.last_hdr, st.last_meta = cap.cc, cap.hdr, cap.meta
         st.last_persist_mono = now
+        st.saved_pass_utc = self._pass_utc
         st.first_dirty_mono = None
         st.lag_warned = False
         st.failed = None

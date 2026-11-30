@@ -1740,7 +1740,9 @@ package MemNetRequirements {
           but none valid: live is used only when STATE is complete (the
           rejected sets are still warned); else rule (7), exit 3. The
           STATE heartbeat names the start of the last finished worker
-          pass and MANIFEST updated the capture time, both UTC with
+          pass (or, when a session is still dirty after that pass, the
+          older start of the pass that last saved it: MN-REQ-06.20 (16))
+          and MANIFEST updated the capture time, both UTC with
           microseconds, so a heartbeat at or after a set means every
           session dirty at that instant was captured after the set. The
           MANIFEST carries the session product (a PR 3 MANIFEST without
@@ -1977,6 +1979,11 @@ package MemNetRequirements {
           session waiting for its gap stays dirty: its first dirty time
           is kept, so lag, persist_lag and lag_alert count the wait (a
           large session is expected to trip them; thresholds unchanged).
+          While a session is still dirty after a pass (waiting for its
+          gap, or its lock was busy), the STATE heartbeat SHALL NOT be
+          later than the start of the pass that last saved it, so a
+          checkpoint taken during the wait keeps the write on restart
+          (MN-REQ-06.17 (13)).
           Durability cost: a session that keeps changing reaches disk up
           to k x its last save late (about 8 s at 80 ms, minutes on a
           raised-cap session of seconds per save).

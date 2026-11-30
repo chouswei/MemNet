@@ -761,3 +761,60 @@ def test_checkpoint_during_a_pass_is_not_overruled_by_its_heartbeat(
     got = restart_inproc(box, capsys, monkeypatch)
     assert got.shas[box.sid["A"]] == box.ckpt_sha("A"), "the checkpoint holds the later write"
     assert any(ln.startswith("@STAT: restore_source|checkpoint|") for ln in got.lines)
+
+
+class _SlowBase(persist.PersistIO):
+    """A base write of at least 100 ms: at k=99 the save gap is about 10 s or more."""
+
+    def write_file(self, path: Path, data: bytes, kind: str) -> None:
+        if kind == "base":
+            time.sleep(0.1)
+        super().write_file(path, data, kind)
+
+
+def _gap_worker(box: Box) -> PersistWorker:
+    cfg = PersistConfig("full", box.live, 1000, 60, 20000, 99)
+    w = PersistWorker(cfg, io=_SlowBase(), clock=Clock())
+    w.prepare()
+    return w
+
+
+def test_session_waiting_for_its_gap_keeps_a_later_checkpoint(
+    memnet_temp, tmp_path, monkeypatch, capsys
+):
+    """A write and a checkpoint land while A waits for its save gap; later passes skip A.
+
+    The heartbeat must not pass the start of the pass that last captured A, or live would
+    look authoritative and restart would bring back A's older base instead of the checkpoint.
+    """
+    box = Box(tmp_path, monkeypatch)
+    box.open("A")
+    w = _gap_worker(box)
+    w.run_pass()
+    old = box.live_sha("A")
+    box.add("A", 2)
+    box.checkpoint()
+    w.clock.t += 6  # past the 5 s heartbeat spacing, inside A's >= 9.9 s gap
+    w.run_pass()
+    assert box.live_sha("A") == old, "A waits for its gap"
+    got = restart_inproc(box, capsys, monkeypatch)
+    assert got.shas[box.sid["A"]] == box.ckpt_sha("A") != old, "the checkpoint holds the write"
+    assert any(ln.startswith("@STAT: restore_source|checkpoint|") for ln in got.lines)
+
+
+def test_live_is_authoritative_again_once_the_waiting_session_saves(
+    memnet_temp, tmp_path, monkeypatch, capsys
+):
+    box = Box(tmp_path, monkeypatch)
+    box.open("A")
+    w = _gap_worker(box)
+    w.run_pass()
+    box.add("A", 2)
+    box.checkpoint()
+    w.clock.t += 6
+    w.run_pass()
+    w.clock.t += 3600  # past any gap
+    w.run_pass()
+    got = restart_inproc(box, capsys, monkeypatch)
+    assert got.shas[box.sid["A"]] == box.live_sha("A") == box.ckpt_sha("A")
+    assert any(ln.startswith("@STAT: restore_source|live|") for ln in got.lines)
