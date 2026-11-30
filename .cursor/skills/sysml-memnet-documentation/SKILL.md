@@ -7,7 +7,7 @@ metadata:
   pattern: pipeline
   domain: sysml,memnet
   version: "1.11"
-  product: memnet-llm==0.19.3
+  product: memnet-llm==0.21.0
   pairs_with: [sysml-memnet-cache, sysml-modeling-workflow, mcp-memnet, memnet-format, sysml-gql, memnet-nested-sessions]
 token_guardrails: |
   - 6-step snap in sysml-memnet-snap.md. Read policy: topology from pin_map.
@@ -18,7 +18,7 @@ token_guardrails: |
 
 **Cache defer:** [sysml-memnet-cache](../sysml-memnet-cache/SKILL.md). Tools: [mcp-memnet](../mcp-memnet/SKILL.md). Wire: [memnet-format](../memnet-format/SKILL.md). Nest: [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md).
 
-`.sysml` is structure **in this repo-based engine checkout**. MemNet holds locators, claims, backlog (campaign working memory). **Do not** re-read whole `deploy.sysml` on a warm hit. Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT — [`llm-system-dev-multitask.md`](../../docs/application-notes/system/llm-system-dev-multitask.md).
+`.sysml` is structure **in this repo-based engine checkout**. MemNet holds locators, claims, backlog (campaign working memory). **Do not** re-read whole `deploy.sysml` on a warm hit. Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT — [`llm-system-dev-multitask.md`](../../../docs/application-notes/system/llm-system-dev-multitask.md).
 
 ## Load order
 
@@ -32,7 +32,7 @@ token_guardrails: |
 
 ## Prerequisites
 
-1. Install **0.19**: `pip install 'memnet-llm[mcp]'` (Hatch **0.19.3**; pin `==0.19.3` after PyPI upload, else last wheel is **0.19.0**). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
+1. Install: `pip install 'memnet-llm[mcp]'` (pin `'memnet-llm[mcp]==0.21.0'`). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
 2. MemNet tools in the catalog. If absent: edit `.sysml` only.
 3. SysML map: `parts/common/memnet/memnet/examples/schema.sysml.example.txt`.
 
