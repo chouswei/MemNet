@@ -1061,6 +1061,106 @@ def load_snapshot_text(
     return loaded
 
 
+def _capture_source(
+    source_id: str, caps: Caps, caller: str | None, agent: str | None
+) -> FrozenSessionView:
+    """Freeze the copy source under its lock without touching it (MN-REQ-01.11).
+
+    No TTL slide, no touch, no expire drop: a missing or overdue source is refused
+    and left as it was. The caller needs pin_map on the source (same who-check).
+    """
+    from memnet.acl import check_permission
+    from memnet.registry import get_entry
+    from memnet.session import _session_is_expired, raise_session_miss
+
+    if get_entry(source_id) is None:
+        raise_session_miss(source_id, caps)
+    ss = SessionStore(source_id, caps)
+    with ss.lock(exclusive=True):
+        if _session_is_expired(ss._entry):
+            raise MemNetError("session_expired", "overdue", exit_code=2)
+        check_permission(ss.acl, caller=caller, permission="pin_map", agent=agent)
+        return capture_view(ss)
+
+
+def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
+    """A new, unregistered entry holding the frozen graph under a new id and fresh clocks.
+
+    Built from the view's own copies (rows, tag map, ACL), never through snapshot
+    text: field order, hids, nicknames and write order stay exactly the source's.
+    """
+    from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
+
+    src = view.store
+    rows = [
+        Record.model_construct(tag=row.tag, fields=row.fields, hid=row.hid)
+        for row in src._by_hid.values()
+    ]
+    store = MemStore(view.tag_map, caps)
+    store.load_copied_rows(rows, src.id_high_water())
+    now = utc_now()
+    created = now.isoformat().replace("+00:00", "Z")
+    m = view.meta
+    meta = SessionMeta(
+        session_id=f"mn_{secrets.token_hex(4)}",
+        created_at=created,
+        expires_at=(now + timedelta(minutes=m.ttl_minutes)).isoformat().replace("+00:00", "Z"),
+        ttl_minutes=m.ttl_minutes,
+        has_writes=m.has_writes,
+        modified_at=created,
+        acl_enabled=view.acl.enabled,
+        product=m.product,
+    )
+    entry = SessionEntry(
+        meta=meta,
+        tag_map=view.tag_map,
+        store=store,
+        relations=set(view.relations),
+        acl=view.acl,
+        # Reserves are request-scoped leases, not graph state: a copy starts with none.
+        reserves=NeighbourhoodReserveTable(),
+        touch_seq=_next_touch_seq(),
+    )
+    apply_limits(entry, _limits_of(m))
+    return entry
+
+
+def copy_session(
+    source_id: str,
+    *,
+    caps: Caps | None = None,
+    caller: str | None = None,
+    agent: str | None = None,
+) -> SessionStore:
+    """``session copy --from``: register an exact in-memory copy under a new id (MN-REQ-01.11).
+
+    The new entry is built and checked privately (the reload check a save runs) and
+    registered only after the check passes; on any failure the claimed slot goes back
+    and nothing is registered. The cap never evicts the source.
+    """
+    from memnet.upgrade import refuse_new_session
+
+    refuse_new_session()
+    caps = caps or Caps()
+    view = _capture_source(source_id, caps, caller, agent)
+    purge_expired(caps, keep=source_id)
+    claim_slot(caps, keep=frozenset({source_id}))
+    try:
+        entry = _entry_from_view(view, caps)
+        built = FrozenSessionView(
+            entry.store, entry.tag_map, caps, entry.meta, entry.acl, frozenset(entry.relations)
+        )
+        _emit_checked(built, warn=False, budget=True)
+        _seed_write_state(entry)
+        register_claimed(entry.meta.session_id, entry)
+    except BaseException:
+        release_claim()  # never registered: the slot goes back, the error goes up
+        raise
+    del view, built
+    _freeze_loaded_heap()
+    return SessionStore(entry.meta.session_id, caps)
+
+
 def _seed_write_state(entry: SessionEntry) -> None:
     """Build the byte ledger and stale index now, while the new entry is private.
 

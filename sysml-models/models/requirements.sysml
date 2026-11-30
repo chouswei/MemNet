@@ -31,6 +31,7 @@
     MN-REQ-01.9        Snapshot save/load lossless property round-trip; fail-closed save;
                        expire-save failure keeps RAM and counts against the session cap
     MN-REQ-01.10       CapsPolicy who-check on session save / load-into-ACL / close
+    MN-REQ-01.11       Session copy --from: exact in-memory copy under a new id; source untouched
     MN-REQ-03.4        MATCH WHERE SET/DELETE SHALL honour the predicate or refuse
     MN-REQ-09.2        Invalid wire refused, not stored: a bare $name value is refused parameter_unsupported (implemented; tests/test_gql_codec.py)
     MN-REQ-05.3        One decoded value_bytes cap on pipe mutate, GQL mutate, snapshot load
@@ -173,6 +174,7 @@ package MemNetRequirements {
       requirement def MN_REQ_01_2_SessionLifecycleOps {
         doc /*
           SHALL support open, resume, and close for each named session.
+          A live session MAY be copied under a new id (MN-REQ-01.11).
         */
         attribute requirementId : String = "MN-REQ-01.2";
       }
@@ -311,6 +313,33 @@ package MemNetRequirements {
           behaviour is unchanged.
         */
         attribute requirementId : String = "MN-REQ-01.10";
+      }
+
+      requirement def MN_REQ_01_11_SessionCopy {
+        doc /*
+          session copy --from <sid> (CLI, serve argv, MCP session_copy)
+          SHALL register a new session id holding an exact in-memory
+          copy of the live source: same hids, nicknames, write order,
+          id high-water, properties in their stored order, labels,
+          relations, tag map, cap overrides, product label and ACL
+          (bind included). Reads on the copy (pin_map, find, walk)
+          SHALL equal the source, order included; the build SHALL NOT
+          go through snapshot text. The copy gets a fresh TTL clock from
+          the source's ttl_minutes, no eviction mark and empty
+          neighbourhood reserves, and is independent of the source
+          afterwards. The source SHALL NOT be touched: no TTL slide, no
+          modified_at or eviction-mark change, no expire drop; a missing
+          or overdue source refuses session_not_found / session_expired.
+          The copy is built and checked privately (the save reload
+          check) and registered only after the check passes; a failure
+          registers nothing. The session cap SHALL NOT evict the source
+          (limit_exceeded instead). Caller needs pin_map on the source
+          (MN-REQ-01.10 codes). The reply names the new id only.
+          The product gateway checks ownership on --from and gives the
+          new id to the copier. Serve retry treats it as a WRITE. Verify: MN-VER-01-S06
+          (tests/test_session_copy.py).
+        */
+        attribute requirementId : String = "MN-REQ-01.11";
       }
     }
 
@@ -3640,6 +3669,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_9_SnapshotLosslessRoundTrip;
   requirement sessionLifecycleAclWhoReq
     : MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_10_SessionLifecycleAclWho;
+  requirement sessionCopyReq
+    : MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_11_SessionCopy;
 
   requirement memoryNetGraphReq
     : MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph;
@@ -3961,6 +3992,7 @@ package MemNetRequirements {
     end #derive ::> noGraphDumpHandoffReq;
     end #derive ::> snapshotLosslessRoundTripReq;
     end #derive ::> sessionLifecycleAclWhoReq;
+    end #derive ::> sessionCopyReq;
   }
 
   #derivation connection deriveMemoryNetGraphLeaves {

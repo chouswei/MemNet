@@ -127,6 +127,7 @@
   Snapshot lossless round-trip (MN-VER-01-S04): emit escapes LF/CR;
   fail-closed save; 0.19.18 snapshots still load; mutate field cap.
   Session save/load/close ACL who (MN-VER-01-S05) when session ACL on.
+  Session copy (MN-VER-01-S06): exact copy, new id, source untouched.
   Honour WHERE or refuse (MN-VER-03-S01).
   Consistent decoded value_bytes cap (MN-VER-05-S01).
   Consistent effective-field cap (MN-VER-05-S02): default 64;
@@ -2712,6 +2713,54 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_01_S06_SessionCopy {
+    doc /*
+      MN-REQ-01.11 — session copy --from <sid>. Runtime:
+      tests/test_session_copy.py
+      ::test_copy_reads_equal_the_source_where_save_then_load_reorders,
+      ::test_copy_equals_source_after_random_writes,
+      ::test_copy_mints_the_next_id_the_source_would_mint,
+      ::test_reply_shape_and_no_source_id,
+      ::test_copy_is_a_write_for_serve_retry,
+      ::test_source_clocks_and_marks_are_untouched_and_copy_gets_fresh_clocks,
+      ::test_expired_source_is_refused_and_left_in_place,
+      ::test_missing_source_is_not_found_without_echo,
+      ::test_failed_consistency_check_registers_nothing_and_releases_the_slot,
+      ::test_cap_refuses_when_the_only_victim_is_the_source,
+      ::test_cap_evicts_another_session_not_the_source,
+      ::test_cap_without_evict_dir_refuses,
+      ::test_acl_who_check_and_acl_copied,
+      ::test_concurrent_writes_do_not_tear_the_copy,
+      ::test_copy_and_source_are_independent,
+      ::test_cap_overrides_and_product_are_copied,
+      ::test_copy_is_dirty_from_birth_under_persist_full,
+      ::test_mcp_session_copy_tool,
+      ::test_gateway_checks_ownership_of_the_copy_source.
+    */
+    attribute verificationId : String = "MN-VER-01-S06";
+
+    subject system : MemNetSystem;
+
+    objective sessionCopy {
+      verify sessionCopyReq;
+      require constraint {
+        system.core.cli.sessionCopy.implemented == true
+          and system.core.cli.sessionCopy.writesFile == false
+          and system.core.cli.sessionCopy.buildsThroughSnapshotText == false
+          and system.core.cli.sessionCopy.readsEqualSource == true
+          and system.core.cli.sessionCopy.touchesSource == false
+          and system.core.cli.sessionCopy.dropsOverdueSource == false
+          and system.core.cli.sessionCopy.evictsSource == false
+          and system.core.cli.sessionCopy.registersOnlyAfterCheck == true
+          and system.core.cli.sessionCopy.copiesAcl == true
+          and system.core.cli.sessionCopy.independentOfSource == true
+          and system.core.cli.sessionCopy.mustNotEchoSid == true
+          and system.core.cli.sessionCopy.aclWhoWhenEnabled == true
+          and system.core.cli.sessionCopy.gatewayOwnsSourceFrom == true
+      }
+    }
+  }
+
   verification def MN_VER_03_S01_HonourWherePredicate {
     doc /*
       MN-REQ-03.4 — MATCH WHERE SET/DELETE honours the predicate or
@@ -3852,6 +3901,8 @@ package MemNetVerification {
     : MN_VER_01_S04_SnapshotLosslessRoundTrip;
   verification sessionLifecycleAclWhoVerify
     : MN_VER_01_S05_SessionLifecycleAclWho;
+  verification sessionCopyVerify
+    : MN_VER_01_S06_SessionCopy;
   verification honourWherePredicateVerify
     : MN_VER_03_S01_HonourWherePredicate;
   verification consistentValueByteCapVerify

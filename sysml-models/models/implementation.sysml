@@ -270,11 +270,15 @@ package MemNetImplementation {
       Live session limits (MN-REQ-05.6): set_session_limits in session.py; the
       #@LIM: line and the effective byte budget in snapshot.py; the row cap in
       mem_store.py; CLI session limits / set-limits in cli.py.
+      Session copy (MN-REQ-01.11): copy_session in snapshot.py (frozen view to a
+      new entry), claim_slot keep= in session.py, MemStore.load_copied_rows,
+      CLI session copy in cli.py, MCP session_copy.
     */
     attribute path : String = "parts/common/memnet/memnet/session.py";
     attribute pyName : String = "memnet.session";
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_6_LiveSessionLimits;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_11_SessionCopy;
   }
   part def GraphStoreMod {
     attribute path : String = "parts/common/memnet/memnet/mem_store.py";

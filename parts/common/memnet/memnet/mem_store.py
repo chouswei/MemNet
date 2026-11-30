@@ -573,6 +573,18 @@ class MemStore:
         touch_write(len(records))
         return True
 
+    def load_copied_rows(self, records: list[Record], high_water: dict[str, int]) -> None:
+        """Session copy (MN-REQ-01.11): index another store's rows into this empty store.
+
+        ``records`` are that store's rows in write order, hids kept. Its upserts already
+        checked caps, resolved endpoints to hids and folded relations, so the check pass
+        of ``load_snapshot_rows`` is skipped: nothing is re-resolved or rewritten.
+        The caller passes a new, empty store.
+        """
+        self._bulk_index(records)
+        self.raise_id_high_water(high_water)
+        touch_write(len(records))
+
     def _upsert_each(self, records: list[Record], relations: set[str] | None) -> bool:
         for rec in records:
             self.upsert(rec, relations=relations)

@@ -89,6 +89,8 @@ The gateway does not enforce `MEMNET_MAX_ROWS`, `MEMNET_MAX_BATCH_LINES`, or `ME
 
 `session limits` and `session set-limits` (MN-REQ-05.6) carry `--session`, so they route as owned verbs like `mutate`: a product reaches only the sessions it owns (`gateway_forbidden_session` otherwise). The gateway forwards them unchanged and adds no code for them; a cap set this way can never exceed the backend's own.
 
+`session copy --from <sid>` (MN-REQ-01.11) routes as an owned verb on its `--from` id: the source must be owned by the calling product (`gateway_forbidden_session` otherwise, and a payload `session` that disagrees with `--from` is `gateway_bad_request`). The new id in the reply is recorded as owned by that product on the same backend.
+
 The gateway body ceiling is `body_max_bytes`, default **4194304** (4 MiB), the same figure as `MEMNET_SERVE_MAX_FRAME_BYTES`. State it in the config. Leave the gateway process's `MEMNET_SERVE_MAX_FRAME_BYTES` at least that large so the TCP client does not refuse a body the contract already accepted.
 
 ## Version pin

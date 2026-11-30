@@ -503,6 +503,36 @@ def session_save(
     emit_stderr(f"saved {rows} rows to {file}")
 
 
+@session_app.command("copy")
+def session_copy(
+    source: Annotated[str, typer.Option("--from", help="Session id to copy (left untouched)")],
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
+) -> None:
+    """Copy a live session in memory under a new id (same graph, fresh TTL). No file."""
+    from memnet.snapshot import copy_session
+
+    try:
+        ss = copy_session(
+            source,
+            caps=_caps(),
+            caller=caller or os.environ.get("MEMNET_CALLER"),
+            agent=os.environ.get("MEMNET_AGENT"),
+        )
+    except MemNetError as exc:
+        _handle_error(exc)
+        raise AssertionError("unreachable") from exc
+    rows = ss.store.row_count_non_law()
+    edges = len(ss.store._by_tag.get("EDG", ()))
+    emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
+    emit_stat("copied", rows)
+    emit_stat("nodes", rows - edges)
+    emit_stat("edges", edges)
+    emit_stderr(f"MEMNET_SESSION={ss.session_id}")
+
+
 @session_app.command("load")
 def session_load(
     file: Annotated[

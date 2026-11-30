@@ -1870,6 +1870,39 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_10_SessionLifecycleAclWho;
   }
 
+  part def CmdSessionCopy {
+    doc /*
+      TARGET: session copy --from <sid> / MCP session_copy (MN-REQ-01.11).
+      Exact in-memory copy under a new id; no file; source untouched and
+      never the cap victim; registered only after the reload check.
+      Runtime: tests/test_session_copy.py.
+    */
+    attribute requiresStoreKeyId : Boolean = false;
+    attribute implemented : Boolean = true;
+    attribute productCommand : Boolean = true;
+    attribute writesFile : Boolean = false;
+    attribute buildsThroughSnapshotText : Boolean = false;   // test_copy_reads_equal_the_source_where_save_then_load_reorders
+    attribute readsEqualSource : Boolean = true;             // test_copy_equals_source_after_random_writes
+    attribute touchesSource : Boolean = false;               // test_source_clocks_and_marks_are_untouched_and_copy_gets_fresh_clocks
+    attribute dropsOverdueSource : Boolean = false;          // test_expired_source_is_refused_and_left_in_place
+    attribute evictsSource : Boolean = false;                // test_cap_refuses_when_the_only_victim_is_the_source
+    attribute registersOnlyAfterCheck : Boolean = true;      // test_failed_consistency_check_registers_nothing_and_releases_the_slot
+    attribute freshTtlClock : Boolean = true;                // test_source_clocks_and_marks_are_untouched_and_copy_gets_fresh_clocks
+    attribute copiesAcl : Boolean = true;                    // test_acl_who_check_and_acl_copied
+    attribute independentOfSource : Boolean = true;          // test_copy_and_source_are_independent
+    attribute pointInTimeUnderSourceLock : Boolean = true;   // test_concurrent_writes_do_not_tear_the_copy
+    attribute mustNotEchoSid : Boolean = true;               // test_reply_shape_and_no_source_id
+    attribute gatewayOwnsSourceFrom : Boolean = true;        // test_gateway_checks_ownership_of_the_copy_source
+    attribute acceptsCaller : Boolean = true;
+    attribute aclWhoWhenEnabled : Boolean = true;
+    attribute sourcePermission : String = "pin_map";
+    attribute serveRetryClass : String = "write";
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_2_SessionLifecycleOps;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_11_SessionCopy;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
+  }
+
   part def CmdFind {
     doc /*
       TARGET command realizing RelativeSeed: MATCH_L by kind / labels /
@@ -2070,6 +2103,7 @@ package MemNet {
     part sessionCurrent : CmdSessionCurrent;
     part sessionSave : CmdSessionSave;
     part sessionLoad : CmdSessionLoad;
+    part sessionCopy : CmdSessionCopy;
     part sessionList : CmdSessionList;
     part sessionClose : CmdSessionClose;
     part find : CmdFind;
@@ -2172,6 +2206,7 @@ package MemNet {
     part sessionCurrent : CmdSessionCurrent;
     part sessionSave : CmdSessionSave;
     part sessionLoad : CmdSessionLoad;
+    part sessionCopy : CmdSessionCopy;
     part sessionList : CmdSessionList;
     part sessionClose : CmdSessionClose;
     part find : CmdFind;

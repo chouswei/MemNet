@@ -23,7 +23,7 @@ from memnet.output import capture_request_stdio
 from memnet.persist import MANIFEST_NAME, PersistConfig, PersistWorker
 from memnet.registry import get_entry
 from memnet.serve_retry import RequestKind, argv_kind
-from memnet.session import get_session, open_session, set_now_override
+from memnet.session import SessionStore, get_session, open_session, set_now_override
 from memnet.snapshot import load_snapshot_text, snapshot_text, write_snapshot
 from session_ops_lib import CALLER, MAP, Script
 
@@ -142,6 +142,7 @@ def test_copy_equals_source_after_random_writes(memnet_temp, monkeypatch, seed):
     assert _reads(dst, anchors) == want_reads
     # Same hids, nicknames, write order, id high-water, tag map, relations, ACL, limits.
     assert _body(dst) == want_body
+    assert get_entry(dst).store.verify_indexes() == []
     assert get_entry(dst).meta.product == get_entry(src).meta.product
 
 
@@ -235,17 +236,15 @@ def test_expired_source_is_refused_and_left_in_place(clock):
 
 
 def test_missing_source_is_not_found_without_echo(memnet_temp):
-    raw = _copy("mn_0badc0de")
+    raw = _copy("sid_missing")
     assert _err(raw) == "session_not_found"
-    assert "mn_0badc0de" not in raw["stdout"] + raw["stderr"]
+    assert "sid_missing" not in raw["stdout"] + raw["stderr"]
 
 
 # --- atomic visibility and caps ---------------------------------------------------------
 
 
-def test_failed_consistency_check_registers_nothing_and_releases_the_slot(
-    memnet_temp, monkeypatch
-):
+def test_failed_consistency_check_registers_nothing_and_releases_the_slot(memnet_temp, monkeypatch):
     import memnet.snapshot as snapshot
 
     monkeypatch.setenv("MEMNET_MAX_SESSIONS", "2")
@@ -317,7 +316,7 @@ def test_acl_who_check_and_acl_copied(memnet_temp):
     assert acl_to_dict(get_entry(dst).acl) == acl_to_dict(get_entry(src).acl)
     assert get_entry(dst).acl is not get_entry(src).acl
     # The copy enforces the copied grants.
-    assert _ok("query", "find", "--kind", "PRT", "--limit", "9", "--session", dst, "--caller", "reader")
+    assert _ok("query", "pin-map", "--kind", "PRT", "--session", dst, "--caller", "reader")
     raw = _run("query", "pin-map", "--kind", "PRT", "--session", dst, "--caller", "writer")
     assert _err(raw) == "acl_forbidden"
 
@@ -326,37 +325,38 @@ def test_acl_who_check_and_acl_copied(memnet_temp):
 
 
 def test_concurrent_writes_do_not_tear_the_copy(memnet_temp):
+    """A copy asked for while a writer is mid-write sees all of that write or none of it."""
     ss = open_session(map_lines=list(MAP))
     src = ss.session_id
-    stop = threading.Event()
+    mid, go = threading.Event(), threading.Event()
 
     def writer() -> None:
-        i = 0
-        with capture_request_stdio(None):
-            while not stop.is_set() and i < 400:
-                batch = [
-                    f"CREATE (:PRT {{id: 'P{i}', name: 'n', role: 'r'}})",
-                    f"CREATE (:TSK {{id: 'T{i}', goal: 'g', status: 'open'}})",
-                    f"MATCH (a {{id: 'P{i}'}}), (b {{id: 'T{i}'}}) CREATE (a)-[:links]->(b)",
-                ]
-                with ss.lock(exclusive=True):
-                    MutateGate(ss).apply(batch, mode="mutate")
-                i += 1
+        with capture_request_stdio(None), ss.lock(exclusive=True):
+            MutateGate(ss).apply(["CREATE (:PRT {id: 'P1', name: 'n', role: 'r'})"], mode="mutate")
+            mid.set()
+            go.wait(5)
+            MutateGate(ss).apply(
+                [
+                    "CREATE (:TSK {id: 'T1', goal: 'g', status: 'open'})",
+                    "MATCH (a {id: 'P1'}), (b {id: 'T1'}) CREATE (a)-[:links]->(b)",
+                ],
+                mode="mutate",
+            )
 
-    t = threading.Thread(target=writer)
-    t.start()
-    try:
-        counts = set()
-        for _ in range(25):
-            dst = _copied(src)
-            store = get_entry(dst).store
-            n_prt = len(store._by_tag.get("PRT", ()))
-            assert n_prt == len(store._by_tag.get("TSK", ())) == len(store._by_tag.get("EDG", ()))
-            counts.add(n_prt)
-            _ok("session", "close", dst)
-    finally:
-        stop.set()
-        t.join()
+    result: dict = {}
+    w = threading.Thread(target=writer)
+    w.start()
+    assert mid.wait(5)
+    c = threading.Thread(target=lambda: result.update(_copy(src)))
+    c.start()
+    c.join(0.5)  # a copy that ignored the writer's lock would finish here, torn
+    go.set()
+    w.join(5)
+    c.join(5)
+    assert result["exit_code"] == 0, result["stderr"]
+    store = get_entry(_sid(result["stdout"])).store
+    tags = {tag: len(store._by_tag.get(tag, ())) for tag in ("PRT", "TSK", "EDG")}
+    assert tags == {"PRT": 1, "TSK": 1, "EDG": 1}
 
 
 def test_copy_and_source_are_independent(memnet_temp):
@@ -419,7 +419,7 @@ def test_copy_is_dirty_from_birth_under_persist_full(memnet_temp, tmp_path):
     man = json.loads((d / MANIFEST_NAME).read_text())
     expected = tmp_path / "expected.snap"
     with capture_request_stdio(None):
-        write_snapshot(get_session(dst, touch=False), expected)
+        write_snapshot(SessionStore(dst), expected)
     assert (d / man["base"]["file"]).read_bytes() == expected.read_bytes()
 
 
@@ -437,3 +437,60 @@ def test_mcp_session_copy_tool(memnet_temp):
     assert dst != src and get_entry(dst) is not None
     assert src not in text
     assert _reads(dst, ["P1"]) == _reads(src, ["P1"])
+
+
+# --- product gateway ----------------------------------------------------------------------
+
+
+def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
+    from memnet import __version__
+    from memnet_mcp.product_gateway import ProductGateway
+    from test_product_gateway import ATELIER, ENDLEAF, _config
+
+    forwarded: list[list[str]] = []
+    opened = iter(["sid_endleaf", "sid_atelier"])
+
+    def fake_send(args, stdin=None, host=None, port=None, timeout=None, **_kw):
+        if args == ["version"]:
+            return {"exit_code": 0, "stdout": f"@VER: memnet|{__version__}\n", "stderr": ""}
+        forwarded.append(list(args))
+        sid = next(opened) if args[:2] == ["session", "open"] else "sid_copy"
+        return {"exit_code": 0, "stdout": f"@SESSION: {sid}|soon|60\n", "stderr": ""}
+
+    monkeypatch.setattr("memnet_mcp.product_gateway.send_command", fake_send)
+    cfg = tmp_path / "gw.json"
+    _config(cfg, tmp_path / "owners.json", 1, 2)
+    gw = ProductGateway.load(str(cfg))
+
+    def call(token: str, payload: dict):
+        return gw.handle(
+            method="POST",
+            path="/gateway",
+            authorization=f"Bearer {token}",
+            body=json.dumps(payload).encode(),
+        )
+
+    open_args = ["session", "open", "--map-file", "m.txt"]
+    assert call(ENDLEAF, {"args": open_args}).exit_code == 0
+    assert call(ATELIER, {"args": open_args}).exit_code == 0
+    n = len(forwarded)
+    # Another product's session as the source: refused before anything is forwarded,
+    # whether or not the payload names a session it does own.
+    for payload, code in (
+        ({"args": ["session", "copy", "--from", "sid_endleaf"]}, "forbidden_session"),
+        ({"args": ["session", "copy", "--from=sid_endleaf"]}, "forbidden_session"),
+        (
+            {"args": ["session", "copy", "--from", "sid_endleaf"], "session": "sid_atelier"},
+            "bad_request",
+        ),
+        (
+            {"args": ["session", "copy", "--from=sid_endleaf", "--from", "sid_atelier"]},
+            "bad_request",
+        ),
+    ):
+        assert call(ATELIER, payload).stderr.startswith(f"@ERR: gateway_{code}|"), payload
+    assert len(forwarded) == n
+    # Its own session: forwarded, and the new id is owned by the copier.
+    assert call(ENDLEAF, {"args": ["session", "copy", "--from", "sid_endleaf"]}).exit_code == 0
+    assert forwarded[-1] == ["session", "copy", "--from", "sid_endleaf"]
+    assert gw.owners["sid_copy"].product == "endleaf"
