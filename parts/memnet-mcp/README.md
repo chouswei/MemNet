@@ -1,6 +1,6 @@
 # parts/memnet-mcp
 
-Generic MemNet MCP server (`memnet_mcp`) — goldfish-loop tools via **InProcessEngine** by default (`MEMNET_MCP_TRANSPORT=tcp` for serve fallback).
+Generic MemNet MCP server (`memnet_mcp`). It runs the goldfish-loop tools through **InProcessEngine** by default. Set `MEMNET_MCP_TRANSPORT=tcp` to use a running `memnet serve` instead.
 
 | Item | Value |
 |------|-------|
@@ -20,9 +20,17 @@ job start if needed, not every turn); **drop**
 prior map rows from the prompt; sparse Δ; env blobs stay in the harness.
 Optional additive `view=` — teach `shell` | `interior` **on a seed** (not
 session outline); soft-accept `flowchart` | `parts` | `statechart`
-(shell-like caps). Mutate via `add`/`update` accepts gated GQL only
-(Layer/Tier A retired). Pin-map export: **`export_pin_map`** (same cues;
-empty q = outline; ingest is not export). See `docs/grammar/gql-wire-profile.md`.
+(shell-like caps). Product write is **`mutate`** (gated GQL only); leftover
+`add` / `update` remain façades (Layer/Tier A retired). Pin-map export:
+**`export_pin_map`** (same cues; empty q = outline; ingest is not export). See
+`docs/grammar/gql-wire-profile.md`.
+
+| Tool | Reply |
+|------|-------|
+| `session_copy(session, caller=None)` | Exact in-memory copy of the live session `session` under a new id: fresh TTL, source untouched, no file. Write verb. `@SESSION: <new id>\|<expires_at>\|<ttl_minutes>`, `@STAT: copied\|<rows>\|-`, `@STAT: nodes\|<n>\|-`, `@STAT: edges\|<n>\|-`. The source id is never echoed. Needs `pin_map` on the source when its ACL is on |
+| `follow_proxy(id, session=None, caller=None)` | Follows the `PROXY` node `id` one hop (`pin_map`, `find` and walks never follow one). `@STAT: follow\|ok` and the target node; `@STAT: follow\|dangling\|reason=target_missing`; or `@STAT: follow\|not_reachable\|...` and `@FOLLOW: <target_session>\|<target>\|<target_backend>`. Refused `not_found`, `not_proxy`, `acl_*` |
+
+The full tool table is in [`docs/LLM-GUIDE.md`](../../docs/LLM-GUIDE.md) ("MCP quick reference").
 
 ## Transports
 

@@ -1,6 +1,6 @@
 # MemNet MCP — tool parameters
 
-Product **`memnet-llm` 0.19.3**. Hatch **0.19.3**; last published PyPI wheel is **0.19.0** until upload. Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`.
+Product **`memnet-llm` 0.21.0**. Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`.
 
 Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 
@@ -31,6 +31,8 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `session_current` | — | `session` | |
 | `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `session`, `caller`, leftover `anchor`/`anchors` | Primary read |
 | `find` | `limit` | `kind`, `locators`, `keyword`, `session` | Seeds only |
+| `typed_walk` | `start`, `edge_type` | `direction`, `min_hops`, `max_hops`, `where`, `limit`, `cursor`, `session`, `caller` | BFS on one edge type, handles only |
+| `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `caller`, `mission_id`, `lease`, `write_scope` | Product Commit |
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |
 | `ingest_sysml` | `path` | `max_nodes`, `max_edges`, `max_files`, `root`, `dry_run`, `session` | 1 path → this session |

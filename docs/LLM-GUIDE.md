@@ -1,6 +1,6 @@
 # MemNet — Agent Playbook (for LLMs)
 
-**Class:** developers — MemNet engine / MCP / GQL wire / agent operating doctrine. Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). **Product 0.19.11.** Hatch **0.19.11**; last published PyPI is **`memnet-llm==0.19.6`**. **1.0** = 0.5–0.8 claimed (unclaimed). SemVer `a.b.c`: [`ROADMAP.md`](ROADMAP.md).
+**Class:** developers — MemNet engine / MCP / GQL wire / agent operating doctrine. Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). **Package 0.21.0** (`memnet-llm==0.21.0`). **1.0** = 0.5–0.8 claimed (unclaimed). SemVer `a.b.c`: [`ROADMAP.md`](ROADMAP.md).
 
 **Dialect teach = GQL only** — [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md). ADR: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md).  
 **M2 shipped:** engine/MCP accept openCypher-shaped GQL and emit shaped `pin_map`. Do **not** teach Layer / Tier A / `@TAG` pipe as agent wire.
@@ -66,7 +66,7 @@ Formal wire: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md).
 
 | Mode | When | Setup |
 |------|------|-------|
-| **MCP in-process** | Cursor / local agents (**primary**) | Register `memnet-mcp` in `.cursor/mcp.json`; extra `[mcp]`. `pip install 'memnet-llm[mcp]'` (Hatch **0.19.11**; last PyPI **0.19.6**). **No** `memnet serve` |
+| **MCP in-process** | Cursor / local agents (**primary**) | Register `memnet-mcp` in `.cursor/mcp.json`; extra `[mcp]`. `pip install 'memnet-llm[mcp]'`. **No** `memnet serve` |
 | **CLI + serve** | Scripts, TCP shared process | Terminal 1: `memnet serve`; Terminal 2: CLI with `MEMNET_SESSION` |
 | **MCP streamable-http** | Remote shared graph | `memnet-mcp --transport streamable-http` on `:18766/mcp` |
 
@@ -109,7 +109,7 @@ Repeat only when a later turn needs memory: `pin_map(q)` with a real cue. Drop t
 | `session_close` | Close that id (does not dump \(S\)) |
 | `session_limits` / `session_set_limits` | Read or change the live TTL and row / byte caps (never above the serve cap; below usage refuses, rows are never dropped) |
 | `session_save` / `session_load` | Snapshot durability |
-| `session_copy` | Exact in-memory copy of a live session under a new id (fresh TTL; source untouched; no file) |
+| `session_copy` | Exact in-memory copy of a live session under a new id (fresh TTL; source untouched; no file). See "Session copy" |
 | `pin_map` | **Live pin map** — primary read (`query_warm` = leftover alias) |
 | `mutate` | **Product Commit** — gated GQL CREATE / MERGE / SET / DELETE |
 | leftover `add` / `update` | leftover façades (GQL; no NEW mint). Prefer `mutate` |
@@ -185,6 +185,18 @@ MATCH (t:TSK {id: 'TSK_01'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:dependsOn]->
 - Through the product gateway, a `not_reachable` from the first serve is hopped once to the backend the gateway knows owns the target session (same product only). This is not a general cross-session join: `pin_map` / `find` stay inside one session.
 - `housekeep dangling` lists dangling PROXY rows with a reason line; `housekeep stats` adds `dangling_proxies`. An ACL-protected target is listed `not_reachable` (never `target_missing`, never a confirmation that the node exists). `prune dangling`, `prune orphans` and `prune stale` never delete a PROXY (it is orphan-exempt, like `LAW`). Delete a PROXY yourself with `mutate`.
 - A 0.20.8 map or snapshot that declared `SCHEMA PROXY` as a **user** tag is refused `user_proxy_tag`. Rename the tag (for example to `PROXYH`) in the SCHEMA line and every row, then open or load. Rolling back to 0.20.8: sessions with no PROXY rows load; a session whose snapshot contains PROXY rows is refused `unknown_tag` and is unavailable until you open it on this build again.
+
+### Session copy
+
+Use a copy to try a change on a checked side session without uploading the graph again.
+
+- MCP `session_copy(session=<source id>, caller=None)`. CLI `memnet session copy --from <source id> [--caller <id>]`. It is a write verb, so serve retry never replays it.
+- Reply (stdout): `@SESSION: <new id>|<expires_at>|<ttl_minutes>`, `@STAT: copied|<rows>|-`, `@STAT: nodes|<n>|-`, `@STAT: edges|<n>|-`. stderr: `MEMNET_SESSION=<new id>`. The source id is never echoed.
+- The copy keeps hids, nicknames, write order, relations, tag map, caps, product label and ACL. `pin_map`, `find` and walks on the copy return the same rows in the same order as the source.
+- The copy gets a fresh TTL from the source's `ttl_minutes` and no reserves. After the copy the two sessions are independent. The source is not touched. Its TTL does not slide, and the copy never evicts it. No file is written.
+- Atomic: the copy runs the `session save` reload check before it is registered. On failure nothing is registered and the slot is released.
+- Refusals: `session_not_found`, `session_expired`, `limit_exceeded` (session cap; the source is never evicted), and `acl_*` (you need `pin_map` on the source).
+- Under `MEMNET_PERSIST=full` the copy is saved on the next worker pass like any new session.
 
 ### Session lifecycle
 
@@ -364,6 +376,7 @@ Older docs may mention `query warm` — use **`pin_map`** / `query pin-map`. `@W
 - `memnet mutate --stdin` — product GQL Commit. leftover `add`/`update` named leftover.
 - `memnet housekeep stale` · `memnet housekeep prune recyclable --apply`
 - `memnet query follow --id P1` — follow a PROXY node one hop (`housekeep dangling` lists dangling ones)
+- `memnet session copy --from <session id>`: exact in-memory copy under a new id (see "Session copy")
 - `memnet guide --loose` — short cheat sheet
 
 **0.8 default (single agent):** in-process stdio MCP needs no serve. Use serve or streamable-http when you need a **shared** graph across processes.

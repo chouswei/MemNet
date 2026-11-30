@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs for 0.21.0.** README restructured (what it is, install, quickstart, core concepts, reference, configuration, contributing, licence) with a quickstart checked against a live serve; PROXY nodes, `session copy` and live persist save spacing documented in the README, `docs/LLM-GUIDE.md` (new "Session copy" section) and `parts/memnet-mcp/README.md`; `.env.example` gains the persist family and other server variables; current-version facts set to 0.21.0 in docs and vendored skills. No code change.
+
 ## [0.21.0] - 2026-11-30
 
 ### Added

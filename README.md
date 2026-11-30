@@ -1,118 +1,198 @@
-﻿# MemNet
+# MemNet
 
-Mission working memory for LLMs. A named session graph (GQL **node**/vertex, **edge**/relationship, **property**) that agents **pin** and **mutate** — not a notepad in chat, and not the search library.
+MemNet is mission working memory for LLM agents. An agent keeps the state of its current job in a named session graph of nodes, edges, and properties. It reads a small, bounded slice of that graph when a turn needs memory, and it writes back only what changed.
 
-MemNet sits **between** LLM call pipelines and data search (MN-REQ-00). Corpus lookup stays on the host (grep, ingest, optional RAG); it may propose **locators**. In the session, kinds/tags are overlapping **cues**; recall is **serial** — cue, then a bounded `pin_map` neighbourhood. It is not GraphRAG, not a vector store, and not AgensGraph.
+The package is `memnet-llm`. It installs the `memnet` CLI and the `memnet-mcp` MCP server.
 
-This repo ships the engine + generic MCP only. **Product shape:** [`docs/SHAPE.md`](docs/SHAPE.md). **Pinned role:** working set of **a few technical documents** (atoms and locators, not PDF bytes) plus live `TSK`/`USR`/`MOD`, re-read fast. Tens of MiB typical; **hundreds of MiB still in role**; gigabytes = RAG/cabinet.
+## What it is
 
-Package **`memnet-llm`** (CLI **`memnet`**), version **0.20.2** on PyPI. Python ≥ 3.11. **1.0** is not claimed yet. What the version numbers mean (`a.b.c`): [`docs/ROADMAP.md`](docs/ROADMAP.md).
+MemNet sits between the LLM call pipeline and your data search. The host keeps the corpus and runs its own search, grep, or RAG. MemNet holds the working set for one mission: tasks, decisions, and locators that point into a few technical documents.
 
-## What's shipped
+- Agents read and write in one language: openCypher-shaped GQL. The wire format is in [`docs/grammar/gql-wire-profile.md`](docs/grammar/gql-wire-profile.md).
+- A read is a `pin_map`: a cue (a kind, a property, or a keyword) and then a bounded neighbourhood around the matching nodes.
+- A write is a `mutate`: gated `CREATE`, `MERGE`, `SET`, and `DELETE` statements.
+- The graph is in memory. Durability comes from snapshots, checkpoints, and optional live persist.
 
-- **Product gateway** — `memnet-mcp --transport gateway` routes each product, by credential, to the `memnet serve` that owns its sessions. GQL and `@ERR`/`@WRN`/`@STAT` replies pass through unchanged. See [`docs/operations/product-gateway-contract.md`](docs/operations/product-gateway-contract.md).
-- **Safe upgrade** — `memnet admin upgrade-prepare` drains the serve (new sessions get `@ERR: serve_draining|retry_after_s=…`), saves every session, and the new version reloads them on start. See [`docs/operations/safe-upgrade.md`](docs/operations/safe-upgrade.md).
-- **Checkpoints and backups** — `memnet admin checkpoint` saves every loaded session without stopping the serve; `memnet admin checkpoint-verify` checks a restored copy. The backup doc runs this hourly to R2 with restic, plus a weekly restore check. See [`docs/operations/backup.md`](docs/operations/backup.md).
-- **Admin usage report** — `memnet admin usage-report` (admin token only, not an agent tool) lists active sessions by alias, with no graph content. See [`docs/operations/admin-usage-report.md`](docs/operations/admin-usage-report.md).
-- **Request log** — optional, off by default: `--request-log` or `MEMNET_REQUEST_LOG` writes one JSON line per serve request (timings, op, sizes, outcome; no statement text), rotated by size. See [`docs/operations/request-log.md`](docs/operations/request-log.md).
-- **Relation names in camelCase** — relation types are stored in lowerCamel form: `HAS_FACT` is stored as `hasFact`, and both spellings match the same edge. `mutate` warns when it renames one.
+MemNet is not a notepad in the chat, not a vector store, not RAG, and not GraphRAG. A typical session holds tens of MiB. A corpus of gigabytes belongs in your search layer. The design reasoning is in [`docs/SHAPE.md`](docs/SHAPE.md).
 
-## Install + quick CLI
+## Install
+
+MemNet needs Python 3.11 or later.
 
 ```bash
 pip install memnet-llm
-# or pin: pip install memnet-llm==0.20.2
-# optional extra:
-# pip install 'memnet-llm[mcp]'
-# contributors: pip install -e ".[dev,mcp]"
+# or pin this release
+pip install memnet-llm==0.21.0
 ```
 
-Any host that runs `memnet-mcp` (stdio, streamable-http or the product gateway, for example a droplet) installs `pip install 'memnet-llm[mcp]'`. Without the extra, `memnet-mcp` exits 2 with one line: `@ERR: mcp_extra_missing|memnet-mcp needs the mcp extra (missing module: mcp); install with: pip install 'memnet-llm[mcp]'`.
-
-CLI needs a serve process. Prefer local IPC; TCP is the fallback.
+Install the `mcp` extra on any host that runs `memnet-mcp` (stdio, streamable-http, or the product gateway):
 
 ```bash
-# Terminal 1
-export MEMNET_IPC_SOCKET=/tmp/memnet.sock
-memnet serve --ipc
-
-# Terminal 2 (same MEMNET_IPC_SOCKET)
-memnet session open --map-file parts/common/memnet/memnet/examples/schema.example.txt
-# demo-world map for tests; warehouse GQL below is illustrative (not that world's field list)
-# stderr prints MEMNET_SESSION=mn_… — pass it as --session (serve proxies argv, not your shell env)
-
-memnet mutate --session mn_… --stdin <<'EOF'
-CREATE (t:TSK {goal:'Clear warehouse', status:'in_progress'})
-CREATE (n:NPC {role:'helper', status:'active'})
-MATCH (n:NPC {role:'helper'}), (t:TSK {goal:'Clear warehouse'})
-CREATE (n)-[:helps {note:'labour'}]->(t)
-EOF
-
-memnet query find --session mn_… --kind TSK --limit 8
-# paging: a cursor is an opaque token; pass it back with the same cues
-memnet query find --session mn_… --kind TSK --limit 8 --paged          # ends with @STAT: find_cursor|<token>|-
-memnet query find --session mn_… --kind TSK --limit 8 --cursor <token>
-memnet query typed-walk --session mn_… --from <id> --type partOf --limit 20 --cursor <token>
-memnet query pin-map --session mn_… --kind TSK --locator 'goal=Clear warehouse' --depth 2
+pip install 'memnet-llm[mcp]'
 ```
 
-Shaped pin map (illustrative; nickname `id` only if set):
+Without the extra, `memnet-mcp` exits with status 2 and prints `@ERR: mcp_extra_missing|...`.
 
-```cypher
-(:TSK {goal: 'Clear warehouse', status: 'in_progress'})
-(:NPC {role: 'helper', status: 'active'})
-(:NPC {role: 'helper'})-[:helps {note: 'labour'}]->(:TSK {goal: 'Clear warehouse'})
+Version 1.0 is not claimed yet. The meaning of each part of the `a.b.c` version number is in [`docs/ROADMAP.md`](docs/ROADMAP.md). Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Quickstart
+
+This walk-through starts a local server, opens a session, writes three rows, and reads them back. Every `memnet` command except `serve` talks to a running server.
+
+1. In terminal 1, start the server on a Unix socket:
+
+   ```bash
+   export MEMNET_IPC_SOCKET=/tmp/memnet.sock
+   memnet serve --ipc
+   ```
+
+   On a host without Unix sockets, run `memnet serve` instead. It listens on TCP `127.0.0.1:18765`.
+
+2. In terminal 2, set the same socket path and write a session map. The map declares the node kinds and their fields:
+
+   ```bash
+   export MEMNET_IPC_SOCKET=/tmp/memnet.sock
+   cat > map.txt <<'EOF'
+   SCHEMA TSK ; fields=id goal status
+   SCHEMA NPC ; fields=id name status
+   EOF
+   ```
+
+3. Open a session. The new session id goes to stderr as `MEMNET_SESSION=mn_…`:
+
+   ```bash
+   memnet session open --map-file map.txt 2> open.err
+   SID=$(sed -n 's/^MEMNET_SESSION=//p' open.err)
+   ```
+
+   The server receives your arguments, not your shell environment. Pass `--session "$SID"` on every later command.
+
+4. Write two nodes and an edge:
+
+   ```bash
+   memnet mutate --session "$SID" --stdin <<'EOF'
+   CREATE (:TSK {id: 'TSK_report', goal: 'Write the test report', status: 'in_progress'})
+   CREATE (:NPC {id: 'NPC_ana', name: 'Ana', status: 'active'})
+   MATCH (n:NPC {id: 'NPC_ana'}), (t:TSK {id: 'TSK_report'}) CREATE (n)-[:helps]->(t)
+   EOF
+   ```
+
+   The reply starts with `ok=3 fail=0`. You do not mint ids. The `id` property is an optional nickname that you can use as a cue.
+
+5. Find the task, then read its neighbourhood:
+
+   ```bash
+   memnet query find --session "$SID" --kind TSK --limit 8
+   memnet query pin-map --session "$SID" --kind TSK --depth 2
+   ```
+
+   The pin map is shaped GQL:
+
+   ```cypher
+   (:NPC {name: 'Ana', status: 'active'})
+   (:TSK {goal: 'Write the test report', status: 'in_progress'})
+   (:NPC {name: 'Ana', status: 'active'})-[:helps]->(:TSK {goal: 'Write the test report', status: 'in_progress'})
+   ```
+
+A single agent can skip the server. `memnet-mcp` on stdio runs the engine in its own process. Use a shared server when more than one process must see the same graph.
+
+## Core concepts
+
+### Sessions
+
+A session is one graph with a time to live (TTL), a row cap, and a byte cap. You open it with a map and get back an opaque session id. Treat the id as a capability: whoever holds it can read and write the session. To hand work to another agent, pass the session id, and let that agent read the graph with `pin_map`. Do not paste the graph into the chat.
+
+### Reads and writes
+
+Call `pin_map` only when a turn needs something from memory, and give it a real cue. Drop earlier pin maps from the prompt before the next call. An empty cue returns the session outline, which is useful once at the start of a job. When a hard cap clips a result, the reply says so. Write with `mutate`, and send only what changed. The agent playbook in [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md) describes the full loop.
+
+### PROXY nodes
+
+A `PROXY` node points at one node in a session, which can be a different session. It has the properties `target_session` and `target`, and an optional `target_backend`. The target does not need to exist when you write the `PROXY`.
+
+`pin_map`, `find`, and walks never follow a `PROXY`. They show it as a plain node. To follow it one hop, run `memnet query follow --id <nickname>` or call the MCP tool `follow_proxy`. There are three results:
+
+- `@STAT: follow|ok`, then the target node.
+- `@STAT: follow|dangling|reason=target_missing`: the target session is on this server but the node is not.
+- `@STAT: follow|not_reachable|...`, then `@FOLLOW: <target_session>|<target>|<target_backend>`: the target session is not on this server. This result does not mean that the target was deleted.
+
+If the target is itself a `PROXY`, you get that `PROXY` back. Details are in the "PROXY nodes" section of [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+
+### Session copy
+
+`memnet session copy --from <session id>` (MCP `session_copy`) makes an exact in-memory copy of a live session under a new id. Reads on the copy return the same rows in the same order as the source. The copy gets a fresh TTL. After the copy, the two sessions are independent, and the source is not changed. No file is written. The reply names only the new id:
+
+```text
+@SESSION: <new session id>|<expires_at>|<ttl_minutes>
+@STAT: copied|<rows>|-
+@STAT: nodes|<n>|-
+@STAT: edges|<n>|-
 ```
 
-Create nodes by labels and properties (`CREATE ()` is legal); you don't mint ids yourself. The old `id:'NEW'` placeholder and `@ID:` id map are legacy and not part of the product. Call `pin_map(q)` only when a turn needs something from memory, with a real cue (not every turn, and not with an empty cue), and **drop** earlier maps from the prompt. The old `--anchor` flag still works, but only as a nickname cue. Agents speak **GQL only** (openCypher-shaped); no other input format is accepted. The wire format is defined in [`docs/grammar/gql-wire-profile.md`](docs/grammar/gql-wire-profile.md).
+stderr gets `MEMNET_SESSION=<new session id>`. The copy runs the same reload check as `session save` before it is registered, so a failed copy registers nothing.
 
-MCP in-process (`memnet-mcp`) does not need serve — that's the usual single-agent path.
+### Durability and live persist
 
-## Session pipe
+`memnet session save` and `memnet session load` write and read a snapshot file. `memnet admin checkpoint` saves every loaded session without stopping the server.
 
-Handoff between modules/agents is the **`sessionId`** (treat it as a secret capability). The peer **re-`pin_map`s** — don't dump the graph into chat. Keep working/mission memory distinct from other product handles (e.g. a company store id); mixing those is an app concern, not MemNet's job.
+Live persist is off by default. With `MEMNET_PERSIST=full`, the server writes a snapshot of each session to disk after the session changes, and restores from those files on restart. Sessions larger than `MEMNET_PERSIST_FULL_MAX_ROWS` (default 20,000 rows) are skipped and rely on checkpoints. After each save, a session waits `MEMNET_PERSIST_SAVE_GAP_FACTOR` (default 99) times the duration of that save before its next save. This spacing limits the time spent saving one busy session to about 1% at the default. A value of `0` saves on every tick. A shutdown drain (SIGTERM or SIGINT) saves every changed session immediately. Operations and trade-offs are in [`docs/operations/live-persist.md`](docs/operations/live-persist.md).
 
-## Import absorb vs shared session
+### Several agents on one session
 
-- **Path A** — same `sessionId`; peers just re-`pin_map`. No import.
-- **Path B** — separate member session; lead absorbs a bounded slice via `memnet import-slice` (pattern match, not MERGE-by-id). The old `keep`/`reject`/`remint` `id_policy` options are legacy and not part of the product. The slice is merged into the lead session (the single source of truth), not appended. **ImportGuard** / **CheapLlmImportGuard** is a **user-selectable** optional soft LLM (feature stays; not deprecated). Absorb works with the key unset. Set `MEMNET_IMPORT_GUARD_API_KEY` on serve to activate (optional `MEMNET_IMPORT_GUARD_BASE_URL` / `MEMNET_IMPORT_GUARD_MODEL`). `--no-guard` skips the soft pass for one call. Hard ImportAbsorb always runs. Teach: [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+Parallel workers need a shared server, not the in-process default. Access control (CapsPolicy ACL) is off until you run `memnet session acl-enable`. Neighbourhood reserves (`memnet reserve`, `extend`, and `release`) let one agent hold part of the graph for a time. `memnet import-slice` merges a bounded slice from a member session into the lead session. The operating rules are in [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
 
-## ACL + transport
+## CLI and MCP reference
 
-**CapsPolicy ACL** (shipped; off by default until `session acl-enable`): who (`caller`) / `pin_map` vs mutate / `WorkerWriteScope` hard reject / optional `missionId`+`lease` bind.
+Run `memnet --help`, or `memnet <command> --help`, for the flags of each command. Help also needs a running server: without one, the CLI prints `@ERR: serve_required|...`. To print help without a server, set `MEMNET_TEST_INLINE=1`. That variable is for tests and local help only.
 
-**RSV** neighbourhood reserve exists (`memnet reserve` / `extend` / `release`; `llm_id` + TTL; pin map may show `## Reserves`).
+| Document | Contents |
+|----------|----------|
+| [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md) | Agent playbook, MCP tool table, and CLI quick reference |
+| [`parts/memnet-mcp/README.md`](parts/memnet-mcp/README.md) | MCP server tools, transports, and HTTP settings |
+| [`docs/grammar/gql-wire-profile.md`](docs/grammar/gql-wire-profile.md) | GQL wire format for reads and writes |
+| [`docs/cap-contract.md`](docs/cap-contract.md) | Hard caps, refusals, and the exact error lines |
+| [`docs/operations/README.md`](docs/operations/README.md) | Operations guides: safe upgrade, backup, request log, usage report, and product gateway |
+| [`docs/README.md`](docs/README.md) | Full documentation index |
 
-**Transport:** in-process MCP default (one graph per process). Shared graph: `memnet serve --ipc` (`MEMNET_IPC_SOCKET`) or TCP `memnet serve` (`127.0.0.1:18765`). Multitask / parallel workers need a shared serve — not default in-process.
+## Configuration
 
-**Durable:** the file snapshot (`session save` / `session load`) is the durable copy. The 0.7 AgensGraph cabinet client never had a runtime caller and is removed, with its `agensgraph` extra ([`docs/cabinet/README.md`](docs/cabinet/README.md)). Neo4j is retired (#187). `MEMNET_NEO4J_*` is not read; the engine still starts.
+MemNet reads its settings from environment variables. Set server variables on the `memnet serve` process. [`.env.example`](.env.example) lists them with comments.
 
-## Not done yet
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MEMNET_IPC_SOCKET` | unset | Unix socket path for `memnet serve --ipc` and for CLI clients |
+| `MEMNET_SERVE_HOST`, `MEMNET_SERVE_PORT` | `127.0.0.1`, `18765` | TCP bind address of `memnet serve` |
+| `MEMNET_SERVE_ALLOW_REMOTE` | unset | Set to `1` to allow a non-loopback bind |
+| `MEMNET_SESSION_TTL_MINUTES` | `60` | Session TTL when `--ttl` is not given |
+| `MEMNET_STATE_DIR` | `~/.local/state/memnet` | Root for checkpoint, upgrade, and live persist files |
+| `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends. Needs `MEMNET_EXPIRE_SNAPSHOT_DIR` |
+| `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it |
+| `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file |
+| `MEMNET_PERSIST` | `off` | `full` turns on live persist |
+| `MEMNET_PERSIST_SAVE_GAP_FACTOR` | `99` | Wait between saves of one session, as a multiple of its last save time. `0` saves on every tick |
+| `MEMNET_MCP_TRANSPORT` | in-process | `tcp` makes `memnet-mcp` use a running `memnet serve` |
 
-- N-server session pipe ([#47](https://github.com/chouswei/MemNet/issues/47))
-- Reading SysML files or edited pin maps back in (MN-REQ-11.5 SHOULD / [#66](https://github.com/chouswei/MemNet/issues/66)) — `pin_map` GQL can be written out today; matching identities on the way back comes later
-- Host search / RAG as a MemNet tool — not shipped; a host runs its own search and commits locators through mutate ([`docs/extras/memnet-host-search-nest.md`](docs/extras/memnet-host-search-nest.md), retired)
+An invalid persist value stops the server at start with `@ERR: config_conflict|...`. The other persist variables are in [`docs/operations/live-persist.md`](docs/operations/live-persist.md). The MCP HTTP variables are in [`parts/memnet-mcp/README.md`](parts/memnet-mcp/README.md).
 
-## Links
+## Known limits
 
-| Doc | Role |
-|-----|------|
-| [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md) | Agent playbook (GQL only) |
-| [`docs/SHAPE.md`](docs/SHAPE.md) | Product shape from the problem |
-| [`docs/grammar/gql-wire-profile.md`](docs/grammar/gql-wire-profile.md) | GQL wire SSOT |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Version map SSOT |
-| [`sysml-models/`](sysml-models/) | Requirements / verify |
-| [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md) | Multitask ops |
-| [`docs/operations/safe-upgrade.md`](docs/operations/safe-upgrade.md) | Upgrade a serve without losing sessions |
-| [`docs/operations/backup.md`](docs/operations/backup.md) | Checkpoints, R2 backup, restore check |
-| [`docs/operations/admin-usage-report.md`](docs/operations/admin-usage-report.md) | Admin view of active sessions |
-| [`docs/operations/request-log.md`](docs/operations/request-log.md) | Optional per-request serve log |
-| [`docs/operations/product-gateway-contract.md`](docs/operations/product-gateway-contract.md) | Product gateway wire contract |
-| [`docs/README.md`](docs/README.md) | Full docs index |
-| [`docs/cap-contract.md`](docs/cap-contract.md) | Caps a product gate can hit (refuse vs clip, exact wire) |
+- One session lives on one server. Connecting several servers is open work ([#47](https://github.com/chouswei/MemNet/issues/47)).
+- `pin_map` output can be written out as GQL, but reading SysML files or edited pin maps back in is not built ([#66](https://github.com/chouswei/MemNet/issues/66)).
+- MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 
-Layout: [`LAYOUT.md`](LAYOUT.md) · [`AGENTS.md`](AGENTS.md). Novel-writer is out: [`DROP-NOVEL-WRITER.md`](DROP-NOVEL-WRITER.md).
+## Contributing
+
+Clone the repository and install it in editable mode with the development and MCP extras:
+
+```bash
+pip install -e ".[dev,mcp]"
+pytest
+ruff check parts/common/memnet parts/memnet-mcp/software ops/tip_access_portal tests
+ruff format --check parts/common/memnet parts/memnet-mcp/software ops/tip_access_portal tests
+```
+
+The tests run in-process and need no server. CI runs the same checks on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Licence
 
-MIT
+MemNet is released under the MIT licence. See [`LICENSE`](LICENSE).

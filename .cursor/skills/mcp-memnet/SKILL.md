@@ -8,7 +8,7 @@ metadata:
   pattern: tool-wrapper
   version: "7.3"
   domain: memnet
-  product: memnet-llm==0.19.3
+  product: memnet-llm==0.21.0
 token_guardrails: |
   - Product read is pin_map from a cue (kind / locators / keyword / session). leftover anchor= is leftover.
   - Product write is mutate (CREATE/MERGE/SET/DELETE). leftover add/update / id:'NEW' are leftover façades.
@@ -19,7 +19,7 @@ token_guardrails: |
 
 **Use** MemNet via MCP. This checkout vendors the skill. Tool SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`. Wire: [memnet-format](../memnet-format/SKILL.md). Nest: [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md). Hub: [memnet-use](../memnet-use/SKILL.md).
 
-Hatch **0.19.3**. Arg **`session`** (the id), not `session_id` (envelope may still *return* `session_id`). Novel-writer is out of scope.
+Package **0.21.0**. Arg **`session`** (the id), not `session_id` (envelope may still *return* `session_id`). Novel-writer is out of scope.
 
 ## Transport
 
@@ -66,6 +66,7 @@ session_open(map) → cue / find → pin_map → reason → mutate → pin_map
 | `session_limits` / `session_set_limits` | Live TTL and row / byte caps (MN-REQ-05.6); `"default"` clears a cap; below usage refuses `limit_below_usage` |
 | `session_save` / `session_load` / `session_current` | Snapshot / resume. `session_load(session=sid)` restores expire-dir snap |
 | `session_copy` | Exact in-memory copy under a new id (MN-REQ-01.11); same reads, order included; source untouched; needs pin_map when ACL is on |
+| `follow_proxy` | Follow a `PROXY` node one hop (`pin_map` / `find` / walks never follow); `ok`, `dangling`, or `not_reachable` + `@FOLLOW:` |
 | `pin_map` | Primary read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline |
 | `find` | Bounded seed (`limit` required). Not RAG |
 | `mutate` | Product Commit |
