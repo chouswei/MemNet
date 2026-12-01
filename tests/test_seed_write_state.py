@@ -47,6 +47,7 @@ SCHEMA TSK ; fields=id goal status note recycle
 """
 
 _WORDS = ["alpha", "beta", "a\\|b", "back\\\\slash", "line\\nbreak", "café", "☃", ""]
+_WORDS += ["\\x20lead", "trail\\u3000", "\\x09"]  # edge whitespace, escaped on emit
 _RELS = ["contains", "dependsOn", "governs", "HAS_FACT", "hasFact", ""]
 
 
@@ -112,11 +113,15 @@ def _ledger_state(led: SessionBytes, *, strict: bool = True) -> dict:
         "undecl": dict(led.undecl),
         "core": dict(led.core),
         "ctag": dict(led.ctag),
+        "btrail": dict(led.btrail),
+        "xtrail": dict(led.xtrail),
         "tag_n": c(led.tag_n),
         "tag_core": c(led.tag_core),
         "extras": {t: dict(r) for t, r in led.extras.items()},
         "extra_bytes": {t: c(s) for t, s in led.extra_bytes.items()},
         "nick_bytes": c(led.nick_bytes),
+        "tag_btrail": c(led.tag_btrail),
+        "tag_xtrail": c(led.tag_xtrail),
         "no_id": led._no_id,
         "bases": dict(led._bases),
         "id_count": c(led.id_count),

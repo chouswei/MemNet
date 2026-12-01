@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Snapshot emit keeps whitespace at the ends of a record line.** Load strips each snapshot line, so a space, tab, U+00A0, U+3000 or other whitespace at the start of the first value or the end of the last value was lost on reload. Mutate accepts such values, so `session save`, `session copy`, live persist, checkpoint and expiry or eviction saves refused the session `snapshot_unsaveable … field=<name>`. Emit now escapes leading and trailing whitespace that the loader would strip, using the existing `\xHH` and `\uHHHH` escapes. 0.21.0 readers already decode them, so there is no format bump. Whitespace inside a line is not escaped, and characters that already had an escape keep it. A session that already saved emits identical bytes. A session that used to refuse `snapshot_unsaveable` on edge whitespace now saves, and its reload has the original values. The line cap and the session byte budget count the escape bytes, so mutate refuses a write whose escaped line would exceed the line cap. When an undeclared key ends a tag's line and one of its values ends in whitespace, the write-time budget check counts the whole session instead of using the byte ledger. Tests: `tests/test_snapshot_edge_whitespace.py`.
+
 ### Changed
 
 - **Docs for 0.21.0.** README restructured (what it is, install, quickstart, core concepts, reference, configuration, contributing, licence) with a quickstart checked against a live serve; PROXY nodes, `session copy` and live persist save spacing documented in the README, `docs/LLM-GUIDE.md` (new "Session copy" section) and `parts/memnet-mcp/README.md`; `.env.example` gains the persist family and other server variables; current-version facts set to 0.21.0 in docs and vendored skills. No code change.
