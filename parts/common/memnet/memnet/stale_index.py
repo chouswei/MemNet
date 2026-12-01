@@ -81,6 +81,30 @@ class StaleIndex:
         self.full = True
         self.touched.clear()
 
+    def clone(self, table) -> StaleIndex | None:
+        """A settled copy for another table with the same rows in the same order.
+
+        Session copy calls this under the source lock. Resolution reads only the
+        rows, their nicks and their table order, and a copy keeps all three, so
+        the clone is the state ``_build`` reaches on the copy. None when this
+        index needs a full build: that is O(rows), so the caller builds off-lock.
+        """
+        with self._lock:
+            if self.full:
+                return None
+            self._settle(table)
+            new = StaleIndex()
+            new.full = False
+            new.snap = dict(self.snap)
+            new.recyclable = self.recyclable
+            new.owners = {tok: set(hids) for tok, hids in self.owners.items()}
+            new.tok_edges = {tok: set(hids) for tok, hids in self.tok_edges.items()}
+            new.res = dict(self.res)
+            new.refs = dict(self.refs)
+            new.dangling = set(self.dangling)
+            new.orphans = set(self.orphans)
+            return new
+
     def counts(self, table) -> tuple[int, int, int]:
         # Warnings are emitted before the session lock is taken, so readers may overlap.
         with self._lock:

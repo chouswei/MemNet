@@ -201,6 +201,16 @@ def test_copy_from_an_invalid_source_falls_back_to_seed(memnet_temp):
     _assert_copy_state_is_fresh(cp)
 
 
+def test_copy_from_a_source_with_unknown_widths_marks_them_checked(memnet_temp):
+    # None = no accepted line check yet: the source's next widening write scans
+    # every row. The copy's reload check measured every line, as a seed assumes.
+    src = _source()
+    ledger_for(src).checked_widths = None
+    cp = _copy(src)
+    assert ledger_for(cp).checked_widths is not None
+    _assert_copy_state_is_fresh(cp)
+
+
 def test_copy_from_a_tainted_source_matches_a_tainted_seed(memnet_temp):
     # A user id equal to the leftover nick minted for an id-less row taints the ledger.
     src = load_snapshot_text(_text([]))

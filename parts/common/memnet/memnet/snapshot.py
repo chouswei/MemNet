@@ -9,6 +9,7 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from memnet.acl import SessionAcl, acl_from_dict, acl_to_dict
 from memnet.atomic_file import atomic_write_bytes
@@ -42,6 +43,10 @@ from memnet.tag_map import (
 )
 from memnet.verb_usage import touch_write
 from memnet.wire import emit_snapshot_record_line, split_snapshot_lines
+
+if TYPE_CHECKING:
+    from memnet.session_bytes import SessionBytes
+    from memnet.stale_index import StaleIndex
 
 SNAPSHOT_MAGIC = "# memnet-snapshot-v1"
 # @SNAP format version (MN-REQ-06.16). 2 = carries the #@ACL: line, which is required.
@@ -1113,11 +1118,13 @@ def load_snapshot_text(
 
 def _capture_source(
     source_id: str, caps: Caps, caller: str | None, agent: str | None
-) -> FrozenSessionView:
+) -> tuple[FrozenSessionView, SessionBytes | None, StaleIndex | None]:
     """Freeze the copy source under its lock without touching it (MN-REQ-01.11).
 
     No TTL slide, no touch, no expire drop: a missing or overdue source is refused
     and left as it was. The caller needs pin_map on the source (same who-check).
+    Also returns, taken under the same lock, clones of the source's byte ledger
+    and stale index for the same rows, or None where the copy must build its own.
     """
     from memnet.acl import check_permission
     from memnet.registry import get_entry
@@ -1130,7 +1137,26 @@ def _capture_source(
         if _session_is_expired(ss._entry):
             raise MemNetError("session_expired", "overdue", exit_code=2)
         check_permission(ss.acl, caller=caller, permission="pin_map", agent=agent)
-        return capture_view(ss)
+        view = capture_view(ss)
+        return view, _clone_ledger(ss), ss.store._by_hid._stale.clone(ss.store._by_hid)
+
+
+def _clone_ledger(ss: SessionStore) -> SessionBytes | None:
+    """The source ledger, synced as a write would, cloned; None if not valid.
+
+    An unbuilt, invalid or tainted ledger, or one marked for a full rebuild, is
+    not rebuilt here under the source lock: the copy seeds its own off-lock.
+    """
+    ledger = getattr(ss._entry, "bytes_ledger", None)
+    if ledger is None or not ledger.valid or ledger._store is not ss.store:
+        return None
+    if ss.store._dirty_all:
+        return None
+    try:
+        ledger._sync(ss)
+    except MemNetError:
+        return None  # _sync invalidated it; the next write rebuilds and refuses
+    return ledger.clone() if ledger.valid else None
 
 
 def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
@@ -1192,47 +1218,65 @@ def copy_session(
 
     refuse_new_session()
     caps = caps or Caps()
-    view = _capture_source(source_id, caps, caller, agent)
+    view, ledger, stale = _capture_source(source_id, caps, caller, agent)
     purge_expired(caps, keep=source_id)
     claim_slot(caps, keep=frozenset({source_id}))
+    # Build, check and seed make the copy's heap; nothing there is garbage until
+    # the freeze below, which collects once (as capture and load already do).
+    gc_was_on = gc.isenabled()
+    gc.disable()
     try:
         entry = _entry_from_view(view, caps)
         built = FrozenSessionView(
             entry.store, entry.tag_map, caps, entry.meta, entry.acl, frozenset(entry.relations)
         )
         _emit_checked(built, warn=False, budget=True)
-        _seed_write_state(entry)
+        _seed_write_state(entry, ledger, stale)
         register_claimed(entry.meta.session_id, entry)
     except BaseException:
         release_claim()  # never registered: the slot goes back, the error goes up
         raise
+    finally:
+        if gc_was_on:
+            gc.enable()
     del view, built
     _freeze_loaded_heap()
     return SessionStore(entry.meta.session_id, caps)
 
 
-def _seed_write_state(entry: SessionEntry) -> None:
+def _seed_write_state(
+    entry: SessionEntry, ledger: SessionBytes | None = None, stale: StaleIndex | None = None
+) -> None:
     """Build the byte ledger and stale index now, while the new entry is private.
 
     Without this the first write after a load rebuilt both from every row
     (seconds at 100k rows). The ledger state equals the first sync's
     ``_rebuild``; the stale index is the same full build a first read runs.
     A row the ledger cannot emit leaves it unbuilt, so the first write
-    rebuilds it and refuses exactly as before.
+    rebuilds it and refuses exactly as before. Session copy passes clones
+    of the source's state for the same rows; either one, when given, is
+    adopted instead of built (the same state; tests compare field by field).
     """
     from memnet.session_bytes import ledger_for
 
-    ledger = ledger_for(entry)
     # Every object built here outlives the load; the freeze that follows collects
     # once, so a cyclic GC pass over the young load heap mid-build is pure cost.
     gc_was_on = gc.isenabled()
     gc.disable()
     try:
-        try:
-            ledger.seed(entry)
-        except MemNetError:
-            ledger.invalidate()
-        entry.store._by_hid.stale_counts()
+        if ledger is not None:
+            ledger.adopt(entry)
+            entry.bytes_ledger = ledger
+        else:
+            ledger = ledger_for(entry)
+            try:
+                ledger.seed(entry)
+            except MemNetError:
+                ledger.invalidate()
+        if stale is not None:
+            entry.store._by_hid._stale = stale
+        else:
+            entry.store._by_hid.stale_counts()
     finally:
         if gc_was_on:
             gc.enable()
