@@ -304,6 +304,7 @@ See `docs/grammar/` for targets. Durable online GQL store adapter = **M2.5** (0.
 | leftover `add` when the pattern already matches | leftover `update` / product `MATCH…SET` by labels+properties |
 | SET/DELETE when \(|Q|>1\) | CueConflict — do not pick one root; do not absorb on Recall. SameThingAbsorb is a later Commit (`SET a += b`) |
 | Settled but `recycle=persistent` | Set `delete_on_settle` on settle |
+| New undeclared key refused `limit_exceeded\|line_bytes <n>/<max> <TAG> nick=<row>` | The key adds a column to every row of the tag and the named row would overflow. Shorten that row or drop the key |
 | Ignoring stderr `@WRN:` | Read warnings (caps, staleness) |
 | Teaching Layer / `@TAG` pipe / Tier A | **GQL only** — [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md) |
 | Unbounded tabular `MATCH`/`RETURN` as goldfish read | Shaped `pin_map` only |
