@@ -41,6 +41,7 @@ so relation folding, endpoint nick substitution and id-less edges match save.
 
 from __future__ import annotations
 
+import copy
 import os
 from collections import Counter
 from typing import TYPE_CHECKING
@@ -122,6 +123,40 @@ class SessionBytes:
         self._emit_map: TagMap | None = None
         self._schema_bytes = 0
         self._tainted = False
+
+    def clone(self) -> SessionBytes:
+        """A copy of this ledger that shares nothing mutable with it.
+
+        Session copy takes the source's state under the source lock instead of
+        seeding the new entry (same rows, hids and nicks); :meth:`adopt` binds it.
+        Every attribute is copied, so a field added to ``__init__`` or ``_reset``
+        comes along; tests compare a clone with :meth:`seed` field by field.
+        """
+        new = copy.copy(self)
+        for name, value in vars(self).items():
+            if isinstance(value, (dict, set, list)):
+                setattr(new, name, copy.copy(value))
+        new.extras = {tag: dict(refs) for tag, refs in self.extras.items()}
+        new.extra_bytes = {tag: Counter(sums) for tag, sums in self.extra_bytes.items()}
+        if self._emit_map is not None:
+            new._emit_map = self._emit_map.model_copy(deep=True)
+        return new
+
+    def adopt(self, ss) -> None:
+        """Bind a :meth:`clone` to ``ss``, a new entry holding the source's rows.
+
+        Leaves the state :meth:`seed` would build: the entry's store, an empty
+        dirty journal and every emitted width marked checked (the copy's reload
+        check measured every line against the caps in force).
+        """
+        self._store = ss.store
+        ss.store.drain_dirty()
+        if self.valid:
+            self._mark_widths_checked()
+
+    def _mark_widths_checked(self) -> None:
+        sig = _snap()._width_sig
+        self.checked_widths = {tag: sig(td.fields) for tag, td in self._emit_map.tags.items()}
 
     def invalidate(self) -> None:
         """The next sync does a full rebuild."""
@@ -264,8 +299,7 @@ class SessionBytes:
         emit_map = self._refresh_emit_map(ss)
         self._seed_lines(ss, order, emit_map)
         # Load checked every line against the caps in force: these widths are safe.
-        sig = _snap()._width_sig
-        self.checked_widths = {tag: sig(td.fields) for tag, td in emit_map.tags.items()}
+        self._mark_widths_checked()
 
     def _seed_lines(self, ss, order: list[str], emit_map: TagMap) -> None:
         """``_set_line`` for every row in ``order``, without a per-row record copy.
