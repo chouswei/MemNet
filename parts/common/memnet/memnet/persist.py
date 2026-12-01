@@ -9,7 +9,7 @@ registered session, a base file byte-identical to ``session save`` under
 Lock rules (docs/design/incremental-persist.md):
 - The session lock is taken by try-acquire, held only for
   :func:`memnet.snapshot.capture_view` and the fingerprints, then released.
-  Emit, the full reload check, the byte budget and every file step run off
+  Emit, the save checks (byte budget included) and every file step run off
   the lock. The worker never holds two session locks and never takes the
   cap lock; under a session lock it only reads the registry (as
   ``SessionStore.lock`` already does).

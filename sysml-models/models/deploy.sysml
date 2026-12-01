@@ -1874,7 +1874,7 @@ package MemNet {
     doc /*
       TARGET: session copy --from <sid> / MCP session_copy (MN-REQ-01.11).
       Exact in-memory copy under a new id; no file; source untouched and
-      never the cap victim; registered only after the reload check.
+      never the cap victim; registered only after the save checks.
       Runtime: tests/test_session_copy.py.
     */
     attribute requiresStoreKeyId : Boolean = false;

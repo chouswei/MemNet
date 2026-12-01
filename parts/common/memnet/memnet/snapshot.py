@@ -35,6 +35,7 @@ from memnet.session import (
     utc_now,
 )
 from memnet.tag_map import (
+    check_value_bytes,
     leftover_wire_nick,
     load_persisted_map_from_lines,
     parse_line,
@@ -68,6 +69,11 @@ _LIM_KEYS = ("max_rows", "max_session_bytes")
 _SECTION_MAP = "# map"
 _SECTION_REL = "# relations"
 _SECTION_REC = "# records"
+# "1": every save, persist base save, checkpoint and copy also parses each emitted
+# line back and compares it with the session (the reload check). Off by default:
+# saveability is an invariant of accepted writes (lossless codec, write-time line
+# check), and tests/test_snapshot_codec_property.py holds the codec to it.
+ENV_DEBUG_VERIFY = "MEMNET_DEBUG_SNAPSHOT_VERIFY"
 
 
 def _snapshot_emit_nick(rec: Record, used: set[str]) -> str:
@@ -455,15 +461,15 @@ def refuse_session_budget(ss: SessionStore) -> None:
     _refuse_session_bytes(ss, _snapshot_nicks(ss), emit_map, total, budget)
 
 
-def _refuse_emitted_budget(schema_lines: list[str], rec_lines: list[str], budget: int) -> None:
+def _refuse_emitted_budget(schema_lines: list[str], rec_sizes: list[int], budget: int) -> None:
     """:func:`refuse_session_budget` on lines save has already emitted.
 
     Same sum and message: every SCHEMA line, then record lines in write order up to
     and including the first one that takes the total over the budget.
     """
     total = sum(len(line.encode("utf-8")) for line in schema_lines)
-    for line in rec_lines:
-        total += len(line.encode("utf-8"))
+    for n in rec_sizes:
+        total += n
         if total > budget:
             break
     if total > budget:
@@ -485,20 +491,55 @@ def _emit_checked(
 ) -> tuple[str, int]:
     """The one snapshot emission path: live session or frozen view.
 
-    Optional ``snapshot_schema_drop`` warnings, emit, format, the reload check
-    and, with ``budget``, the process byte budget (MN-REQ-14.11), in that order.
+    Optional ``snapshot_schema_drop`` warnings, emit, format, the load checks and,
+    with ``budget``, the process byte budget (MN-REQ-14.11), in that order. The
+    load checks are the header lines reloading and every record line within the
+    line and value caps; with ``MEMNET_DEBUG_SNAPSHOT_VERIFY=1``, the full reload
+    check instead (every record line parsed back and compared).
     """
     if warn:
         for msg in snapshot_locator_schema_warnings(ss):
             emit_wrn("snapshot_schema_drop", msg)
     rec_lines, hid_to_nick, emit_map = _emit_record_lines(ss)
-    text = _format_snapshot(ss, rec_lines, emit_map)
-    _verify_emitted_snapshot(ss, text, hid_to_nick, emit_map)
+    head = _format_header(ss, emit_map)
+    text = "\n".join([*head, *rec_lines]) + "\n"
+    sizes = [len(line.encode("utf-8")) for line in rec_lines]
+    if os.environ.get(ENV_DEBUG_VERIFY) == "1":
+        _verify_emitted_snapshot(ss, text, hid_to_nick, emit_map)
+    else:
+        _verify_header(ss, head, emit_map)
+        _refuse_record_caps(ss, sizes)
     if budget:
         # MN-REQ-14.11: a file over budget would not reload. Same check as
         # refuse_session_budget, counted on the lines already emitted above.
-        _refuse_emitted_budget(tag_map_to_lines(emit_map), rec_lines, ss.caps.max_session_bytes)
+        _refuse_emitted_budget(tag_map_to_lines(emit_map), sizes, ss.caps.max_session_bytes)
     return text, len(rec_lines)
+
+
+def _refuse_record_caps(ss: SessionStore | FrozenSessionView, sizes: list[int]) -> None:
+    """The load caps a record line can fail that a re-parse is not needed to see.
+
+    Line bytes, and value bytes on a line long enough to hold an over-cap value
+    (MN-REQ-05.3). Same refusal as the full check. The rest of what load checks
+    per line (id, tag, field count, codec) holds for every accepted write.
+    """
+    caps = ss.caps
+    if max(sizes, default=0) <= min(caps.max_line_bytes, caps.max_value_bytes):
+        return
+    by_hid = ss.store._by_hid
+    rows = [rec for rid in ss.store.write_order if (rec := by_hid.get(rid))]
+    for rec, n in zip(rows, sizes, strict=True):
+        try:
+            if n > caps.max_line_bytes:
+                raise MemNetError("limit_exceeded", f"line_bytes|{n}/{caps.max_line_bytes}")
+            if n > caps.max_value_bytes:
+                for val in rec.fields.values():
+                    check_value_bytes(val, caps)
+        except MemNetError as exc:
+            raise MemNetError(
+                "snapshot_unsaveable",
+                f"{rec.tag} nick={_nick_of(rec)} {exc.code} {exc.message}",
+            ) from exc
 
 
 def snapshot_text(ss: SessionStore) -> str:
@@ -616,7 +657,7 @@ def snapshot_text_from_view(view: FrozenSessionView, *, warn: bool = True) -> st
     """The text :func:`write_snapshot` would write for the session at capture time.
 
     Same checks, order, errors and messages as ``write_snapshot`` (warnings,
-    reload check, byte budget); no file, no ``mark_saved``. ``warn=False``
+    load checks, byte budget); no file, no ``mark_saved``. ``warn=False``
     skips the ``snapshot_schema_drop`` lines (a caller with no reply stream).
     """
     return _emit_checked(view, warn=warn, budget=True)[0]
@@ -725,7 +766,8 @@ def _parse_idhw(lines: list[str]) -> dict[str, int] | None:
     return None
 
 
-def _format_snapshot(ss: SessionStore, rec_lines: list[str], emit_map: TagMap) -> str:
+def _format_header(ss: SessionStore, emit_map: TagMap) -> list[str]:
+    """Every snapshot line before the first record line."""
     lines = [SNAPSHOT_MAGIC]
     m = ss.meta
     hw = "1" if m.has_writes else "0"
@@ -748,8 +790,7 @@ def _format_snapshot(ss: SessionStore, rec_lines: list[str], emit_map: TagMap) -
         validate_snapshot_relation(rel)
         lines.append(f"@REL: {rel}")
     lines.append(_SECTION_REC)
-    lines.extend(rec_lines)
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 def _verify_emitted_snapshot(
@@ -760,29 +801,7 @@ def _verify_emitted_snapshot(
 ) -> None:
     """Refuse save if the formatted blob would not load as the same values."""
     used_nicks: set[str] = set()
-    lines = split_snapshot_lines(text)
-    reloaded_acl = _parse_acl(lines)
-    if reloaded_acl is None or acl_to_dict(reloaded_acl) != acl_to_dict(ss.acl):
-        raise MemNetError("snapshot_unsaveable", "acl not reloadable")
-    if _parse_lim(lines) != _limits_of(ss.meta):
-        raise MemNetError("snapshot_unsaveable", "limits not reloadable")
-    _, map_lines, _, rec_lines = _parse_sections(lines)
-    try:
-        loaded_map = load_persisted_map_from_lines(map_lines, ss.caps)
-    except MemNetError as exc:
-        raise MemNetError(
-            "snapshot_unsaveable",
-            f"map {exc.code} {exc.message}",
-        ) from exc
-    for tag, td in emit_map.tags.items():
-        if tag in FIXED_TAGS:
-            continue
-        loaded = loaded_map.get(tag)
-        if loaded is None or list(loaded.fields) != list(td.fields):
-            raise MemNetError(
-                "snapshot_unsaveable",
-                f"{tag} nick=- schema not reloadable",
-            )
+    loaded_map, rec_lines = _verify_header(ss, split_snapshot_lines(text), emit_map)
     rec_iter = iter(rec_lines)
     for rid in ss.store.write_order:
         rec = ss.store._by_hid.get(rid)
@@ -836,6 +855,38 @@ def _verify_emitted_snapshot(
             "snapshot_unsaveable",
             f"extra emit rows {len(leftover)}",
         )
+
+
+def _verify_header(
+    ss: SessionStore, lines: list[str], emit_map: TagMap
+) -> tuple[TagMap, list[str]]:
+    """Refuse save if the ACL, LIM or SCHEMA lines would not load back as the session's.
+
+    O(tags) on the header alone. Returns the reloaded tag map and the record lines.
+    """
+    reloaded_acl = _parse_acl(lines)
+    if reloaded_acl is None or acl_to_dict(reloaded_acl) != acl_to_dict(ss.acl):
+        raise MemNetError("snapshot_unsaveable", "acl not reloadable")
+    if _parse_lim(lines) != _limits_of(ss.meta):
+        raise MemNetError("snapshot_unsaveable", "limits not reloadable")
+    _, map_lines, _, rec_lines = _parse_sections(lines)
+    try:
+        loaded_map = load_persisted_map_from_lines(map_lines, ss.caps)
+    except MemNetError as exc:
+        raise MemNetError(
+            "snapshot_unsaveable",
+            f"map {exc.code} {exc.message}",
+        ) from exc
+    for tag, td in emit_map.tags.items():
+        if tag in FIXED_TAGS:
+            continue
+        loaded = loaded_map.get(tag)
+        if loaded is None or list(loaded.fields) != list(td.fields):
+            raise MemNetError(
+                "snapshot_unsaveable",
+                f"{tag} nick=- schema not reloadable",
+            )
+    return loaded_map, rec_lines
 
 
 def snapshot_locator_schema_warnings(ss: SessionStore) -> list[str]:
@@ -1210,9 +1261,11 @@ def copy_session(
 ) -> SessionStore:
     """``session copy --from``: register an exact in-memory copy under a new id (MN-REQ-01.11).
 
-    The new entry is built and checked privately (the reload check a save runs) and
-    registered only after the check passes; on any failure the claimed slot goes back
-    and nothing is registered. The cap never evicts the source.
+    The new entry is built and checked privately (the checks a save runs: header
+    reload, line and value caps, byte budget; the full reload check under
+    ``MEMNET_DEBUG_SNAPSHOT_VERIFY=1``) and registered only after the checks pass; on
+    any failure the claimed slot goes back and nothing is registered. The cap never
+    evicts the source.
     """
     from memnet.upgrade import refuse_new_session
 

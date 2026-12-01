@@ -2622,7 +2622,19 @@ package MemNetVerification {
       stricter than write; save fails closed; expire-save writes no
       unloadable file and keeps RAM on any save failure until explicit
       save or close; 0.19.18 snapshots still load; value_bytes is
-      decoded raw UTF-8.
+      decoded raw UTF-8. Every session mutate accepts emits a snapshot
+      that parses back to the same values
+      (tests/test_snapshot_codec_property.py
+      ::test_emitted_snapshot_parses_back_to_the_accepted_values); save
+      does not re-parse by default and keeps the header, line-cap,
+      value-cap and budget backstops; MEMNET_DEBUG_SNAPSHOT_VERIFY=1
+      re-parses (tests/test_snapshot_reload_debug.py
+      ::test_save_persist_checkpoint_and_copy_reparse_only_under_debug,
+      ::test_value_over_the_value_cap_is_refused,
+      ::test_line_over_the_line_cap_is_refused,
+      ::test_schema_key_that_does_not_reload_is_refused,
+      ::test_debug_refuses_a_session_that_would_not_reload,
+      ::test_copy_of_a_session_that_would_not_reload_registers_nothing).
     */
     attribute verificationId : String = "MN-VER-01-S04";
 
