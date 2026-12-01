@@ -3582,7 +3582,8 @@ package MemNetVerification {
   verification def MN_VER_14_S09_ValueCap32k {
     doc /*
       MN-REQ-14.9 (implemented; runtime tests tests/test_value_cap_32k.py,
-      tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py),
+      tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py,
+      tests/test_line_cap_widening.py),
       cases: (a) a value of 32768 bytes is accepted; (b) a value of 32769 bytes is
       refused with a clear error; (c) the cap counts bytes, not characters
       (multi-byte UTF-8); (d) a snapshot written with values of 4096 bytes
@@ -3600,14 +3601,19 @@ package MemNetVerification {
       but whose whole escaped line exceeds 135,168 bytes (for example two
       32,768-byte values of \x1c, 262,144 escaped bytes) is refused at
       mutate with limit_exceeded line_bytes|{n}/{max} and nothing stored
-      (code PR fix/line-cap-whole-line). Behaviour: ValueLineCapEnforce.
+      (code PR fix/line-cap-whole-line); (k) tag widening: with the line
+      cap at 200, a row at exactly 200 bytes is accepted, and a later write
+      that adds an undeclared key to another row of its tag is refused at
+      mutate with limit_exceeded line_bytes|201/200 PRT nick=P1, rolled
+      back, and the session still saves (tests/test_line_cap_widening.py).
+      Behaviour: ValueLineCapEnforce.
     */
     attribute verificationId : String = "MN-VER-14-S09";
 
     subject system : MemNetSystem;
 
     objective atelierBoardS09 {
-      doc /* Implemented: tests/test_value_cap_32k.py, tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py. */
+      doc /* Implemented: tests/test_value_cap_32k.py, tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py, tests/test_line_cap_widening.py. */
       verify valueCap32kReq;
       verify consistentValueByteCapReq;
       verify storeResourceCapsReq;
