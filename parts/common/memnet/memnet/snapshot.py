@@ -22,7 +22,7 @@ from memnet.exceptions import MemNetError
 from memnet.fixed_tags import FIXED_TAGS
 from memnet.mem_store import MemStore, _split_suffix
 from memnet.models import Record, SessionMeta, TagDef, TagMap
-from memnet.output import emit_record_line, emit_wrn
+from memnet.output import emit_wrn
 from memnet.registry import SessionEntry
 from memnet.session import (
     SessionStore,
@@ -41,7 +41,7 @@ from memnet.tag_map import (
     validate_id,
 )
 from memnet.verb_usage import touch_write
-from memnet.wire import split_snapshot_lines
+from memnet.wire import emit_snapshot_record_line, split_snapshot_lines
 
 SNAPSHOT_MAGIC = "# memnet-snapshot-v1"
 # @SNAP format version (MN-REQ-06.16). 2 = carries the #@ACL: line, which is required.
@@ -255,9 +255,19 @@ def _emit_one_record_line(
     hid_to_nick: dict[str, str],
     emit_map: TagMap,
 ) -> str:
-    """One record line exactly as snapshot save writes it.
+    """One record line exactly as snapshot save writes it (payload edges escaped)."""
+    return emit_snapshot_record_line(*_record_line_values(ss, rec, hid_to_nick, emit_map))
 
-    Builds the line the way ``emit_record`` would for a copy of ``rec`` with the
+
+def _record_line_values(
+    ss: SessionStore,
+    rec: Record,
+    hid_to_nick: dict[str, str],
+    emit_map: TagMap,
+) -> tuple[str, list[str]]:
+    """Tag and values of ``rec``'s snapshot record line.
+
+    The values ``emit_record`` would join for a copy of ``rec`` with the
     canonical tag and the substituted fields, without making that copy (the
     session byte ledger calls this once per row on a load). On an EDG row the
     copy's ``edge_handle`` is its non-empty ``id``, so the id column is ``id``.
@@ -283,8 +293,8 @@ def _emit_one_record_line(
             )
         values = [fields["id"]]
         values.extend(v for k, v in fields.items() if k != "id")
-        return emit_record_line(tag, values)
-    return emit_record_line(tag, [fields.get(f, "") for f in td.fields])
+        return tag, values
+    return tag, [fields.get(f, "") for f in td.fields]
 
 
 def _emit_record_lines(

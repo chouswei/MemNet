@@ -127,6 +127,50 @@ def escaped_utf8_len(value: str) -> int:
     return n
 
 
+# Snapshot load strips each line and the ``:\s*`` after the tag, so whitespace at
+# either end of a payload would not reload. Snapshot emit writes it as \xHH or
+# \uHHHH (every str.isspace character is in the BMP); split_payload has always
+# decoded both, after the strip.
+def _edge_escape(run: str) -> str:
+    return "".join(f"\\x{ord(ch):02x}" if ord(ch) < 0x100 else f"\\u{ord(ch):04x}" for ch in run)
+
+
+def _edge_extra(run: str) -> int:
+    return len(_edge_escape(run)) - len(run.encode("utf-8"))
+
+
+def escape_payload_edges(payload: str) -> str:
+    """``payload`` with the whitespace that load would strip at its two ends escaped."""
+    head = len(payload) - len(payload.lstrip())
+    if head == len(payload):
+        return _edge_escape(payload)
+    tail = len(payload) - len(payload.rstrip())
+    if not head and not tail:
+        return payload
+    end = len(payload) - tail
+    return _edge_escape(payload[:head]) + payload[head:end] + _edge_escape(payload[end:])
+
+
+def edge_escape_extra(values: list[str]) -> tuple[int, int]:
+    """Bytes ``escape_payload_edges`` adds at the start and at the end of
+    ``join_payload(values)``. ``|`` and every ``join_payload`` escape are not
+    whitespace, so the start is inside the first value and the end inside the last."""
+    first, last = values[0], values[-1]
+    if not first[:1].isspace() and not last[-1:].isspace():
+        return 0, 0
+    lead = first.translate(_ESC_TABLE)
+    head = lead[: len(lead) - len(lead.lstrip())]
+    if len(values) == 1 and head == lead:
+        return _edge_extra(head), 0
+    trail = last.translate(_ESC_TABLE)
+    return _edge_extra(head), _edge_extra(trail[len(trail.rstrip()) :])
+
+
+def emit_snapshot_record_line(tag: str, values: list[str]) -> str:
+    """A snapshot record line: ``emit_record_line`` with the payload edges escaped."""
+    return f"@{tag}: {escape_payload_edges(join_payload(values))}"
+
+
 def parse_tag_line(line: str) -> tuple[str, str]:
     m = re.match(r"^@([A-Za-z0-9_]+):\s*(.*)$", line.strip())
     if not m:

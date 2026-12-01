@@ -1,0 +1,57 @@
+# memnet-snapshot-v1
+@SNAP: 2|mn_0000f157|2026-11-28T00:00:00Z|2026-11-29T00:00:00Z|60|1|2026-11-28T00:00:00Z
+#@ACL:{"bind":null,"callers":[],"enabled":false}
+# map
+SCHEMA DOC ; fields=title body id
+SCHEMA EDG ; fields=id src relation dist at attrs recycle
+SCHEMA LAW ; fields=id name cycle mechanism constraint
+SCHEMA PRT ; fields=id name role zz
+# relations
+@REL: allocates
+@REL: bind
+@REL: binds
+@REL: calls
+@REL: connects
+@REL: constrained_by
+@REL: contains
+@REL: declaredIn
+@REL: defines
+@REL: delegates
+@REL: dependsOn
+@REL: documents
+@REL: flowOf
+@REL: governs
+@REL: hasPort
+@REL: helps
+@REL: implements
+@REL: inFile
+@REL: includes
+@REL: knows
+@REL: links
+@REL: maps_to
+@REL: memberOf
+@REL: member_of
+@REL: mentions
+@REL: next
+@REL: on_net
+@REL: overrides
+@REL: owns
+@REL: paired_with
+@REL: pipe
+@REL: preempts
+@REL: produces
+@REL: realizes
+@REL: reports_to
+@REL: satisfies
+@REL: seeks_help
+@REL: tests
+@REL: triggers
+@REL: typedBy
+@REL: uses
+# records
+@PRT: P1|a b|r|
+@PRT: P2| n|q\n|
+@DOC: \nt |b\u2028|sn_doc_a0ac723aaf858d7d
+@DOC: \x1ct|a \| b \\ c\\x20|sn_doc_43aab4c33a9fe96e
+@PRT: P3|n	|　r\r|\x85
+@EDG: E1|P1|links|P3|| hi |persistent
