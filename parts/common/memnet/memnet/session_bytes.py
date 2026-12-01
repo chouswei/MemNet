@@ -86,6 +86,10 @@ class SessionBytes:
     def __init__(self) -> None:
         self.valid = False
         self._store: MemStore | None = None
+        # Per-tag emit width signature at the last accepted line-cap check
+        # (snapshot.refuse_mutate_line_cap); None = unknown, re-measure every row.
+        # Not part of _reset: a rebuild during that check must not lose it.
+        self.checked_widths: dict[str, tuple] | None = None
         self._reset()
 
     def _reset(self) -> None:
@@ -259,6 +263,9 @@ class SessionBytes:
             return
         emit_map = self._refresh_emit_map(ss)
         self._seed_lines(ss, order, emit_map)
+        # Load checked every line against the caps in force: these widths are safe.
+        sig = _snap()._width_sig
+        self.checked_widths = {tag: sig(td.fields) for tag, td in emit_map.tags.items()}
 
     def _seed_lines(self, ss, order: list[str], emit_map: TagMap) -> None:
         """``_set_line`` for every row in ``order``, without a per-row record copy.

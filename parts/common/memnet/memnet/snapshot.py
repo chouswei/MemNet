@@ -319,7 +319,13 @@ def refuse_mutate_line_cap(ss: SessionStore, hids: set[str], *, budget: bool = T
     """
     if not hids:
         return
-    from memnet.session_bytes import _debug, _sync_view, assert_consistent, check_budget
+    from memnet.session_bytes import (
+        _debug,
+        _sync_view,
+        assert_consistent,
+        check_budget,
+        ledger_for,
+    )
 
     # MN-REQ-14.12: sync the byte ledger first (always, so its total stays exact).
     view = _sync_view(ss, hids)
@@ -355,10 +361,44 @@ def refuse_mutate_line_cap(ss: SessionStore, hids: set[str], *, budget: bool = T
         n = len(_emit_one_record_line(ss, rec, hid_to_nick, emit_map).encode("utf-8"))
         if n > cap:
             raise MemNetError("limit_exceeded", f"line_bytes|{n}/{cap}")
+    # An undeclared key adds a column to every row of its tag (an empty one still
+    # costs a separator), so re-measure every row of a tag whose emitted columns
+    # changed since the last accepted check. Callers roll a refused write back,
+    # so the widths are kept only when the check passes.
+    ledger = ledger_for(ss)
+    widths = {tag: _width_sig(td.fields) for tag, td in emit_map.tags.items()}
+    prior = ledger.checked_widths
+    changed = {t for t, sig in widths.items() if prior is None or prior.get(t) != sig}
+    if changed:
+        for raw, bucket in store._by_tag.items():
+            tag = _canonical_tag(ss, raw)
+            if tag not in changed:
+                continue
+            for hid in bucket:
+                rec = store._by_hid.get(hid)
+                if rec is None or hid in check:
+                    continue
+                line = _emit_one_record_line(ss, rec, hid_to_nick, emit_map)
+                n = len(line.encode("utf-8"))
+                if n > cap:
+                    raise MemNetError(
+                        "limit_exceeded", f"line_bytes|{n}/{cap} {tag} nick={hid_to_nick[hid]}"
+                    )
     if budget:
         check_budget(ss, total, hid_to_nick, emit_map)
     elif view is not None and _debug():
         assert_consistent(ss)
+    ledger.checked_widths = widths
+
+
+def _width_sig(fields: list[str]) -> tuple:
+    """What a tag's emitted columns contribute to every row's line length.
+
+    The column multiset sets the separators and the repeated undeclared values;
+    the first and last columns take the payload-edge escapes. Order otherwise
+    does not change a length.
+    """
+    return (fields[0], fields[-1], tuple(sorted(fields))) if fields else ()
 
 
 def _refuse_session_bytes(

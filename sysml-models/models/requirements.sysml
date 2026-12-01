@@ -66,7 +66,7 @@
     MN-REQ-14.6        Id design: UUIDv7 minted, never reused, tombstoned (PROPOSAL; traced to 14.4)
     MN-REQ-14.7        MCP surface: handles only, never real ids (PROPOSAL; traced to 14.6)
     MN-REQ-14.8        Developer surface: real ids, stable outside references (PROPOSAL; traced to 14.6)
-    MN-REQ-14.9        Value cap 4096 -> 32768 bytes and line cap 135168, no chunking (implemented; tests/test_value_cap_32k.py, test_line_cap_whole_line.py, test_line_cap_edge_schema.py)
+    MN-REQ-14.9        Value cap 4096 -> 32768 bytes and line cap 135168, no chunking (implemented; tests/test_value_cap_32k.py, test_line_cap_whole_line.py, test_line_cap_edge_schema.py, test_line_cap_widening.py)
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, CLI delete/prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
@@ -3425,7 +3425,11 @@ package MemNetRequirements {
           record whose fields each fit can still exceed the cap in total.
           With the whole-line check no accepted write makes a snapshot
           unsaveable, and a later change to the escape table cannot break
-          saving. The value-cap message stays value_bytes|{n}/{max}. The
+          saving. The check SHALL also cover rows the write did not touch
+          whose line grows because the write changed the columns their tag
+          emits (an undeclared key adds a column to every row of its tag,
+          MN-REQ-01.9); that refusal names the row: line_bytes|{n}/{max}
+          {TAG} nick={row}. The value-cap message stays value_bytes|{n}/{max}. The
           cap-contract.md lines 153-158 change in the code PR (code PR
           fix/line-cap-whole-line for the whole-line check). IMPACT: at one
           capped value per record, values grow from 5,000 x 4,096 bytes
