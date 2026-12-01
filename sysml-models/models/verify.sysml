@@ -2632,7 +2632,9 @@ package MemNetVerification {
       ::test_save_persist_checkpoint_and_copy_reparse_only_under_debug,
       ::test_value_over_the_value_cap_is_refused,
       ::test_line_over_the_line_cap_is_refused,
-      ::test_schema_key_that_does_not_reload_is_refused).
+      ::test_schema_key_that_does_not_reload_is_refused,
+      ::test_debug_refuses_a_session_that_would_not_reload,
+      ::test_copy_of_a_session_that_would_not_reload_registers_nothing).
     */
     attribute verificationId : String = "MN-VER-01-S04";
 
@@ -2736,10 +2738,6 @@ package MemNetVerification {
       ::test_expired_source_is_refused_and_left_in_place,
       ::test_missing_source_is_not_found_without_echo,
       ::test_failed_consistency_check_registers_nothing_and_releases_the_slot,
-      tests/test_snapshot_reload_debug.py
-      ::test_copy_of_a_session_that_would_not_reload_registers_nothing,
-      ::test_debug_refuses_a_session_that_would_not_reload,
-      tests/test_session_copy.py
       ::test_cap_refuses_when_the_only_victim_is_the_source,
       ::test_cap_evicts_another_session_not_the_source,
       ::test_cap_without_evict_dir_refuses,

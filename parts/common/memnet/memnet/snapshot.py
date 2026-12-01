@@ -657,7 +657,7 @@ def snapshot_text_from_view(view: FrozenSessionView, *, warn: bool = True) -> st
     """The text :func:`write_snapshot` would write for the session at capture time.
 
     Same checks, order, errors and messages as ``write_snapshot`` (warnings,
-    reload check, byte budget); no file, no ``mark_saved``. ``warn=False``
+    load checks, byte budget); no file, no ``mark_saved``. ``warn=False``
     skips the ``snapshot_schema_drop`` lines (a caller with no reply stream).
     """
     return _emit_checked(view, warn=warn, budget=True)[0]
