@@ -171,7 +171,7 @@ memnet-mcp = "memnet_mcp.server:main"
 mcp = ["mcp>=1.2,<2"]
 ```
 
-Optional-deps keep `pip install memnet-llm` lightweight; only `[mcp]` users pull the `mcp` package. Package **0.21.0**: `pip install 'memnet-llm[mcp]'` (contributors: `pip install -e ".[mcp]"`).
+Optional-deps keep `pip install memnet-llm` lightweight; only `[mcp]` users pull the `mcp` package. Package **0.21.1**: `pip install 'memnet-llm[mcp]'` (contributors: `pip install -e ".[mcp]"`).
 
 ---
 
