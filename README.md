@@ -129,7 +129,7 @@ If the target is itself a `PROXY`, you get that `PROXY` back. Details are in the
 @STAT: edges|<n>|-
 ```
 
-stderr gets `MEMNET_SESSION=<new session id>`. The copy runs the same reload check as `session save` before it is registered, so a failed copy registers nothing.
+stderr gets `MEMNET_SESSION=<new session id>`. The copy runs the same checks as `session save` before it is registered, so a failed copy registers nothing.
 
 ### Durability and live persist
 

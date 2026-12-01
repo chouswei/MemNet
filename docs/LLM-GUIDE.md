@@ -194,7 +194,7 @@ Use a copy to try a change on a checked side session without uploading the graph
 - Reply (stdout): `@SESSION: <new id>|<expires_at>|<ttl_minutes>`, `@STAT: copied|<rows>|-`, `@STAT: nodes|<n>|-`, `@STAT: edges|<n>|-`. stderr: `MEMNET_SESSION=<new id>`. The source id is never echoed.
 - The copy keeps hids, nicknames, write order, relations, tag map, caps, product label and ACL. `pin_map`, `find` and walks on the copy return the same rows in the same order as the source.
 - The copy gets a fresh TTL from the source's `ttl_minutes` and no reserves. After the copy the two sessions are independent. The source is not touched. Its TTL does not slide, and the copy never evicts it. No file is written.
-- Atomic: the copy runs the `session save` reload check before it is registered. On failure nothing is registered and the slot is released.
+- Atomic: the copy runs the same checks as `session save` before it is registered: the header lines reload, every line fits the line and value caps, and the session fits the byte budget. On failure nothing is registered and the slot is released. Every accepted write keeps the session saveable, so neither verb parses its lines back. `MEMNET_DEBUG_SNAPSHOT_VERIFY=1` on the serve turns the full re-parse back on.
 - Refusals: `session_not_found`, `session_expired`, `limit_exceeded` (session cap; the source is never evicted), and `acl_*` (you need `pin_map` on the source).
 - Under `MEMNET_PERSIST=full` the copy is saved on the next worker pass like any new session.
 

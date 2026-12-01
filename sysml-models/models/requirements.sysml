@@ -285,7 +285,16 @@ package MemNetRequirements {
           fail closed (snapshot_unsaveable naming the row) as a
           backstop rather than write an unloadable file,
           including when extras would exceed max_fields or the
-          escaped line exceeds line_bytes. Expire-save that cannot
+          escaped line exceeds line_bytes. The backstop checks the
+          header lines (ACL, LIM, SCHEMA) reload, each record line
+          against line_bytes and value_bytes, and the byte budget;
+          it SHALL NOT re-parse every record line by default, because
+          the codec round trip holds for every accepted write
+          (tests/test_snapshot_codec_property.py). With
+          MEMNET_DEBUG_SNAPSHOT_VERIFY=1 save, persist, checkpoint
+          and copy SHALL also parse every line back and refuse
+          snapshot_unsaveable on any difference
+          (tests/test_snapshot_reload_debug.py). Expire-save that cannot
           write (snapshot_unsaveable or any other save failure,
           such as an unwritable disk or directory) SHALL NOT write
           a file and SHALL NOT drop RAM. The session stays live,
@@ -330,9 +339,11 @@ package MemNetRequirements {
           afterwards. The source SHALL NOT be touched: no TTL slide, no
           modified_at or eviction-mark change, no expire drop; a missing
           or overdue source refuses session_not_found / session_expired.
-          The copy is built and checked privately (the save reload
-          check) and registered only after the check passes; a failure
-          registers nothing. The session cap SHALL NOT evict the source
+          The copy is built and checked privately (the save checks:
+          header lines reload, line and value caps, byte budget; the
+          full re-parse only under MEMNET_DEBUG_SNAPSHOT_VERIFY=1) and
+          registered only after the checks pass; a failure registers
+          nothing. The session cap SHALL NOT evict the source
           (limit_exceeded instead). Caller needs pin_map on the source
           (MN-REQ-01.10 codes). The reply names the new id only.
           The product gateway checks ownership on --from and gives the
