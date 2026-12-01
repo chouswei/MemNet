@@ -1,6 +1,6 @@
 # MemNet MCP — tool parameters
 
-Product **`memnet-llm` 0.21.0**. Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`.
+Product **`memnet-llm` 0.21.1**. Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`.
 
 Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 
