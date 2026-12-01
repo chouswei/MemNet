@@ -245,8 +245,12 @@ def test_missing_source_is_not_found_without_echo(memnet_temp):
 
 
 def test_failed_consistency_check_registers_nothing_and_releases_the_slot(memnet_temp, monkeypatch):
+    """The full re-parse (debug env) as the failing check. The default-path guards
+    have their own case: tests/test_snapshot_reload_debug.py
+    ::test_copy_of_a_session_that_would_not_reload_registers_nothing."""
     import memnet.snapshot as snapshot
 
+    monkeypatch.setenv("MEMNET_DEBUG_SNAPSHOT_VERIFY", "1")
     monkeypatch.setenv("MEMNET_MAX_SESSIONS", "2")
     src = _open()
     _mutate(src, "CREATE (:PRT {id: 'P1', name: 'a', role: 'r'})\n")
