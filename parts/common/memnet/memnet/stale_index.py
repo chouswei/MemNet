@@ -81,29 +81,42 @@ class StaleIndex:
         self.full = True
         self.touched.clear()
 
-    def clone(self, table) -> StaleIndex | None:
-        """A settled copy for another table with the same rows in the same order.
+    def settle(self, table) -> bool:
+        """Settle now. False when this index needs a full build instead.
 
-        Session copy calls this under the source lock. Resolution reads only the
-        rows, their nicks and their table order, and a copy keeps all three, so
-        the clone is the state ``_build`` reaches on the copy. None when this
-        index needs a full build: that is O(rows), so the caller builds off-lock.
+        A full build is O(rows), so session copy leaves it to the copy, off the
+        source lock.
         """
         with self._lock:
             if self.full:
-                return None
+                return False
             self._settle(table)
-            new = StaleIndex()
-            new.full = False
-            new.snap = dict(self.snap)
-            new.recyclable = self.recyclable
-            new.owners = {tok: set(hids) for tok, hids in self.owners.items()}
-            new.tok_edges = {tok: set(hids) for tok, hids in self.tok_edges.items()}
-            new.res = dict(self.res)
-            new.refs = dict(self.refs)
-            new.dangling = set(self.dangling)
-            new.orphans = set(self.orphans)
-            return new
+            return True
+
+    def copy(self) -> StaleIndex:
+        """A copy of the settled state, for another table with the same rows in the same order.
+
+        Resolution reads only the rows, their nicks and their table order, and a
+        copy keeps all three, so the copy is the state ``_build`` reaches on it.
+        Takes no lock: session copy runs it after releasing the source lock and
+        keeps it only if the table's ``write_state_gen`` did not move meanwhile
+        (a settle may resize a dict mid-copy: ``RuntimeError``).
+        """
+        new = StaleIndex()
+        new.full = False
+        new.snap = dict(self.snap)
+        new.recyclable = self.recyclable
+        new.owners = {tok: set(hids) for tok, hids in self.owners.items()}
+        new.tok_edges = {tok: set(hids) for tok, hids in self.tok_edges.items()}
+        new.res = dict(self.res)
+        new.refs = dict(self.refs)
+        new.dangling = set(self.dangling)
+        new.orphans = set(self.orphans)
+        return new
+
+    def clone(self, table) -> StaleIndex | None:
+        """:meth:`settle` then :meth:`copy`; None when a full build is due."""
+        return self.copy() if self.settle(table) else None
 
     def counts(self, table) -> tuple[int, int, int]:
         # Warnings are emitted before the session lock is taken, so readers may overlap.
@@ -250,12 +263,13 @@ class StaleIndex:
         }
 
     def _settle(self, table) -> None:
+        if not self.full and not self.touched:
+            return
+        table.write_state_gen += 1  # before any change (RecordTable.write_state_gen)
         if self.full:
             self._build(table)
             return
         touched = self.touched
-        if not touched:
-            return
         tokens: set[str] = set()
         check: set[str] = set()
         edges: set[str] = set()

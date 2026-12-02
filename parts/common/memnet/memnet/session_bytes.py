@@ -160,8 +160,9 @@ class SessionBytes:
         new.extra_bytes = {tag: Counter(sums) for tag, sums in self.extra_bytes.items()}
         new.tag_widths = {tag: Counter(w) for tag, w in self.tag_widths.items()}
         new.tag_widths_bt = {tag: Counter(w) for tag, w in self.tag_widths_bt.items()}
-        if self._emit_map is not None:
-            new._emit_map = self._emit_map.model_copy(deep=True)
+        emit_map = self._emit_map  # read once: session copy clones off the source lock
+        if emit_map is not None:
+            new._emit_map = emit_map.model_copy(deep=True)
         return new
 
     def adopt(self, ss) -> None:
@@ -171,6 +172,7 @@ class SessionBytes:
         dirty journal and every emitted width marked checked (the copy's reload
         check measured every line against the caps in force).
         """
+        _changing(ss.store)
         self._store = ss.store
         ss.store.drain_dirty()
         if self.valid:
@@ -182,6 +184,7 @@ class SessionBytes:
 
     def invalidate(self) -> None:
         """The next sync does a full rebuild."""
+        _changing(self._store)
         self.valid = False
         if self._store is not None:
             self._store._dirty_all = True
@@ -189,6 +192,8 @@ class SessionBytes:
     # --- sync ------------------------------------------------------------
 
     def _sync(self, ss: SessionStore, hids=()) -> None:
+        _changing(self._store)
+        _changing(ss.store)
         try:
             self._sync_body(ss, hids)
         except BaseException:
@@ -246,6 +251,7 @@ class SessionBytes:
         ``ss`` needs ``tag_map`` and ``store`` (the registry entry will do).
         """
         store = ss.store
+        _changing(store)
         self._store = store
         store.drain_dirty()
         tag_map = ss.tag_map
@@ -679,6 +685,12 @@ class SessionBytes:
             if self.nick_bytes[tag]:
                 total += ((refs or {}).get("id") or 1) * self.nick_bytes[tag]
         return total
+
+
+def _changing(store: MemStore | None) -> None:
+    """Every ledger change calls this first (``RecordTable.write_state_gen``)."""
+    if store is not None:
+        store._by_hid.write_state_gen += 1
 
 
 def _uncount(index: dict[str, Counter[int]], tag: str, w: int) -> None:
