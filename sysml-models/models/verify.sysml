@@ -3622,7 +3622,13 @@ package MemNetVerification {
       back, and the session still saves (tests/test_line_cap_widening.py).
       The widening check reads the byte ledger's per-tag width index and
       emits only the rows holding undeclared keys; every reply equals the
-      full re-measure's (tests/test_line_cap_widening_incremental.py).
+      full re-measure's (tests/test_line_cap_widening_incremental.py);
+      (l) a delete that narrows a tag's columns (the last undeclared column
+      goes) can leave a row over the cap, as its trailing-space value now
+      needs an escape: mutate refuses it with limit_exceeded line_bytes
+      like (k), rolls the delete back, and the session still saves; a delete
+      that leaves every row within the cap is accepted, and a batch that
+      only deletes never meets the byte budget (tests/test_delete_line_cap.py).
       Behaviour: ValueLineCapEnforce.
     */
     attribute verificationId : String = "MN-VER-14-S09";
@@ -3630,7 +3636,7 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective atelierBoardS09 {
-      doc /* Implemented: tests/test_value_cap_32k.py, tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py, tests/test_line_cap_widening.py, tests/test_line_cap_widening_incremental.py. */
+      doc /* Implemented: tests/test_value_cap_32k.py, tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py, tests/test_line_cap_widening.py, tests/test_line_cap_widening_incremental.py, tests/test_delete_line_cap.py. */
       verify valueCap32kReq;
       verify consistentValueByteCapReq;
       verify storeResourceCapsReq;
