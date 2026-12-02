@@ -126,9 +126,9 @@ class SessionBytes:
         self.nick_bytes: Counter[str] = Counter()  # N_T for declared tags without id
         self.tag_btrail: Counter[str] = Counter()
         self.tag_trail: dict[str, int] = {}  # escapes of the undeclared column ending the line
-        # Width index of plain rows: hid -> (tag, core + enick, btrail); per tag, how
+        # Width index of plain rows: hid -> (core + enick, btrail); per tag, how
         # many rows have each width without and with the btrail (widest_plain).
-        self.plain_w: dict[str, tuple[str, int, int]] = {}
+        self.plain_w: dict[str, tuple[int, int]] = {}
         self.tag_widths: dict[str, Counter[int]] = {}
         self.tag_widths_bt: dict[str, Counter[int]] = {}
         self._no_id: frozenset[str] = frozenset()
@@ -559,7 +559,7 @@ class SessionBytes:
             return  # widest_plain's caller emits these rows
         w = core + enick
         bt = self.btrail.get(hid, 0)
-        self.plain_w[hid] = (tag, w, bt)
+        self.plain_w[hid] = (w, bt)
         self.tag_widths.setdefault(tag, Counter())[w] += 1
         self.tag_widths_bt.setdefault(tag, Counter())[w + bt] += 1
 
@@ -583,7 +583,7 @@ class SessionBytes:
             self.tag_btrail[tag] -= n
         plain = self.plain_w.pop(hid, None)
         if plain is not None:
-            _tag, w, bt = plain
+            w, bt = plain
             _uncount(self.tag_widths, tag, w)
             _uncount(self.tag_widths_bt, tag, w + bt)
 
