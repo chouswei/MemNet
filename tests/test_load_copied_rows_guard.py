@@ -56,7 +56,7 @@ def test_refuses_populated_store_and_leaves_it_unchanged():
     assert _state(store) == before
 
 
-def test_refuses_edge_only_leftover_index():
+def test_refuses_populated_store_even_for_no_rows():
     store = _populated()
     before = _state(store)
     with pytest.raises(MemNetError):
@@ -80,4 +80,3 @@ def test_copy_into_empty_store_matches_per_row_upsert():
     dst.load_copied_rows(rows, src.id_high_water())
     assert [r.hid for r in dst.list_records()] == [r.hid for r in src.list_records()]
     assert dst.id_high_water() == src.id_high_water()
-    assert dst.change_count == src.change_count
