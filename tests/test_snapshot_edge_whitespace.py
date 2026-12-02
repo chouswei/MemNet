@@ -287,25 +287,22 @@ def test_line_cap_counts_the_edge_escape_bytes(memnet_temp, monkeypatch):
 
 def test_byte_ledger_matches_the_file_as_a_tag_widens_and_narrows(memnet_temp):
     """The incremental total stays equal to a full recount of the emitted lines while
-    the column that ends the line changes, and is exact whenever no undeclared value
-    ends in whitespace."""
+    the column that ends the line changes, an undeclared value ending in whitespace
+    included."""
     sid = _open()
     steps = [
-        ("CREATE (:PRT {id: 'P1', name: 'n', role: 'r '})", True),
-        ("CREATE (:PRT {id: 'P2', name: 'n', role: 'q', zz: 'z'})", True),  # zz ends the line
-        ("MATCH (x:PRT {id: 'P2'}) SET x.zz = 'z '", False),
-        ("MATCH (x:PRT {id: 'P2'}) SET x.zz = 'z'", True),
-        ("MATCH (x:PRT {id: 'P2'}) DETACH DELETE x", True),  # role ends the line again
-        ("CREATE (:DOC {title: '　t', body: 'b'})", True),
+        "CREATE (:PRT {id: 'P1', name: 'n', role: 'r '})",
+        "CREATE (:PRT {id: 'P2', name: 'n', role: 'q', zz: 'z'})",  # zz ends the line
+        "MATCH (x:PRT {id: 'P2'}) SET x.zz = 'z '",
+        "MATCH (x:PRT {id: 'P2'}) SET x.zz = 'z'",
+        "MATCH (x:PRT {id: 'P2'}) DETACH DELETE x",  # role ends the line again
+        "CREATE (:DOC {title: '　t', body: 'b'})",
     ]
-    for statement, exact in steps:
+    for statement in steps:
         out = _mutate(sid, statement)
         assert out["exit_code"] == 0, (statement, out)
         ss = SessionStore(sid)
-        total = incremental_total(ss)
-        assert (total is not None) == exact, statement
-        if exact:
-            assert total == full_recount_total(ss)
+        assert incremental_total(ss) == full_recount_total(ss), statement
         text = _assert_round_trip(sid)
         body = text[text.index("# map") :].splitlines()
         lines = [ln for ln in body if ln.startswith(("SCHEMA ", "@PRT:", "@DOC:", "@EDG:"))]

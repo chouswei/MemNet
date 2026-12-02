@@ -3708,7 +3708,12 @@ package MemNetVerification {
       join_payload); (g) the ledger is dropped on expire and on
       save-on-expire and the next load builds a total equal to a full
       recount, run by
-      tests/test_d02_followups.py::test_ledger_dropped_on_expire*.
+      tests/test_d02_followups.py::test_ledger_dropped_on_expire*;
+      (h) payload-edge escapes are counted exactly, live and after a load,
+      when an undeclared key ends a tag's line and when a reloaded SCHEMA
+      repeats a column; the budget refuses one byte past the cap and a
+      write does not re-emit every row, run by
+      tests/test_session_bytes_edge_whitespace.py.
       Behaviour: SessionByteBudgetStates.
     */
     attribute verificationId : String = "MN-VER-14-S12";
@@ -3716,7 +3721,7 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective atelierBoardS12 {
-      doc /* Implemented: tests/test_session_bytes_incremental.py, tests/test_join_payload_vectorised.py, tests/test_seed_write_state.py; (g) tests/test_d02_followups.py::test_ledger_dropped_on_expire*. */
+      doc /* Implemented: tests/test_session_bytes_incremental.py, tests/test_join_payload_vectorised.py, tests/test_seed_write_state.py; (g) tests/test_d02_followups.py::test_ledger_dropped_on_expire*; (h) tests/test_session_bytes_edge_whitespace.py. */
       verify incrementalByteBudgetReq;
     }
   }

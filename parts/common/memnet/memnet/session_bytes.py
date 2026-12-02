@@ -24,10 +24,15 @@ Emit escapes whitespace at the two ends of a payload (``wire.edge_escape_extra``
 The first column is declared or the nick, so its bytes stay in ``core``. The last
 column moves when extras come and go, so ``core`` leaves its bytes out. ``btrail``
 keeps, per row, what the last declared column would add, summed per tag in
-``tag_btrail`` and counted while the tag has no extras. When an undeclared key is
-last and some row of the tag holds an undeclared value ending in whitespace
-(``tag_xtrail``), which row's value lands last depends on write order, so the
-total is not exact and callers fall back to the full walk.
+``tag_btrail`` and counted while the tag has no extras. With extras, save's last
+column is the last undeclared key of the tag's last row (write order) holding one,
+or the ``id`` it appends. ``xtrail`` keeps, per row holding undeclared keys, its
+last such key and what each of its undeclared values would add as the last column;
+the emit map puts that key last, and ``tag_trail`` sums its escapes per tag. Rows
+holding undeclared keys number at most ``max_fields`` per tag (each adds a column),
+so this is O(max_fields) per tag when extras change. Declared columns are counted
+with repeats (``_ndecl``): save writes a key once per row holding it, so a reloaded
+SCHEMA can declare ``xx xx``.
 
 The store marks changed hids in its dirty journal (``MemStore.mark_dirty``);
 :meth:`SessionBytes._sync` drains it, re-emits the dirty rows plus every edge
@@ -103,7 +108,8 @@ class SessionBytes:
         self.core: dict[str, int] = {}
         self.ctag: dict[str, str] = {}
         self.btrail: dict[str, int] = {}  # edge escape bytes of the last declared value
-        self.xtrail: dict[str, str] = {}  # hid -> tag: an undeclared value ends in whitespace
+        # hid -> (tag, last undeclared key, ((key, its edge escape bytes as the last column), ...))
+        self.xtrail: dict[str, tuple[str, str, tuple[tuple[str, int], ...]]] = {}
         # Per canonical tag.
         self.tag_n: Counter[str] = Counter()
         self.tag_core: Counter[str] = Counter()
@@ -111,9 +117,10 @@ class SessionBytes:
         self.extra_bytes: dict[str, Counter[str]] = {}  # key -> sum of escaped values (S)
         self.nick_bytes: Counter[str] = Counter()  # N_T for declared tags without id
         self.tag_btrail: Counter[str] = Counter()
-        self.tag_xtrail: Counter[str] = Counter()
+        self.tag_trail: dict[str, int] = {}  # escapes of the undeclared column ending the line
         self._no_id: frozenset[str] = frozenset()
         self._bases: dict[str, frozenset[str]] = {}
+        self._ndecl: dict[str, int] = {}  # declared column count, repeats included
         # Nick bookkeeping for the leftover-collision taint.
         self.id_count: Counter[str] = Counter()
         self.leftover: Counter[str] = Counter()
@@ -195,6 +202,7 @@ class SessionBytes:
         self.schema_sig = sig
         tags = ss.tag_map.tags
         self._bases = {tag: frozenset(td.fields) for tag, td in tags.items()}
+        self._ndecl = {tag: len(td.fields) for tag, td in tags.items()}
         self._no_id = frozenset(
             tag for tag, td in tags.items() if "id" not in td.fields and tag not in FIXED_TAGS
         )
@@ -231,6 +239,7 @@ class SessionBytes:
         self.schema_sig = sig
         tags = tag_map.tags
         self._bases = bases = {tag: frozenset(td.fields) for tag, td in tags.items()}
+        self._ndecl = {tag: len(td.fields) for tag, td in tags.items()}
         self._no_id = no_id = frozenset(
             tag for tag, td in tags.items() if "id" not in td.fields and tag not in FIXED_TAGS
         )
@@ -277,10 +286,9 @@ class SessionBytes:
             if fixed:
                 self.fixed_extra += 1
                 continue
-            if keys:
-                self._mark_xtrail(rid, canon, rec, keys)
             nick_bytes[canon] += enick
             if keys or has_id:
+                self._mark_xtrail(rid, canon, rec, base)
                 extra_rows.append(rid)
         for rid in extra_rows:  # rare: undeclared keys, same counts as _set_meta
             canon, keys, values, has_id, _fixed, _enick = undecl[rid]
@@ -458,8 +466,7 @@ class SessionBytes:
         self.nick_bytes[canon] += enick
         if not keys and not has_id:
             return
-        if keys:
-            self._mark_xtrail(hid, canon, rec, keys)
+        self._mark_xtrail(hid, canon, rec, base)
         refs = self.extras.setdefault(canon, {})
         sums = self.extra_bytes.setdefault(canon, Counter())
         for key, n in zip(keys, values, strict=True):
@@ -477,8 +484,7 @@ class SessionBytes:
         elif kind == _LEFT:
             self.leftover[nick] -= 1
         canon, keys, values, has_id, fixed, enick = self.undecl.pop(hid)
-        if self.xtrail.pop(hid, None) is not None:
-            self.tag_xtrail[canon] -= 1
+        self.xtrail.pop(hid, None)
         if fixed:
             self.fixed_extra -= 1
             return
@@ -522,7 +528,7 @@ class SessionBytes:
 
     def _set_btrail(self, hid: str, tag: str, values: list[str]) -> None:
         """Edge escape bytes the last declared value adds when it ends the line."""
-        nb = max(1, len(self._bases.get(tag, ("id",))))
+        nb = max(1, self._ndecl.get(tag, 1))
         if not values[nb - 1][-1:].isspace():
             return
         n = edge_escape_extra(values[:nb])[1]
@@ -530,11 +536,13 @@ class SessionBytes:
             self.btrail[hid] = n
             self.tag_btrail[tag] += n
 
-    def _mark_xtrail(self, hid: str, canon: str, rec: Record, keys) -> None:
-        # As the last of two columns: only the trailing escape counts.
-        if any(edge_escape_extra(["", rec.fields[k]])[1] for k in keys):
-            self.xtrail[hid] = canon
-            self.tag_xtrail[canon] += 1
+    def _mark_xtrail(self, hid: str, canon: str, rec: Record, base) -> None:
+        keys = [k for k in rec.fields if k not in base]
+        # As the last of two or more columns: only the trailing escape counts.
+        trails = tuple(
+            (k, n) for k in keys if k != "id" and (n := edge_escape_extra(["", rec.fields[k]])[1])
+        )
+        self.xtrail[hid] = (canon, keys[-1], trails)
 
     def _drop_line(self, hid: str) -> None:
         core = self.core.pop(hid, None)
@@ -556,15 +564,25 @@ class SessionBytes:
     def _refresh_emit_map(self, ss: SessionStore) -> TagMap:
         """Same TagDefs as ``snapshot._snapshot_emit_tag_map`` in O(#tags + extras).
 
-        Extras order may differ from first-seen; no byte count depends on it.
+        Extras order may differ from first-seen except at the end: the key save
+        writes last is last, since its value takes the trailing edge escape.
         """
         if self._emit_map is not None:
             return self._emit_map
         append_id = _snap()._append_id_column
-        extras = {
-            tag: [key for key, m in refs.items() for _ in range(m)]
-            for tag, refs in self.extras.items()
-        }
+        seq = ss.store._by_hid._seq
+        last: dict[str, tuple[int, str]] = {}
+        for hid, (tag, key, _trails) in self.xtrail.items():
+            at = seq.get(hid, -1)
+            if tag not in last or at > last[tag][0]:
+                last[tag] = (at, key)
+        extras: dict[str, list[str]] = {}
+        for tag, refs in self.extras.items():
+            keys = [key for key, m in refs.items() for _ in range(m)]
+            if tag in last:
+                keys.remove(last[tag][1])
+                keys.append(last[tag][1])
+            extras[tag] = keys
         fields_by_tag: dict[str, list[str]] = {}
         for tag, td in ss.tag_map.tags.items():
             fields_by_tag[tag] = append_id(tag, list(td.fields) + extras.get(tag, []))
@@ -580,6 +598,11 @@ class SessionBytes:
             else:
                 tags[tag] = TagDef(tag=tag, fields=fields, kind="node")
         self._emit_map = TagMap(tags=tags)
+        self.tag_trail = {}
+        for tag, _key, trails in self.xtrail.values():
+            n = sum(b for key, b in trails if key == tags[tag].fields[-1])
+            if n:
+                self.tag_trail[tag] = self.tag_trail.get(tag, 0) + n
         self._schema_bytes = sum(
             len(line.encode("utf-8")) for line in tag_map_to_lines(self._emit_map)
         )
@@ -597,10 +620,10 @@ class SessionBytes:
                 continue
             total += self.tag_core[tag] + n * (self._k(tag) - 1)
             td = self._emit_map.tags.get(tag)
-            if td is None or len(td.fields) == len(self._bases.get(tag, ("id",))):
+            if td is None or len(td.fields) == self._ndecl.get(tag, 1):
                 total += self.tag_btrail[tag]  # the last declared column ends the line
-            elif self.tag_xtrail[tag] and td.fields[-1] != "id":
-                return None  # an undeclared key ends the line; its row order is not kept
+            else:
+                total += self.tag_trail.get(tag, 0)  # an undeclared key or ``id`` ends it
             refs = self.extras.get(tag)
             if refs:
                 sums = self.extra_bytes[tag]
