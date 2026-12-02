@@ -75,7 +75,9 @@ def test_store_emptied_by_deletes_counts_as_empty():
 
 def test_copy_into_empty_store_matches_per_row_upsert():
     src = _populated()
-    rows = [Record.model_construct(tag=r.tag, fields=r.fields, hid=r.hid) for r in src._by_hid.values()]
+    rows = [
+        Record.model_construct(tag=r.tag, fields=r.fields, hid=r.hid) for r in src._by_hid.values()
+    ]
     dst = _store()
     dst.load_copied_rows(rows, src.id_high_water())
     assert [r.hid for r in dst.list_records()] == [r.hid for r in src.list_records()]
