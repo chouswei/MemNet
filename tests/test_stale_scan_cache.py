@@ -204,6 +204,13 @@ def _journalled_delete(store: MemStore):
     return store.end_order_journal()
 
 
+def _copy_into_emptied(store: MemStore):
+    """load_copied_rows needs an empty target: delete every row, then copy one in."""
+    for rec in list(store.list_records()):
+        store.delete(rec.hid)
+    store.load_copied_rows([_new("Q")], {"Z": 9})
+
+
 # MemStore methods that change graph state, each with a driver on a fresh store.
 _STORE_MUTATORS = {
     "mark_dirty": lambda s: s.mark_dirty(_node(s, "A").hid),
@@ -211,7 +218,7 @@ _STORE_MUTATORS = {
     "load_snapshot_rows": lambda s: s.load_snapshot_rows([_new("Q")], relations=None),
     "_upsert_each": lambda s: s._upsert_each([_new("Q")], None),
     "_bulk_index": lambda s: s._bulk_index([_new("Q")]),
-    "load_copied_rows": lambda s: s.load_copied_rows([_new("Q")], {"Z": 9}),
+    "load_copied_rows": _copy_into_emptied,
     "upsert": lambda s: s.upsert(_new("Q")),
     "add_row": lambda s: s.add_row(_new("Q")),
     "replace_row": lambda s: s.replace_row(_node(s, "A")),
@@ -243,6 +250,7 @@ _STORE_NON_MUTATORS = {
     "live_nicknames",
     "typed_edges",
     "id_high_water",
+    "_is_empty",
     "field_keys_by_tag",
     "field_key_counts",
     "verify_indexes",

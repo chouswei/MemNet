@@ -583,11 +583,37 @@ class MemStore:
         ``records`` are that store's rows in write order, hids kept. Its upserts already
         checked caps, resolved endpoints to hids and folded relations, so the check pass
         of ``load_snapshot_rows`` is skipped: nothing is re-resolved or rewritten.
-        The caller passes a new, empty store.
+        The target must be empty (``_is_empty``): bulk indexing overwrites per-tag key
+        counts and appends to the write order, so over live rows it would corrupt them.
+        A store whose rows were all deleted is empty; its id high-water marks and next
+        sequence number survive deletes by design, and the bulk pass only raises them.
+        Raises ``MemNetError("store_not_empty")`` with nothing changed otherwise.
         """
+        if not self._is_empty():
+            raise MemNetError(
+                "store_not_empty",
+                "load_copied_rows needs an empty store; copy builds a new one",
+            )
         self._bulk_index(records)
         self.raise_id_high_water(high_water)
         touch_write(len(records))
+
+    def _is_empty(self) -> bool:
+        """No rows and no row-derived index (high-water marks and next seq may remain)."""
+        by_hid = self._by_hid
+        return not (
+            dict.__len__(by_hid)
+            or self.write_order
+            or self._by_tag
+            or self._edges_by_src
+            or self._edges_by_dist
+            or by_hid._seq
+            or by_hid._ix
+            or by_hid._nick
+            or by_hid._adj
+            or by_hid._eix
+            or by_hid._tag_keys
+        )
 
     def _upsert_each(self, records: list[Record], relations: set[str] | None) -> bool:
         for rec in records:
