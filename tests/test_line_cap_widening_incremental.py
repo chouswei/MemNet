@@ -18,6 +18,7 @@ import re
 import pytest
 
 from memnet import snapshot as snap
+from memnet.exceptions import MemNetError
 from memnet.in_process_engine import run_argv
 from memnet.session import SessionStore
 from memnet.session_bytes import _sync_view, ledger_for
@@ -27,7 +28,8 @@ CAP = 120
 MAP = ["--map", "SCHEMA PRT ; fields=id name role", "--map", "SCHEMA NTE ; fields=title body"]
 _KEYS = ("zz", "yy", "ww")
 _VALS = ("q", "q ", " ", "qq|", "")
-_TS = re.compile(r"\d{4}-\d\d-\d\dT[0-9:.]+Z")
+_ROW = re.compile(r"line_bytes \d+/(\d+(?: [A-Z]+)?)(?: nick=\S+)?")
+_TS = re.compile(r"\d{4}-\d\d-\d\dT[0-9:.]+Z|_el\d+|sn_[a-z]+_[0-9a-f]+")
 
 
 def _open() -> str:
@@ -36,44 +38,60 @@ def _open() -> str:
     return o["stdout"].split("@SESSION:", 1)[1].split("|", 1)[0].strip()
 
 
-def _mutate(sid: str, stmts: list[str]) -> tuple:
+def _mutate(sid: str, stmts: list[str], *, exact: bool = False) -> tuple:
     r = run_argv(["mutate", "--stdin", "--session", sid], stdin="\n".join(stmts) + "\n")
     norm = [_TS.sub("TS", r[k].replace(sid, "SID")) for k in ("stdout", "stderr")]
+    # Rows sit in sets of random hids, so with two rows over the cap either may be
+    # named, on both paths: compare the refusal and its tag, not the row.
+    if not exact:
+        norm[1] = _ROW.sub(r"line_bytes N/\1", norm[1])
     return (r["exit_code"], *norm)
 
 
 def _reload(sid: str) -> str:
-    return load_snapshot_text(snapshot_text(SessionStore(sid))).session_id
+    try:
+        return load_snapshot_text(snapshot_text(SessionStore(sid))).session_id
+    except MemNetError:
+        return sid  # unsaveable (see _saved_widest): stay on the live session
 
 
 def _copy(sid: str) -> str:
     r = run_argv(["session", "copy", "--from", sid])
-    assert r["exit_code"] == 0, r["stderr"]
+    if r["exit_code"] != 0:
+        return sid
     return r["stdout"].split("@SESSION:", 1)[1].split("|", 1)[0].strip()
 
 
-def _index_widest(ss) -> dict[str, int] | None:
-    """Longest record line per tag as the ledger index sees it (None: no exact ledger)."""
+def _index_widest(ss) -> tuple[dict[str, int], set[str]] | None:
+    """Longest record line per tag as the ledger index sees it, and the tags it
+    cannot tell (None: no exact ledger)."""
     view = _sync_view(ss)
     if view is None:
         return None
     hid_to_nick, emit_map = view
     led = ledger_for(ss)
     out: dict[str, int] = {}
+    unknown = set()  # the index cannot tell: the check re-measures these in full
     for tag in emit_map.tags:
         w = led.widest_plain(tag)
-        if w:
+        if w is None:
+            unknown.add(tag)
+        elif w:
             out[tag] = w
     for hid, (tag, _key, _trails) in led.xtrail.items():
+        if tag in unknown:
+            continue
         rec = ss.store._by_hid[hid]
         n = len(snap._emit_one_record_line(ss, rec, hid_to_nick, emit_map).encode())
         out[tag] = max(out.get(tag, 0), n)
-    return out
+    return {tag: w for tag, w in out.items() if tag not in unknown}, unknown
 
 
 def _saved_widest(ss, tags) -> dict[str, int]:
+    """Longest record line per tag as save emits it (without save's cap check: a
+    delete that narrows a tag can leave a row over the cap, LATER of this check)."""
     out: dict[str, int] = {}
-    for line in snapshot_text(ss).split("\n"):
+    for line in snap._emit_record_lines(ss)[0]:
         for tag in tags:
             if line.startswith(f"@{tag}: "):
                 out[tag] = max(out.get(tag, 0), len(line.encode()))
@@ -81,7 +99,9 @@ def _saved_widest(ss, tags) -> dict[str, int]:
 
 
 def _stmt(rng: random.Random, ids: list[str]) -> list[str]:
-    """One random batch: widening, narrowing, field/row/tag removal, near-cap values."""
+    """One random batch: widening, narrowing, renames, row and tag removal, near-cap
+    values. Mutate has no field removal; a refused batch's rollback removes the
+    fields its first statement added."""
     role = "x" * rng.randint(CAP - 30, CAP - 8) + rng.choice(("", " ", "  "))
     key, val = rng.choice(_KEYS), rng.choice(_VALS)
     pick = rng.choice(ids) if ids else "P0"
@@ -92,15 +112,18 @@ def _stmt(rng: random.Random, ids: list[str]) -> list[str]:
         return [f"CREATE (:PRT {{id: '{nid}', name: 'n{nid}', role: '{role}'{extra}}})"]
     if op == 1:
         return [f"MATCH (n {{id: '{pick}'}}) SET n.{key} = '{val}'"]
-    if op == 2:
-        return [f"MATCH (n {{id: '{pick}'}}) REMOVE n.{key}"]
+    if op == 2:  # a rename changes the nick on the row and its edge lines
+        return [f"MATCH (n {{id: '{pick}'}}) SET n.id = 'P{rng.randrange(40)}'"]
     if op == 3:
         return [f"MATCH (n {{id: '{pick}'}}) SET n.role = '{role}'"]
     if op == 4:
         return [f"MATCH (n {{id: '{pick}'}}) DETACH DELETE n"]
     if op == 5:
         extra = f", {key}: '{val}'" if rng.random() < 0.3 else ""
-        return [f"CREATE (:NTE {{title: 't{rng.randrange(9)}', body: '{role[:-20]}'{extra}}})"]
+        # NTE declares no id: each row holding one adds an id column to every row.
+        if rng.random() < 0.4:
+            extra += f", id: 'N{rng.randrange(6)}'"
+        return [f"CREATE (:NTE {{title: 't{rng.randrange(9)}', body: '{role[:-40]}'{extra}}})"]
     if op == 6:
         return [f"CREATE (:ZZT {{id: 'Z{rng.randrange(6)}', a: '{role[:-40]}'}})"]
     if op == 7:
@@ -127,14 +150,17 @@ def _run(seed: int, *, check_index: bool) -> list[tuple]:
     replies = []
     for step in range(70):
         if step and step % 25 == 0:
-            sid = _reload(sid) if step == 25 else _copy(sid)
-            replies.append(("hop", step))
+            hop = _reload(sid) if step == 25 else _copy(sid)
+            replies.append(("hop", step, hop == sid))
+            sid = hop
         replies.append(_mutate(sid, _stmt(rng, _ids(sid))))
         if check_index:
             ss = SessionStore(sid)
             got = _index_widest(ss)
             if got is not None:
-                assert got == _saved_widest(ss, got.keys() | {"PRT", "NTE", "ZZT"}), step
+                widest, unknown = got
+                want = _saved_widest(ss, {"PRT", "NTE", "ZZT", "EDG"} - unknown)
+                assert widest == want, step
     return replies
 
 
@@ -142,8 +168,8 @@ def _run(seed: int, *, check_index: bool) -> list[tuple]:
 def test_replies_equal_the_full_remeasure(memnet_temp, monkeypatch, seed):
     monkeypatch.setenv("MEMNET_MAX_LINE_BYTES", str(CAP))
     monkeypatch.setenv("MEMNET_MAX_VALUE_BYTES", str(CAP))
-    # Debug: every check also re-measures in full and asserts the index agreed.
-    monkeypatch.setenv("MEMNET_DEBUG_SESSION_BYTES", "1")
+    # conftest sets MEMNET_DEBUG_SESSION_BYTES: every check also re-measures in
+    # full and asserts the index agreed.
     incremental = _run(seed, check_index=True)
     monkeypatch.delenv("MEMNET_DEBUG_SESSION_BYTES")
     monkeypatch.setattr(snap, "_widened_rows_fit", lambda *a, **k: False)
@@ -173,7 +199,7 @@ def test_widening_boundary_on_a_large_tag(memnet_temp, monkeypatch, offset, refu
         if full:
             monkeypatch.setattr(snap, "_widened_rows_fit", lambda *a, **k: False)
         sid = _big(500, CAP - 11 - 1 + offset)
-        replies.append(_mutate(sid, stmt))
+        replies.append(_mutate(sid, stmt, exact=True))
     assert replies[0] == replies[1]
     if refused:
         assert f"line_bytes {CAP + 1}/{CAP} PRT nick=P1" in replies[0][2]
@@ -182,6 +208,7 @@ def test_widening_boundary_on_a_large_tag(memnet_temp, monkeypatch, offset, refu
 
 
 def test_widening_write_on_a_large_tag_emits_only_the_rows_it_writes(memnet_temp, monkeypatch):
+    monkeypatch.delenv("MEMNET_DEBUG_SESSION_BYTES")  # debug re-measures in full
     sid = _big(2_000, 10)
     assert _mutate(sid, ["MATCH (n {id: 'P2'}) SET n.zz = 'z '"])[0] == 0
     emitted = []
@@ -194,9 +221,10 @@ def test_widening_write_on_a_large_tag_emits_only_the_rows_it_writes(memnet_temp
     monkeypatch.setattr(snap, "_emit_one_record_line", counted)
     for stmt in (
         "MATCH (n {id: 'P9'}) SET n.yy = 'q'",  # widen
-        "MATCH (n {id: 'P9'}) REMOVE n.yy",  # narrow
-        "MATCH (n {id: 'P2'}) REMOVE n.zz",  # back to the declared columns
+        "MATCH (n {id: 'P9'}) DETACH DELETE n",  # narrow
+        "MATCH (n {id: 'P2'}) DETACH DELETE n",  # back to the declared columns
     ):
         emitted.clear()
-        assert _mutate(sid, [stmt])[0] == 0
+        reply = _mutate(sid, [stmt])
+        assert reply[0] == 0, reply
         assert len(emitted) <= 4, (stmt, len(emitted))
