@@ -63,6 +63,10 @@ class RecordTable(dict):
         self.version = 0
         # Incremental stale counts (memnet.stale_index): every index/unindex notes its hid.
         self._stale = StaleIndex()
+        # Bumped before every change to the write state derived from these rows (the
+        # stale index above and the session byte ledger). Session copy clones both off
+        # the source lock and keeps the clones only if this has not moved since.
+        self.write_state_gen = 0
         self.update(*args, **kwargs)
 
     # --- index upkeep -------------------------------------------------------

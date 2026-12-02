@@ -9,7 +9,7 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from memnet.acl import SessionAcl, acl_from_dict, acl_to_dict
 from memnet.atomic_file import atomic_write_bytes
@@ -1211,15 +1211,44 @@ def load_snapshot_text(
     return loaded
 
 
+class _SourceWriteState(NamedTuple):
+    """The source's synced ledger and settled stale index at capture, or clones of them."""
+
+    store: MemStore
+    gen: int  # store._by_hid.write_state_gen at capture
+    ledger: SessionBytes | None
+    stale: StaleIndex | None
+
+    def clone(self) -> tuple[SessionBytes | None, StaleIndex | None] | None:
+        """Clones of both as they were at capture; None if either moved meanwhile.
+
+        Session copy runs this off the source lock, so a write may land meanwhile.
+        Every change to either one first bumps ``write_state_gen``, so an unchanged
+        value after the clones means neither moved under them.
+        """
+        try:
+            ledger = self.ledger.clone() if self.ledger is not None else None
+            stale = self.stale.copy() if self.stale is not None else None
+        except RuntimeError:  # a change resized a dict or set mid-copy
+            return None
+        if self.store._by_hid.write_state_gen != self.gen:
+            return None
+        if self.ledger is not None and self.ledger._store is not self.store:
+            return None
+        return ledger, stale
+
+
 def _capture_source(
-    source_id: str, caps: Caps, caller: str | None, agent: str | None
-) -> tuple[FrozenSessionView, SessionBytes | None, StaleIndex | None]:
+    source_id: str, caps: Caps, caller: str | None, agent: str | None, *, clone: bool = False
+) -> tuple[FrozenSessionView, _SourceWriteState]:
     """Freeze the copy source under its lock without touching it (MN-REQ-01.11).
 
     No TTL slide, no touch, no expire drop: a missing or overdue source is refused
     and left as it was. The caller needs pin_map on the source (same who-check).
-    Also returns, taken under the same lock, clones of the source's byte ledger
-    and stale index for the same rows, or None where the copy must build its own.
+    Also syncs the source's byte ledger and settles its stale index for the same
+    rows, under the same lock; the caller clones them after the lock is released,
+    or here under the lock with ``clone=True`` (then the returned state holds the
+    clones and nothing else can move them).
     """
     from memnet.acl import check_permission
     from memnet.registry import get_entry
@@ -1233,11 +1262,39 @@ def _capture_source(
             raise MemNetError("session_expired", "overdue", exit_code=2)
         check_permission(ss.acl, caller=caller, permission="pin_map", agent=agent)
         view = capture_view(ss)
-        return view, _clone_ledger(ss), ss.store._by_hid._stale.clone(ss.store._by_hid)
+        table = ss.store._by_hid
+        ledger = _synced_ledger(ss)
+        stale = table._stale if table._stale.settle(table) else None
+        state = _SourceWriteState(ss.store, table.write_state_gen, ledger, stale)
+        if clone:
+            clones = state.clone() or (None, None)
+            state = _SourceWriteState(ss.store, state.gen, *clones)
+        return view, state
 
 
-def _clone_ledger(ss: SessionStore) -> SessionBytes | None:
-    """The source ledger, synced as a write would, cloned; None if not valid.
+def _recapture_cloned(
+    source_id: str,
+    caps: Caps,
+    caller: str | None,
+    agent: str | None,
+    first: FrozenSessionView,
+) -> tuple[FrozenSessionView, SessionBytes | None, StaleIndex | None]:
+    """A change moved the source while the copy cloned its write state off the lock.
+
+    Capture again and clone under the lock (one more hold of the source lock),
+    so the copy still takes the source's write state instead of building it from
+    every row. A refusal now (the source closed, expired or its ACL changed)
+    keeps the first capture, and the copy builds its write state from its rows.
+    """
+    try:
+        view, state = _capture_source(source_id, caps, caller, agent, clone=True)
+    except MemNetError:
+        return first, None, None
+    return view, state.ledger, state.stale
+
+
+def _synced_ledger(ss: SessionStore) -> SessionBytes | None:
+    """The source ledger, synced as a write would; None if not valid.
 
     An unbuilt, invalid or tainted ledger, or one marked for a full rebuild, is
     not rebuilt here under the source lock: the copy seeds its own off-lock.
@@ -1251,7 +1308,7 @@ def _clone_ledger(ss: SessionStore) -> SessionBytes | None:
         ledger._sync(ss)
     except MemNetError:
         return None  # _sync invalidated it; the next write rebuilds and refuses
-    return ledger.clone() if ledger.valid else None
+    return ledger if ledger.valid else None
 
 
 def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
@@ -1315,14 +1372,20 @@ def copy_session(
 
     refuse_new_session()
     caps = caps or Caps()
-    view, ledger, stale = _capture_source(source_id, caps, caller, agent)
+    view, source_state = _capture_source(source_id, caps, caller, agent)
     purge_expired(caps, keep=source_id)
     claim_slot(caps, keep=frozenset({source_id}))
-    # Build, check and seed make the copy's heap; nothing there is garbage until
-    # the freeze below, which collects once (as capture and load already do).
+    # Clone, build, check and seed make the copy's heap; nothing there is garbage
+    # until the freeze below, which collects once (as capture and load already do).
     gc_was_on = gc.isenabled()
     gc.disable()
     try:
+        clones = source_state.clone()
+        del source_state
+        if clones is None:
+            view, ledger, stale = _recapture_cloned(source_id, caps, caller, agent, view)
+        else:
+            ledger, stale = clones
         entry = _entry_from_view(view, caps)
         built = FrozenSessionView(
             entry.store, entry.tag_map, caps, entry.meta, entry.acl, frozenset(entry.relations)

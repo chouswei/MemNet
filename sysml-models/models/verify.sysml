@@ -2747,7 +2747,9 @@ package MemNetVerification {
       ::test_cap_overrides_and_product_are_copied,
       ::test_copy_is_dirty_from_birth_under_persist_full,
       ::test_mcp_session_copy_tool,
-      ::test_gateway_checks_ownership_of_the_copy_source.
+      ::test_gateway_checks_ownership_of_the_copy_source;
+      tests/test_session_copy_one_instant.py (copies taken while writers
+      run hold the source at one write boundary, write state included).
     */
     attribute verificationId : String = "MN-VER-01-S06";
 
