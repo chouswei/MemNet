@@ -170,9 +170,7 @@ def test_a_change_landing_while_the_copy_clones_sends_it_back_under_the_lock(
     _assert_copy_state_is_fresh(cp)
 
 
-def test_a_source_closed_while_the_copy_clones_leaves_the_first_capture(
-    memnet_temp, monkeypatch
-):
+def test_a_source_closed_while_the_copy_clones_leaves_the_first_capture(memnet_temp, monkeypatch):
     """A write moves the source during the clone and the source is then closed, so
     the second capture is refused: the copy keeps the first capture and builds
     its own write state from its rows."""
