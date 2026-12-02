@@ -32,7 +32,7 @@ Do not teach Layer or Tier A. Version 1.0 is the claim of 0.5 to 0.8 and is not 
 |-----|------|
 | [`SHAPE.md`](SHAPE.md) | Product shape from the problem (0.8 teach) |
 | [`cap-contract.md`](cap-contract.md) | Hard caps a product gate can hit: refuse vs clip, wire output, integrator checklist; admin usage report pointer (MN-REQ-06.11) |
-| [`ROADMAP.md`](ROADMAP.md) | **SemVer SSOT**: locked `a.b.c`; package 0.21.1; extras 0.10–0.19 unchanged |
+| [`ROADMAP.md`](ROADMAP.md) | **SemVer SSOT**: locked `a.b.c`; package 0.21.2; extras 0.10–0.19 unchanged |
 | [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md) | Accepted: GQL wire; **no Layer** |
 
 ## Wire format
