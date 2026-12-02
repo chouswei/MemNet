@@ -5,7 +5,7 @@ boundary, and the copy's byte ledger and stale index are those of the copy's own
 rows (equal to a fresh seed and a fresh build of the copy), even when writes land
 on the source while the copy runs. The source lock is not held while the ledger
 and stale index are cloned: a write can complete in that window, and the copy then
-does not take its effect.
+captures the source again with the clones taken under the lock.
 
 Each write is one mutate of two lines: a node ``W<t>_<k>`` and an edge
 ``X<t>_<k>`` from it to the writer's previous node. A copy taken between the two
@@ -119,43 +119,77 @@ def _row_edit_and_read_in_window(src) -> None:
     stale_counts(src)
 
 
-@pytest.mark.parametrize(
-    "window", [_mutate_in_window, _mutate_and_read_in_window, _row_edit_and_read_in_window]
-)
-def test_a_change_landing_while_the_copy_clones_is_not_in_the_copy(
-    memnet_temp, monkeypatch, window
-):
-    """A change completes on the source while the copy clones its ledger; the copy
-    still holds the source as captured, with write state of its own rows."""
-    src = _source(n=_N)
-    _write(src.session_id, 0, 0)
-    stale_counts(src)
-    landed = threading.Event()
-    in_clone: list[bool] = []
+def _clone_with(monkeypatch, src, window) -> list[bool]:
+    """On the copy's first clone of the source ledger, run ``window`` in another
+    thread and wait for it. Returns whether it finished before the clone went on."""
+    landed: list[bool] = []
     clone = SessionBytes.clone
 
     def change_then_clone(self):
-        if self is ledger_for(src) and not landed.is_set():
-
-            def change() -> None:
-                window(src)
-                landed.set()
-
-            th = threading.Thread(target=change)
+        if self is ledger_for(src) and not landed:
+            th = threading.Thread(target=window, args=(src,))
             th.start()
             # The source lock must be free here, so the change completes.
             th.join(timeout=5)
-            in_clone.append(landed.is_set())
+            landed.append(not th.is_alive())
         return clone(self)
 
     monkeypatch.setattr(SessionBytes, "clone", change_then_clone)
+    return landed
+
+
+def _spy_builds(monkeypatch) -> list[str]:
+    """Record a ledger seed or a stale index full build (the O(rows) work)."""
+    built: list[str] = []
+    monkeypatch.setattr(SessionBytes, "seed", lambda self, ss: built.append("ledger"))
+    monkeypatch.setattr(StaleIndex, "_build", lambda self, table: built.append("stale"))
+    return built
+
+
+@pytest.mark.parametrize(
+    "window", [_mutate_in_window, _mutate_and_read_in_window, _row_edit_and_read_in_window]
+)
+def test_a_change_landing_while_the_copy_clones_sends_it_back_under_the_lock(
+    memnet_temp, monkeypatch, window
+):
+    """A change completes on the source while the copy clones its ledger. The copy
+    drops those clones and captures again, cloning under the lock: it holds the
+    source after the change, with the source's write state and no rebuild."""
+    src = _source(n=_N)
+    _write(src.session_id, 0, 0)
+    stale_counts(src)
     before = _written(src)
+    landed = _clone_with(monkeypatch, src, window)
+    built = _spy_builds(monkeypatch)
     cp = _copy(src)
-    monkeypatch.setattr(SessionBytes, "clone", clone)
-    assert in_clone == [True], "the change waited for the copy to release the source lock"
-    assert landed.wait(timeout=30)
+    monkeypatch.undo()
+    assert landed == [True], "the change waited for the copy to release the source lock"
     assert _written(src) != before, "the change reached the source"
-    assert _written(cp) == before, "the copy is the source as captured"
+    assert _written(cp) == _written(src), "the copy is the source after the change"
+    assert built == [], "the second capture cloned the source write state"
+    _assert_copy_state_is_fresh(cp)
+
+
+def test_a_source_closed_while_the_copy_clones_leaves_the_first_capture(
+    memnet_temp, monkeypatch
+):
+    """A write moves the source during the clone and the source is then closed, so
+    the second capture is refused: the copy keeps the first capture and builds
+    its own write state from its rows."""
+    src = _source(n=_N)
+    _write(src.session_id, 0, 0)
+    stale_counts(src)
+    before = _written(src)
+
+    def write_then_close(ss) -> None:
+        _write(ss.session_id, 0, 1)
+        remove_entry(ss.session_id)
+
+    landed = _clone_with(monkeypatch, src, write_then_close)
+    cp = _copy(src)
+    monkeypatch.undo()
+    assert landed == [True]
+    assert _written(cp) == before, "the copy is the source as first captured"
     _assert_copy_state_is_fresh(cp)
 
 
@@ -163,9 +197,7 @@ def test_a_copy_of_an_idle_source_keeps_the_clones(memnet_temp, monkeypatch):
     """No change since the capture: the copy neither seeds a ledger nor builds a
     stale index of its own (the O(rows) work the clones replace)."""
     src = _source(n=_N)
-    built: list[str] = []
-    monkeypatch.setattr(SessionBytes, "seed", lambda self, ss: built.append("ledger"))
-    monkeypatch.setattr(StaleIndex, "_build", lambda self, table: built.append("stale"))
+    built = _spy_builds(monkeypatch)
     cp = _copy(src)
     monkeypatch.undo()
     assert built == []
