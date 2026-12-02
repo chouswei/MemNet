@@ -14,17 +14,23 @@ lines would hold one without the other.
 
 from __future__ import annotations
 
+import sys
 import threading
+import time
+
+import pytest
 
 from memnet.housekeep import stale_counts
 from memnet.in_process_engine import run_argv
 from memnet.registry import remove_entry
 from memnet.session_bytes import SessionBytes, ledger_for
+from memnet.stale_index import StaleIndex
 from test_session_copy_write_state import _assert_copy_state_is_fresh, _copy, _source
 
 _WRITERS = 2
-_COPIES = 12
+_COPIES = 32
 _N = 3_000
+_MAX_WRITES = 250  # per writer: the source stays under the 5,000-row cap
 
 
 def _write(sid: str, t: int, k: int) -> None:
@@ -57,16 +63,20 @@ def _assert_at_one_write_boundary(cp) -> None:
 
 def test_copies_while_writers_run_hold_the_source_at_one_write_boundary(memnet_temp):
     src = _source(n=_N)
+    # Switch threads often, so writes land inside each copy's off-lock clone.
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-4)
     stop = threading.Event()
     errors: list[BaseException] = []
     done = [0] * _WRITERS
 
     def writer(t: int) -> None:
         try:
-            while not stop.is_set():
+            while not stop.is_set() and done[t] < _MAX_WRITES:
                 _write(src.session_id, t, done[t])
                 done[t] += 1
                 stale_counts(src)  # a read settles the source stale index between writes
+                time.sleep(0.005)  # pace: spread the writes over all the copies
         except BaseException as exc:  # noqa: BLE001 — re-raised in the test thread
             errors.append(exc)
 
@@ -85,12 +95,37 @@ def test_copies_while_writers_run_hold_the_source_at_one_write_boundary(memnet_t
         stop.set()
         for th in threads:
             th.join(timeout=60)
+        sys.setswitchinterval(interval)
     assert not errors, errors
     assert sum(done) > 0, "the writers wrote while the copies ran"
 
 
-def test_a_write_landing_while_the_copy_clones_is_not_in_the_copy(memnet_temp, monkeypatch):
-    """A write completes on the source while the copy clones its ledger; the copy
+def _mutate_in_window(src) -> None:
+    _write(src.session_id, 0, 1)
+
+
+def _mutate_and_read_in_window(src) -> None:
+    _write(src.session_id, 0, 1)
+    stale_counts(src)  # a read settles the source stale index past the capture
+
+
+def _row_edit_and_read_in_window(src) -> None:
+    """Rows change and a read settles the stale index; the ledger syncs only on the
+    next write."""
+    with src.lock(exclusive=True):
+        src.store.delete(
+            next(h for h, r in src.store._by_hid.items() if r.fields.get("id") == "W0_0")
+        )
+    stale_counts(src)
+
+
+@pytest.mark.parametrize(
+    "window", [_mutate_in_window, _mutate_and_read_in_window, _row_edit_and_read_in_window]
+)
+def test_a_change_landing_while_the_copy_clones_is_not_in_the_copy(
+    memnet_temp, monkeypatch, window
+):
+    """A change completes on the source while the copy clones its ledger; the copy
     still holds the source as captured, with write state of its own rows."""
     src = _source(n=_N)
     _write(src.session_id, 0, 0)
@@ -99,26 +134,39 @@ def test_a_write_landing_while_the_copy_clones_is_not_in_the_copy(memnet_temp, m
     in_clone: list[bool] = []
     clone = SessionBytes.clone
 
-    def write_then_clone(self):
+    def change_then_clone(self):
         if self is ledger_for(src) and not landed.is_set():
 
-            def write() -> None:
-                _write(src.session_id, 0, 1)
-                stale_counts(src)  # settle the source stale index past the capture
+            def change() -> None:
+                window(src)
                 landed.set()
 
-            th = threading.Thread(target=write)
+            th = threading.Thread(target=change)
             th.start()
-            # The source lock must be free here, so the write completes.
+            # The source lock must be free here, so the change completes.
             th.join(timeout=5)
             in_clone.append(landed.is_set())
         return clone(self)
 
-    monkeypatch.setattr(SessionBytes, "clone", write_then_clone)
+    monkeypatch.setattr(SessionBytes, "clone", change_then_clone)
+    before = _written(src)
     cp = _copy(src)
     monkeypatch.setattr(SessionBytes, "clone", clone)
-    assert in_clone == [True], "the write waited for the copy to release the source lock"
+    assert in_clone == [True], "the change waited for the copy to release the source lock"
     assert landed.wait(timeout=30)
-    assert _written(src)[0] == ({0, 1}, {0, 1})
-    assert _written(cp)[0] == ({0}, {0}), "the copy is the source as captured"
+    assert _written(src) != before, "the change reached the source"
+    assert _written(cp) == before, "the copy is the source as captured"
+    _assert_copy_state_is_fresh(cp)
+
+
+def test_a_copy_of_an_idle_source_keeps_the_clones(memnet_temp, monkeypatch):
+    """No change since the capture: the copy neither seeds a ledger nor builds a
+    stale index of its own (the O(rows) work the clones replace)."""
+    src = _source(n=_N)
+    built: list[str] = []
+    monkeypatch.setattr(SessionBytes, "seed", lambda self, ss: built.append("ledger"))
+    monkeypatch.setattr(StaleIndex, "_build", lambda self, table: built.append("stale"))
+    cp = _copy(src)
+    monkeypatch.undo()
+    assert built == []
     _assert_copy_state_is_fresh(cp)
