@@ -41,6 +41,14 @@ and falls back to a full rebuild when the journal says so, the schema changed,
 or the row count disagrees. Lines are emitted by ``snapshot._emit_one_record_line``
 so relation folding, endpoint nick substitution and id-less edges match save.
 
+For the widening line-cap check the ledger also keeps a width index of the
+"plain" rows (no undeclared key, no fixed-tag extra): such a row's line is
+``core + enick + (k_T - 1)`` plus its ``btrail`` while the last declared column
+ends the line, so per tag one Counter of ``core + enick`` and one of
+``core + enick + btrail`` give the longest plain line for any column count in
+O(distinct widths). Rows holding undeclared keys number at most ``max_fields``
+per tag; the check emits those.
+
 ``snapshot`` is imported lazily: snapshot -> session -> registry -> here.
 """
 
@@ -118,6 +126,11 @@ class SessionBytes:
         self.nick_bytes: Counter[str] = Counter()  # N_T for declared tags without id
         self.tag_btrail: Counter[str] = Counter()
         self.tag_trail: dict[str, int] = {}  # escapes of the undeclared column ending the line
+        # Width index of plain rows: hid -> (core + enick, btrail); per tag, how
+        # many rows have each width without and with the btrail (widest_plain).
+        self.plain_w: dict[str, tuple[int, int]] = {}
+        self.tag_widths: dict[str, Counter[int]] = {}
+        self.tag_widths_bt: dict[str, Counter[int]] = {}
         self._no_id: frozenset[str] = frozenset()
         self._bases: dict[str, frozenset[str]] = {}
         self._ndecl: dict[str, int] = {}  # declared column count, repeats included
@@ -145,6 +158,8 @@ class SessionBytes:
                 setattr(new, name, copy.copy(value))
         new.extras = {tag: dict(refs) for tag, refs in self.extras.items()}
         new.extra_bytes = {tag: Counter(sums) for tag, sums in self.extra_bytes.items()}
+        new.tag_widths = {tag: Counter(w) for tag, w in self.tag_widths.items()}
+        new.tag_widths_bt = {tag: Counter(w) for tag, w in self.tag_widths_bt.items()}
         if self._emit_map is not None:
             new._emit_map = self._emit_map.model_copy(deep=True)
         return new
@@ -375,6 +390,7 @@ class SessionBytes:
             tag_n[tag] += 1
             tag_core[tag] += core
             self._set_btrail(rid, tag, values)
+            self._index_width(rid, tag, core)
 
     def _seed_values_unmapped(self, rec: Record, nick: str, tag: str) -> list[str]:
         """Line values of a row whose tag has no emit row (``emit_record``'s fallback)."""
@@ -525,6 +541,7 @@ class SessionBytes:
         self.tag_n[tag] += 1
         self.tag_core[tag] += core
         self._set_btrail(hid, tag, values)
+        self._index_width(hid, tag, core)
 
     def _set_btrail(self, hid: str, tag: str, values: list[str]) -> None:
         """Edge escape bytes the last declared value adds when it ends the line."""
@@ -535,6 +552,16 @@ class SessionBytes:
         if n:
             self.btrail[hid] = n
             self.tag_btrail[tag] += n
+
+    def _index_width(self, hid: str, tag: str, core: int) -> None:
+        _canon, keys, _values, has_id, fixed, enick = self.undecl[hid]
+        if keys or has_id or fixed:
+            return  # widest_plain's caller emits these rows
+        w = core + enick
+        bt = self.btrail.get(hid, 0)
+        self.plain_w[hid] = (w, bt)
+        self.tag_widths.setdefault(tag, Counter())[w] += 1
+        self.tag_widths_bt.setdefault(tag, Counter())[w + bt] += 1
 
     def _mark_xtrail(self, hid: str, canon: str, rec: Record, base) -> None:
         keys = [k for k in rec.fields if k not in base]
@@ -554,6 +581,11 @@ class SessionBytes:
         n = self.btrail.pop(hid, 0)
         if n:
             self.tag_btrail[tag] -= n
+        plain = self.plain_w.pop(hid, None)
+        if plain is not None:
+            w, bt = plain
+            _uncount(self.tag_widths, tag, w)
+            _uncount(self.tag_widths_bt, tag, w + bt)
 
     # --- per-tag state -----------------------------------------------------
 
@@ -608,6 +640,22 @@ class SessionBytes:
         )
         return self._emit_map
 
+    def widest_plain(self, tag: str) -> int | None:
+        """Longest record line among ``tag``'s plain rows under the current emit map.
+
+        0 when the tag has no plain row; None when the index cannot tell (a no-id
+        tag whose nick fills two or more ``id`` columns). Call after a sync that
+        left the ledger exact (:func:`_sync_view` not None).
+        """
+        refs = self.extras.get(tag) or {}
+        if tag in self._no_id and refs.get("id", 0) > 1:
+            return None
+        k = self._k(tag)
+        td = self._emit_map.tags.get(tag)
+        last_declared = td is None or len(td.fields) == self._ndecl.get(tag, 1)
+        widths = (self.tag_widths_bt if last_declared else self.tag_widths).get(tag)
+        return max(widths) + k - 1 if widths else 0
+
     def _total(self, ss: SessionStore) -> int | None:
         if not self.valid or self._tainted or self.fixed_extra or self._emit_map is None:
             return None
@@ -631,6 +679,15 @@ class SessionBytes:
             if self.nick_bytes[tag]:
                 total += ((refs or {}).get("id") or 1) * self.nick_bytes[tag]
         return total
+
+
+def _uncount(index: dict[str, Counter[int]], tag: str, w: int) -> None:
+    widths = index[tag]
+    widths[w] -= 1
+    if not widths[w]:
+        del widths[w]
+        if not widths:
+            del index[tag]
 
 
 def _snap():

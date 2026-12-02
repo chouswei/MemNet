@@ -373,33 +373,77 @@ def refuse_mutate_line_cap(ss: SessionStore, hids: set[str], *, budget: bool = T
         if n > cap:
             raise MemNetError("limit_exceeded", f"line_bytes|{n}/{cap}")
     # An undeclared key adds a column to every row of its tag (an empty one still
-    # costs a separator), so re-measure every row of a tag whose emitted columns
-    # changed since the last accepted check. Callers roll a refused write back,
-    # so the widths are kept only when the check passes.
+    # costs a separator), so every row of a tag whose emitted columns changed since
+    # the last accepted check must fit. The ledger's width index answers that; the
+    # full re-measure runs when it cannot, and names the row on a refusal. Callers
+    # roll a refused write back, so the widths are kept only when the check passes.
     ledger = ledger_for(ss)
     widths = {tag: _width_sig(td.fields) for tag, td in emit_map.tags.items()}
     prior = ledger.checked_widths
     changed = {t for t, sig in widths.items() if prior is None or prior.get(t) != sig}
     if changed:
-        for raw, bucket in store._by_tag.items():
-            tag = _canonical_tag(ss, raw)
-            if tag not in changed:
-                continue
-            for hid in bucket:
-                rec = store._by_hid.get(hid)
-                if rec is None or hid in check:
-                    continue
-                line = _emit_one_record_line(ss, rec, hid_to_nick, emit_map)
-                n = len(line.encode("utf-8"))
-                if n > cap:
-                    raise MemNetError(
-                        "limit_exceeded", f"line_bytes|{n}/{cap} {tag} nick={hid_to_nick[hid]}"
-                    )
+        fit = view is not None and _widened_rows_fit(ss, ledger, changed, check, cap)
+        if not fit:
+            _refuse_widened_rows(ss, changed, check, hid_to_nick, emit_map, cap)
+        elif _debug():
+            try:
+                _refuse_widened_rows(ss, changed, check, hid_to_nick, emit_map, cap)
+            except MemNetError as exc:
+                raise AssertionError(f"widening index drift: {exc.message}") from exc
     if budget:
         check_budget(ss, total, hid_to_nick, emit_map)
     elif view is not None and _debug():
         assert_consistent(ss)
     ledger.checked_widths = widths
+
+
+def _widened_rows_fit(
+    ss: SessionStore, ledger, changed: set[str], check: set[str], cap: int
+) -> bool:
+    """True when every row of the ``changed`` tags fits ``cap``, from the ledger.
+
+    Plain rows come from the ledger's width index; rows holding undeclared keys
+    (at most ``max_fields`` per tag) are emitted. False when a row may not fit or
+    the index cannot tell: the caller then runs :func:`_refuse_widened_rows`.
+    Rows in ``check`` were measured already.
+    """
+    for tag in changed:
+        widest = ledger.widest_plain(tag)
+        if widest is None or widest > cap:
+            return False
+    store = ss.store
+    for hid, (tag, _key, _trails) in ledger.xtrail.items():
+        if tag in changed and hid not in check:
+            line = _emit_one_record_line(ss, store._by_hid[hid], ledger.nick, ledger._emit_map)
+            if len(line.encode("utf-8")) > cap:
+                return False
+    return True
+
+
+def _refuse_widened_rows(
+    ss: SessionStore,
+    changed: set[str],
+    check: set[str],
+    hid_to_nick: dict[str, str],
+    emit_map: TagMap,
+    cap: int,
+) -> None:
+    """The full re-measure: emit every row of the ``changed`` tags but ``check``."""
+    store = ss.store
+    for raw, bucket in store._by_tag.items():
+        tag = _canonical_tag(ss, raw)
+        if tag not in changed:
+            continue
+        for hid in bucket:
+            rec = store._by_hid.get(hid)
+            if rec is None or hid in check:
+                continue
+            line = _emit_one_record_line(ss, rec, hid_to_nick, emit_map)
+            n = len(line.encode("utf-8"))
+            if n > cap:
+                raise MemNetError(
+                    "limit_exceeded", f"line_bytes|{n}/{cap} {tag} nick={hid_to_nick[hid]}"
+                )
 
 
 def _width_sig(fields: list[str]) -> tuple:
