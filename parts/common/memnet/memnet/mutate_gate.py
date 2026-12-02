@@ -793,7 +793,12 @@ class MutateGate:
                 touched_lines.update(ep_changes)
             # SET / MERGE / absorb / rename merge into stored rows: re-check PROXY shape.
             proxy.check_stored(self.ss.store, touched_lines)
-            self._refuse_over_line_cap(touched_lines)
+            # A delete can narrow a tag's emitted columns (the last undeclared column
+            # goes), so its rows are checked too, after the delete is applied. A
+            # batch that only deletes never meets the byte budget (MN-REQ-14.11).
+            self._refuse_over_line_cap(
+                touched_lines | {r.hid for r in deleted_backup}, budget=bool(touched_lines)
+            )
             self.ss.mark_written()
         except MemNetError as refusal:
             self._roll_back(refusal, added, deleted_backup, replaced, replaced_ids)
@@ -860,10 +865,10 @@ class MutateGate:
 
         refuse_mutate_field_cap(self.ss)
 
-    def _refuse_over_line_cap(self, hids: set[str]) -> None:
+    def _refuse_over_line_cap(self, hids: set[str], *, budget: bool = True) -> None:
         from memnet.snapshot import refuse_mutate_line_cap
 
-        refuse_mutate_line_cap(self.ss, hids)
+        refuse_mutate_line_cap(self.ss, hids, budget=budget)
 
     def _item_to_record(self, it: NodeRec | EdgeRec) -> Record:
         if isinstance(it, EdgeRec):

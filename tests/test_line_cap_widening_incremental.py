@@ -88,8 +88,7 @@ def _index_widest(ss) -> tuple[dict[str, int], set[str]] | None:
 
 
 def _saved_widest(ss, tags) -> dict[str, int]:
-    """Longest record line per tag as save emits it (without save's cap check: a
-    delete that narrows a tag can leave a row over the cap, LATER of this check)."""
+    """Longest record line per tag as save emits it (without save's cap check)."""
     out: dict[str, int] = {}
     for line in snap._emit_record_lines(ss)[0]:
         for tag in tags:
