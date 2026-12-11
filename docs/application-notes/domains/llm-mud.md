@@ -46,23 +46,25 @@ Sessions expire after 60 minutes by default. For a long game open with `ttl=<min
 
 ## 3. Shapes
 
-Lines without `CREATE` / `MATCH` are `pin_map` display patterns. Write nodes as `CREATE (:ROM {...})`. Write edges as in section 4.
+Lines without `CREATE` / `MATCH` are real `pin_map` output (trimmed, run on 0.21.2). `pin_map` omits the nickname `id` and edge ids and edge properties such as `note`, so match nodes on the observable properties shown. Write nodes as `CREATE (:ROM {...})`. Write edges as in section 4.
 
 ```cypher
-(:ROM {id:'ROM04', key:'hall_of_doors', zone:'underground', flags:'lit'})
-(:ROM {id:'ROM04'})-[:exit {id:'E40', note:'west'}]->(:ROM {id:'ROM03'})
-(:ROM {id:'ROM04'})-[:exit {id:'E41', note:'east'}]->(:ROM {id:'ROM05'})
-(:ROM {id:'ROM04'})-[:contains {id:'E42'}]->(:OBJ {id:'OBJ01'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:exit]->(:ROM {key: 'long_hall', zone: 'underground', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:exit]->(:ROM {key: 'garden', zone: 'surface', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:contains]->(:OBJ {name: 'drink_me', kind: 'bottle', code: 'shrink'})
 ```
 
 Domain rules, stored as `CST` nodes with `role:'rule'`:
 
 ```cypher
-(:CST {id:'LAW_ATOM01', role:'rule', name:'no_sentences', law:'$break_to_nodes_edges$'})
-(:CST {id:'LAW_MUD01', role:'rule', name:'cue_room', law:'$cue_rom_or_plr$'})
-(:CST {id:'LAW_MUD02', role:'rule', name:'no_prose', law:'$client_generates_descriptions$'})
-(:CST {id:'LAW_MUD03', role:'rule', name:'validate_exit', law:'$exit_edge_must_exist$'})
+(:CST {role: 'rule', name: 'no_sentences', law: '$break_to_nodes_edges$'})
+(:CST {role: 'rule', name: 'cue_room', law: '$cue_rom_or_plr$'})
+(:CST {role: 'rule', name: 'no_prose', law: '$client_generates_descriptions$'})
+(:CST {role: 'rule', name: 'validate_exit', law: '$exit_edge_must_exist$'})
 ```
+
+Reading all four rules with `role=rule` starts the reply with `## CueConflict |Q|=4`; the rows are still returned.
 
 ## 4. Wonderland seed (abbreviated)
 

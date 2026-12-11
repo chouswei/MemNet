@@ -66,7 +66,15 @@ Call `pin_map` only when the turn needs memory.
 
 Relation = bare node ids plus a relationship type. Do not invent ports on `MOD` / `SYM` to force `:bind`.
 
-`pin_map` shows rows like `(:SYM {id:'SYM_x', name:'session_load', …})`. That is output, **not** `mutate` input. Write with:
+Real `pin_map` output for the `SYM` rows written below (trimmed, run on 0.21.2). `pin_map` omits the nickname `id`, so match on the observable properties shown:
+
+```cypher
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/common/memnet/memnet/cli.py', status: 'active'})
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/memnet-mcp/software/memnet_mcp/server.py', line: 304, signature: 'async def session_load(...)', status: 'active'})
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/memnet-mcp/software/memnet_mcp/server.py', line: 304, signature: 'async def session_load(...)', status: 'active'})-[:implements]->(:SYM {name: 'session_load', kind: 'fn', path: 'parts/common/memnet/memnet/cli.py', status: 'active'})
+```
+
+Write with:
 
 ```cypher
 CREATE (:TSK {id:'TSK_mcp_session_load', goal:'Expose session_load on memnet-mcp', status:'in_progress'})

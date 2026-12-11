@@ -44,32 +44,32 @@ CREATE (:ART {id:'ART_rto_um', title:'R&S RTO User Manual', source:'1332_9725_01
 
 ## 5. Procedure links
 
-Snippets here without `CREATE` / `MATCH` are `pin_map` display patterns. To write an edge, send `MATCH (a:CMD {id:'CMD_cls'}), (b:CMD {id:'CMD_idn'}) CREATE (a)-[:precedes {id:'E_h1'}]->(b)`.
+Snippets here without `CREATE` / `MATCH` are real `pin_map` output (trimmed, run on 0.21.2). `pin_map` omits the nickname `id` and edge ids, so match nodes on the observable properties shown (`scpi`, `role`, `code`). To write an edge, send `MATCH (a:CMD {id:'CMD_cls'}), (b:CMD {id:'CMD_idn'}) CREATE (a)-[:precedes {id:'E_h1'}]->(b)`.
 
 Hello / connect:
 
 ```cypher
-(:CMD {id:'CMD_cls'})-[:precedes {id:'E_h1'}]->(:CMD {id:'CMD_idn'})
-(:CMD {id:'CMD_idn'})-[:precedes {id:'E_h2'}]->(:CMD {id:'CMD_rst'})
-(:CMD {id:'CMD_rst'})-[:precedes {id:'E_h3'}]->(:CMD {id:'CMD_opc'})
-(:CMD {id:'CMD_opc'})-[:precedes {id:'E_h4'}]->(:CMD {id:'CMD_err'})
+(:CMD {scpi: '*CLS', role: 'set'})-[:precedes]->(:CMD {scpi: '*IDN?', role: 'query'})
+(:CMD {scpi: '*IDN?', role: 'query'})-[:precedes]->(:CMD {scpi: '*RST', role: 'set'})
+(:CMD {scpi: '*RST', role: 'set'})-[:precedes]->(:CMD {scpi: '*OPC?', role: 'query'})
+(:CMD {scpi: '*OPC?', role: 'query'})-[:precedes]->(:CMD {scpi: 'SYST:ERR?', role: 'query'})
 ```
 
 Setup (channel, timebase, trigger):
 
 ```cypher
-(:CMD {id:'CMD_chan_scal'})-[:precedes {id:'E_s1'}]->(:CMD {id:'CMD_tbase_scal'})
-(:CMD {id:'CMD_tbase_scal'})-[:precedes {id:'E_s2'}]->(:CMD {id:'CMD_trig_sour'})
-(:CMD {id:'CMD_trig_sour'})-[:precedes {id:'E_s3'}]->(:CMD {id:'CMD_trig_mode'})
-(:CMD {id:'CMD_trig_mode'})-[:precedes {id:'E_s4'}]->(:CMD {id:'CMD_trig_lev'})
-(:CLM {id:'CLM_setup_seq'})-[:requires {id:'E_req'}]->(:CLM {id:'CLM_hello_seq'})
+(:CMD {scpi: 'CHAN1:SCAL', role: 'set'})-[:precedes]->(:CMD {scpi: 'TIM:SCAL', role: 'set'})
+(:CMD {scpi: 'TIM:SCAL', role: 'set'})-[:precedes]->(:CMD {scpi: 'TRIG1:SOUR', role: 'set'})
+(:CMD {scpi: 'TRIG1:SOUR', role: 'set'})-[:precedes]->(:CMD {scpi: 'TRIG1:MODE', role: 'set'})
+(:CMD {scpi: 'TRIG1:MODE', role: 'set'})-[:precedes]->(:CMD {scpi: 'TRIG1:LEV1', role: 'set'})
+(:CLM {type: 'constraint', code: 'setup_seq'})-[:requires]->(:CLM {type: 'constraint', code: 'hello_seq'})
 ```
 
 Measure:
 
 ```cypher
-(:CMD {id:'CMD_meas_enab'})-[:precedes {id:'E_m1'}]->(:CMD {id:'CMD_meas_res'})
-(:CLM {id:'CLM_meas_seq'})-[:requires {id:'E_m2'}]->(:CLM {id:'CLM_capture_seq'})
+(:CMD {scpi: 'MEAS1:ENAB', role: 'set'})-[:precedes]->(:CMD {scpi: 'MEAS1:RES?', role: 'query'})
+(:CLM {type: 'constraint', code: 'meas_seq'})-[:requires]->(:CLM {type: 'constraint', code: 'capture_seq'})
 ```
 
 ## 6. Agent turn

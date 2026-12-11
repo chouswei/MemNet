@@ -59,21 +59,20 @@ CREATE (:CST {id:'LAW_short', role:'rule', name:'short_term', law:'$session_scop
 
 ## 4. Ingest shapes
 
-Lines without `CREATE` / `MATCH` are `pin_map` display patterns. Write nodes as `CREATE (:KYWD {...})`. Write edges as `MATCH (a:ENT {id:'…'}), (b:KYWD {id:'…'}) CREATE (a)-[:supports {id:'…'}]->(b)`.
+Lines without `CREATE` / `MATCH` are real `pin_map` output (trimmed, run on 0.21.2). `pin_map` omits the nickname `id` and edge ids, so match nodes on the observable properties shown. Write nodes as `CREATE (:KYWD {...})`. Write edges as `MATCH (a:ENT {id:'…'}), (b:KYWD {id:'…'}) CREATE (a)-[:supports {id:'…'}]->(b)`.
 
 ```cypher
-(:KYWD {id:'trump', hits:11})
-(:KYWD {id:'war', hits:6})
-(:ENT {id:'ENT20260612001'})-[:supports {id:'E_s1'}]->(:KYWD {id:'trump'})
-(:THM {id:'THMirn_war_live_up'})-[:covers {id:'E_c1'}]->(:KYWD {id:'trump'})
-(:KYWD {id:'trump'})-[:relates {id:'E_r1'}]->(:KYWD {id:'war'})
-
-(:ENT {id:'ENT20260612001', kind:'event', code:'iran_war_live', day:'2026-06-12', status:'active'})
-(:SRC {id:'SRC20260612001', name:'nytimes', url:'https://…', tier:'tier1', day:'2026-06-12'})
-(:SRC {id:'SRC20260612001'})-[:reports {id:'E_rep'}]->(:ENT {id:'ENT20260612001'})
-(:ENT {id:'ENT20260612001'})-[:part_of {id:'E_part'}]->(:DAY {id:'DAY20260612'})
-(:SEC {id:'SEC_politics'})-[:covers {id:'E_sec'}]->(:ENT {id:'ENT20260612001'})
+(:KYWD {hits: 11})
+(:KYWD {hits: 6})
+(:ENT {kind: 'event', code: 'iran_war_live', day: '2026-06-12', status: 'active'})-[:supports]->(:KYWD {hits: 11})
+(:THM)-[:covers]->(:KYWD {hits: 11})
+(:KYWD {hits: 11})-[:relates]->(:KYWD {hits: 6})
+(:SRC {name: 'nytimes', url: 'https://…', tier: 'tier1', day: '2026-06-12'})-[:reports]->(:ENT {kind: 'event', code: 'iran_war_live', day: '2026-06-12', status: 'active'})
+(:ENT {kind: 'event', code: 'iran_war_live', day: '2026-06-12', status: 'active'})-[:part_of]->(:DAY)
+(:SEC)-[:covers]->(:ENT {kind: 'event', code: 'iran_war_live', day: '2026-06-12', status: 'active'})
 ```
+
+A node whose only property is `id` (`THM`, `DAY`, `SEC`) shows as a bare label such as `(:THM)`. The two `KYWD` rows differ only by `hits`, so cue with `keyword` or add a property you can see.
 
 Rules: no sentences in properties (tokens and codes only). Relations are relationships, not id lists inside properties. Replace `https://…` with the real URL before writing.
 

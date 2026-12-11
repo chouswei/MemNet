@@ -31,7 +31,7 @@ Atomise: one idea per property; relations are edges; no prose blobs in a propert
 
 MCP: `session_open(map_lines=["SCHEMA TSK ; fields=goal status recycle", "SCHEMA NPC ; fields=name status recycle"])`.
 
-- A map is required (`map_lines` or `map_file`), else `@ERR: no_map`. A ready map: `memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt`, then `--map-file map.txt` (the filter drops the built-in kinds, which `session_open` refuses to redefine: `fixed_tag`).
+- A map is required (`map_lines` or `map_file`), else `@ERR: no_map`. A ready map: `memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt`, then `--map-file map.txt` (the filter drops the built-in kinds, which `session_open` refuses to redefine: `fixed_tag` for EDG/LAW, `user_proxy_tag` for PROXY).
 - Every kind you CREATE needs a `SCHEMA` line, else `unknown_tag`. Write only fields the line declares.
 - Read the session id from `session_id` in the reply (CLI: `MEMNET_SESSION=mn_...` on stderr).
 - Pass that id as `session=<id>` on every MCP call and `--session <id>` on every CLI call. No call binds a session for you.
@@ -107,6 +107,7 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `unknown_tag` | Add the `SCHEMA` line or fix the kind. Do not rename existing data |
 | `unknown_relation` | Use a seeded verb. Retry once with `allow_new_relation=true` only if the verb is intended |
 | `present_on_mutate` | You sent a display line. Send `CREATE` / `MATCH ... SET` |
+| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` / `find` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once |
 | `not_found` | `MATCH` matched nothing. Re-run `find`. Do not `CREATE` a duplicate |
 | `no_cue`, `no_limit` | Add `kind` / `locators` / `keyword` and `limit` |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
