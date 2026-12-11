@@ -44,7 +44,7 @@ MATCH (a:CST {id:'CST_R'}), (b:CST {id:'CST_Src'}) CREATE (a)-[:bind {fromPort:'
 
 `id` is a locator you choose. It is a property, not the engine key.
 
-Known issue (checked on 0.21.2): the `:bind` line above is rejected on a live session with `@ERR: snapshot_unsaveable|EDG nick=E1 field=src_port fixed_tag extra` (`snapshot.py:136`), because the port fields are not declared on the built-in `EDG` row. `:bind` without `fromPort`/`toPort` fails `bind_ports_required` (`gql.py:842`), and another verb with ports fails `mixed_grain`. Node `CREATE` with `ports` / `law`, `:about` and `MATCH … SET` run fine. Until this is fixed, record copper as an id-to-id verb such as `:about` and stop on `snapshot_unsaveable`: do not retry.
+Version note (checked on 0.21.3): the `:bind` line above commits, saves and loads with its `fromPort`, `toPort` and `carries`, and `pin_map` shows them after a reload. On 0.21.2 mutate refused it with `@ERR: snapshot_unsaveable|EDG nick=E1 field=src_port fixed_tag extra`; if you see that error, the server is older than 0.21.3, so stop and do not retry. `:bind` without `fromPort`/`toPort` still fails `bind_ports_required` (`gql.py:842`), and another verb with ports fails `mixed_grain`.
 
 | Field | Role |
 |-------|------|

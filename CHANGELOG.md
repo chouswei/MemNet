@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Changed
+
+- **Circuit application notes no longer call `:bind` edges broken.** The circuit schematic note (section 3), the nodal analysis note and the inverting amplifier case study said that a `:bind` edge with ports could not be saved, which was true on 0.21.2 and fixed in 0.21.3 (#306). They now say the edges commit, save and load on 0.21.3, keep the 0.21.2 error as a sign of an older server, and the case study's `pin_map` output shows `carries` as a real run returns it. Checked by running each note's write lines on a live 0.21.3 `memnet serve`.
+
 ## [0.21.3] - 2026-12-11
 
 Upgrading from 0.21.2: this is a bug-fix, docs and test cut. A `:bind` edge with `fromPort` / `toPort`, and `carries` or `wire` on any relationship, now commit, save and load; on 0.21.2 mutate refused them with `snapshot_unsaveable`. There is no new verb and no change to how you use MemNet. A snapshot with none of the four optional EDG keys is byte-identical to one 0.21.2 writes. Once a session holds a `:bind` edge with ports, or an edge with `carries` or `wire`, its saved snapshot, checkpoint and persisted base carry the widened `SCHEMA EDG` line, which 0.21.2 refuses with `FIELD_COUNT`. Rolling back to 0.21.2 after such edges were written is therefore not safe for those sessions; sessions without them stay readable by 0.21.2. While a session holds such an edge, each write takes the full byte check instead of the incremental ledger, so write latency is higher for that session. The other changes are documentation and tests: the README gains test-run notes and a corrected mutate reply line (#305), the agent playbooks are reviewed so agents can execute them (#304), and the kill -9 restore test keeps its every-tick persist cadence so it no longer flakes (#307).
