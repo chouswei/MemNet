@@ -1,6 +1,6 @@
 # MemNet — Agent Playbook (for LLMs)
 
-Package 0.21.2 (`memnet-llm==0.21.2`). Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). Version map: [`ROADMAP.md`](ROADMAP.md).
+Package 0.21.3 (`memnet-llm==0.21.3`). Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). Version map: [`ROADMAP.md`](ROADMAP.md).
 
 Wire format = GQL only: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md) (ADR: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md)). Engine and MCP accept openCypher-shaped GQL and emit shaped `pin_map`. Do not use Layer, Tier A or the `@TAG` pipe.
 
