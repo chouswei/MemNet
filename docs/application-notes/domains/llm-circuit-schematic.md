@@ -1,135 +1,83 @@
-# LLM circuit schematic and s-domain analysis — circuit domain
+# Circuit schematic and s-domain analysis
 
-> **Dialect (product 0.8):** **GQL only** — [`../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Do **not** teach Layer / Tier A.
+Wire: GQL only ([`gql-wire-profile.md`](../../grammar/gql-wire-profile.md)). Worked example: [`inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md). Maths: [`inverting-amplifier-memnet.md`](../examples/inverting-amplifier-memnet.md). Node method: [`llm-nodal-analysis-formulas.md`](llm-nodal-analysis-formulas.md). SysML locators: [`llm-sysml-v2-modeling.md`](../system/llm-sysml-v2-modeling.md).
 
-**Application example (documentation only).** Hold **electrical schematics** and **linear circuit analysis in the s-domain** in MemNet so an agent can warm a small subgraph (one IC, one star, one transfer result) without packing pin lists or textbook prose into a single row.
+Use: hold a schematic and its linear (LTI) analysis in the Laplace (s) domain, so one `pin_map` returns a small subgraph (one IC, one star, one result). MemNet stores facts. It does not solve circuits: you or an external solver compute values and write them back.
 
-For **linear LTI** networks, the Laplace (**s**) domain is the **unifying analysis frame**: DC, steady-state sinusoid (phasor), and linear transient results are specialisations or inversions of the same \(V(s)\) / \(H(s)\) model. Prefer one s-domain atom set (`domain:'s'`); recover other views by evaluation or inverse Laplace.
+In the s domain, DC, sinusoid and transient are special cases of one model. Store one s-domain set (`domain:'s'`) and derive other views by evaluation.
 
-**Primary worked example (GQL wire):** [`examples/inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md).  
-**Math derivation SSOT:** [`examples/inverting-amplifier-memnet.md`](../examples/inverting-amplifier-memnet.md).
+## 1. Session setup
 
-Complements:
+Open the session with these map lines (`session_open(map_lines=[...])`):
 
-- [`llm-nodal-analysis-formulas.md`](llm-nodal-analysis-formulas.md) — node method ↔ node `law` / `:bind`
-- [`llm-sysml-v2-modeling.md`](../system/llm-sysml-v2-modeling.md) — SysML locators (logical grain)
-
-British English. ASCII.
-
----
-
-## 1. Problem
-
-An op-amp stage is one component on the BOM but many facts in analysis:
-
-- Terminals and nets (undirected copper)
-- Ideal-model assumptions (golden rules) as **node laws**
-- Feedback topology that licenses those assumptions
-- Nodal equations and transfer-function results held once in the **Laplace (s) domain**
-
-Stuffing pin lists or a paragraph of golden rules onto `U1` breaks atomisation. MemNet stores **one `:CST` per device** (`ports` + `law`) plus optional result CSTs; copper is **`:bind`**, not a pin-list property.
-
-```mermaid
-flowchart TB
-  subgraph devices [Law leaves CST]
-    Rin[CST_Rin ports law Ohm]
-    U1[CST_U1 ports law gain]
-    Rf[CST_Rf ports law Ohm]
-  end
-  subgraph pipes [Bind grain]
-    B1["Rin.b -[:bind]- U1.inm"]
-    B2["Rf.b -[:bind]- U1.inm"]
-    B3["U1.out -[:bind]- Rf.a"]
-  end
-  subgraph result [Result CST]
-    A[CST_A law A of s]
-  end
-  Rin --> B1
-  U1 --> B1
-  Rf --> B2
-  U1 --> B3
-  U1 --> A
+```text
+SCHEMA CST ; fields=id name role law ports domain R a_s A_s A_s_lim Vin Vout Rin Rf recycle
+SCHEMA TSK ; fields=id goal phase status title recycle
 ```
 
----
+Add every property you write to `fields`. The `bind` verb is in the default relation set. `about` is not: pass `allow_new_relation=true` on the `mutate` call that first uses it.
 
-## 2. Hard rules (GQL schematic)
+## 2. Rules
 
-1. **One device = one law leaf.** Prefer label **`:CST`** with `ports` + `law` (+ params). No fat pin-list property on the device.
-2. **Ports are bags on the node.** Teach `ports: {name: {direc:…, V:'@…', I:'@…'}}` — across + through on **one** port. Do **not** mint first-class `PIN` atoms as teach.
-3. **Copper is bind grain.** Relationship type **`:bind`** with `fromPort` / `toPort`. Optional `carries:'I'`. Arrow is not current sense.
-4. **Signal / current sense** lives in port `direc` and device `law` (signed `I`), not on the bind type.
-5. **Law never on a relationship.** Continuity is implied by `:bind`; Ohm / KCL / gain stay on the node.
-6. **Golden rules are domain `law` / thin result CSTs**, not engine `LAW01` rows.
-7. Teach **`direc`** only; omit session-default `recycle`. Teach **`view=`** on `pin_map` (`shell` / `interior`) — not a kind zoo.
+1. One device = one `:CST` node with `ports` and `law` (plus parameters). No pin-list property.
+2. `ports` is a map on the node: `{name: {direc:'in'|'out'|'inout', V:'@alias', I:'@alias'}}`. Do not create `PIN` nodes.
+3. Copper = relationship `:bind` with `fromPort` / `toPort` (optional `carries:'I'`). The arrow is not current direction.
+4. Current direction lives in port `direc` and signed `I` in `law`. Never on `:bind`.
+5. `law` goes on nodes only, never on a relationship. Ohm, KCL and gain stay on the node.
+6. Golden rules are `law` on the node or on a small result `:CST`. Do not use engine `LAW01` rows.
+7. Omit `recycle` (session default). Use `view=` on `pin_map`: `shell` (seed grain) or `interior`.
 
 | Shape | Meaning |
 |-------|---------|
-| `:CST` + `ports` + `law` | Device / constitutive / causal leaf |
-| `(a)-[:bind {fromPort,toPort}]->(b)` | Ideal connection (copper / pipe) |
-| `(a)-[:about]->(b)` | Chart / semantic (bare ids; type = sense) |
+| `:CST` + `ports` + `law` | Device or result |
+| `(a)-[:bind {fromPort,toPort}]->(b)` | Ideal connection |
+| `(a)-[:about]->(b)` | Chart link between node ids (no ports) |
 
----
+## 3. Write forms
 
-## 3. Domain fields (GQL)
-
-**Agent I/O teach = GQL.** Mutate / present sketches:
+Snippets in this note that lack `CREATE` or `MATCH` are `pin_map` display patterns. To write, send each line through `mutate(wire_lines=[...], session=...)` as:
 
 ```cypher
-CREATE (n:CST {name:'…', ports:{…}, law:'$…$', R:50})
-MATCH (a:CST {name:'A'}), (b:CST {name:'B'})
-CREATE (a)-[:bind {fromPort:'p', toPort:'q', carries:'I'}]->(b)
+CREATE (:CST {id:'CST_R', name:'R1', R:50, ports:{a:{direc:'inout', V:'@va', I:'@ia'}, b:{direc:'inout', V:'@vb', I:'@ib'}}, law:'$@va-@vb=@ia*R$,$@ia=-@ib$'})
+MATCH (a:CST {id:'CST_R'}), (b:CST {id:'CST_Src'}) CREATE (a)-[:bind {fromPort:'a', toPort:'p', carries:'I'}]->(b)
 ```
 
-| Field / shape | Role |
-|---------------|------|
-| `ports` | map `name → {direc, V, I}` |
-| `law` | LaTeX string on node; multi-eq `,`-joined |
-| `R` / `a_s` / `A_s` | Params on the node |
-| `domain:'s'` | Linear analysis frame (optional on result CSTs) |
-| `role` | Thin disambiguator only — not a new label |
-| `view=` | Pin-map grain (`shell` / `interior`) — query envelope |
+`id` is a locator you choose. It is a property, not the engine key.
 
-### 3.1 Alias discipline
+Known issue (checked on 0.21.2): the `:bind` line above is rejected on a live session with `@ERR: snapshot_unsaveable|EDG nick=E1 field=src_port fixed_tag extra` (`snapshot.py:136`), because the port fields are not declared on the built-in `EDG` row. `:bind` without `fromPort`/`toPort` fails `bind_ports_required` (`gql.py:842`), and another verb with ports fails `mixed_grain`. Node `CREATE` with `ports` / `law`, `:about` and `MATCH … SET` run fine. Until this is fixed, record copper as an id-to-id verb such as `:about` and stop on `snapshot_unsaveable`: do not retry.
 
-Primary teach: declare `V:'@va', I:'@ia'` in the bag; **repeat `@va` / `@ia` inside** `law`. Alias scope is **per node**. Cross-node coupling = **`:bind`**, not a shared `@` namespace.
+| Field | Role |
+|-------|------|
+| `ports` | map `name -> {direc, V, I}` |
+| `law` | LaTeX string on the node; several equations joined by `,` |
+| `R`, `a_s`, `A_s` | Parameters on the node |
+| `domain:'s'` | Marks s-domain analysis (optional on result nodes) |
+| `role` | Short disambiguator; not a new label |
 
-```cypher
-(:CST {id:'CST_R', R:50, ports:{a:{direc:'inout', V:'@va', I:'@ia'}, b:{direc:'inout', V:'@vb', I:'@ib'}}, law:'$@va-@vb=@ia*R$,$@ia=-@ib$'})
-```
+Aliases: declare `V:'@va', I:'@ia'` in the port and repeat `@va`, `@ia` inside `law`. An alias is valid on its own node only. Link nodes with `:bind`.
 
----
+## 4. Ideal op-amp and golden rules (s domain)
 
-## 4. Ideal op-amp and golden rules (**s-domain**)
+| Familiar view | From the s model |
+|---------------|------------------|
+| DC / bias | Evaluate at s -> 0 |
+| Steady sinusoid | Set s = j*omega |
+| Transient | Inverse Laplace of V(s) |
+| Transfer function | H(s); Bode from H(j*omega) |
 
-### 4.0 s-domain converts linear analysis
+Use one set of s-domain nodes. Do not fork a second equation set for the same network. Saturation, slew, switching and hard limits are outside it: store them as separate nodes and do not reuse G1/G2.
 
-| Familiar view | How it relates to the s-model |
-|---------------|-------------------------------|
-| DC / bias (linear) | Evaluate at \(s \to 0\) |
-| Steady sinusoid | Set \(s = j\omega\) |
-| Linear transient | Inverse Laplace of \(V_k(s)\) |
-| Transfer function | \(H(s)\) itself — then Bode from \(H(j\omega)\) |
+| Id | Statement | Where |
+|----|-----------|-------|
+| G1 | V+(s) = V-(s) under negative feedback (virtual short) | Ideal limit in `law` or result node. Use finite `a(s)` first |
+| G2 | I+(s) = I-(s) = 0 | `law` on the op-amp node |
 
-Mark core analysis with `domain:'s'`. Specialise with thin result rows / params — do not fork a second full equation set for the same LTI netlist.
+G1 and G2 are not engine invariants. They fail for large signals and without a negative-feedback path.
 
-**Outside this unification:** saturation, slew, switching, hard limits — separate atoms; do **not** reuse G1/G2 as written.
-
-### 4.1 Scope
-
-| Id | Statement (s-domain) | On wire |
-|----|----------------------|---------|
-| G1 | \(V_+(s) = V_-(s)\) under NFB (virtual short) | Ideal **limit** in `law` / result — or finite \(a(s)\) first (InvAmp note) |
-| G2 | \(I_+(s) = I_-(s) = 0\) | `law` on the op-amp CST |
-
-**They are not:** engine invariants; large-signal identities; valid without a negative-feedback path that holds the loop linear.
-
-### 4.2 Ideal op-amp CST (finite gain teach)
-
-Prefer finite \(a(s)\) on the node; take \(a\to\infty\) only at the end:
+Finite-gain op-amp node (take a -> infinity only at the end):
 
 ```cypher
-(:CST {
+CREATE (:CST {
   id:'CST_U1', name:'opamp', a_s:1000000,
   ports:{
     inp:{direc:'in', V:'@vp', I:'@ip'},
@@ -140,13 +88,9 @@ Prefer finite \(a(s)\) on the node; take \(a\to\infty\) only at the end:
 })
 ```
 
-Negative feedback is **topology** (`:bind` that close the loop) — optional bare-id fact with `:about` if the digest needs it. Do not reverse copper arrows to “mean” feedback.
+Negative feedback is topology: the `:bind` edges that close the loop. Record it with an optional `:about` edge. Do not reverse copper arrows to mean feedback.
 
----
-
-## 5. Worked example — inverting amp (GQL)
-
-Topology:
+## 5. Inverting amplifier
 
 ```text
 Vin -- Rin -- (IN-) -- U1 -- (OUT) -- Vout
@@ -155,87 +99,61 @@ Vin -- Rin -- (IN-) -- U1 -- (OUT) -- Vout
 (IN+) -------- GND
 ```
 
-**Full GQL mutate + shaped `pin_map`:** [`examples/inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md).  
-**Math derivation:** [`examples/inverting-amplifier-memnet.md`](../examples/inverting-amplifier-memnet.md).
+- `Rin.b` and `Rf.b` both `:bind` to `U1.inm`.
+- The ideal limit H(s) = -Rf/Rin goes on `CST_A` as `A_s_lim` / `law`, not on a relationship.
+- Full `mutate` lines and `pin_map` output: [`inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md).
 
-Star at the inverting node: `Rin.b` and `Rf.b` both `:bind` to `U1.inm` via `fromPort`/`toPort`.
+## 6. Nodal analysis in s
 
-Ideal limit: \(H(s)=-R_f/R_\mathrm{in}\) lives on `CST_A` as `A_s_lim` / `law` — **not** as a relationship `derives`.
-
----
-
-## 6. Nodal analysis in the s-domain
-
-MemNet does **not** solve KCL. It holds **devices, binds, and result laws** in \(s\). An agent or external solver reads `pin_map`, solves for \(V_k(s)\) / \(H(s)\), and `update`s absolutes. Mapping detail: [`llm-nodal-analysis-formulas.md`](llm-nodal-analysis-formulas.md).
-
-| Nodal analysis | GQL shape |
-|----------------|-----------|
+| Nodal concept | GQL shape |
+|---------------|-----------|
 | Essential node | Equipotential at a star of `:bind` |
-| Reference | Ground CST with \(V=0\) law |
-| Branch | Device CST + port binds |
-| Unknown \(V_k(s)\) | Port `V:'@…'` absolutes / aliases |
-| KCL | Implied at star + \(I=0\) ports, or thin KCL CST |
-| Ideal constraints | Op-amp `law` (+ NFB topology) |
+| Reference | Ground `:CST` with `law:'$@vg=0$'` |
+| Branch | Device node + port binds |
+| Unknown V(s) | Port `V:'@…'` alias or absolute value |
+| KCL | Implied at the star with I=0 ports, or a small KCL node |
+| Ideal constraints | Op-amp `law` + feedback topology |
 
----
+Read with `pin_map`, solve outside MemNet, then write the values back with `MATCH … SET`. Detail: [`llm-nodal-analysis-formulas.md`](llm-nodal-analysis-formulas.md).
 
-## 7. Agent loop (circuit turn)
+## 7. Agent loop
 
-Cue then `pin_map`. Skip if the seed is empty (`find` / known id first). MCP arg is **`session`**. In-process MCP only for a **single** agent.
+Single agent: in-process MCP. Tool arg is `session`.
 
-1. **Cue** — labels+properties / keyword, or `find(kind='CST', limit=L)`. Empty \(Q\) ⇒ skip. When \(|Q|>1\), CueConflict (do not pick one root; do not absorb). leftover copy-id `--anchor` is leftover.
-2. **`pin_map`** from that cue — prefer `view=shell`, descend with `view=interior` when blocked.
-3. **Reason** only from that slice + user ask (goldfish).
-4. **Commit** gated GQL (`CREATE` / `MATCH`…`SET` / `:bind`). leftover `id:'NEW'` mint is leftover.
-5. **Re-`pin_map`** from the cue before the next edit.
+1. Cue: labels + properties, keyword, or `find(kind='CST', limit=L)`. No seed matches: skip step 2. More than one seed matches: the reply starts `## CueConflict |Q|=n` (a `mutate` match gives `@ERR: cue_conflict`); add a locator, do not pick one. Do not use `anchor=` or `--anchor`.
+2. `pin_map` from the cue. Start with `view=shell`; use `view=interior` when blocked. If the emit has a truncation mark, treat it as incomplete: narrow the cue or raise `max_rows`.
+3. Reason only from that slice and the user ask.
+4. `mutate` (`CREATE`, `MATCH … SET`, `:bind`). Do not use `id:'NEW'`, `add` or `update`.
+5. Re-run `pin_map` from the cue before the next edit.
 
 ```cypher
-CREATE (t:TSK {id:'TSK_inv_nfb', goal:'Analyse inverting NFB amp in s-domain', phase:'nodal', status:'in_progress'})
+CREATE (:TSK {id:'TSK_inv_nfb', goal:'Analyse inverting NFB amp in s-domain', phase:'nodal', status:'in_progress'})
 MATCH (t:TSK {id:'TSK_inv_nfb'}), (u:CST {id:'CST_U1'}) CREATE (t)-[:about]->(u)
 MATCH (t:TSK {id:'TSK_inv_nfb'}), (a:CST {id:'CST_A'}) CREATE (t)-[:about]->(a)
 ```
 
----
+| Error | Action |
+|-------|--------|
+| `unknown_tag` | Add the kind to `SCHEMA` (section 1). Retry once |
+| `unknown_relation` | Pass `allow_new_relation=true` on that `mutate`, or use a default verb. Retry once |
+| `cue_conflict` | Add a locator. Retry once |
+| any other code | Stop. Report the code and the failing line |
 
-## 8. Two grains (do not conflate)
+## 8. Two grains
 
-| Grain | Shape | Use when |
-|-------|-------|----------|
-| Electrical (GQL) | `:CST` + `ports` + `law` + `:bind` | Wiring, Ohm, gain, s-domain stamps |
-| SysML / locator | `:PRT` / `:POR` / `:PKG` + bare-id rels | Interface contracts, file locators, docs |
+| Grain | Shape | Use for |
+|-------|-------|---------|
+| Electrical | `:CST` + `ports` + `law` + `:bind` | Wiring, Ohm, gain, s-domain stamps |
+| SysML / locator | `:PRT` / `:POR` / `:PKG` + id-to-id relationships | Interface contracts, file locators |
 
-Same physical device may appear in both: `CST_U1` for analysis; SysML part usage for system ports. Keep ids stable; **relate** with bare-id relationships — do not merge grains into one node. Do **not** invent `self` ports to force bind on chart rows.
-
----
+One device may appear in both (`CST_U1` and a SysML part). Keep ids stable and link them with id-to-id relationships. Do not merge the two into one node. Do not invent `self` ports to force a `:bind`.
 
 ## 9. Pitfalls
 
 | Mistake | Fix |
 |---------|-----|
-| Flat `PIN` atoms / `connects_to` as primary | Port bags + `:bind` |
-| `law` on a relationship | Law on node only |
-| Layer ASCII / paren `--(rel)-->` teach | GQL + `:bind` / typed rels |
-| Net arrow as current or “feedback direction” | Bind = continuity; NFB = topology / fact |
-| Golden rules as prose on the package | `law` on op-amp CST; finite \(a(s)\) then limit |
-| Expecting MemNet to SPICE-solve | Graph holds atoms; solver/agent writes absolutes |
-| Dual-teaching Layer / Tier A | GQL only |
-
----
-
-## 10. Retired Layer / Tier A
-
-Layer ASCII, CMP/PIN/NET, and leftover paren arrows are **not** product accept or teach. Math SSOT: [`examples/inverting-amplifier-memnet.md`](../examples/inverting-amplifier-memnet.md).
-
----
-
-## 11. Related
-
-| Path | Role |
-|------|------|
-| [`examples/inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md) | **Primary** GQL InvAmp teach |
-| [`examples/inverting-amplifier-memnet.md`](../examples/inverting-amplifier-memnet.md) | Math SSOT |
-| [`llm-nodal-analysis-formulas.md`](llm-nodal-analysis-formulas.md) | Ohm / KCL GQL patterns |
-| [`../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md) | GQL wire SSOT |
-| [`../LLM-GUIDE.md`](../../LLM-GUIDE.md) | Goldfish loop |
-
-**This file is one documented application example.** Use it for GQL schematic subgraphs, s-domain golden-rule scoping, and nodal stamps on MemNet.
+| Flat `PIN` nodes or `connects_to` as the primary link | Port maps + `:bind` |
+| `law` on a relationship | `law` on the node |
+| Treating a bind arrow as current or feedback direction | Bind = continuity; feedback = topology |
+| Golden rules as prose on the package | `law` on the op-amp node; finite `a(s)`, then the limit |
+| Expecting MemNet to solve the circuit | You or a solver write the values |

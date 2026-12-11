@@ -1,150 +1,118 @@
 # LLM software development
 
-> **Dialect (product 0.8):** **GQL only** — [`../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Do **not** teach Layer / Tier A. Wire shapes: [`examples/inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md).
+> **Dialect:** GQL only — [`docs/grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Do **not** teach Layer / Tier A. Wire shapes: [`examples/inverting-amplifier-gql-case-study.md`](../examples/inverting-amplifier-gql-case-study.md).
 
-**Application example (documentation only).** Multi-turn coding in Cursor — task scope, verified symbol locators, user constraints, and open decisions in MemNet so the agent can **`pin_map`** a small slice each turn without stuffing paths into chat.
+Multi-turn coding memory. Keep task scope, verified symbol locators, user constraints and open decisions in MemNet. Each turn, `pin_map` a small slice instead of pasting paths into chat.
 
-**Teach:** openCypher-shaped GQL; chart links as relationship types (`:defines`, `:implements`, …) on bare node ids. Law leaves (when needed) use `:CST` + `ports` + `law` — see [`gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Electrical ports/bind: [`llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md).
+Chart links are relationship types (`:defines`, `:implements`, …) between nodes. Electrical ports / bind: [`llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md). Related skill: [`.cursor/skills/mcp-memnet/`](../../../.cursor/skills/mcp-memnet/) (`coding-memory.md`). SysML as SSOT: [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) (same two token laws).
 
-**Primary worked example (retrospective):** shipping **`session_load`** / **`session_save`** on `memnet-mcp` (release v0.2.12, commit `7440aee`).
+## 1. Sources of truth
 
-Complements: [`.cursor/skills/mcp-memnet/`](../../../.cursor/skills/mcp-memnet/) / `coding-memory.md`; [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) when **SysML is SSOT** — same two token laws (relatives of one cue; nested sub-unit in a **separate session**).
+| Source | Role |
+|--------|------|
+| grep / LSP | Truth on disk this turn |
+| git | Code history |
+| Host index (Cursor etc.) | May propose locators. Verify with grep/LSP before `mutate`. Chunks never enter MemNet. Do not call `rag_query` on `memnet-mcp` |
+| MemNet | Cross-turn task state and **verified** atoms: active `TSK`, touched `MOD`, confirmed `SYM`, open `DEC`, user constraints `USR` |
 
-British English. ASCII.
-
----
-
-## 1. Problem
-
-Multi-file coding tasks span many Cursor turns. Chat scrolls away; the agent re-greps or trusts stale line numbers.
-
-| Tool | Role |
-|------|------|
-| Cursor index | Full-repo semantic search snapshot |
-| grep / LSP | Authoritative truth on disk this turn |
-| git | Source-of-truth for code history |
-| MemNet | **Cross-turn task state + agent-verified atoms** |
-
-Cursor index (or any host RAG) MAY propose **locators**; MutateGate commits them; chunks do not land in MemNet. Design: [`memnet-host-search-nest.md`](../../extras/memnet-host-search-nest.md). **MUST NOT** expect `rag_query` on `memnet-mcp`.
-
-MemNet remembers which `TSK` is active, which `MOD` files were touched, which `SYM` locators were confirmed, which `DEC` is still open, and what the user said (`USR`).
-
-```mermaid
-flowchart LR
-  subgraph turn_loop [Each coding turn]
-    WARM[pin_map TSK]
-    VERIFY[grep or LSP]
-    EDIT[edit source files]
-    DELTA[mutate MOD SYM EDGE]
-  end
-  subgraph memnet_graph [MemNet graph]
-    TSK[TSK mission]
-    MOD[MOD files]
-    SYM[SYM locators]
-    USR[USR constraints]
-    DEC[DEC open choices]
-  end
-  WARM --> VERIFY --> EDIT --> DELTA
-  TSK -->|owns| MOD
-  MOD -->|defines| SYM
-  TSK -->|constrained_by| USR
-  TSK -->|owns| DEC
-```
-
----
-
-## 2. What MemNet stores vs not
+Design: [`memnet-host-search-nest.md`](../../extras/memnet-host-search-nest.md).
 
 | Store in graph | Do not store |
 |----------------|--------------|
 | Repo metadata + version | Branch lists, env vars |
 | Repo-relative `MOD.path`, summary ≤6 words | Whole file contents |
-| `SYM` name, path, line hint, signature ≤40 chars | Full function bodies |
+| `SYM` name, path, line hint, signature ≤40 chars | Function bodies |
 | `USR` distilled user constraints | Chat transcript |
 | `DEC` pending API/design forks | Assumptions without a row |
-| Rels: `:defines`, `:calls`, `:tests`, `:implements`, `:owns` | Unverified grep guesses |
+| Relations `:defines`, `:calls`, `:tests`, `:implements`, `:owns` | Unverified grep guesses |
 
-**Rule:** grep/LSP confirms truth on disk; MemNet remembers **confirmed** atoms only.
+## 2. Turn loop
 
----
+Call `pin_map` only when the turn needs memory.
 
-## 3. The 6-step coding goldfish loop
+- Cue with `kind`, `locators` or `keyword`. An empty cue returns a session outline: use it once at job start.
+- Drop prior map rows from the prompt. Keep env blobs in chat.
+- MCP arg is `session`. In-process MCP is for one agent; to share a graph use serve ([`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)).
 
-When a turn needs memory, cue then `pin_map(q)`. Empty cue is session outline (0.11 census of S; once at job start). leftover `--anchor` is not law. **Drop** prior map rows from the prompt; env blobs stay in chat. MCP arg is **`session`**. In-process MCP only for a **single** agent.
-
-1. **Read** — cue the live `TSK` (`find` / kind+locator / keyword); then `pin_map(kind='TSK', locators=[…], depth=2)` (optional `view=shell` **on that seed**, not a session outline).
-2. **Verify** — grep or LSP on disk; never trust stale `SYM.line` without re-check when editing.
-3. **Edit** — change source files; code lives in git, not the graph.
+1. **Read** — `pin_map(kind='TSK', locators=[…], depth=2)` for the live `TSK` (optional `view=shell` on that seed).
+2. **Verify** — grep or LSP on disk. Re-check `SYM.line` before editing.
+3. **Edit** — change source files. Code lives in git, not the graph.
 4. **Capture** — user constraints → `USR`; open forks → `DEC`.
-5. **Persist** — gated GQL `mutate` for MOD / SYM / USR / DEC / relationships; refresh line hints. leftover `add`/`update` named leftover.
-6. **Loop** — settle `TSK` when done; next mission anchors on a new `TSK`.
+5. **Persist** — `mutate` for MOD / SYM / USR / DEC rows and relationships; refresh `SYM.line`. Do not use `add` / `update` (legacy).
+6. **Loop** — settle the `TSK` when done; start the next mission on a new `TSK`.
+7. **On error** — if `exit_code != 0`, read `errors[0]`:
 
----
+| Code | Action |
+|------|--------|
+| `cue_conflict` (`mutate` match >1 node; `pin_map` shows `## CueConflict` in stdout, exit 0) | Add locators until one node matches; retry once |
+| `unknown_relation` | Use an existing relation type, or pass `allow_new_relation=true` once |
+| `unknown_tag` | Add the kind's `SCHEMA` line to the session map; retry once |
+| `present_on_mutate` | You sent a display line. Send `CREATE` / `MATCH … SET` (§3) |
+| `session_expired` | Detail `snap_available`: `session_load`, retry once. `snap_missing`: report, do not reopen |
+| `no_session` | Pass `session` (MCP) or `--session` (CLI); retry once |
+| `serve_required` | Serve is not running. Start it or report; do not loop |
+| any other code | Stop. Report the code and the failing line |
 
-## 4. Schema (GQL labels / properties)
+## 3. Schema and write forms
 
-Illustrative primary labels and properties (not DDL teach):
-
-| Label | Typical properties |
-|-------|--------------------|
+| Label | Properties |
+|-------|------------|
 | `:CFG` | `id`, `repo`, `anchor`, `version`, `notes` |
-| `:MOD` | `id`, `path`, `summary`, `status` |
-| `:SYM` | `id`, `name`, `kind`, `path`, `line`, `signature`, `status` |
-| `:TSK` | `id`, `goal`, `anchor`, `status` |
-| `:USR` | `id`, `topic`, `content`, `status` |
-| `:DEC` | `id`, `task`, `question`, `options`, `chosen` |
+| `:MOD` | `id`, `path`, `summary`, `status`, `recycle` |
+| `:SYM` | `id`, `name`, `kind`, `path`, `line`, `signature`, `status`, `recycle` |
+| `:TSK` | `id`, `goal`, `anchor`, `status`, `recycle` |
+| `:USR` | `id`, `topic`, `content`, `status`, `recycle` |
+| `:DEC` | `id`, `task`, `question`, `options`, `chosen`, `recycle` |
 
-Present / mutate examples:
+Relation = bare node ids plus a relationship type. Do not invent ports on `MOD` / `SYM` to force `:bind`.
+
+Real `pin_map` output for the `SYM` rows written below (trimmed, run on 0.21.2). `pin_map` omits the nickname `id`, so match on the observable properties shown:
 
 ```cypher
-(:TSK {id:'TSK_mcp_session_load', goal:'Expose session_load on memnet-mcp', status:'in_progress'})
-(:MOD {id:'MOD_cli', path:'parts/common/memnet/memnet/cli.py', summary:'CLI session load/save', status:'active'})
-(:SYM {id:'SYM_mcp_session_load', name:'session_load', kind:'fn', path:'parts/memnet-mcp/software/memnet_mcp/server.py', line:100, signature:'async def session_load(...)', status:'active'})
-(:SYM {id:'SYM_mcp_session_load'})-[:implements {id:'E_mcp', note:'wraps_cli'}]->(:SYM {id:'SYM_cli_session_load'})
-(:DEC {id:'DEC_mcp_keep_id', task:'TSK_mcp_session_load', question:'keep_id default on session_load', options:'true / false', chosen:true, recycle:'delete_on_settle'})
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/common/memnet/memnet/cli.py', status: 'active'})
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/memnet-mcp/software/memnet_mcp/server.py', line: 304, signature: 'async def session_load(...)', status: 'active'})
+(:SYM {name: 'session_load', kind: 'fn', path: 'parts/memnet-mcp/software/memnet_mcp/server.py', line: 304, signature: 'async def session_load(...)', status: 'active'})-[:implements]->(:SYM {name: 'session_load', kind: 'fn', path: 'parts/common/memnet/memnet/cli.py', status: 'active'})
 ```
 
-Relation grain = bare node ids + relationship type = sense. Do **not** invent ports on `MOD`/`SYM` just to force `:bind`.
+Write with:
 
----
+```cypher
+CREATE (:TSK {id:'TSK_mcp_session_load', goal:'Expose session_load on memnet-mcp', status:'in_progress'})
+CREATE (:SYM {id:'SYM_mcp_session_load', name:'session_load', kind:'fn', path:'parts/memnet-mcp/software/memnet_mcp/server.py', line:304, signature:'async def session_load(...)', status:'active'})
+MATCH (a:SYM {id:'SYM_mcp_session_load'}), (b:SYM {id:'SYM_cli_session_load'}) CREATE (a)-[:implements {note:'wraps_cli'}]->(b)
+CREATE (:DEC {id:'DEC_mcp_keep_id', task:'TSK_mcp_session_load', question:'keep_id default on session_load', options:'true / false', chosen:true, recycle:'delete_on_settle'})
+```
 
-## 5. Domain discipline (coding)
+Create both `SYM` nodes before the `MATCH … CREATE` edge.
 
-| Id | Constraint |
-|----|------------|
-| CODE01 | grep/LSP before first `SYM` row |
-| CODE02 | `update` line after every edit |
-| CODE03 | path + line + signature — not file text |
-| CODE04 | one `in_progress` TSK per session |
-| MEMNET01 | wrap existing CLI; do not reimplement |
+## 4. Coding rules
 
-Engine `LAW01`… rows may still appear on `pin_map` from the session seed — treat as engine invariants, not domain teach dumps.
+- CODE01: grep/LSP before the first `SYM` row.
+- CODE02: after every edit, `mutate` `MATCH (s:SYM {id:'…'}) SET s.line = <n>`.
+- CODE03: store path + line + signature, not file text.
+- CODE04: one `in_progress` `TSK` per session.
+- MEMNET01: wrap the existing CLI; do not reimplement it.
 
----
+`pin_map` may show engine `LAW01`… rows from the session seed. They are engine invariants: do not copy or edit them.
 
-## 6. MCP turn sketch
+## 5. MCP turn sketch
 
 ```text
-pin_map(kind="TSK", locators=["goal=Expose session_load"], session=sid)
-add(wire_lines=[
-  "CREATE (s:SYM {id:'SYM_mcp_session_load', name:'session_load', kind:'fn', path:'parts/memnet-mcp/software/memnet_mcp/server.py', line:100, signature:'async def session_load(...)', status:'active'})",
+pin_map(kind="TSK", locators=["goal=Expose session_load on memnet-mcp"], session="mn_<masked>")
+mutate(wire_lines=[
+  "CREATE (:SYM {id:'SYM_mcp_session_load', name:'session_load', kind:'fn', path:'parts/memnet-mcp/software/memnet_mcp/server.py', line:304, signature:'async def session_load(...)', status:'active'})",
+  "CREATE (:SYM {id:'SYM_cli_session_load', name:'session_load', kind:'fn', path:'parts/common/memnet/memnet/cli.py', status:'active'})",
   "MATCH (a:SYM {id:'SYM_mcp_session_load'}), (b:SYM {id:'SYM_cli_session_load'}) CREATE (a)-[:implements {note:'wraps_cli'}]->(b)",
-])
-update(wire_lines=[
+], session="mn_<masked>")
+mutate(wire_lines=[
   "MATCH (t:TSK {id:'TSK_mcp_session_load'}) SET t.status = 'settled', t.recycle = 'delete_on_settle'",
-])
+], session="mn_<masked>")
 ```
 
----
-
-## 7. Retired dialects (pointer only)
-
-Layer ASCII and `@TAG` pipe are **not** agent teach. Playbook: [`../LLM-GUIDE.md`](../../LLM-GUIDE.md) Appendix A.
-
----
+Never paste a real session id into docs or PRs; write `mn_<masked>`.
 
 ## Related
 
-- [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md) — Multitask + shared session
-- [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) — SysML SSOT (same two token laws)
-- [`../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md) — GQL wire SSOT
+- [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md) — Multitask and shared session
+- [`../../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md) — GQL wire SSOT
+- [`../../LLM-GUIDE.md`](../../LLM-GUIDE.md) Appendix A — CLI quick reference

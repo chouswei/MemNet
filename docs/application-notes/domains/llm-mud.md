@@ -1,82 +1,70 @@
-# LLM MUD
+# Multiplayer MUD
 
-> **Dialect (product 0.8):** **GQL only** — [`../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Do **not** teach Layer / Tier A.
+Wire: GQL only ([`gql-wire-profile.md`](../../grammar/gql-wire-profile.md)).
 
-**Application example (documentation only).** Multiplayer text MUD backed by MemNet — not part of the engine. Sample world: Lewis Carroll's *Alice's Adventures in Wonderland* (1865, public domain).
+Use: a multiplayer text MUD whose shared world graph lives in MemNet. Sample world: Lewis Carroll's *Alice's Adventures in Wonderland* (public domain). Exits and containment are relationships (`:exit`, `:contains`, `:located`). Read with `pin_map` from the player's current `ROM`.
 
-**Teach:** openCypher-shaped GQL; room exits / containment as `:exit` / `:contains` / `:located` (relation grain). **`pin_map`** from the player's current `ROM`. Doctrine: [`gql-wire-profile.md`](../../grammar/gql-wire-profile.md).
+The shared world needs `memnet serve` or streamable-http. In-process MCP is single-agent only.
 
-**MemNet** holds the **shared world graph** on the server (`memnet serve` / HTTP). Cue the current `ROM` then `pin_map`. Shared graph **requires** serve or streamable-http — not default in-process.
+| Side | Job | LLM |
+|------|-----|-----|
+| Server MUD agent | Active rooms, ticks, NPC movement, combat maths, quest state | Optional (usually rules only) |
+| Client player agent | `pin_map` (or receive a delta), write room prose | Yes |
 
-| Side | Job | LLM? |
-|------|-----|------|
-| **Server MUD agent** | Active rooms, ticks, NPC movement, combat maths, quest state | Optional (usually rules only) |
-| **Client player agent** | `pin_map` (or receive delta), generate room prose | Yes |
+The two sides do not talk to each other. A gateway moves shaped graph rows, never prose. No sentences in graph rows: the client writes room descriptions and dialogue from `pin_map` data.
 
-**No sentences in graph rows.** Room descriptions and dialogue are generated **on the client** from pin-map data.
+## 1. Session setup
 
-British English. ASCII.
+Open the world session with a map that declares every kind you write, with every property you set. Kinds used here: `REG ROM LORE CHR OBJ QST BEAT EVT BOND CST`.
 
----
+Minimal map for the snippets below (add every property you write):
 
-## 1. Split architecture
-
-```mermaid
-flowchart TB
-  subgraph server_host [Server]
-    Serve[memnet serve]
-    Graph[(World session)]
-    Tick[MUD tick loop]
-    GW[Gateway]
-    Serve --- Graph
-    Tick -->|"pin_map / mutate"| Serve
-    GW -->|"pin_map / mutate"| Serve
-  end
-  subgraph client_host [Player device]
-    PA[Player agent + LLM]
-    Human[Human]
-    PA --> Human
-    GW -->|"wire delta"| PA
-  end
+```text
+SCHEMA ROM ; fields=id key zone flags
+SCHEMA CHR ; fields=id name kind cur size status
+SCHEMA OBJ ; fields=id name kind code
+SCHEMA BEAT ; fields=id key kind recycle
+SCHEMA EVT ; fields=id kind actor room when recycle
+SCHEMA CST ; fields=id role name law
+SCHEMA REG ; fields=id
+SCHEMA LORE ; fields=id
+SCHEMA QST ; fields=id
+SCHEMA BOND ; fields=id
 ```
 
-They do **not** talk agent-to-agent. Gateway moves **shaped graph rows**, not prose.
+Verbs `exit`, `located`, `active` are not in the default relation set (`contains` is). Pass `allow_new_relation=true` on the first `mutate` that uses each.
 
----
+Sessions expire after 60 minutes by default. For a long game open with `ttl=<minutes>` or call `session_save` periodically.
 
-## 2. Tiered atomisation
+## 2. Tiers
 
 | Tier | Examples | Recycle |
 |------|----------|---------|
-| Persistent world | `ROM`, `OBJ`, exits, lore | default persistent |
+| Persistent world | `ROM`, `OBJ`, exits, lore | default (persistent) |
 | Soft state | NPC location, quest flags | persistent until changed |
-| Beat / event | `BEAT`, `EVT` | `delete_on_settle` |
+| Beat / event | `BEAT`, `EVT` | default while live; set `delete_on_settle` when done |
 
----
+## 3. Shapes
 
-## 3. Schema (GQL)
-
-Illustrative labels: `:REG`, `:ROM`, `:LORE`, `:CHR`, `:OBJ`, `:QST`, `:BEAT`, `:EVT`, `:BOND`.
-
-Hall of doors (shaped present):
+Lines without `CREATE` / `MATCH` are real `pin_map` output (trimmed, run on 0.21.2). `pin_map` omits the nickname `id` and edge ids and edge properties such as `note`, so match nodes on the observable properties shown. Write nodes as `CREATE (:ROM {...})`. Write edges as in section 4.
 
 ```cypher
-(:ROM {id:'ROM04', key:'hall_of_doors', zone:'underground', flags:'lit'})
-(:ROM {id:'ROM04'})-[:exit {id:'E40', note:'west'}]->(:ROM {id:'ROM03'})
-(:ROM {id:'ROM04'})-[:exit {id:'E41', note:'east'}]->(:ROM {id:'ROM05'})
-(:ROM {id:'ROM04'})-[:contains {id:'E42'}]->(:OBJ {id:'OBJ01'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:exit]->(:ROM {key: 'long_hall', zone: 'underground', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:exit]->(:ROM {key: 'garden', zone: 'surface', flags: 'lit'})
+(:ROM {key: 'hall_of_doors', zone: 'underground', flags: 'lit'})-[:contains]->(:OBJ {name: 'drink_me', kind: 'bottle', code: 'shrink'})
 ```
 
-Domain rules (illustrative CST leaves):
+Domain rules, stored as `CST` nodes with `role:'rule'`:
 
 ```cypher
-(:CST {id:'LAW_ATOM01', role:'rule', name:'no_sentences', law:'$break_to_nodes_edges$'})
-(:CST {id:'LAW_MUD01', role:'rule', name:'anchor', law:'$warm_anchor_rom_or_plr$'})
-(:CST {id:'LAW_MUD02', role:'rule', name:'no_prose', law:'$client_generates_descriptions$'})
-(:CST {id:'LAW_MUD03', role:'rule', name:'validate_exit', law:'$exit_edge_must_exist$'})
+(:CST {role: 'rule', name: 'no_sentences', law: '$break_to_nodes_edges$'})
+(:CST {role: 'rule', name: 'cue_room', law: '$cue_rom_or_plr$'})
+(:CST {role: 'rule', name: 'no_prose', law: '$client_generates_descriptions$'})
+(:CST {role: 'rule', name: 'validate_exit', law: '$exit_edge_must_exist$'})
 ```
 
----
+Reading all four rules with `role=rule` starts the reply with `## CueConflict |Q|=4`; the rows are still returned.
 
 ## 4. Wonderland seed (abbreviated)
 
@@ -89,17 +77,15 @@ CREATE (rabbit:CHR {id:'NPC02', name:'White_Rabbit', kind:'npc', cur:8, size:'no
 CREATE (bottle:OBJ {id:'OBJ01', name:'drink_me', kind:'bottle', code:'shrink'})
 MATCH (a:ROM {id:'ROM01'}), (b:ROM {id:'ROM02'}) CREATE (a)-[:exit {note:'south'}]->(b)
 MATCH (b:ROM {id:'ROM02'}), (c:ROM {id:'ROM03'}) CREATE (b)-[:exit {note:'down'}]->(c)
-MATCH (p:CHR {id:'PLR01'}), (b:ROM {id:'ROM02'}) CREATE (p)-[:located]->(b)
+MATCH (p:CHR {id:'PLR01'}), (a:ROM {id:'ROM01'}) CREATE (p)-[:located]->(a)
 MATCH (n:CHR {id:'NPC02'}), (a:ROM {id:'ROM01'}) CREATE (n)-[:located]->(a)
 ```
 
----
+## 5. Beats
 
-## 5. Worked beats
+Client look: `pin_map(kind='ROM', locators=['key=rabbit_hole'], session=...)`. Write prose from keys, flags and edges. Do not use `pin_map(anchor=ROM02)`.
 
-**Client look** — `pin_map` from a room cue (e.g. `kind=ROM` + `key=rabbit_hole`) then generate prose from keys/flags/edges (no graph sentences). leftover `pin_map(anchor=ROM02)` is leftover nickname cue.
-
-**Deterministic go south** (Alice at ROM01) — prefer one `:located` edge per actor:
+Go south (Alice at ROM01). Keep one `:located` edge per actor:
 
 ```cypher
 MATCH (p:CHR {id:'PLR01'}) SET p.status = 'moving'
@@ -107,41 +93,46 @@ MATCH (p:CHR {id:'PLR01'})-[e:located]->() DELETE e
 MATCH (p:CHR {id:'PLR01'}), (r:ROM {id:'ROM02'}) CREATE (p)-[:located]->(r)
 ```
 
-**Server tick beat** (rabbit flees):
+Server tick (rabbit flees):
 
 ```cypher
-CREATE (bt:BEAT {id:'BT01', key:'rabbit_chase', kind:'pursuit', recycle:'delete_on_settle'})
-CREATE (ev:EVT {id:'EVT01', kind:'flee', actor:'NPC02', room:'ROM01', when:'late', recycle:'delete_on_settle'})
+CREATE (bt:BEAT {id:'BT01', key:'rabbit_chase', kind:'pursuit'})
+CREATE (ev:EVT {id:'EVT01', kind:'flee', actor:'NPC02', room:'ROM01', when:'late'})
 MATCH (n:CHR {id:'NPC02'}) SET n.status = 'fled'
 MATCH (n:CHR {id:'NPC02'})-[e:located]->() DELETE e
 MATCH (n:CHR {id:'NPC02'}), (r:ROM {id:'ROM02'}) CREATE (n)-[:located]->(r)
-MATCH (rom:ROM {id:'ROM01'}), (bt:BEAT {id:'BT01'}) CREATE (rom)-[:active {recycle:'delete_on_settle'}]->(bt)
+MATCH (rom:ROM {id:'ROM01'}), (bt:BEAT {id:'BT01'}) CREATE (rom)-[:active]->(bt)
 ```
 
----
+Settle the beat when it is done (separate `mutate`):
+
+```cypher
+MATCH (bt:BEAT {id:'BT01'}) SET bt.recycle = 'delete_on_settle'
+MATCH (ev:EVT {id:'EVT01'}) SET ev.recycle = 'delete_on_settle'
+```
+
+A record that carries `recycle='delete_on_settle'` is hidden from `pin_map` as soon as it has that value (checked: a `BEAT` created with it never shows). So create beats with the session default and set it only on settle. Do not re-create a settled record. To keep a record visible, leave `recycle` at the default.
 
 ## 6. Agent loop
 
-Cue then `pin_map` (MCP arg **`session`**). Shared world = TCP / HTTP, not in-process.
+Tool arg is `session`. Shared world = TCP or HTTP.
 
-1. Server: cue active rooms; `pin_map`; apply tick rules; gated GQL `add`/`update` deltas.
-2. Client: cue player `ROM` / `CHR`; `pin_map`; LLM prose only.
-3. Settle beats (`recycle=delete_on_settle`) when done.
+1. Server: cue active rooms, `pin_map`, apply tick rules, write deltas with `mutate`. Do not use `add` or `update`.
+2. Client: cue the player's `ROM` / `CHR`, `pin_map`, write prose only.
+3. When a beat is done, settle it (`recycle=delete_on_settle`).
 4. Never put room descriptions in `ROM` properties.
 
----
+At each read: no seed matches means skip `pin_map`. A truncation mark means the Shape is incomplete; narrow the cue.
 
-## 7. Pitfalls
+## 7. Errors and pitfalls
 
-| Mistake | Fix |
-|---------|-----|
-| Layer / `@TAG` pipe teach | GQL only |
-| Prose in graph rows | Client generates from keys |
-| leftover `query warm` / leftover `anchor=` as law | `pin_map` from a cue (`kind` / locators / `cue`) |
-| Exit without a relationship | Validate `:exit` first |
-
----
-
-## 8. Retired dialects (pointer only)
-
-Older Wonderland seeds used `@ROM: id|…` or Layer ASCII. **Do not** dual-teach.
+| Case | Action |
+|------|--------|
+| `unknown_tag` | Add the kind to the map. Retry once |
+| `unknown_relation` | Pass `allow_new_relation=true`. Retry once |
+| `cue_conflict` | Add a locator. Retry once |
+| `session_expired`, `session_not_found`, `no_session` | `session_load` (or open fresh); retry once |
+| any other code | Stop. Report the code and the failing line |
+| Prose in graph rows | Client writes it from keys |
+| `query warm` or `anchor=` | `pin_map` from a cue (`kind` / `locators` / `cue`) |
+| Exit written without an edge | Check the `:exit` edge exists first |
