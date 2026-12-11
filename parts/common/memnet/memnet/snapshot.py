@@ -20,7 +20,13 @@ from memnet.config import (
     validate_snapshot_relation,
 )
 from memnet.exceptions import MemNetError
-from memnet.fixed_tags import FIXED_TAGS
+from memnet.fixed_tags import (
+    EDG_FIELDS,
+    EDG_OPTIONAL_FIELDS,
+    FIXED_TAGS,
+    capped_field_count,
+    fixed_extra_refused,
+)
 from memnet.mem_store import MemStore, _split_suffix
 from memnet.models import Record, SessionMeta, TagDef, TagMap
 from memnet.output import emit_wrn
@@ -39,6 +45,7 @@ from memnet.tag_map import (
     leftover_wire_nick,
     load_persisted_map_from_lines,
     parse_line,
+    parse_map_line,
     tag_map_to_lines,
     validate_id,
 )
@@ -133,10 +140,16 @@ def collect_undeclared_extras(ss: SessionStore) -> dict[str, list[str]]:
             if key in known:
                 continue
             if canon in FIXED_TAGS or rec.tag in FIXED_TAGS:
-                raise MemNetError(
-                    "snapshot_unsaveable",
-                    f"{rec.tag} nick={_nick_of(rec)} field={key} fixed_tag extra",
-                )
+                if fixed_extra_refused(canon, key):
+                    raise MemNetError(
+                        "snapshot_unsaveable",
+                        f"{rec.tag} nick={_nick_of(rec)} field={key} fixed_tag extra",
+                    )
+                # An optional EDG key (bind ports, carries, wire) is one column,
+                # however many rows hold it (_snapshot_row_map reads it back).
+                if key not in extra:
+                    extra.append(key)
+                continue
             extra.append(key)
             known.add(key)
     return extras
@@ -196,7 +209,9 @@ def _indexed_field_counts(ss: SessionStore) -> tuple[dict[str, int], bool]:
         undeclared = [k for k in keys if k not in known]
         if not undeclared:
             continue
-        if canon in FIXED_TAGS or raw_tag in FIXED_TAGS:
+        if (canon in FIXED_TAGS or raw_tag in FIXED_TAGS) and any(
+            fixed_extra_refused(canon, k) for k in undeclared
+        ):
             fixed_extra = True
         counts = store.field_key_counts(raw_tag)
         extra_n[canon] = extra_n.get(canon, 0) + sum(counts[k] for k in undeclared)
@@ -237,10 +252,11 @@ def _snapshot_emit_tag_map(ss: SessionStore) -> TagMap:
     max_fields = ss.caps.max_fields
     tags: dict[str, TagDef] = {}
     for tag, fields in field_lists.items():
-        if len(fields) > max_fields:
+        width = capped_field_count(tag, fields)
+        if width > max_fields:
             raise MemNetError(
                 "snapshot_unsaveable",
-                f"{tag} nick=- fields|{len(fields)}/{max_fields}",
+                f"{tag} nick=- fields|{width}/{max_fields}",
             )
         td = ss.tag_map.get(tag)
         if td is not None:
@@ -921,8 +937,9 @@ def _verify_header(
             "snapshot_unsaveable",
             f"map {exc.code} {exc.message}",
         ) from exc
+    loaded_map = _snapshot_row_map(loaded_map, map_lines)
     for tag, td in emit_map.tags.items():
-        if tag in FIXED_TAGS:
+        if tag in FIXED_TAGS and tag != "EDG":
             continue
         loaded = loaded_map.get(tag)
         if loaded is None or list(loaded.fields) != list(td.fields):
@@ -933,10 +950,51 @@ def _verify_header(
     return loaded_map, rec_lines
 
 
+def _snapshot_row_map(tag_map: TagMap, map_lines: list[str]) -> TagMap:
+    """The tag map that parses a snapshot's record lines.
+
+    ``tag_map`` with EDG widened when the SCHEMA EDG line is ``EDG_FIELDS``
+    followed by optional edge keys (bind ports, carries, wire), each once, as
+    save writes them. Any other SCHEMA EDG line is skipped as before, so the
+    rows parse against the fixed EDG fields. The session keeps the fixed EDG;
+    the optional keys load as row keys (:func:`_drop_empty_edge_keys`).
+    """
+    for raw in map_lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        tag, fields = parse_map_line(line)
+        if tag != "EDG":
+            continue
+        base, extra = fields[: len(EDG_FIELDS)], fields[len(EDG_FIELDS) :]
+        if (
+            base != EDG_FIELDS
+            or not extra
+            or len(set(extra)) != len(extra)
+            or not set(extra) <= EDG_OPTIONAL_FIELDS
+        ):
+            return tag_map
+        tags = dict(tag_map.tags)
+        tags["EDG"] = TagDef(tag="EDG", fields=list(fields), kind="edge")
+        return TagMap(tags=tags)
+    return tag_map
+
+
+def _drop_empty_edge_keys(rec: Record) -> Record:
+    """A loaded EDG row keeps only the optional edge keys it holds a value for,
+    so it has the same keys the write gave it (load, restore, checkpoint verify)."""
+    if rec.tag == "EDG":
+        for key in EDG_OPTIONAL_FIELDS:
+            if key in rec.fields and not rec.fields[key]:
+                del rec.fields[key]
+    return rec
+
+
 def snapshot_locator_schema_warnings(ss: SessionStore) -> list[str]:
     """Extras persist by widening snapshot SCHEMA. Warn only if save cannot.
 
-    Fixed-tag extras (EDG / LAW) cannot widen; save refuses instead.
+    Fixed-tag extras (EDG / LAW) cannot widen; save refuses instead. The
+    optional EDG keys (``EDG_OPTIONAL_FIELDS``) do widen, so they do not warn.
     """
     msgs: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -947,7 +1005,7 @@ def snapshot_locator_schema_warnings(ss: SessionStore) -> list[str]:
         td = ss.tag_map.get(rec.tag)
         schema_fields = set(td.fields) if td else set()
         for key, val in rec.fields.items():
-            if not val or key in schema_fields:
+            if not val or key in schema_fields or not fixed_extra_refused(rec.tag, key):
                 continue
             pair = (rec.tag, key)
             if pair in seen:
@@ -1180,9 +1238,12 @@ def load_snapshot_text(
         acl_enabled=bool(acl and acl.enabled),
     )
     store = MemStore(tag_map, caps)
+    row_map = _snapshot_row_map(tag_map, map_lines)  # EDG widened by bind ports etc.
     used_nicks: set[str] = set()
     parsed = [
-        parse_line(line, tag_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
+        _drop_empty_edge_keys(
+            parse_line(line, row_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
+        )
         for line in rec_lines
     ]
     store.load_snapshot_rows(parsed, relations=relations)
@@ -1475,9 +1536,12 @@ def materialise_snapshot_text(text: str, *, caps: Caps | None = None) -> Session
 
         relations = set(_seed_relations())
     store = MemStore(tag_map, caps)
+    row_map = _snapshot_row_map(tag_map, map_lines)  # EDG widened by bind ports etc.
     used_nicks: set[str] = set()
     parsed = [
-        parse_line(line, tag_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
+        _drop_empty_edge_keys(
+            parse_line(line, row_map, caps, used_nicks=used_nicks, keep_edge_id_less=True)
+        )
         for line in rec_lines
     ]
     store.load_snapshot_rows(parsed, relations=relations)
