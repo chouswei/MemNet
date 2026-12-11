@@ -26,7 +26,7 @@
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
     MN-REQ-06.8        Tip MemNet access portal (ops): admin invite, Google login, Bearer for keyed tip MCP; tip≠face
-    MN-REQ-06.9        LAN MCP front invent (#191): ClusterRoute — where the session lives; one MCP catalogue, N LAN serves; cousin of #47; inventOnly
+    MN-REQ-06.9        LAN MCP front invent (#191, closed): ClusterRoute — where the session lives; one MCP catalogue, N LAN serves; cousin of #47; shipped cut is MN-REQ-06.12, rest inventOnly
     MN-REQ-06.10       SliceHandCarry invent (#47 cousin): bounded WorkingMemorySlice copy into another session; not a live hop; inventOnly
     MN-REQ-01.9        Snapshot save/load lossless property round-trip; fail-closed save;
                        expire-save failure keeps RAM and counts against the session cap
@@ -1325,6 +1325,10 @@ package MemNetRequirements {
           SHALL make the complexity-versus-capacity trade-off
           visible. inventOnly; implemented=false; codeApproved=
           false; no SemVer bump.
+          #191 is closed: the product gateway (MN-REQ-06.12,
+          memnet-mcp --transport gateway, 0.19.20) is the shipped
+          cut. Agent MCP tools that route by session and
+          SnapshotHandCarry relocate stay inventOnly here.
         */
         attribute requirementId : String = "MN-REQ-06.9";
       }
