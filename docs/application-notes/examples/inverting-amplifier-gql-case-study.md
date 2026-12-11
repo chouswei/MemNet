@@ -43,7 +43,7 @@ Never put Ohm, KCL or gain on a relationship.
 
 Send these as `mutate(wire_lines=[...], session=...)`. Each `CREATE` is one physical line (a node split over several lines fails `invalid_line`); a `MATCH` plus its `CREATE` may use two lines.
 
-**Engine limit (0.21.2, checked by running it):** the six node `CREATE`s commit. A `:bind` edge does not: `bind_ports_required` without `fromPort` / `toPort`, and `@ERR: snapshot_unsaveable|EDG nick=E_vin field=src_port fixed_tag extra` with them (port keys are undeclared fixed-`EDG` extras). Until that is fixed, keep ports on the node `ports` bag and treat the `:bind` lines below as the target wire, not a working write.
+**Engine version (checked by running it on 0.21.3):** the six node `CREATE`s and the seven `:bind` edges commit, and a save and reload keeps every `fromPort`, `toPort` and `carries`. On 0.21.2 the `:bind` edges fail with `@ERR: snapshot_unsaveable|EDG nick=E_vin field=src_port fixed_tag extra`, so this example needs 0.21.3 or later. A `:bind` without `fromPort` / `toPort` still fails `bind_ports_required`.
 
 ```cypher
 CREATE (vin:CST { id: 'CST_Vin', name: 'Vin', Vin: 1.0, ports: {p: {direc: 'out', V: '@vin', I: '@iin'}}, law: '$@vin=Vin$' })
@@ -93,7 +93,7 @@ Do not read with a raw `MATCH (n)-[r]->(m) RETURN n, r, m`. Call:
 - `view='shell'` sets the grain on that seed. An empty cue returns the session outline whatever `view` says.
 - The result is a bounded subgraph. It omits `id`, `hid`, `_memnet_hid` and `elementId`.
 
-Output only (illustrative; the node rows match a real run, the `:bind` rows need the §3 edge write that 0.21.2 refuses):
+Output only (illustrative; trimmed from a real 0.21.3 run of the §3 lines):
 
 ```cypher
 (:CST {name:'opamp', a_s:1000000, law:'$@ip=0$,$@im=0$,$@vo=a_s*(@vp-@vm)$', ...})
@@ -101,10 +101,10 @@ Output only (illustrative; the node rows match a real run, the `:bind` rows need
 (:CST {name:'Rf', R:100000, ...})
 (:CST {name:'VGND', ...})
 (:CST {name:'closed_loop', A_s:-10.0, ...})
-(:CST {name:'Rin'})-[:bind {fromPort:'b', toPort:'inm'}]->(:CST {name:'opamp'})
-(:CST {name:'Rf'})-[:bind {fromPort:'b', toPort:'inm'}]->(:CST {name:'opamp'})
-(:CST {name:'opamp'})-[:bind {fromPort:'out', toPort:'a'}]->(:CST {name:'Rf'})
-(:CST {name:'opamp'})-[:bind {fromPort:'inp', toPort:'a'}]->(:CST {name:'VGND'})
+(:CST {name:'Rin'})-[:bind {fromPort:'b', toPort:'inm', carries:'I'}]->(:CST {name:'opamp'})
+(:CST {name:'Rf'})-[:bind {fromPort:'b', toPort:'inm', carries:'I'}]->(:CST {name:'opamp'})
+(:CST {name:'opamp'})-[:bind {fromPort:'out', toPort:'a', carries:'I'}]->(:CST {name:'Rf'})
+(:CST {name:'opamp'})-[:bind {fromPort:'inp', toPort:'a', carries:'I'}]->(:CST {name:'VGND'})
 (:CST {name:'opamp'})-[:bind {fromPort:'out', toPort:'out'}]->(:CST {name:'closed_loop'})
 ```
 

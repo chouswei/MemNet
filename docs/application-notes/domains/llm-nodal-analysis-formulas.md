@@ -85,7 +85,7 @@ MATCH (a:CST {id:'CST_R1'}), (b:CST {id:'CST_R2'}) CREATE (a)-[:bind {fromPort:'
 MATCH (a:CST {id:'CST_R2'}), (b:CST {id:'CST_Gnd'}) CREATE (a)-[:bind {fromPort:'b', toPort:'a', carries:'I'}]->(b)
 ```
 
-The three `:bind` lines hit the 0.21.2 `snapshot_unsaveable` issue described in the circuit note, section 3; the four `CREATE` nodes run fine. Hand-solved values to write back: V_mid = 2.5 V, I = 2.5 mA. The `SCHEMA CST` line in section 1 of the circuit note covers every property above.
+All seven lines commit, save and load on 0.21.3. On 0.21.2 the three `:bind` lines fail `snapshot_unsaveable` (circuit note, section 3). Hand-solved values to write back: V_mid = 2.5 V, I = 2.5 mA. The `SCHEMA CST` line in section 1 of the circuit note covers every property above.
 
 ## 5. Risks
 
