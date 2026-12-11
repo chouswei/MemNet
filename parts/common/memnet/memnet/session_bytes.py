@@ -49,6 +49,14 @@ ends the line, so per tag one Counter of ``core + enick`` and one of
 O(distinct widths). Rows holding undeclared keys number at most ``max_fields``
 per tag; the check emits those.
 
+The optional EDG keys (``fixed_tags.EDG_OPTIONAL_FIELDS``: bind ports, carries,
+wire) are one column each, however many rows hold one (``collect_undeclared_extras``),
+after ``EDG_FIELDS`` in first-seen order. So unlike an undeclared key, a row's
+value counts once (``opt_bytes``), and only the column that ends the line takes a
+trailing escape (``opt_trail`` of the key whose first holder came last,
+``opt_min``). A row holding one is indexed as plain at an upper bound of its width
+(its values plus the largest trailing escape any of them could take).
+
 ``snapshot`` is imported lazily: snapshot -> session -> registry -> here.
 """
 
@@ -61,7 +69,7 @@ from typing import TYPE_CHECKING
 
 from memnet.config import standard_relation
 from memnet.exceptions import MemNetError
-from memnet.fixed_tags import FIXED_TAGS
+from memnet.fixed_tags import FIXED_TAGS, capped_field_count, fixed_extra_refused
 from memnet.models import Record, TagDef, TagMap
 from memnet.tag_map import leftover_wire_nick, tag_map_to_lines, validate_id
 from memnet.wire import edge_escape_extra, emit_snapshot_record_line, escaped_utf8_len
@@ -138,6 +146,16 @@ class SessionBytes:
         self.id_count: Counter[str] = Counter()
         self.leftover: Counter[str] = Counter()
         self.fixed_extra = 0
+        # Optional EDG keys (module doc). hid -> ((key, escaped bytes, trailing
+        # escape as the last column), ...) in the row's key order; key -> holder
+        # hids, its first holder (write order, then key order in that row),
+        # summed trailing escapes.
+        self.opt: dict[str, tuple[tuple[str, int, int], ...]] = {}
+        self.opt_holders: dict[str, set[str]] = {}
+        self.opt_min: dict[str, tuple[int, int, str]] = {}  # (seq, column in row, hid)
+        self.opt_trail: Counter[str] = Counter()
+        self.opt_bytes = 0
+        self._opt_last = ""  # optional key ending the EDG line in _emit_map ("" = none)
         self.schema_sig: tuple = ()
         self.n_seen = 0
         self._emit_map: TagMap | None = None
@@ -160,6 +178,7 @@ class SessionBytes:
         new.extra_bytes = {tag: Counter(sums) for tag, sums in self.extra_bytes.items()}
         new.tag_widths = {tag: Counter(w) for tag, w in self.tag_widths.items()}
         new.tag_widths_bt = {tag: Counter(w) for tag, w in self.tag_widths_bt.items()}
+        new.opt_holders = {key: set(hids) for key, hids in self.opt_holders.items()}
         emit_map = self._emit_map  # read once: session copy clones off the source lock
         if emit_map is not None:
             new._emit_map = emit_map.model_copy(deep=True)
@@ -295,18 +314,23 @@ class SessionBytes:
             kinfo = key_info.get(shape)
             if kinfo is None:
                 keys = [k for k in fields if k not in base]
-                fixed = bool(keys) and fixed_tag
+                fixed = bool(keys) and fixed_tag and _refused(canon, keys)
+                optional = () if fixed or not fixed_tag else tuple(keys)
+                if optional:
+                    keys = []
                 has_id = "id" in keys
                 if has_id:
                     keys.remove("id")
-                kinfo = key_info[shape] = (tuple(keys), has_id, fixed)
-            keys, has_id, fixed = kinfo
+                kinfo = key_info[shape] = (tuple(keys), has_id, fixed, optional)
+            keys, has_id, fixed, optional = kinfo
             values = tuple(escaped_utf8_len(fields[k]) for k in keys) if keys and not fixed else ()
             enick = escaped_utf8_len(nick) if canon in no_id else 0
             undecl[rid] = (canon, keys, values, has_id, fixed, enick)
             if fixed:
                 self.fixed_extra += 1
                 continue
+            if optional:
+                self._add_opt(rid, rec, optional, by_hid._seq.get(rid, -1))
             nick_bytes[canon] += enick
             if keys or has_id:
                 self._mark_xtrail(rid, canon, rec, base)
@@ -391,6 +415,9 @@ class SessionBytes:
             core = prefix + escaped_utf8_len("|".join(values)) - (len(values) - 1) - seps
             if entry[1] or entry[5]:
                 core -= self._extra_line_bytes(rid)
+            opt = self.opt.get(rid)
+            if opt is not None:
+                core -= sum(n for _key, n, _trail in opt)  # no edge escape in core here
             lead, _trail = edge_escape_extra(values)
             core += lead
             core_of[rid] = core
@@ -477,7 +504,11 @@ class SessionBytes:
         td = ss.tag_map.get(canon)
         base = self._bases.get(td.tag) or frozenset(td.fields) if td else frozenset(("id",))
         keys = [k for k in rec.fields if k not in base]
-        fixed = bool(keys) and (canon in FIXED_TAGS or rec.tag in FIXED_TAGS)
+        fixed_tag = canon in FIXED_TAGS or rec.tag in FIXED_TAGS
+        fixed = bool(keys) and fixed_tag and _refused(canon, keys)
+        optional = () if fixed or not fixed_tag else tuple(keys)
+        if optional:
+            keys = []
         has_id = "id" in keys
         if has_id:
             keys.remove("id")
@@ -487,6 +518,8 @@ class SessionBytes:
         if fixed:
             self.fixed_extra += 1
             return
+        if optional:
+            self._add_opt(hid, rec, optional, ss.store._by_hid._seq.get(hid, -1))
         self.nick_bytes[canon] += enick
         if not keys and not has_id:
             return
@@ -512,6 +545,8 @@ class SessionBytes:
         if fixed:
             self.fixed_extra -= 1
             return
+        if hid in self.opt:
+            self._drop_opt(hid)
         self.nick_bytes[canon] -= enick
         if not keys and not has_id:
             return
@@ -539,16 +574,66 @@ class SessionBytes:
             n += (refs.get("id") or 1) * enick
         return n
 
+    def _add_opt(self, hid: str, rec: Record, keys: tuple[str, ...], seq: int) -> None:
+        """Count ``hid``'s optional EDG keys (module doc)."""
+        entry = []
+        for pos, key in enumerate(keys):
+            value = rec.fields[key]
+            trail = edge_escape_extra(["", value])[1] if value[-1:].isspace() else 0
+            entry.append((key, escaped_utf8_len(value), trail))
+            self.opt_bytes += entry[-1][1]
+            if trail:
+                self.opt_trail[key] += trail
+            holders = self.opt_holders.get(key)
+            if holders is None:
+                self.opt_holders[key] = {hid}
+                self.opt_min[key] = (seq, pos, hid)
+                self._emit_map = None  # a new EDG column
+                continue
+            holders.add(hid)
+            if (seq, pos) < self.opt_min[key][:2]:
+                self.opt_min[key] = (seq, pos, hid)
+                self._emit_map = None  # column order may change
+        self.opt[hid] = tuple(entry)
+
+    def _drop_opt(self, hid: str) -> None:
+        for key, n, trail in self.opt.pop(hid):
+            self.opt_bytes -= n
+            if trail:
+                self.opt_trail[key] -= trail
+                if not self.opt_trail[key]:
+                    del self.opt_trail[key]
+            holders = self.opt_holders[key]
+            holders.discard(hid)
+            if not holders:
+                del self.opt_holders[key], self.opt_min[key]
+                self._emit_map = None  # the EDG column goes
+            elif self.opt_min[key][2] == hid:
+                seq = self._store._by_hid._seq
+                self.opt_min[key] = min(
+                    (seq.get(h, -1), [k for k, _n, _t in self.opt[h]].index(key), h)
+                    for h in holders
+                )
+                self._emit_map = None  # column order may change
+
+    def _opt_line_bytes(self, hid: str) -> int:
+        """Bytes of hid's optional EDG values plus the trailing escape its line takes."""
+        last = self._opt_last
+        return sum(n + (trail if key == last else 0) for key, n, trail in self.opt[hid])
+
     def _set_line(self, ss, hid: str, rec: Record, emit_map: TagMap) -> None:
         if self.undecl[hid][4]:
-            # A fixed-tag key (an optional EDG key such as a bind port) is not
-            # counted here: the ledger is not exact while such a row exists
-            # (``_total`` is None) and callers take the full path.
+            # A fixed-tag key save refuses (not an optional EDG key): the ledger is
+            # not exact while such a row exists (``_total`` is None) and callers
+            # take the full path, where save's refusal is reported.
             return
         tag, values = _snap()._record_line_values(ss, rec, self.nick, emit_map)
         line = emit_snapshot_record_line(tag, values)
         _lead, trail = edge_escape_extra(values)
         core = len(line.encode("utf-8")) - (self._k(tag) - 1) - self._extra_line_bytes(hid) - trail
+        if hid in self.opt:
+            # _opt_line_bytes counts the trailing escape too: add back what trail took.
+            core -= self._opt_line_bytes(hid) - trail
         self.core[hid] = core
         self.ctag[hid] = tag
         self.tag_n[tag] += 1
@@ -572,6 +657,10 @@ class SessionBytes:
             return  # widest_plain's caller emits these rows
         w = core + enick
         bt = self.btrail.get(hid, 0)
+        opt = self.opt.get(hid)
+        if opt is not None:
+            # An upper bound: the line's trailing escape depends on the column order.
+            w += sum(n for _key, n, _trail in opt) + max(trail for _key, _n, trail in opt)
         self.plain_w[hid] = (w, bt)
         self.tag_widths.setdefault(tag, Counter())[w] += 1
         self.tag_widths_bt.setdefault(tag, Counter())[w + bt] += 1
@@ -628,6 +717,11 @@ class SessionBytes:
                 keys.remove(last[tag][1])
                 keys.append(last[tag][1])
             extras[tag] = keys
+        # Optional EDG keys: one column each, in first-seen order (collect_undeclared_extras).
+        optional = sorted(self.opt_min, key=lambda key: self.opt_min[key][:2])
+        if optional:
+            extras.setdefault("EDG", []).extend(optional)
+        self._opt_last = optional[-1] if optional else ""
         fields_by_tag: dict[str, list[str]] = {}
         for tag, td in ss.tag_map.tags.items():
             fields_by_tag[tag] = append_id(tag, list(td.fields) + extras.get(tag, []))
@@ -673,7 +767,10 @@ class SessionBytes:
         if not self.valid or self._tainted or self.fixed_extra or self._emit_map is None:
             return None
         max_fields = ss.caps.max_fields
-        if any(len(td.fields) > max_fields for td in self._emit_map.tags.values()):
+        if any(
+            capped_field_count(tag, td.fields) > max_fields
+            for tag, td in self._emit_map.tags.items()
+        ):
             return None  # snapshot_unsaveable width; save reports it
         total = self._schema_bytes
         for tag, n in self.tag_n.items():
@@ -685,6 +782,10 @@ class SessionBytes:
                 total += self.tag_btrail[tag]  # the last declared column ends the line
             else:
                 total += self.tag_trail.get(tag, 0)  # an undeclared key or ``id`` ends it
+                if tag == "EDG" and self._opt_last:
+                    total += self.opt_trail[self._opt_last]  # an optional EDG key ends it
+            if tag == "EDG":
+                total += self.opt_bytes
             refs = self.extras.get(tag)
             if refs:
                 sums = self.extra_bytes[tag]
@@ -692,6 +793,11 @@ class SessionBytes:
             if self.nick_bytes[tag]:
                 total += ((refs or {}).get("id") or 1) * self.nick_bytes[tag]
         return total
+
+
+def _refused(tag: str, keys: list[str]) -> bool:
+    """True when a fixed-tag row's undeclared ``keys`` make it unsaveable."""
+    return any(fixed_extra_refused(tag, k) for k in keys)
 
 
 def _changing(store: MemStore | None) -> None:
