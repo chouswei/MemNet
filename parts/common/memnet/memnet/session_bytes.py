@@ -350,6 +350,8 @@ class SessionBytes:
         for rid in order:
             rec = by_hid[rid]
             entry = undecl[rid]
+            if entry[4]:
+                continue  # fixed-tag key: no line, as _set_line
             tag = entry[0]
             p = plan.get(tag)
             if p is None:
@@ -538,6 +540,11 @@ class SessionBytes:
         return n
 
     def _set_line(self, ss, hid: str, rec: Record, emit_map: TagMap) -> None:
+        if self.undecl[hid][4]:
+            # A fixed-tag key (an optional EDG key such as a bind port) is not
+            # counted here: the ledger is not exact while such a row exists
+            # (``_total`` is None) and callers take the full path.
+            return
         tag, values = _snap()._record_line_values(ss, rec, self.nick, emit_map)
         line = emit_snapshot_record_line(tag, values)
         _lead, trail = edge_escape_extra(values)

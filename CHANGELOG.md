@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A `:bind` edge with `fromPort` / `toPort` now commits, saves and loads.** On 0.21.2, mutate refused it with `snapshot_unsaveable|EDG nick=<id> field=src_port fixed_tag extra`. The engine stores the ports as `src_port` / `dist_port` on the EDG row, and the fixed EDG SCHEMA had no such columns, so save could not write them and mutate refused the write first. `carries` and `wire` on any relationship failed the same way. These four keys are now optional EDG columns. Save names the ones some row holds after the seven fixed EDG fields, each once however many rows hold it (`SCHEMA EDG ; fields=id src relation dist at attrs recycle src_port dist_port carries`). Load reads them back, so `pin_map` shows `[:bind {fromPort: 'p', toPort: 'a'}]` after a reload. They do not count toward `MEMNET_MAX_FIELDS`. Any other key on an EDG, LAW or PROXY row still fails closed. A snapshot with none of the four keys is byte-identical to one 0.21.2 writes. A 0.21.2 reader refuses a snapshot that holds them (`FIELD_COUNT`) instead of dropping the ports. While a session holds one of these keys, the write-time byte check takes the full path instead of the incremental ledger. Tests: `tests/test_bind_edge_persist.py`.
+
 ## [0.21.2] - 2026-12-02
 
 Upgrading from 0.21.1: this is a bug-fix and speed release. The write-time byte budget is now exact for values with whitespace at the ends, and a delete that would leave a row over the line cap is refused at mutate time. A write that widens a tag is faster (100 ms down to 6.8 ms on a 20,000-row tag), and `session copy` holds the source lock about half as long (211 ms down to 100 ms at 119,300 rows). There is no format bump: 0.21.1 readers load the same snapshots.
