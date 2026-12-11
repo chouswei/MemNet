@@ -8,7 +8,7 @@ Start with the repository [`README.md`](../README.md): what MemNet is, install, 
 
 | Topic | Where |
 |-------|-------|
-| Agent loop, MCP tools, CLI quick reference | [`LLM-GUIDE.md`](LLM-GUIDE.md) |
+| Agent loop, session open, error table, core MCP tools, CLI quick reference | [`LLM-GUIDE.md`](LLM-GUIDE.md) |
 | PROXY nodes and `follow_proxy` | [`LLM-GUIDE.md`](LLM-GUIDE.md) ("PROXY nodes") |
 | Session copy (`session copy`, `session_copy`) | [`LLM-GUIDE.md`](LLM-GUIDE.md) ("Session copy") |
 | Live persist and save spacing | [`operations/live-persist.md`](operations/live-persist.md) |

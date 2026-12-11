@@ -13,7 +13,7 @@ MemNet sits between the LLM call pipeline and your data search. The host keeps t
 - A write is a `mutate`: gated `CREATE`, `MERGE`, `SET`, and `DELETE` statements.
 - The graph is in memory. Durability comes from snapshots, checkpoints, and optional live persist.
 
-MemNet is not a notepad in the chat, not a vector store, not RAG, and not GraphRAG. A typical session holds tens of MiB. A corpus of gigabytes belongs in your search layer. The design reasoning is in [`docs/SHAPE.md`](docs/SHAPE.md).
+MemNet is not a notepad in the chat, not a vector store, not RAG, and not GraphRAG. Read the live caps with `session_limits`. A large corpus belongs in your search layer. The design reasoning is in [`docs/SHAPE.md`](docs/SHAPE.md).
 
 ## Install
 
@@ -37,7 +37,7 @@ Version 1.0 is not claimed yet. The meaning of each part of the `a.b.c` version 
 
 ## Quickstart
 
-This walk-through starts a local server, opens a session, writes three rows, and reads them back. Every `memnet` command except `serve` talks to a running server.
+This walk-through starts a local server, opens a session, writes three rows, and reads them back. Every `memnet` command except `serve`, `version`, `guide` and `examples` talks to a running server.
 
 1. In terminal 1, start the server on a Unix socket:
 
@@ -65,7 +65,7 @@ This walk-through starts a local server, opens a session, writes three rows, and
    SID=$(sed -n 's/^MEMNET_SESSION=//p' open.err)
    ```
 
-   The server receives your arguments, not your shell environment. Pass `--session "$SID"` on every later command.
+   The server receives your arguments, not your shell environment. Pass `--session "$SID"` on every later command. The server also reads `--map-file` / `--path` files itself, so pass absolute paths if its cwd differs from yours.
 
 4. Write two nodes and an edge:
 
@@ -147,7 +147,7 @@ Run `memnet --help`, or `memnet <command> --help`, for the flags of each command
 
 | Document | Contents |
 |----------|----------|
-| [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md) | Agent playbook, MCP tool table, and CLI quick reference |
+| [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md) | Agent playbook: session open, loop, error table, core MCP tools, CLI quick reference |
 | [`parts/memnet-mcp/README.md`](parts/memnet-mcp/README.md) | MCP server tools, transports, and HTTP settings |
 | [`docs/grammar/gql-wire-profile.md`](docs/grammar/gql-wire-profile.md) | GQL wire format for reads and writes |
 | [`docs/cap-contract.md`](docs/cap-contract.md) | Hard caps, refusals, and the exact error lines |
