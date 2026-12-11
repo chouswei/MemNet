@@ -2454,31 +2454,33 @@ package MemNetRequirements {
 
       requirement def MN_REQ_11_1_ExportGraphToSysmlV2 {
         doc /*
-          SHALL support exporting a pin map of in-memory NODE and EDGE facts
-          into a SysML v2 model representation for the in-repo model-based
-          workflow (sysml-models). SHALL NOT require dumping the entire
-          session graph.
+          Allocated to SysMLEdge, not MemNet (#66, closed not planned).
+          Exporting a pin map of NODE and EDGE facts into a SysML v2 model
+          representation is SysMLEdge's job. MemNet SHALL NOT generate
+          SysML v2 text; its pin-map export is shaped GQL (PinMapExport,
+          MN-REQ-11.4, MN-REQ-11.13). No MemNet part SHALL satisfy this
+          requirement.
         */
         attribute requirementId : String = "MN-REQ-11.1";
       }
 
       requirement def MN_REQ_11_2_NodeMapsToSysmlStructure {
         doc /*
-          On SysML export, each MemNet NODE included in the pin map SHALL map
-          to a SysML v2 structural element analogue (e.g. part, item, or
-          attribute usage) -- an isomorphic projection of the pins, not a
-          claim that the SysML metamodel defines literal NODE types, and not
-          a requirement to export every store row.
+          Allocated to SysMLEdge, not MemNet (#66, closed not planned).
+          Mapping each exported NODE to a SysML v2 structural element
+          analogue (part, item, or attribute usage) belongs to SysMLEdge's
+          SysML export. MemNet SHALL NOT claim it. No MemNet part SHALL
+          satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.2";
       }
 
       requirement def MN_REQ_11_3_EdgeMapsToSysmlConnection {
         doc /*
-          On SysML export, each MemNet EDGE included in the pin map SHALL map
-          to a SysML v2 connection or relationship analogue between the
-          mapped structural elements -- projection of the pins only, not
-          literal EDGE metamodel types.
+          Allocated to SysMLEdge, not MemNet (#66, closed not planned).
+          Mapping each exported EDGE to a SysML v2 connection or relationship
+          analogue belongs to SysMLEdge's SysML export. MemNet SHALL NOT
+          claim it. No MemNet part SHALL satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.3";
       }
@@ -2497,10 +2499,11 @@ package MemNetRequirements {
 
       requirement def MN_REQ_11_5_SysmlRoundTripShould {
         doc /*
-          Round-trip of the SysML pin map back into MemNet NODE and EDGE form
-          SHOULD be supported where practical. Full-fidelity recovery of
-          original SysML sources from the pins SHALL NOT be required; lossy
-          cases SHALL be documented.
+          Allocated to SysMLEdge, not MemNet (#66, closed not planned).
+          SysML round-trip (SysML text to pins and back) is SysMLEdge's job.
+          MemNet keeps one direction only: Path-B ingest of .sysml into
+          pins (PinMapIngest_Sysml, MN-REQ-11.16). No MemNet part SHALL
+          satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.5";
       }
@@ -2823,8 +2826,9 @@ package MemNetRequirements {
           SkillsRules; MN-REQ-11.6–11.16; issues #31 / #64; CLI/MCP ingest
           sysml|codebase|pcba|skills). Agents MUST NOT assume the full
           private/shared/open + session_token modes until those ship. Agents
-          MUST NOT assume pin-map export / round-trip (MN-REQ-11.1–11.5 / #66)
-          from ingest alone.
+          MUST NOT expect SysML v2 text export or round-trip from MemNet:
+          MN-REQ-11.1–11.3 and 11.5 are allocated to SysMLEdge (#66), and
+          MemNet's pin-map export is shaped GQL.
         */
         attribute requirementId : String = "MN-REQ-12.7";
       }

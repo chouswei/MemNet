@@ -968,7 +968,8 @@ async def export_pin_map(
 ) -> str:
     """Write out a cue pin_map (or empty-q outline) as shaped GQL.
 
-    MN-REQ-11.1–11.5 / #66. Ingest is not export. Empty cue is 0.11 outline
+    MN-REQ-11.4 / 11.13. Ingest is not export. SysML v2 text is SysMLEdge's (#66).
+    Empty cue is 0.11 outline
     (not a dump of S). Hard bounds stay. CueConflict if |Q|>1. Distinct from
     ``session_save``. Not Absorb. Product cue: ``kind`` / ``locators`` /
     ``keyword`` / ``cue``. leftover ``anchor`` / ``anchors`` are leftover
