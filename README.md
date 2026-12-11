@@ -22,7 +22,7 @@ MemNet needs Python 3.11 or later.
 ```bash
 pip install memnet-llm
 # or pin this release
-pip install memnet-llm==0.21.3
+pip install memnet-llm==0.21.4
 ```
 
 Install the `mcp` extra on any host that runs `memnet-mcp` (stdio, streamable-http, or the product gateway):

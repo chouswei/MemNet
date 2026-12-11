@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-11
+
+Upgrading from 0.21.3: this is a performance-only cut. Writes while a session holds a `:bind` edge with ports, or an edge with `carries` or `wire`, are fast again; the application notes also now say those edges work on 0.21.3. There is no new verb, no new environment variable, no default change and no change to how you use MemNet. Snapshots, refusals and messages are unchanged, and the on-disk format is the same as 0.21.3, so rolling back to 0.21.3 is safe. The 0.21.3 caveat still applies: rolling back to 0.21.2 is not safe for a session that holds such edges. Restart the server to pick up the change.
+
 ### Changed
 
 - **Circuit application notes no longer call `:bind` edges broken.** The circuit schematic note (section 3), the nodal analysis note and the inverting amplifier case study said that a `:bind` edge with ports could not be saved, which was true on 0.21.2 and fixed in 0.21.3 (#306). They now say the edges commit, save and load on 0.21.3, keep the 0.21.2 error as a sign of an older server, and the case study's `pin_map` output shows `carries` as a real run returns it. Checked by running each note's write lines on a live 0.21.3 `memnet serve`.
