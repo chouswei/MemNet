@@ -1,6 +1,8 @@
 # LAN MCP front (several MemNet serves)
 
-Later invent ([#191](https://github.com/chouswei/MemNet/issues/191)): **one MemNet MCP** catalogues sessions across **N LAN `memnet serve` backends**. Named move: **ClusterRoute** — where the session lives. Engine/tip topology only (**tip≠face**). Not the SysMLEdge product face. Not AccountFace. Not InvenTree. Invent-only: no engine code, no SemVer.
+Research [#191](https://github.com/chouswei/MemNet/issues/191) (closed): **one front** in front of **N LAN `memnet serve` backends**. Named move: **ClusterRoute** — where the session lives. Engine/tip topology only (**tip≠face**). Not the SysMLEdge product face. Not AccountFace. Not InvenTree.
+
+**Status:** the shipped cut is the product gateway, `memnet-mcp --transport gateway` (0.19.20, MN-REQ-06.12, [`product-gateway-contract.md`](product-gateway-contract.md)). It is why #191 is closed. The rest of the catalogue below (agent MCP tools that route by session, same-sid relocate) stays inventOnly on the parent part `MemNetLanMcpFront`; this note added no engine code and no SemVer of its own. What the gateway covers, question by question, is in [What the gateway covers](#what-the-gateway-covers).
 
 **Two moves, do not conflate:** ClusterRoute (this note) is **not** SliceHandCarry. Contrast: [`cluster-route-vs-slice-hand-carry.md`](cluster-route-vs-slice-hand-carry.md).
 
@@ -10,7 +12,9 @@ Model: `MemNetLanMcpFront` outside `MemNetSystem` (`MN-REQ-06.9` / `MN-VER-06-S0
 
 Distinct from **MN-REQ-06.6** (`MemNetOpsFleet`): one droplet MemNet MCP bound to **that host’s** serve; device registries stay independent.
 
-The shipped part of this front is the product gateway, run as `memnet-mcp --transport gateway` ([`product-gateway-contract.md`](product-gateway-contract.md)). Any host that runs `memnet-mcp` installs `pip install 'memnet-llm[mcp]'`.
+Any host that runs `memnet-mcp` installs `pip install 'memnet-llm[mcp]'`.
+
+The sections from Placement to Rate cap are the research answers. Where the gateway differs from them, the gateway section below says so.
 
 ## Placement and routing
 
@@ -50,8 +54,25 @@ Session ACL follows the session to its backend. The LAN hop front↔backend need
 
 Per-session (unchanged; MN-REQ-13 rate cap \(R\)). Per-backend is an optional ops overlay.
 
-## Worth building? (decision stub)
+## What the gateway covers
 
-A **single serve already hosts many sessions** (projectId, then registry, then `mn_*` sid). This invent adds a registry, LAN auth, truncation honesty across hosts, and loud failure — complexity for capacity, not a second product.
+| #191 question | Product gateway (shipped) |
+|---------------|---------------------------|
+| Placement and routing | Owner file (sid → backend id) is the owner, not a hash. `house` or `backend` pins a new session; with neither, the first live backend at the pinned version takes it. Later calls go to the owner only |
+| One owner per session | Yes. A pin that names another backend is `gateway_forbidden_session`; the session is not moved. Commit stays on the owning serve |
+| Recall across backends | `pin_map` / `find` go to the owning serve only. Nothing spans backends |
+| `session_list` | `session list` unions the product's backends and filters to its own sids. A down backend sets `exit_code` 2 and a `gateway_` line, so the list does not look complete. Rows are not tagged with a backend id |
+| `session_current` | No connection-level current sid. Each call names its session |
+| Caps and truncation | Passed through verbatim. The gateway adds no cap below the backend, only its body ceiling |
+| Failure | Owner down is a loud `gateway_backend_unreachable` (after the restart pause). Failover only for a new, unpinned session. No per-backend `serve_status` verb |
+| TTL / expire-save | Unchanged: each serve keeps its own snapshot dir |
+| Auth and ACL | Per-product bearer (SHA-256), scoped to that product's backends. The gateway→serve hop has no token of its own; it relies on the network. A serve binds loopback unless `MEMNET_SERVE_ALLOW_REMOTE=1`, which allows any address, so put a remote serve on a tailnet address only. The CEO lock holds: the gateway refuses a public bind by default |
+| Rate cap | Unchanged: per session on the serve |
 
-**Decision stub:** keep one serve as the default. Do **not** ship this front, bump SemVer, or treat the invent as code-approved. Revisit only if a named InkMirage host hits one-serve RAM/CPU **and** ops can run N serves plus a registry plus LAN auth. Until then the trade-off stays visible on `MemNetLanMcpFront` (`inventOnly=true`, `implemented=false`, `codeApproved=false`, `singleServeHostsManySessions=true`, `worthBuildingVisible=true`).
+**Not built, and not planned under #191:** agent MCP tools (stdio and streamable-http `pin_map` / `mutate`) that route by session through the registry; same-sid relocate between backends (SnapshotHandCarry); a shared owner file across several gateway processes; an app-level token on the gateway→serve hop. These are the gateway contract's open decisions. A new issue can pick any of them up.
+
+## Decision (closed)
+
+A **single serve already hosts many sessions** (projectId, then registry, then `mn_*` sid). The full catalogue adds a registry, LAN auth, truncation honesty across hosts, and loud failure — complexity for capacity, not a second product.
+
+**Decision:** #191 is closed as done by the product gateway. One serve stays the default for agents. The narrow cut that online products needed, one authenticated front with one owner per session and loud failure, shipped as the gateway. The rest of the catalogue is not code-approved. The model keeps that split: `MemNetProductGateway` has `implemented=true`, and the parent `MemNetLanMcpFront` keeps `inventOnly=true`, `implemented=false`, `codeApproved=false`, `singleServeHostsManySessions=true`, `worthBuildingVisible=true` for the parts listed above as not built.

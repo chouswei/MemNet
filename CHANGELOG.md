@@ -9,6 +9,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ### Changed
 
+- **#191 (LAN MCP front) is closed as done by the product gateway.** `docs/operations/memnet-lan-mcp-front.md` and its case study said the front was invent-only and should not ship, though `memnet-mcp --transport gateway` (0.19.20, #203, MN-REQ-06.12) already routes each session to its one owning serve. The doc now says the gateway is the shipped cut, maps each #191 question to what the gateway does, and names what it does not do: agent MCP tools that route by session, same-sid relocate between backends, a shared owner file across gateways, and a token on the gateway→serve hop. Indexes, the roadmap and the MN-REQ-06.9 doc text say the same. Model flags are unchanged: the gateway part stays `implemented=true` and the parent catalogue `inventOnly=true`. The 0.19.x invent-only entries below are kept as history.
 - **Circuit application notes no longer call `:bind` edges broken.** The circuit schematic note (section 3), the nodal analysis note and the inverting amplifier case study said that a `:bind` edge with ports could not be saved, which was true on 0.21.2 and fixed in 0.21.3 (#306). They now say the edges commit, save and load on 0.21.3, keep the 0.21.2 error as a sign of an older server, and the case study's `pin_map` output shows `carries` as a real run returns it. Checked by running each note's write lines on a live 0.21.3 `memnet serve`.
 
 ### Fixed
