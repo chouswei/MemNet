@@ -8,7 +8,7 @@ metadata:
   pattern: pipeline
   domain: sysml,memnet
   version: "1.3"
-  product: memnet-llm==0.21.3
+  product: memnet-llm==0.21.4
   pairs_with: [mcp-memnet, memnet-format, sysml-memnet-cache, sysml-memnet-documentation, sysml-modeling-workflow, memnet-nested-sessions, sysml-ssot-to-code]
 token_guardrails: |
   - GQL only. No Layer / pipe @TAG. leftover NEW / leftover anchor= named leftover.

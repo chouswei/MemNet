@@ -101,7 +101,7 @@ Layout (worked example in this repo: `.cursor/skills/mcp-memnet/`, `SKILL.md` + 
 | `name` | Skill id; matches the folder name |
 | `description` | Used by the router. **Include trigger phrases** |
 | `metadata.version` | Bump on a material change to references or guardrails |
-| `metadata.product` | Package pin the skill was written for (the example has `memnet-llm==0.21.3`) |
+| `metadata.product` | Package pin the skill was written for (the example has `memnet-llm==0.21.4`) |
 | `token_guardrails` | A few imperative lines the agent reads every call (the example has 3) |
 
 The example has no `mcp_key` field: name the `mcp.json` server key (`memnet`) in the body, and keep it identical to the key you register in §4.
