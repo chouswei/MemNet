@@ -1,13 +1,18 @@
 # Inverting amplifier — math SSOT
 
-> **Wire teach:** **GQL only** — [`inverting-amplifier-gql-case-study.md`](inverting-amplifier-gql-case-study.md) and [`../../grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md).  
-> **This file:** closed-loop transfer **math derivation** only. Layer / Tier A ASCII is archive, not agent wire.
+Maths only. For the wire (`mutate`, `pin_map`) use [`inverting-amplifier-gql-case-study.md`](inverting-amplifier-gql-case-study.md) and [`gql-wire-profile.md`](../../grammar/gql-wire-profile.md).
 
-Derive the closed-loop transfer **A(s)** from Ohm, KCL, and a **finite** open-loop gain **a(s)**; take the ideal limit **only at the end**. MemNet **states** stamps and results; it does **not** solve them.
+Derive the closed-loop transfer A(s) from Ohm, KCL and a finite open-loop gain a(s). Take the ideal limit only at the end. MemNet stores the stamps and results; it does not solve them.
 
-**Notation:** **a(s)** — open-loop gain, \(V_\mathrm{OUT} = a(s)\,(V_+ - V_-)\). **A(s)** — closed-loop stage transfer, \(V_\mathrm{OUT}/V_\mathrm{IN}\). Param **`a_s`** / field **`A_s`** hold numeric values; `domain=s` marks the Laplace frame.
+| Symbol | Meaning | `CST` property |
+|--------|---------|----------------|
+| a(s) | Open-loop gain: V_OUT = a(s)(V+ - V-) | `a_s` |
+| A(s) | Closed-loop transfer V_OUT / V_IN | `A_s` |
+| A(s) as a -> infinity | Ideal limit | `A_s_lim` |
+| R_in, R_f | Resistors | `R` on `CST_Rin`, `CST_Rf`; also `Rin`, `Rf` on `CST_A` |
+| V_IN, V_OUT | Source and output | `Vin`, `Vout` |
 
-**British English.** ASCII.
+`domain:'s'` marks the Laplace frame.
 
 ---
 
@@ -99,5 +104,5 @@ MemNet does **not** take this limit or evaluate `law` LaTeX. It stores stamps fo
 | Path | Role |
 |------|------|
 | [`inverting-amplifier-gql-case-study.md`](inverting-amplifier-gql-case-study.md) | **GQL wire teach** (same topology) |
-| [`../llm-nodal-analysis-formulas.md`](../domains/llm-nodal-analysis-formulas.md) | Node method (GQL) |
-| [`../llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md) | Schematic / s-domain (GQL) |
+| [`llm-nodal-analysis-formulas.md`](../domains/llm-nodal-analysis-formulas.md) | Node method (GQL) |
+| [`llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md) | Schematic / s-domain (GQL) |
