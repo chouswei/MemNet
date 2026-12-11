@@ -62,7 +62,7 @@ ruff check parts/common/memnet parts/memnet-mcp/software tests
 
 - Restore `parts/novel-writer/` or novel MCP extras.
 - Invent a third peer agent wire — teach is **GQL only**.
-- Claim MN-REQ-11.1–11.5 round-trip from ingest or from cue `export_pin_map` (SysML reverse still #66).
+- Build SysML v2 text export or round-trip in MemNet: MN-REQ-11.1–11.3 and 11.5 are SysMLEdge's (#66). `export_pin_map` stays GQL.
 - Invent N-server federation (#47).
 - Duplicate a drifting code-map table that bypasses `implementation.sysml`.
 - Invent a SysMLEdge / `sysmledge` product face or upload/bind in this repo.

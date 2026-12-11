@@ -9,6 +9,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ### Changed
 
+- **SysML v2 text export and round-trip are SysMLEdge's, not MemNet's (#66).** MN-REQ-11.1, 11.2, 11.3 and 11.5 keep their ids, but `requirements.sysml` now allocates them to SysMLEdge: MemNet does not generate SysML v2 text, and its pin-map export stays shaped GQL (`export pin-map` / `export_pin_map`, MN-REQ-11.4 and 11.13). MN-REQ-12.7, `behaviour.sysml`, `deploy.sysml`, the export docstrings, `README.md`, `docs/LLM-GUIDE.md`, `docs/operations/multi-agent-sessions.md`, `parts/README.md` and the memnet-reference skill say the same. No engine or wire change.
 - **Circuit application notes no longer call `:bind` edges broken.** The circuit schematic note (section 3), the nodal analysis note and the inverting amplifier case study said that a `:bind` edge with ports could not be saved, which was true on 0.21.2 and fixed in 0.21.3 (#306). They now say the edges commit, save and load on 0.21.3, keep the 0.21.2 error as a sign of an older server, and the case study's `pin_map` output shows `carries` as a real run returns it. Checked by running each note's write lines on a live 0.21.3 `memnet serve`.
 
 ### Fixed
