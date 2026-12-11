@@ -77,7 +77,7 @@ This walk-through starts a local server, opens a session, writes three rows, and
    EOF
    ```
 
-   stderr shows `ok=3 fail=0`. You do not mint ids. The `id` property is an optional nickname that you can use as a cue.
+   The written rows echo on stdout, and stderr reports `ok=3 fail=0`. You do not mint ids. The `id` property is an optional nickname that you can use as a cue.
 
 5. Find the task, then read its neighbourhood:
 
@@ -182,16 +182,25 @@ An invalid persist value stops the server at start with `@ERR: config_conflict|.
 
 ## Contributing
 
-Clone the repository and install it in editable mode with the development and MCP extras:
+Clone the repository with its full history, then install it in editable mode with the development and MCP extras:
 
 ```bash
+git clone https://github.com/chouswei/MemNet.git
+cd MemNet
 pip install -e ".[dev,mcp]"
 pytest
 ruff check parts/common/memnet parts/memnet-mcp/software ops/tip_access_portal tests
 ruff format --check parts/common/memnet parts/memnet-mcp/software ops/tip_access_portal tests
 ```
 
-The tests run in-process and need no server. CI runs the same checks on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
+You do not need to start a server for the tests. Most run in-process, and a few start their own `memnet serve` processes on local ports. When you run the suite:
+
+- Run it as a normal user, not as root. Three expiry tests make a folder read-only, and root can still write to it, so they fail.
+- Run one copy of the suite at a time on a machine. Two runs at once clash over local ports and a shared file in `/tmp`.
+- Keep the full git history. The cross-version upgrade test builds 0.20.4 from an old commit and skips on a shallow clone.
+- Expect a full run to take several minutes. Two expiry tests each wait about a minute for a session to expire.
+
+CI runs the same checks on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Licence
 
