@@ -673,7 +673,11 @@ def _snap_fields(data: bytes) -> list[str]:
 def test_kill9_restart_restores_the_last_persisted_base(tmp_path):
     state = tmp_path / "state"
     port = _free_port()
-    env = serve_env(tmp_path, state, port, MEMNET_PERSIST_INTERVAL_MS="200")
+    # Every-tick cadence: the default save gap (99 x the last save) can outlast the
+    # waits below on a slow disk when a tick saves before the L write (as in Box).
+    env = serve_env(
+        tmp_path, state, port, MEMNET_PERSIST_INTERVAL_MS="200", MEMNET_PERSIST_SAVE_GAP_FACTOR="0"
+    )
     proc = start_serve(env, tmp_path / "a.log")
     man_path = state / "live"
     try:
@@ -691,6 +695,8 @@ def test_kill9_restart_restores_the_last_persisted_base(tmp_path):
             if man_path.is_file() and json.loads(man_path.read_text())["base"]["sha256"] == before:
                 break
             time.sleep(0.05)
+        else:
+            pytest.fail("no persist tick saved the last write within 10 s")
         ckpt = json.loads((state / CKPT).read_text())["timestamp"]
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:  # heartbeat (at most every 5 s) after the checkpoint
@@ -698,6 +704,8 @@ def test_kill9_restart_restores_the_last_persisted_base(tmp_path):
             if hb > ckpt:
                 break
             time.sleep(0.2)
+        else:
+            pytest.fail("the heartbeat did not pass the checkpoint within 10 s")
         saved = serve_save(port, sid, tmp_path)  # slides expires_at: a meta-only change
     finally:
         proc.send_signal(signal.SIGKILL)
