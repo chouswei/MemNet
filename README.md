@@ -166,7 +166,7 @@ MemNet reads its settings from environment variables. Set server variables on th
 | `MEMNET_SESSION_TTL_MINUTES` | `60` | Session TTL when `--ttl` is not given |
 | `MEMNET_STATE_DIR` | `~/.local/state/memnet` | Root for checkpoint, upgrade, and live persist files |
 | `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends, into `MEMNET_EXPIRE_SNAPSHOT_DIR` |
-| `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it. Unset with save-on-expire on: `<MEMNET_STATE_DIR>/expire-snapshots` |
+| `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it. Unset with save-on-expire on: `<MEMNET_STATE_DIR>/expire-snapshots`. Any snapshot dir, this default included, also makes a full session cap evict the oldest idle session into it instead of refusing |
 | `MEMNET_RELOAD_EXPIRED` | off | `1` loads an expired session's snapshot, under the same id, the next time it is used |
 | `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file |
 | `MEMNET_PERSIST` | `off` | `full` turns on live persist. `mutate --durable` (MCP `durable=true`) then replies only once the write is on disk |

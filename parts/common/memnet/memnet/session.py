@@ -15,6 +15,7 @@ from typing import NoReturn
 
 from memnet.acl import SessionAcl, WorkerWriteScope, acl_globally_enabled, parse_write_scope
 from memnet.config import (
+    DEFAULT_EXPIRE_SNAPSHOT_SUBDIR,
     Caps,
     default_ttl_minutes,
     examples_dir,
@@ -22,6 +23,7 @@ from memnet.config import (
     normalize_relation,
     reload_expired_on_use,
     save_on_expire,
+    state_dir,
 )
 from memnet.exceptions import MemNetError
 from memnet.mem_store import MemStore
@@ -326,17 +328,17 @@ def expire_save_enabled(caps: Caps | None = None) -> bool:
 def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str | None:
     """Configurable expire ``session_save``. Off unless ``MEMNET_SAVE_ON_EXPIRE``.
 
-    Auto path also needs ``MEMNET_EXPIRE_SNAPSHOT_DIR``. Entry must remain.
-    On write failure the session stays live and ``expire_save_failed`` is set.
+    Writes to ``MEMNET_EXPIRE_SNAPSHOT_DIR`` (or its alias ``MEMNET_SNAPSHOT_DIR``);
+    with neither set, to ``<state dir>/expire-snapshots`` (issue #314), so save-on-expire
+    always has a directory. Entry must remain. On write failure the session stays
+    live and ``expire_save_failed`` is set.
     """
     enabled = expire_save_enabled(caps)
     if not enabled:
         return None
     dest_dir = getattr(caps, "expire_snapshot_dir", None) if caps is not None else None
-    dest_dir = dest_dir if dest_dir is not None else expire_snapshot_dir()
     if dest_dir is None:
-        emit_wrn("save_on_expire_no_dir", "dir unset")
-        return None
+        dest_dir = expire_snapshot_dir() or state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
     entry = get_entry(session_id)
     if entry is None:
         return None
