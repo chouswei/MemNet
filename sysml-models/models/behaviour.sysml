@@ -315,8 +315,11 @@ package MemNetBehaviour {
       dual-write in parallel; prefer one worker, disjoint anchors, separate
       session ids, or serial dispatch. The shipped CapsPolicy ACL
       hard-rejects an individual out-of-scope mutate when session ACL is
-      enabled; overlapping writers still require doctrine-level
-      serialisation because no neighbourhood reserve is shipped.
+      enabled. Overlapping writers either serialise or take a shipped
+      NeighbourhoodReserve lease first (RSV, llm_id + TTL; MN-REQ-12.13):
+      an overlapping reserve is refused (reserve_conflict) and a mutate on
+      another holder's reserved ids is refused (reserved / no_llm_id).
+      Reserve is optional; without it, overlap is last-write-wins.
     */
   }
   attribute def EvWorkerReturn {
@@ -822,7 +825,9 @@ package MemNetBehaviour {
       MultitaskCoordinator. As-is: CapsPolicy ACL who / pin_map-vs-mutate /
       WorkerWriteScope hard reject / optional SessionBind is shipped when
       session ACL is enabled (CapsPolicy.engineAclShipped=true; MN-REQ-12.7
-      ACL cut). Neighbourhood reserve remains not shipped.
+      ACL cut). NeighbourhoodReserve is shipped (RSV, llm_id + TTL;
+      MN-REQ-12.13; reserve / extend / release): optional, not a third
+      operator.
     */
     entry;
     then taskAbsent;
@@ -968,8 +973,10 @@ package MemNetBehaviour {
         Mutate under WorkerWriteScope only. MUST NOT invent parent-minted
         ids; MUST NOT settle parent TSK_* / USR_* unless delegated.
         CapsPolicy hard-rejects out-of-scope mutate when session ACL is
-        enabled. Reserve/overlap coordination remains host doctrine
-        (MN-REQ-12.7 — reserve is not shipped).
+        enabled. When the scope is reserved, mutate passes the holder
+        llm_id (shipped NeighbourhoodReserve, MN-REQ-12.13); a mutate on
+        ids another llm_id holds is refused. Taking a reserve is optional
+        host doctrine (MN-REQ-12.7).
       */
     }
     transition worker_mutate_ok

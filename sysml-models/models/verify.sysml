@@ -490,7 +490,9 @@ package MemNetVerification {
       SessionImportReceive. Anti: overlapping anchors on one session —
       EvOverlapScopeForbidden / MUST NOT dual-write. The shipped CapsPolicy
       ACL hard-rejects an individual out-of-scope mutate when session ACL is
-      enabled; no neighbourhood reserve coordinates overlapping writers.
+      enabled. Overlapping writers MAY coordinate with the shipped
+      NeighbourhoodReserve (RSV, MN-REQ-12.13): an overlapping reserve is
+      refused and a mutate on another holder's reserved ids is refused.
       Subjects: AsyncTaskDispatch, WorkerPool. See
       outputs/async-parallel-conflict-case-study.md.
     */

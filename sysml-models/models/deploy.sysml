@@ -3149,8 +3149,9 @@ package MemNet {
       single writer (MN-REQ-12.5 / 12.12). Fan-in WorkingMemorySlice for
       path B lead import.
       CapsPolicy WorkerWriteScope hard reject is shipped when session ACL is
-      enabled. Pool coordination for reserve/overlap remains doctrineAsIs;
-      no neighbourhood reserve or Path-B PinMapIngest is claimed shipped.
+      enabled. NeighbourhoodReserve (RSV, MN-REQ-12.13) and Path-B
+      PinMapIngest_* domains are shipped. Whether pool members take a
+      reserve on overlap stays doctrineAsIs (optional use).
     */
     attribute doctrineAsIs : Boolean = true;
     port handoffIn : SessionHandoffInPort;
