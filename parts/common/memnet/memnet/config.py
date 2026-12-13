@@ -269,8 +269,8 @@ def expire_snapshot_dir() -> Path | None:
 # fallback folder above; a folder the operator set has no bound unless one is set.
 ENV_EXPIRE_SNAPSHOT_MAX_FILES = "MEMNET_EXPIRE_SNAPSHOT_MAX_FILES"
 ENV_EXPIRE_SNAPSHOT_MAX_BYTES = "MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES"
-DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES = 1000
-DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES = 1024 * 1024 * 1024  # 1 GiB
+DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES = 100000
+DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES = 10 * 1024**3  # 10 GiB
 
 
 def _expire_limit(name: str, default: int) -> int:
@@ -298,8 +298,8 @@ def expire_snapshot_limits() -> tuple[int, int]:
     """``(max_files, max_bytes)`` for the expire-snapshot folder; 0 means no bound.
 
     ``MEMNET_EXPIRE_SNAPSHOT_MAX_FILES`` / ``MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES`` apply to
-    whichever folder is in effect. Unset, the fallback folder gets 1000 files and
-    1 GiB, and a folder the operator named gets no bound, so nothing they keep there
+    whichever folder is in effect. Unset, the fallback folder gets 100000 files and
+    10 GiB, and a folder the operator named gets no bound, so nothing they keep there
     is deleted unless they ask. A negative or non-integer value refuses
     ``config_conflict``.
     """

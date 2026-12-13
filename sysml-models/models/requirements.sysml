@@ -977,8 +977,8 @@ package MemNetRequirements {
           SHALL delete the oldest {sid}.snap files in the snapshot dir, by
           mtime, until it holds at most MEMNET_EXPIRE_SNAPSHOT_MAX_FILES files
           and MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES bytes (0 = no bound). Unset, the
-          fallback <MEMNET_STATE_DIR>/expire-snapshots gets 1000 files and
-          1 GiB, and a dir the operator named gets no bound. The file just
+          fallback <MEMNET_STATE_DIR>/expire-snapshots gets 100000 files and
+          10 GiB, and a dir the operator named gets no bound. The file just
           written and any snapshot a reload or session load by id is reading
           SHALL NOT be deleted; only {sid}.snap names are counted or deleted.
           Each prune warns @WRN: expire_snap_pruned|{n} files {bytes} bytes,

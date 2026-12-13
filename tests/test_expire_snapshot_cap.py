@@ -102,7 +102,10 @@ def test_fallback_folder_has_a_default_bound(clean_env, tmp_path):
         DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES,
         DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES,
     )
-    assert (DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES, DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES) == (1000, 2**30)
+    assert (DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES, DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES) == (
+        100000,
+        10 * 2**30,
+    )
 
 
 @pytest.mark.parametrize("env", ["MEMNET_EXPIRE_SNAPSHOT_DIR", "MEMNET_SNAPSHOT_DIR"])
