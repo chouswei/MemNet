@@ -20,7 +20,7 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | Tool | Required | Optional | Notes |
 |------|----------|----------|-------|
 | `serve_status` | — | — | `{running, host, port, save_on_expire, expire_snapshot_dir_set}` |
-| `session_open` | `map_lines` **or** `map_file` | `ttl`, `seed_lines`, `allow_new_relation` | SysML map: `schema.sysml.example.txt` |
+| `session_open` | `map_lines` **or** `map_file` | `ttl`, `seed_lines`, `allow_new_relation` | SysML map: `schema.sysml.example.txt`. A refused seed writes nothing: first error `seed_rolled_back` (`fix=allow_new_relation=true` when an unknown relation caused it) |
 | `session_list` | — | — | `@STAT: sessions|n/max` then live ids (named strata; not ANN; default max **1024**) |
 | `session_close` | `session` | — | Close that id; does not dump \(S\) |
 | `session_limits` | `session` | `caller` | TTL, caps in force (`session` / `process`) and usage |

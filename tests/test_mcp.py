@@ -282,9 +282,77 @@ def test_session_open_seed_lines_unknown_relation_aborts(memnet_temp, schema_fil
     assert payload["exit_code"] != 0, "seed batch with unknown relation must fail closed"
     assert any("unknown_relation" in e for e in payload["errors"]), payload["errors"]
     sid = payload["session_id"]
+    # #17: one dedicated error, first, names the empty session and the fix.
+    first = payload["errors"][0]
+    assert first == (
+        f"@ERR: seed_rolled_back|session={sid} rows=0 cause=unknown_relation "
+        "relation=foobarz_rel fix=allow_new_relation=true"
+    ), payload["errors"]
+    assert first in payload["stderr"].splitlines()
     stats_raw = asyncio.run(housekeep_stats(session=sid))
     stats_payload = json.loads(stats_raw)
     assert "rows|0" in stats_payload["stdout"], stats_payload["stdout"]
+
+
+def test_session_open_gql_seed_unknown_relation_names_the_fix(
+    memnet_temp, schema_file, monkeypatch
+):
+    """#17: a GQL seed with a novel relation gets the same dedicated error."""
+    monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
+    from memnet_mcp.server import housekeep_stats, session_open
+
+    seed = [
+        "CREATE (:PLR {id: 'PLR01', identity: 'Hero'})",
+        "CREATE (:PLR {id: 'PLR02', identity: 'Friend'})",
+        "MATCH (a {id: 'PLR01'}), (b {id: 'PLR02'}) CREATE (a)-[:foobarzRel]->(b)",
+    ]
+    payload = json.loads(
+        asyncio.run(
+            session_open(
+                map_lines=schema_file.read_text(encoding="utf-8").strip().splitlines(),
+                seed_lines=seed,
+            )
+        )
+    )
+    assert payload["exit_code"] != 0, payload
+    sid = payload["session_id"]
+    first = payload["errors"][0]
+    head = f"@ERR: seed_rolled_back|session={sid} rows=0 cause=unknown_relation"
+    assert first.startswith(head), payload["errors"]
+    assert " relation=foobarzRel fix=" in first or " relation=foobarzrel fix=" in first, first
+    assert first.endswith(" fix=allow_new_relation=true"), first
+    stats = json.loads(asyncio.run(housekeep_stats(session=sid)))["stdout"]
+    assert "rows|0" in stats, stats
+
+
+def test_session_open_seed_other_refusal_is_flagged_without_relation_hint(
+    memnet_temp, schema_file, monkeypatch
+):
+    """#17: any refused seed leaves the session empty; only the relation cause gets the fix hint."""
+    monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
+    from memnet_mcp.server import housekeep_stats, session_open
+
+    seed = [
+        "@PLR: PLR01|Hero|1|0|0|0|x",
+        "@ZZZ: ZZZ01|not|a|declared|tag",
+    ]
+    payload = json.loads(
+        asyncio.run(
+            session_open(
+                map_lines=schema_file.read_text(encoding="utf-8").strip().splitlines(),
+                seed_lines=seed,
+                allow_new_relation=True,
+            )
+        )
+    )
+    assert payload["exit_code"] != 0, payload
+    sid = payload["session_id"]
+    first = payload["errors"][0]
+    cause = payload["errors"][1].removeprefix("@ERR:").strip().split("|", 1)[0]
+    assert first == f"@ERR: seed_rolled_back|session={sid} rows=0 cause={cause}", payload["errors"]
+    assert "fix=" not in first
+    stats = json.loads(asyncio.run(housekeep_stats(session=sid)))["stdout"]
+    assert "rows|0" in stats, stats
 
 
 def test_session_open_seed_lines_allow_new_relation(memnet_temp, schema_file, monkeypatch):
@@ -307,6 +375,7 @@ def test_session_open_seed_lines_allow_new_relation(memnet_temp, schema_file, mo
     )
     payload = json.loads(open_raw)
     assert payload["exit_code"] == 0, payload
+    assert not any("seed_rolled_back" in e for e in payload["errors"]), payload["errors"]
     sid = payload["session_id"]
     stats_raw = asyncio.run(housekeep_stats(session=sid))
     stats_payload = json.loads(stats_raw)
