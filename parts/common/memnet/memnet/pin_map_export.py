@@ -1,8 +1,9 @@
 """Pin-map export — write out a cue pin_map (or empty-q outline).
 
-MN-REQ-11.1–11.5 / #66. Ingest ≠ export. This cut emits shaped GQL of
+MN-REQ-11.4 / 11.13. Ingest ≠ export. This cut emits shaped GQL of
 ``PinMapComposer`` (hard bounds). Empty q is 0.11 outline, not a dump of S.
-CueConflict if |Q|>1. Re-ingest / identity merge is a later path (11.5 SHOULD).
+CueConflict if |Q|>1. Re-ingest / identity merge is a later path. SysML v2
+text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's (#66).
 Not Absorb. Not SnapshotStore. Not a chat dump. Hidden handle stays off the wire.
 leftover nickname ``--anchor`` is a cue, not a store key. MUST NOT MERGE-by-id
 on the way out. MUST NOT ``rag_query``.

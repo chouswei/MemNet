@@ -257,7 +257,7 @@ Endpoint, `/status` probe and admin flow are operator facts kept in the note abo
 
 ### Not available (do not call, do not simulate)
 
-- Pin-map re-ingest and SysML file reverse.
+- Pin-map re-ingest. SysML v2 text export and round-trip are SysMLEdge's, not MemNet's.
 - `rag_query`. Your host runs its own search and commits locators with `mutate`.
 - Full ACL roles and `session_token`. CapsPolicy ACL applies only when enabled.
 - `view=` grains other than `shell` / `interior`.

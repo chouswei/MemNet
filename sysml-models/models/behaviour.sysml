@@ -749,7 +749,8 @@ package MemNetBehaviour {
       transition from pinIdle (EvCatalogSnap → projecting); it SHALL NOT
       replace EvPinMapSelect → selectingPins. Not SnapshotStore. Pin-map
       export (0.19 / #66) is a separate cue GQL write-out — not this ingest
-      cycle. MN-REQ-11.1 SysML file reverse remains later.
+      cycle. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5)
+      are allocated to SysMLEdge, not MemNet (#66).
     */
     entry;
     then pinIdle;

@@ -1961,7 +1961,8 @@ package MemNet {
       a dump of S. Hard bounds stay. CueConflict if |Q|>1. Distinct from
       session save/load. MUST NOT Absorb, MERGE-by-id, rag_query, or treat
       leftover ids as law. Hidden handle off the wire. Re-ingest later.
-      MN-REQ-11.1 SysML v2 model representation is not this cut.
+      SysML v2 model representation (MN-REQ-11.1) is SysMLEdge's, not
+      MemNet's (#66).
     */
     attribute requiresStoreKeyId : Boolean = false;
     attribute requireAnchorId : Boolean = false;
@@ -2353,7 +2354,8 @@ package MemNet {
       node — defaultMaxNodes is the pin budget, not a second cap.
       Over either default SHALL hard-refuse ingest_budget. SHALL NOT
       silent-clip. As-is: implemented (MN-REQ-11.13, 11.16; issue #31).
-      MUST NOT satisfy MN-REQ-11.1–11.5 (ingest is not export).
+      MUST NOT satisfy MN-REQ-11.1–11.3 or 11.5 (allocated to SysMLEdge,
+      #66) or MN-REQ-11.4 (ingest is not export).
       Module: memnet.pin_map_ingest.PinMapIngest_Sysml.
       Path-B is a keyword and brace walk that Commits GQL pins; it is not a
       SysML v2 parser and has no grammar.
@@ -2475,9 +2477,10 @@ package MemNet {
       and from ImportAbsorb / WorkingMemorySliceExport (MUST NOT treat export
       as Absorb). Chat dump is not export. Hard bounds stay. CueConflict if
       |Q|>1. Hidden handle off the wire. leftover ids are not law.
-      Re-ingest / MERGE-by-id identity merge is later (MN-REQ-11.5 SHOULD;
-      roundTripClaimed=false). MN-REQ-11.1 SysML v2 model representation
-      is not this cut (sysmlFileGeneration=false).
+      Re-ingest / MERGE-by-id identity merge is later (roundTripClaimed=
+      false). SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5)
+      are allocated to SysMLEdge, not MemNet (#66; sysmlFileGeneration=
+      false).
       Module: memnet.pin_map_export. CLI: memnet export pin-map.
       MCP: export_pin_map.
     */
