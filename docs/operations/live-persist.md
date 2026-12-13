@@ -36,6 +36,14 @@ All under the live dir; dirs 0700, files 0600, every write tmp + fsync + rename 
 
 To recover one session by hand, `session load --file <live>/<sid>/base.<G>.snap --keep-id` the file the MANIFEST names. Never trust a base the MANIFEST does not name.
 
+## Expire snapshots beside the live dir (issues #314, #318)
+
+The state dir can hold a second folder, `<MEMNET_STATE_DIR>/expire-snapshots`. It is not part of live persist: it is the snapshot dir that save-on-expire falls back to when `MEMNET_SAVE_ON_EXPIRE` is on and neither `MEMNET_EXPIRE_SNAPSHOT_DIR` nor `MEMNET_SNAPSHOT_DIR` is set. It works with persist `off` or `full`.
+
+- **Expiry.** A session whose TTL ends is saved to `<sid>.snap` there and dropped from RAM. `session load --session <sid>` (or the next use, with `MEMNET_RELOAD_EXPIRED=1`) brings it back.
+- **Session cap.** Any snapshot dir also turns on eviction at `MEMNET_MAX_SESSIONS`, and this default dir does too. When the cap is full, the next `session open` or `session load` saves the least-recently-touched saveable session there and drops it, instead of refusing `limit_exceeded` as such a serve did before #314. Turn save-on-expire off to keep the refusal.
+- **Size.** The folder has no size or count limit. It holds one file per expired or evicted session id (a later save of the same id overwrites that file), each at most about the session byte budget (`MEMNET_MAX_SESSION_BYTES`). The engine removes a file only on `session close` with `MEMNET_RELOAD_EXPIRED` on. Watch its size, remove files you no longer need, or set `MEMNET_EXPIRE_SNAPSHOT_DIR` to a volume of your choice.
+
 ## Metrics (`session expire-status` on the serve; MCP `serve_status` key `persist`)
 
 Printed only when the worker runs. Counts only, never a session id.

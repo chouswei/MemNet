@@ -6,7 +6,9 @@
 2. ``MEMNET_RELOAD_EXPIRED=1``: a use of an expired id loads its expire
    snapshot under the same id; ``session close`` removes that snapshot.
 3. ``MEMNET_SAVE_ON_EXPIRE`` with no snapshot dir saves under
-   ``<MEMNET_STATE_DIR>/expire-snapshots`` instead of dropping the session.
+   ``<MEMNET_STATE_DIR>/expire-snapshots`` instead of dropping the session, and
+   a full session cap evicts into that dir (#318); save-on-expire never lacks a
+   dir, so ``save_on_expire_no_dir`` is gone (#319).
 """
 
 from __future__ import annotations
@@ -34,7 +36,13 @@ from memnet.output import capture_request_stdio
 from memnet.persist import MANIFEST_NAME, PersistConfig, PersistIO, PersistWorker
 from memnet.registry import contains, get_entry
 from memnet.serve import send_command
-from memnet.session import get_session, open_session, purge_expired, set_now_override
+from memnet.session import (
+    get_session,
+    open_session,
+    purge_expired,
+    set_now_override,
+    snapshot_expired_session,
+)
 from memnet.snapshot import write_snapshot
 
 MAP = ["SCHEMA PRT ; fields=id name role"]
@@ -402,3 +410,36 @@ def test_snapshot_dir_stays_unset_with_save_on_expire_off(monkeypatch):
     monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
     monkeypatch.delenv("MEMNET_SNAPSHOT_DIR", raising=False)
     assert Caps().expire_snapshot_dir is None
+
+
+def test_session_cap_evicts_to_the_default_dir(memnet_temp, tmp_path, monkeypatch):
+    """#318: with save-on-expire on and no dir set, a full cap evicts into the default dir."""
+    state = tmp_path / "state"
+    monkeypatch.setenv("MEMNET_STATE_DIR", str(state))
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "1")
+    monkeypatch.setenv("MEMNET_MAX_SESSIONS", "2")
+    monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
+    monkeypatch.delenv("MEMNET_SNAPSHOT_DIR", raising=False)
+    first = open_session(map_lines=MAP).session_id
+    second = open_session(map_lines=MAP).session_id
+    third = open_session(map_lines=MAP).session_id  # no limit_exceeded
+    assert contains(third)
+    gone = [sid for sid in (first, second) if not contains(sid)]
+    assert len(gone) == 1, "exactly one session evicted at the cap"
+    assert (state / "expire-snapshots" / f"{gone[0]}.snap").is_file()
+
+
+def test_expire_save_never_lacks_a_dir(memnet_temp, tmp_path, monkeypatch, capsys):
+    """#319: caps armed for save-on-expire with no dir recorded still save to the default dir."""
+    monkeypatch.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
+    monkeypatch.delenv("MEMNET_SNAPSHOT_DIR", raising=False)
+    caps = Caps()
+    assert caps.expire_snapshot_dir is None
+    caps.save_on_expire = True
+    ss = open_session(map_lines=MAP, caps=caps)
+    path = snapshot_expired_session(ss.session_id, caps)
+    assert path == str(tmp_path / "state" / "expire-snapshots" / f"{ss.session_id}.snap")
+    assert Path(path).is_file()
+    assert "save_on_expire_no_dir" not in capsys.readouterr().err

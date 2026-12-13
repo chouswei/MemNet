@@ -294,7 +294,7 @@ Empty cue is session outline (`OUTLINE_EXEMPLAR_LIMIT=3` per kind, still one `ma
 |--|--|
 | Default | `1024` |
 | Knob | `MEMNET_MAX_SESSIONS` |
-| Kind | Hard refuse of `session open` |
+| Kind | Hard refuse of `session open` and `session load`, unless a snapshot dir is in effect (`MEMNET_EXPIRE_SNAPSHOT_DIR`, or save-on-expire on, which defaults the dir to `<MEMNET_STATE_DIR>/expire-snapshots`). Then the least-recently-touched saveable session is saved to `{dir}/{sid}.snap` and dropped; `limit_exceeded` only when none can be saved |
 | Wire | `@ERR: limit_exceeded\|sessions {n}/{max}` |
 | List | `@STAT: sessions\|{n}/{max}` |
 | Gate should | Close unused sessions |
@@ -330,7 +330,7 @@ Source: `memnet/catalog_snap.py` `snap_model` / `_precheck_plan`; `memnet/serve.
 | Sweep | No background timer. `purge_expired` runs on access (`get_session`, open, list, count, save, close). A successful access slides `expires_at` forward by another `ttl_minutes`. After real expiry, access refuses `session_expired` (`snap_missing`, or `overdue` when expire-save kept RAM) |
 | Expire, save off (default) | Session dropped from memory. First access of the still-registered expired id: `@ERR: session_expired\|snap_missing` (exit 2). After purge already ran: `@ERR: session_not_found\|unknown session` |
 | Expire, `MEMNET_SAVE_ON_EXPIRE` truthy + `MEMNET_EXPIRE_SNAPSHOT_DIR` set | Snapshot `{dir}/{sid}.snap` (filename only; do not log it). Next use: `@ERR: session_expired\|snap_available`. Restore: `session_load` with that id |
-| Save-on-expire on, dir unset | The dir is `<MEMNET_STATE_DIR>/expire-snapshots` (issue #314; before, the session was dropped with `@WRN: save_on_expire_no_dir`). Then as the row above, cap eviction snapshots included |
+| Save-on-expire on, dir unset | The dir is `<MEMNET_STATE_DIR>/expire-snapshots` (issue #314; before, the session was dropped with `@WRN: save_on_expire_no_dir`). Then as the row above. The session cap also evicts to that dir instead of refusing (issue #318; see Concurrent sessions). The folder has no size or count limit: one file per expired or evicted id, removed only by `session close` with `MEMNET_RELOAD_EXPIRED` on |
 | `MEMNET_RELOAD_EXPIRED` truthy (default off) | A read or write on an id whose `{dir}/{sid}.snap` exists loads it under the same id first (fresh TTL, `@WRN: session_reloaded\|expire_snap`) instead of `snap_available`. No snapshot: refused as above. `session close` removes the snapshot, so a closed id is not brought back |
 | Save-on-expire on, row not round-trippable or write fails | `@WRN: expire_snapshot_failed\|{code}`, **no file**, RAM **stays**; access `@ERR: session_expired\|overdue`. Still counts against `MEMNET_MAX_SESSIONS`. Cleared by a successful explicit `session save` or `session close` |
 | `session save` after TTL with save-on-expire | Allowed; `@WRN: session_expired_saved`. Id then gone |
@@ -448,7 +448,7 @@ Default `MEMNET_SAVE_ON_EXPIRE` is off. At TTL:
 1. `purge_expired` / next access drops the registry entry
 2. Memory graph is gone
 3. Caller sees `@ERR: session_expired|snap_missing` (or `session_not_found` if the id was never known)
-4. No snapshot file unless save-on-expire **and** a dir were armed **before** expiry
+4. No snapshot file unless save-on-expire was armed **before** expiry (with no dir set, the dir is `<MEMNET_STATE_DIR>/expire-snapshots`)
 
 ## MATCH WHERE (honour or refuse)
 
