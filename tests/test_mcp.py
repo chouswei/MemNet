@@ -294,7 +294,9 @@ def test_session_open_seed_lines_unknown_relation_aborts(memnet_temp, schema_fil
     assert "rows|0" in stats_payload["stdout"], stats_payload["stdout"]
 
 
-def test_session_open_gql_seed_unknown_relation_names_the_fix(memnet_temp, schema_file, monkeypatch):
+def test_session_open_gql_seed_unknown_relation_names_the_fix(
+    memnet_temp, schema_file, monkeypatch
+):
     """#17: a GQL seed with a novel relation gets the same dedicated error."""
     monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
     from memnet_mcp.server import housekeep_stats, session_open
@@ -315,9 +317,8 @@ def test_session_open_gql_seed_unknown_relation_names_the_fix(memnet_temp, schem
     assert payload["exit_code"] != 0, payload
     sid = payload["session_id"]
     first = payload["errors"][0]
-    assert first.startswith(f"@ERR: seed_rolled_back|session={sid} rows=0 cause=unknown_relation"), (
-        payload["errors"]
-    )
+    head = f"@ERR: seed_rolled_back|session={sid} rows=0 cause=unknown_relation"
+    assert first.startswith(head), payload["errors"]
     assert "relation=foobarzrel" in first.lower(), first
     assert first.endswith(" fix=allow_new_relation=true"), first
     stats = json.loads(asyncio.run(housekeep_stats(session=sid)))["stdout"]
