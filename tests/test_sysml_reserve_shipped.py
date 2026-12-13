@@ -45,10 +45,14 @@ def test_behaviour_and_verify_say_reserve_is_shipped():
     behaviour = (MODELS / "behaviour.sysml").read_text(encoding="utf-8")
     verify = (MODELS / "verify.sysml").read_text(encoding="utf-8")
     deploy = (MODELS / "deploy.sysml").read_text(encoding="utf-8")
-    assert "NeighbourhoodReserve is shipped" in _block(behaviour, "state def ParentTaskLifecycle")
-    assert "shipped NeighbourhoodReserve" in _block(behaviour, "attribute def EvOverlapScopeForbidden")
-    assert "shipped NeighbourhoodReserve" in _block(behaviour, "state workerApplyingScopedMutate")
-    assert "shipped NeighbourhoodReserve" in _block(verify, "verification def MN_VER_12_S13_AsyncParallelDisjoint")
+    parent = _block(behaviour, "state def ParentTaskLifecycle")
+    overlap = _block(behaviour, "attribute def EvOverlapScopeForbidden")
+    worker = _block(behaviour, "state workerApplyingScopedMutate")
+    s13 = _block(verify, "verification def MN_VER_12_S13_AsyncParallelDisjoint")
+    assert "NeighbourhoodReserve is shipped" in parent
+    assert "shipped NeighbourhoodReserve" in overlap
+    assert "shipped NeighbourhoodReserve" in worker
+    assert "shipped NeighbourhoodReserve" in s13
     pool = _block(deploy, "part def WorkerPool")
     assert "NeighbourhoodReserve (RSV, MN-REQ-12.13) and Path-B" in pool
     assert "are shipped" in pool
