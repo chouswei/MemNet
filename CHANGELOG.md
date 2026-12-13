@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.21.5] - 2026-12-13
+
+Upgrading from 0.21.4: no migration. Snapshot and persist file formats are unchanged. New and changed behaviour is opt-in or limited to the save-on-expire case with no snapshot dir: `mutate --durable`, `MEMNET_RELOAD_EXPIRED=1` (off by default), `MEMNET_EXPIRE_SNAPSHOT_MAX_FILES` and `MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES` (bound the fallback dir only), and save-on-expire with no dir now saves under the state dir.
+
 ### Added
 
 - **Durable writes: `mutate --durable` (MCP `mutate(durable=true)`) replies only once the write is on disk (#314).** With `MEMNET_PERSIST=full` on the serve, the batch is applied, the session lock is released, and the session's live base is saved at once (tmp, fsync, rename, fsync(dir), then the MANIFEST); the reply comes after that commit, skipping the save gap and backoff. Durable writes to one session that wait together share one save (group commit), and none is confirmed before its save is on disk. With persist off it refuses `durable_unavailable|persist_off` and writes nothing. When the save cannot be confirmed (`oversize`, an errno such as `ENOSPC`, `timeout`, `session_gone`) the reply is `@ERR: durable_failed|<code>` with `ok=0 fail=1`: the batch is applied in RAM, not confirmed on disk. The default is unchanged: without `--durable` a reply still means applied in RAM. A real-serve test sends N one-row durable mutates, sends `kill -9` straight after the last ack and restarts: all N rows are back for N=3 and N=50, the cases where the issue's gate run lost writes. Docs: `docs/operations/live-persist.md` (Durable acknowledgement). Tests: `tests/test_durable_writes.py`.
