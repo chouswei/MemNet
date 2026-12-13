@@ -439,7 +439,7 @@ package MemNetConnections {
       Turn-facing pin_map-class payload (MN-REQ-04): shaped subgraph
       (ShapedSubgraph) for an ego/anchor within depth/max_rows/view budget;
       engine-law rows prepended when present. Wraps GQL; emit is graph-shaped
-      Write = display. Legacy alias: query_warm. Not a full session dump.
+      Write = display. Not a full session dump.
       Recall window, not a store.
     */
   }

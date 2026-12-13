@@ -25,7 +25,6 @@ runner = CliRunner()
 READ_SURFACES = (
     "get_session",
     "pin_map",
-    "query_warm",
     "find",
     "query_walk",
     "query_typed_walk",
