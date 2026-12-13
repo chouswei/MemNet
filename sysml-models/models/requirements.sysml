@@ -558,8 +558,7 @@ package MemNetRequirements {
         Recall(q) (MN-REQ-13); pin_map and leftover find are the same
         operator with different seed rules. Nickname id is optional.
         Engine fixed-law rows (often LAW01-LAW05) are a current
-        realisation, not the contract identity. Legacy name "warm" = live
-        pin map (deprecated alias).
+        realisation, not the contract identity.
       */
       attribute requirementId : String = "MN-REQ-04";
 
