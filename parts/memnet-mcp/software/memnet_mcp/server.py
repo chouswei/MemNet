@@ -165,6 +165,12 @@ async def session_open(
     Set allow_new_relation=True when seed_lines include EDG relations beyond
     relations.seed.txt (session_open default vocabulary); otherwise the seed batch will
     abort on the first unknown relation and roll back, leaving the session empty.
+
+    When the seed batch fails, the session stays open but holds no seed rows
+    (LAW01–LAW05 included). The reply then fails with exit_code != 0 and its
+    first error is ``@ERR: seed_rolled_back|session=<id> rows=0 cause=<code>``.
+    When the cause is ``unknown_relation`` and allow_new_relation was left off,
+    the line names the relation and ends ``fix=allow_new_relation=true`` (#17).
     """
     if map_file:
         argv: list[str] = ["session", "open", "--map-file", map_file]
@@ -198,8 +204,53 @@ async def session_open(
                 session=open_resp.session_id,
             )
         )
-        return _json(MemNetResponse.merge(open_resp, seed_resp))
+        merged = MemNetResponse.merge(open_resp, seed_resp)
+        if seed_resp.exit_code != 0:
+            merged = _flag_seed_rolled_back(
+                merged, open_resp.session_id, seed_resp.errors, allow_new_relation
+            )
+        return _json(merged)
     return _json(open_resp)
+
+
+def _err_code(err: str) -> tuple[str, str]:
+    """Split ``@ERR: code|detail`` into (code, detail)."""
+    body = err.strip().removeprefix("@ERR:").strip()
+    code, _, detail = body.partition("|")
+    return code.strip(), detail
+
+
+def _flag_seed_rolled_back(
+    resp: MemNetResponse,
+    session_id: str,
+    seed_errors: list[str],
+    allow_new_relation: bool,
+) -> MemNetResponse:
+    """Put one dedicated error first when the seed batch rolled back (#17).
+
+    The seed is one MutateGate batch, so any refusal commits none of it. The
+    session that session_open just minted is then empty, which is easy for a
+    tool loop to miss among the engine's own stderr lines.
+    """
+    cause = "unknown"
+    detail = ""
+    if seed_errors:
+        cause, detail = _err_code(seed_errors[0])
+    line = f"@ERR: seed_rolled_back|session={session_id} rows=0 cause={cause}"
+    if cause == "unknown_relation" and not allow_new_relation:
+        relation = detail.split("|", 1)[0].strip()
+        if relation:
+            line += f" relation={relation}"
+        line += " fix=allow_new_relation=true"
+    sep = "" if not resp.stderr or resp.stderr.endswith("\n") else "\n"
+    stderr = f"{resp.stderr}{sep}{line}\n"
+    return MemNetResponse(
+        exit_code=resp.exit_code or 1,
+        stdout=resp.stdout,
+        stderr=stderr,
+        session_id=resp.session_id,
+        errors=[line, *resp.errors],
+    )
 
 
 @mcp.tool()

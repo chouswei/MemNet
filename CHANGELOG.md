@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Changed
+
+- **`session_open` says plainly when its seed rolled back and left the session empty (#17).** `session_open` commits `seed_lines` as one batch, so one refused line (most often an `@EDG` or GQL relation outside the default vocabulary with `allow_new_relation` left off) commits none of it, LAW01 to LAW05 included, and the new session stays open with no rows. The reply already failed with `exit_code != 0`, but the engine's own lines were easy for a tool loop to miss. Its first error is now `@ERR: seed_rolled_back|session=<id> rows=0 cause=<code>`; when the cause is `unknown_relation` and the flag was off, the line also names the relation and ends `fix=allow_new_relation=true`. The engine's own errors follow unchanged. The default stays `allow_new_relation=False`, and `mutate`, `add` and the CLI are unchanged. `docs/LLM-GUIDE.md` and the mcp-memnet tool reference list the new code. Tests: `tests/test_mcp.py`.
+
 ## [0.21.4] - 2026-12-11
 
 Upgrading from 0.21.3: this is a performance-only cut. Writes while a session holds a `:bind` edge with ports, or an edge with `carries` or `wire`, are fast again; the application notes also now say those edges work on 0.21.3. There is no new verb, no new environment variable, no default change and no change to how you use MemNet. Snapshots, refusals and messages are unchanged, and the on-disk format is the same as 0.21.3, so rolling back to 0.21.3 is safe. The 0.21.3 caveat still applies: rolling back to 0.21.2 is not safe for a session that holds such edges. Restart the server to pick up the change.
