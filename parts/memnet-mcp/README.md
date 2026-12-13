@@ -86,10 +86,7 @@ Optional local stdio (dev-only; not Multitask / not default teach):
 {
   "mcpServers": {
     "memnet-local": {
-      "command": "memnet-mcp",
-      "env": {
-        "MEMNET_WORKSPACE_ROOT": "c:\\Projects\\MemNet"
-      }
+      "command": "memnet-mcp"
     }
   }
 }

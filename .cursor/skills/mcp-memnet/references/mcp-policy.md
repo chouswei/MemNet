@@ -16,8 +16,7 @@ Cursor (stdio) → memnet-mcp
 ```json
 "memnet": {
   "command": "memnet-mcp",
-  "args": [],
-  "env": { "MEMNET_WORKSPACE_ROOT": "<checkout>" }
+  "args": []
 }
 ```
 
