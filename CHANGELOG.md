@@ -10,6 +10,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 ### Changed
 
 - **#191 (LAN MCP front) is closed as done by the product gateway.** `docs/operations/memnet-lan-mcp-front.md` and its case study said the front was invent-only and should not ship, though `memnet-mcp --transport gateway` (0.19.20, #203, MN-REQ-06.12) already routes each session to its one owning serve. The doc now says the gateway is the shipped cut, maps each #191 question to what the gateway does, and names what it does not do: agent MCP tools that route by session, same-sid relocate between backends, a shared owner file across gateways, and a token on the gateway→serve hop. Indexes, the roadmap and the MN-REQ-06.9 doc text say the same. Model flags are unchanged: the gateway part stays `implemented=true` and the parent catalogue `inventOnly=true`. The 0.19.x invent-only entries below are kept as history.
+- **SysML v2 text export and round-trip are SysMLEdge's, not MemNet's (#66).** MN-REQ-11.1, 11.2, 11.3 and 11.5 keep their ids, but `requirements.sysml` now allocates them to SysMLEdge: MemNet does not generate SysML v2 text, and its pin-map export stays shaped GQL (`export pin-map` / `export_pin_map`, MN-REQ-11.4 and 11.13). MN-REQ-12.7, `behaviour.sysml`, `deploy.sysml`, the export docstrings, `README.md`, `docs/LLM-GUIDE.md`, `docs/operations/multi-agent-sessions.md`, `parts/README.md` and the memnet-reference skill say the same. No engine or wire change.
 
 ## [0.21.4] - 2026-12-11
 
@@ -17,7 +18,6 @@ Upgrading from 0.21.3: this is a performance-only cut. Writes while a session ho
 
 ### Changed
 
-- **SysML v2 text export and round-trip are SysMLEdge's, not MemNet's (#66).** MN-REQ-11.1, 11.2, 11.3 and 11.5 keep their ids, but `requirements.sysml` now allocates them to SysMLEdge: MemNet does not generate SysML v2 text, and its pin-map export stays shaped GQL (`export pin-map` / `export_pin_map`, MN-REQ-11.4 and 11.13). MN-REQ-12.7, `behaviour.sysml`, `deploy.sysml`, the export docstrings, `README.md`, `docs/LLM-GUIDE.md`, `docs/operations/multi-agent-sessions.md`, `parts/README.md` and the memnet-reference skill say the same. No engine or wire change.
 - **Circuit application notes no longer call `:bind` edges broken.** The circuit schematic note (section 3), the nodal analysis note and the inverting amplifier case study said that a `:bind` edge with ports could not be saved, which was true on 0.21.2 and fixed in 0.21.3 (#306). They now say the edges commit, save and load on 0.21.3, keep the 0.21.2 error as a sign of an older server, and the case study's `pin_map` output shows `carries` as a real run returns it. Checked by running each note's write lines on a live 0.21.3 `memnet serve`.
 
 ### Fixed
