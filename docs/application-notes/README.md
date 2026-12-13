@@ -3,7 +3,7 @@
 How to **use** MemNet (not engine internals). Folders: `system/` (repos, SysML, builder), `domains/` (worked domains), `examples/` (InvAmp). Index: [`../README.md`](../README.md).
 
 - Product shape: [`../SHAPE.md`](../SHAPE.md).
-- **Dialect:** openCypher-shaped **GQL**. Read with shaped `pin_map`; write with `mutate`: [`../grammar/gql-wire-profile.md`](../grammar/gql-wire-profile.md). Package `memnet-llm==0.21.3`.
+- **Dialect:** openCypher-shaped **GQL**. Read with shaped `pin_map`; write with `mutate`: [`../grammar/gql-wire-profile.md`](../grammar/gql-wire-profile.md). Package `memnet-llm==0.21.4`.
 - Playbook: [`../LLM-GUIDE.md`](../LLM-GUIDE.md). Decision: [`../adr/ADR-001-gql-agent-wire.md`](../adr/ADR-001-gql-agent-wire.md). Versions: [`../ROADMAP.md`](../ROADMAP.md). Changelog: [`../../CHANGELOG.md`](../../CHANGELOG.md).
 - Worked GQL example: [`examples/inverting-amplifier-gql-case-study.md`](examples/inverting-amplifier-gql-case-study.md).
 - Only if a `pin_map` emit looks clipped or conflicted: [`../operations/honesty-c-wire-audit.md`](../operations/honesty-c-wire-audit.md).

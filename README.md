@@ -22,7 +22,7 @@ MemNet needs Python 3.11 or later.
 ```bash
 pip install memnet-llm
 # or pin this release
-pip install memnet-llm==0.21.3
+pip install memnet-llm==0.21.4
 ```
 
 Install the `mcp` extra on any host that runs `memnet-mcp` (stdio, streamable-http, or the product gateway):
@@ -177,7 +177,7 @@ An invalid persist value stops the server at start with `@ERR: config_conflict|.
 ## Known limits
 
 - One session lives on one server. Connecting several servers is open work ([#47](https://github.com/chouswei/MemNet/issues/47)).
-- `pin_map` output can be written out as GQL, but reading SysML files or edited pin maps back in is not built ([#66](https://github.com/chouswei/MemNet/issues/66)).
+- `pin_map` output can be written out as GQL, but reading edited pin maps back in is not built. SysML v2 text export and round-trip are SysMLEdge's job, not MemNet's ([#66](https://github.com/chouswei/MemNet/issues/66)).
 - MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 
 ## Contributing

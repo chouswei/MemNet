@@ -1,6 +1,6 @@
 # MemNet — Agent Playbook (for LLMs)
 
-Package 0.21.3 (`memnet-llm==0.21.3`). Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). Version map: [`ROADMAP.md`](ROADMAP.md).
+Package 0.21.4 (`memnet-llm==0.21.4`). Index: [`docs/README.md`](README.md). Product shape: [`SHAPE.md`](SHAPE.md). Version map: [`ROADMAP.md`](ROADMAP.md).
 
 Wire format = GQL only: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md) (ADR: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md)). Engine and MCP accept openCypher-shaped GQL and emit shaped `pin_map`. Do not use Layer, Tier A or the `@TAG` pipe.
 
@@ -257,7 +257,7 @@ Endpoint, `/status` probe and admin flow are operator facts kept in the note abo
 
 ### Not available (do not call, do not simulate)
 
-- Pin-map re-ingest and SysML file reverse.
+- Pin-map re-ingest. SysML v2 text export and round-trip are SysMLEdge's, not MemNet's.
 - `rag_query`. Your host runs its own search and commits locators with `mutate`.
 - Full ACL roles and `session_token`. CapsPolicy ACL applies only when enabled.
 - `view=` grains other than `shell` / `interior`.
