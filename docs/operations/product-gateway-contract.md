@@ -6,7 +6,7 @@ The gateway is `memnet-mcp --transport gateway`. It is not a separate droplet sh
 
 Online products reach a `memnet serve` only through this process. Sample pin below is **0.20.0**. Backend ids are arbitrary strings. The live Endleaf backend id is `pi-endleaf`.
 
-stdio and streamable-http do not read the registry. With no `MEMNET_GATEWAY_CONFIG`, one memnet-mcp process stays a single in-process or streamable-http server.
+`memnet-mcp --transport streamable-http --with-gateway` runs both roles in one process (gateway on its config's own bind, plain MCP on `--host/--port/--path`); see [`../design/one-front-desk.md`](../design/one-front-desk.md). stdio and streamable-http do not read the registry. With no `MEMNET_GATEWAY_CONFIG`, one memnet-mcp process stays a single in-process or streamable-http server.
 
 ## Credentials
 
