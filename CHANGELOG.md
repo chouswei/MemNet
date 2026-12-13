@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+### Changed
+
+- **The model no longer says neighbourhood reserve is unshipped (#67).** NeighbourhoodReserve (RSV, MN-REQ-12.13) has shipped since 0.4.4, but `behaviour.sysml` (`EvOverlapScopeForbidden`, `ParentTaskLifecycle`, `workerApplyingScopedMutate`), `verify.sysml` (MN-VER-12-S13), `deploy.sysml` (`WorkerPool`), `connections.sysml` (the handoff `lease` field) and the multitask case study still said it was not. They now say it is shipped and optional: an overlapping reserve is refused with `reserve_conflict`, and a mutate on ids another `llm_id` holds is refused with `reserved` or `no_llm_id`. `WorkerPool` also stops saying Path-B ingest is unshipped. No engine or wire change. Tests: `tests/test_sysml_reserve_shipped.py`.
+
 ## [0.21.4] - 2026-12-11
 
 Upgrading from 0.21.3: this is a performance-only cut. Writes while a session holds a `:bind` edge with ports, or an edge with `carries` or `wire`, are fast again; the application notes also now say those edges work on 0.21.3. There is no new verb, no new environment variable, no default change and no change to how you use MemNet. Snapshots, refusals and messages are unchanged, and the on-disk format is the same as 0.21.3, so rolling back to 0.21.3 is safe. The 0.21.3 caveat still applies: rolling back to 0.21.2 is not safe for a session that holds such edges. Restart the server to pick up the change.

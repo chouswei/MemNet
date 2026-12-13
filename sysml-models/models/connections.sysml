@@ -98,7 +98,8 @@ package MemNetConnections {
       import_slice. MissionDock / EvidenceCentre are application patterns —
       MUST NOT nest under MemNetSystem. GQL only.
       Required: sessionId, caller (CallerId). Optional: missionId, lease
-      (reserve design; WAIT / not this ACL cut), anchors,
+      (NeighbourhoodReserve rid, shipped MN-REQ-12.13; not the ACL cut),
+      anchors,
       writeScope (Multitask WorkerWriteScope). MUST NOT carry a full
       graph dump. Fields already on this item — do not duplicate.
     */

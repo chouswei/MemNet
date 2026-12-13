@@ -172,4 +172,4 @@ Model locus: `models/verify.sysml` (`MemNetVerification`). Method: inspection / 
 
 1. Explicit item fields on `MissionTaskPin` / `WorkerWriteScope` (e.g. `status`, `anchorIds`) if the project wants typed attributes beyond doc.  
 2. When LocalIpc ships, allocate `LocalIpcFlow` and satisfy 12.2 from `LocalIpcGateway`.  
-3. Keep ACL/reserve in a future to-be package — do not fold into MN-REQ-12 as-is.
+3. The CapsPolicy ACL cut and NeighbourhoodReserve (RSV, MN-REQ-12.13) are shipped and modelled as-is. Keep only the full `private`/`shared`/`open` + `session_token` modes in a future to-be package.
