@@ -163,7 +163,7 @@ def test_stale_warnings_one_pass_same_lines(memnet_temp, monkeypatch):
     assert r and d and o, (r, d, o)
     expected = [
         format_wrn(
-            "stale_in_store", f"{r}|query warm or housekeep prune recyclable --apply", force=True
+            "stale_in_store", f"{r}|query pin-map or housekeep prune recyclable --apply", force=True
         ),
         format_wrn(
             "stale_dangling", f"{d}|housekeep dangling or prune dangling --apply", force=True

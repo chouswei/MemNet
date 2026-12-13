@@ -191,8 +191,8 @@ def bench_cli() -> list[str]:
 
     rows.append(
         stat(
-            "CLI query warm --anchor PLR01",
-            [run_cli(["query", "warm", "--anchor", "PLR01", "--session", sid])[0] for _ in range(20)],
+            "CLI query pin-map --anchor PLR01",
+            [run_cli(["query", "pin-map", "--anchor", "PLR01", "--session", sid])[0] for _ in range(20)],
         )
     )
 
@@ -212,9 +212,9 @@ def bench_cli() -> list[str]:
     for _ in range(10):
         t0 = time.perf_counter()
         run_cli(["update", "@SYS: SYS01|1|Day|0|0|0|1:1", "--session", sid])
-        run_cli(["query", "warm", "--anchor", "PLR01", "--session", sid])
+        run_cli(["query", "pin-map", "--anchor", "PLR01", "--session", sid])
         loop_times.append((time.perf_counter() - t0) * 1000)
-    rows.append(stat("CLI goldfish loop (1 update + warm)", loop_times))
+    rows.append(stat("CLI goldfish loop (1 update + pin-map)", loop_times))
 
     return rows
 

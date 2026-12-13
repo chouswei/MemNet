@@ -91,7 +91,7 @@ Leftover tools are **token / teach noise** on the goldfish turn if the model lis
 | Artefact | Times | Goldfish loop? |
 |----------|--------|----------------|
 | `tests/test_efficiency.py` | Leftover `list_records` / `neighbors` (soft ms, not CI gates) | **No** |
-| `scripts/benchmark_efficiency.py` | Leftover parse / `context_pack` / CLI `add` / `query warm` | **No** |
+| `scripts/benchmark_efficiency.py` | Leftover parse / `context_pack` / CLI `add` / `query pin-map` | **No** |
 | `scripts/load_test_mud.py` | Leftover `warm` + `update` | **No** |
 | CI | `ruff` + `pytest` correctness | **No** |
 | ROADMAP | MN-REQ-00 dump vs Shape+Flash | **Unmeasured** |
