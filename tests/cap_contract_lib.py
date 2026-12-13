@@ -819,23 +819,19 @@ def case_ttl_and_expire(tmp_path: Path) -> list[Case]:
         set_now_override(datetime.now(UTC) + timedelta(minutes=5))
         try:
             get_session(ss.session_id, CapsCls())
-            raise AssertionError("expected snap_missing")
+            raise AssertionError("expected snap_available")
         except MemNetError as exc:
             out.append(
                 Case(
                     name="ttl_save_on_expire_no_dir",
-                    kind="hard_refuse",
-                    default="dir unset",
+                    kind="hard_refuse_then_restore",
+                    default="dir unset: <MEMNET_STATE_DIR>/expire-snapshots",
                     knob="MEMNET_SAVE_ON_EXPIRE=1 without MEMNET_EXPIRE_SNAPSHOT_DIR",
                     library_code=exc.code,
                     library_message=exc.message,
                     wire=format_err(exc.code, exc.message),
                     extra={
-                        "wrn": "@WRN: save_on_expire_no_dir|dir unset",
-                        "after_purge": (
-                            "a later get on an already-purged id is "
-                            "session_not_found|unknown session, not session_expired"
-                        ),
+                        "restore": "session_load with the known id (keep_id)",
                     },
                 )
             )

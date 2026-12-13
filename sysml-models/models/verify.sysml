@@ -75,7 +75,8 @@
   (tests/test_persist_drain.py), S21 failure keeps RAM (PR 3,
   implemented); S22 restore from live (PR 4, MN-REQ-06.17 (13), implemented:
   tests/test_restore_live.py); S24 save spacing (k x last save,
-  drain ignores it: tests/test_persist.py). Stage 2
+  drain ignores it: tests/test_persist.py); S25 durable ack (mutate
+  --durable, #314: tests/test_durable_writes.py). Stage 2
   delta log planned, not approved.
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
@@ -2179,6 +2180,40 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_06_S25_DurableAck {
+    doc /*
+      MN-REQ-06.20 (17), #314 — mutate --durable replies only after a
+      committed base holds the batch: after kill -9 straight after the
+      last of N durable acks (N = 3 and 50) a restart has all N rows.
+      Waiting durable writes share one save; the save gap does not delay
+      one; oversize and a disk error are durable_failed (applied in RAM,
+      not confirmed); persist off is durable_unavailable, nothing written.
+      Runtime: tests/test_durable_writes.py
+      ::test_kill_9_after_durable_acks_loses_nothing,
+      ::test_sync_session_commits_the_write_before_returning,
+      ::test_sync_session_group_commit_shares_one_save,
+      ::test_sync_session_concurrent_writers_all_confirmed,
+      ::test_sync_session_oversize_is_not_confirmed,
+      ::test_sync_session_disk_failure_is_not_confirmed,
+      ::test_durable_refused_with_persist_off_writes_nothing,
+      ::test_durable_mutate_failure_says_applied_but_not_confirmed.
+    */
+    attribute verificationId : String = "MN-VER-06-S25";
+
+    subject worker : PersistWorker;
+
+    objective durableAck {
+      doc /* Implemented: runtime tests named in the def doc. */
+      verify requirement incrementalLivePersistReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist;
+      require constraint {
+        worker.durableAckOptIn == true
+          and worker.durableAckGroupCommit == true
+          and worker.durableAckIgnoresSaveGap == true
+          and worker.ackBeforePersist == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S23_PerVerbUsageCounters {
     doc /*
       MN-REQ-06.21 — per-verb counters, counted once per command.
@@ -3990,6 +4025,8 @@ package MemNetVerification {
     : MN_VER_06_S23_PerVerbUsageCounters;
   verification persistSaveSpacingVerify
     : MN_VER_06_S24_PersistSaveSpacing;
+  verification durableAckVerify
+    : MN_VER_06_S25_DurableAck;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify

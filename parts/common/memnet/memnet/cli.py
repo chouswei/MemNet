@@ -201,7 +201,8 @@ def _ingest_lines(
     write_scope: str | None = None,
     llm_id: str | None = None,
     rid: str | None = None,
-) -> int:
+):
+    """Apply one batch through the gate. On a refusal: ``@ERR``, summary, ``typer.Exit``."""
     agent = agent or os.environ.get("MEMNET_AGENT")
     caller = caller or os.environ.get("MEMNET_CALLER")
     mission_id = mission_id or os.environ.get("MEMNET_MISSION_ID")
@@ -232,6 +233,16 @@ def _ingest_lines(
         emit_err(exc)
         emit_stderr_summary(0, 1)
         raise typer.Exit(exc.exit_code) from exc
+    return result
+
+
+def _emit_ingest_result(result, *, dry_run: bool, durable_error: MemNetError | None = None) -> None:
+    """Warnings, ack lines and id hints of an applied batch, then the summary.
+
+    ``durable_error`` (``mutate --durable``): the batch is applied in RAM but its
+    save could not be confirmed, so the ack lines are followed by the error, the
+    summary counts no line as ok, and the command exits with the error's code.
+    """
     if dry_run:
         emit_stderr("DRY-RUN")
     for w in result.warnings:
@@ -243,8 +254,11 @@ def _ingest_lines(
     if result.assigned.mapping:
         for key, rid in result.assigned.mapping.items():
             emit_stderr(f"@ID: {key}|{rid}")
+    if durable_error is not None:
+        emit_err(durable_error)
+        emit_stderr_summary(0, 1)
+        raise typer.Exit(durable_error.exit_code)
     emit_stderr_summary(len(result.ack_lines), 0)
-    return 0
 
 
 def emit_stderr(line: str) -> None:
@@ -1390,13 +1404,22 @@ def _ingest_cmd(
     write_scope: str | None = None,
     llm_id: str | None = None,
     rid: str | None = None,
+    durable: bool = False,
 ) -> None:
+    worker = None
+    if durable and not dry_run:
+        from memnet.persist import active_worker
+
+        # Refused before anything is written: there is nowhere to make it durable.
+        worker = active_worker()
+        if worker is None:
+            _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
     # Not a touch here: the gate touches on a committed write (MN-REQ-05.5 lost lease).
     ss, lock = _load_session(session, exclusive=not dry_run, touch=False)
     caps = _caps()
     lines = _read_ingest_input(line, file, stdin, caps)
     with lock:
-        _ingest_lines(
+        result = _ingest_lines(
             ss,
             lines,
             mode=mode,
@@ -1410,6 +1433,14 @@ def _ingest_cmd(
             llm_id=llm_id,
             rid=rid,
         )
+    durable_error = None
+    if worker is not None:
+        # The session lock is released: any capture from here on holds this batch.
+        try:
+            worker.sync_session(ss.session_id, worker.current_seq())
+        except MemNetError as exc:
+            durable_error = exc
+    _emit_ingest_result(result, dry_run=dry_run, durable_error=durable_error)
 
 
 @app.command("mutate")
@@ -1447,6 +1478,13 @@ def mutate_cmd(
         str | None,
         typer.Option("--rid", help="Reserve lease this commit relies on (lease_lost if gone)"),
     ] = None,
+    durable: Annotated[
+        bool,
+        typer.Option(
+            "--durable",
+            help="Reply only once the write is on disk (needs MEMNET_PERSIST=full on the serve)",
+        ),
+    ] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
     """Product GQL Commit (CREATE / MERGE / SET / DELETE). Does not mint NEW."""
@@ -1465,6 +1503,7 @@ def mutate_cmd(
         write_scope=write_scope,
         llm_id=llm_id,
         rid=rid,
+        durable=durable,
     )
 
 

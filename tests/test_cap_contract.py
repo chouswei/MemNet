@@ -179,7 +179,8 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     assert saved.extra["snap_files"] == "1"
 
     nodir = by_name["ttl_save_on_expire_no_dir"]
-    assert nodir.library_message == "snap_missing"
+    # Issue #314: save-on-expire with no dir set saves under the state dir, never drops.
+    assert nodir.library_message == "snap_available"
 
     who = by_name["acl_who"]
     assert who.wire.startswith("@ERR: acl_who|")

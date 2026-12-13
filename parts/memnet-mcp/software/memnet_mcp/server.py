@@ -670,8 +670,11 @@ async def _commit(
     write_scope: str | None = None,
     llm_id: str | None = None,
     rid: str | None = None,
+    durable: bool = False,
 ) -> str:
     argv = [mode, "--stdin"]
+    if durable:
+        argv.append("--durable")
     if allow_new_relation:
         argv.append("--allow-new-relation")
     if agent:
@@ -704,6 +707,7 @@ async def mutate(
     write_scope: str | None = None,
     llm_id: str | None = None,
     rid: str | None = None,
+    durable: bool = False,
 ) -> str:
     """Product GQL Commit: CREATE / MERGE / SET / DELETE (gated).
 
@@ -712,6 +716,9 @@ async def mutate(
     pass ``caller``; optional ``mission_id``+``lease``; optional ``write_scope``.
     Pass ``llm_id`` when mutating under RSV. Pass ``rid`` (the reserve you hold)
     so a commit whose reserve was dropped is refused lease_lost, nothing written.
+    Pass ``durable=true`` to get the reply only once the write is on disk (serve
+    with ``MEMNET_PERSIST=full``); else ``durable_unavailable``, nothing written.
+    ``durable_failed`` means applied in RAM but not confirmed on disk.
     """
     return await _commit(
         "mutate",
@@ -725,6 +732,7 @@ async def mutate(
         write_scope=write_scope,
         llm_id=llm_id,
         rid=rid,
+        durable=durable,
     )
 
 

@@ -13,7 +13,11 @@ Lock rules (docs/design/incremental-persist.md):
   the lock. The worker never holds two session locks and never takes the
   cap lock; under a session lock it only reads the registry (as
   ``SessionStore.lock`` already does).
-- A reply still means "applied in RAM". The live dir is engine state.
+- A reply still means "applied in RAM", unless the call asked for a durable
+  acknowledgement (``mutate --durable``, issue #314): then the request thread
+  calls :meth:`PersistWorker.sync_session` after the write and replies only
+  once a base that holds the write is committed (group commit: one save covers
+  every durable write that was waiting for it).
 
 Every on-disk step is tmp, fsync, rename, fsync(dir); the MANIFEST is the
 commit point and files it does not name are deleted (idempotent recovery).
@@ -69,6 +73,8 @@ LAG_WARN_S = 10.0
 LAG_ALERT_S = 60.0
 HEARTBEAT_MAX_S = 5.0
 SKIPPED_OVERSIZE = "oversize"
+# A durable mutate waits at most this long for the pass lock before its save.
+DURABLE_WAIT_S = 30.0
 
 _BASE_RE = re.compile(r"^base\.(\d+)\.snap(?:\.tmp)?$")
 # Dirs set aside by start-up (here) or restart restore (upgrade.py): never touched again.
@@ -370,6 +376,7 @@ class _SidState:
     misses: int = 0
     oversize: bool = False
     oversize_warned: bool = False
+    committed_seq: int = 0  # capture seq of the base the MANIFEST names now
 
 
 def _header_fingerprint(entry: Any) -> tuple:
@@ -418,6 +425,7 @@ class _Captured:
     hdr: tuple
     meta: tuple
     at: str  # UTC capture time: the MANIFEST "updated" stamp
+    seq: int = 0  # capture order, taken under the session lock (durable group commit)
 
 
 class PersistWorker:
@@ -448,6 +456,8 @@ class PersistWorker:
         self._thread: threading.Thread | None = None
         self._watchdog: threading.Thread | None = None
         self._started = False
+        self._seq = 0
+        self._seq_lock = threading.Lock()
 
     # -- lifecycle ------------------------------------------------------------------
 
@@ -681,13 +691,24 @@ class PersistWorker:
             hdr = _header_fingerprint(entry)
             meta = _meta_fingerprint(entry)
             at = _utc_stamp()
+            seq = self._next_seq()
         finally:
             lock.release()
         ms = (time.perf_counter() - t0) * 1000.0
         with self._stats_lock:
             self.stats.capture_ms_last = ms
             self.stats.capture_ms_max = max(self.stats.capture_ms_max, ms)
-        return _Captured(view, cc, hdr, meta, at)
+        return _Captured(view, cc, hdr, meta, at, seq)
+
+    def _next_seq(self) -> int:
+        with self._seq_lock:
+            self._seq += 1
+            return self._seq
+
+    def current_seq(self) -> int:
+        """The newest capture seq handed out. Read after a write: a later capture holds it."""
+        with self._seq_lock:
+            return self._seq
 
     # -- save (off the lock) --------------------------------------------------------
 
@@ -801,6 +822,7 @@ class PersistWorker:
         self, sid: str, st: _SidState, cap: _Captured, now: float, nbytes: int, t0: float
     ) -> None:
         st.persisted = True
+        st.committed_seq = cap.seq
         st.last_cc, st.last_hdr, st.last_meta = cap.cc, cap.hdr, cap.meta
         st.last_persist_mono = now
         st.saved_pass_utc = self._pass_utc
@@ -830,6 +852,64 @@ class PersistWorker:
             self.stats.fail += 1
             self.stats.last_fail = code
         _log(f"@WRN: persist_failed|{code}|backoff_s={st.backoff_s:g}")
+
+    # -- durable acknowledgement (issue #314) ------------------------------------------
+
+    def sync_session(self, sid: str, after_seq: int, *, timeout: float = DURABLE_WAIT_S) -> None:
+        """Return once ``sid``'s live base holds every write made before ``after_seq`` was read.
+
+        The caller writes under the session lock, releases it, reads
+        :meth:`current_seq`, then calls this. A capture with a larger seq was taken
+        under the session lock after that write, so a committed base from such a
+        capture holds it. Durable writes that wait together share one save (group
+        commit). The save gap and failure backoff are skipped, as in a drain.
+
+        Raises ``MemNetError("durable_failed", <code>)`` when that cannot be
+        confirmed: ``timeout`` (the pass lock), ``oversize`` (above
+        ``MEMNET_PERSIST_FULL_MAX_ROWS``), ``unsafe_sid``, ``session_gone`` (closed
+        or replaced meanwhile), ``lock_busy``, or the save's own errno or code. The
+        write stays applied in RAM either way, and the worker keeps trying as usual.
+        """
+        from memnet.registry import get_entry
+
+        if sid_dir_name(sid) is None:
+            raise MemNetError("durable_failed", "unsafe_sid")
+        if not self._pass_lock.acquire(timeout=max(0.0, timeout)):
+            raise MemNetError("durable_failed", "timeout")
+        try:
+            entry = get_entry(sid)
+            if entry is None:
+                raise MemNetError("durable_failed", "session_gone")
+            st = self._states.get(sid)
+            if st is None:
+                st = self._states[sid] = self._adopt(sid, entry)
+            elif st.entry is not entry:
+                st = self._states[sid] = _SidState(entry=entry, gen=st.gen)
+            if st.failed is None and st.has_base and st.committed_seq > after_seq:
+                return  # a save captured after the write is already committed
+            now = self.clock()
+            try:
+                rows = entry.store.row_count_non_law()
+            except Exception:  # noqa: BLE001
+                rows = 0
+            if rows > self.config.full_max_rows:
+                self._save_oversize(sid, st, rows, now)
+                raise MemNetError("durable_failed", SKIPPED_OVERSIZE)
+            captured = self._capture(sid, st, block=True)
+            if captured is None:
+                code = "session_gone" if get_entry(sid) is not entry else "lock_busy"
+                raise MemNetError("durable_failed", code)
+            try:
+                self._save(sid, st, captured, now)
+            except Exception as exc:  # noqa: BLE001 - the same rule as run_pass
+                self._fail(st, MemNetError("persist_internal", type(exc).__name__), now)
+            if st.failed is not None or st.committed_seq != captured.seq:
+                raise MemNetError("durable_failed", st.failed or "persist_internal")
+            if get_entry(sid) is not entry:
+                # Closed or replaced while the save ran: its live dir is not this base.
+                raise MemNetError("durable_failed", "session_gone")
+        finally:
+            self._pass_lock.release()
 
     # -- removal --------------------------------------------------------------------
 

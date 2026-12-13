@@ -48,7 +48,23 @@ Printed only when the worker runs. Counts only, never a session id.
 
 Watch `persist_health|failed_sessions` and `lag_alert` (sessions dirty for over 60 s). Serve log lines (stderr): `@WRN: persist_failed|<errno or code>|backoff_s=<s>`, `@WRN: persist_lag|<ms>`, `@WRN: persist_oversize|<rows>/<cap>`, `@WRN: persist_thread_restart|watchdog`, `@WRN: persist_schema_drop|<n>`.
 
-A failing disk (ENOSPC, EIO, EFBIG, ...) never refuses a write: RAM stays authoritative, the previous files stay, and the worker retries with backoff 1 s to 60 s. Free the space and the next try catches up.
+A failing disk (ENOSPC, EIO, EFBIG, ...) never refuses a write: RAM stays authoritative, the previous files stay, and the worker retries with backoff 1 s to 60 s. Free the space and the next try catches up. A durable mutate (below) is the exception: it is not confirmed.
+
+## Durable acknowledgement (issue #314)
+
+By default a `mutate` reply means "applied in RAM", and the worker saves later. A caller that needs the write on disk before it is confirmed asks for it on that call:
+
+```
+memnet mutate --session <sid> --stdin --durable      # MCP: mutate(..., durable=true)
+```
+
+The serve applies the batch as usual, releases the session lock, then saves the session's live base at once (tmp + fsync + rename + fsync(dir), then the MANIFEST) and replies only after that MANIFEST is committed. The save gap and the failure backoff do not apply to it. A base committed after a batch holds that batch, so after a `kill -9` or a power cut every durably confirmed write comes back on restart (see [Restart](#restart)).
+
+- **Group commit.** Durable writes to one session that wait together share one save: a waiter whose write is already in a base saved since is confirmed without another save. Saves to all sessions run one at a time (the worker's pass lock), so a durable write may wait for a background pass or another session's save to finish.
+- **Cost.** Each durable reply pays one save of the whole session (about 80 ms for a 3.3k-row session on the dev box, see Save spacing; more on a slow disk). Use it where the write must survive a crash; ordinary writes keep the RAM path.
+- **Persist off.** `@ERR: durable_unavailable|persist_off` (exit 2) and nothing is written. The default in-process `memnet-mcp` has no worker, so durable writes need a serve with `MEMNET_PERSIST=full` (TCP, `--ipc`, or MCP over `tcp`).
+- **Not confirmed.** `@ERR: durable_failed|<code>` and `ok=0 fail=1`, after the ack lines: the batch **is applied in RAM** but is not known to be on disk. Codes: `oversize` (the session is above `MEMNET_PERSIST_FULL_MAX_ROWS`; raise the cap or use `admin checkpoint`), an errno such as `ENOSPC`, `timeout` (no save slot within 30 s), `session_gone` (closed meanwhile), `lock_busy`, `unsafe_sid`. The worker keeps trying in the background as for any write. Do not resend a `CREATE` batch to retry, since it is already applied; send a `MERGE`, or any later durable write, which confirms everything before it.
+- `--dry-run` writes nothing, so `--durable` does nothing there. Only `mutate` takes `--durable`; the leftover `add` and `update` façades do not.
 
 ## Save spacing
 
@@ -77,7 +93,7 @@ With `full`, start-up restore reads the live dir first:
 - A live dir that fails (bad MANIFEST, checksum, missing or unloadable base) is renamed `.failed` and that session falls back to its set row, with `@WARN: restore_fallback|live|<code>` (no session id).
 - Start-up prints `@STAT: restore_source|live|<heartbeat>` (or the set's line) and `@STAT: restore_live|ok|<n>|fallback|<m>|stale|<k>`. Sessions restored from their own base are not rewritten by the worker.
 
-After `kill -9` the restart state is the last persisted base of each session: writes since each session's last save may be lost (up to `MEMNET_PERSIST_INTERVAL_MS` plus k x its last save, see Save spacing), and clock-only changes (a TTL slide on a read) from the last `MEMNET_PERSIST_META_S`.
+After `kill -9` the restart state is the last persisted base of each session: writes since each session's last save may be lost (up to `MEMNET_PERSIST_INTERVAL_MS` plus k x its last save, see Save spacing), and clock-only changes (a TTL slide on a read) from the last `MEMNET_PERSIST_META_S`. A write confirmed by `mutate --durable` is never among them (see [Durable acknowledgement](#durable-acknowledgement-issue-314)).
 
 ## Roll back
 

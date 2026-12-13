@@ -157,6 +157,7 @@ def test_behaviour_items_and_verifications():
         ("S21", "PersistFailureKeepsRam"),
         ("S22", "RestoreFromLive"),
         ("S24", "PersistSaveSpacing"),
+        ("S25", "DurableAck"),
     ):
         body = _block(ver, f"verification def MN_VER_06_{vid}_{name}")
         assert f'verificationId : String = "MN-VER-06-{vid}"' in body
@@ -168,7 +169,12 @@ def test_behaviour_items_and_verifications():
         for name_ in re.findall(r"::(test_\w+)", body):
             assert any(
                 f"def {name_}(" in (ROOT / "tests" / t).read_text(encoding="utf-8")
-                for t in ("test_persist.py", "test_persist_drain.py", "test_restore_live.py")
+                for t in (
+                    "test_persist.py",
+                    "test_persist_drain.py",
+                    "test_restore_live.py",
+                    "test_durable_writes.py",
+                )
             ), name_
         assert "MN_REQ_06_20_IncrementalLivePersist" in body
         assert f": MN_VER_06_{vid}_{name};" in ver

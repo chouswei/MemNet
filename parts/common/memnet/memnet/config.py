@@ -145,6 +145,7 @@ class Caps:
         self.acl_default_enabled = _env_bool("MEMNET_ACL", False)
         self.save_on_expire = save_on_expire()
         self.expire_snapshot_dir = expire_snapshot_dir()
+        self.reload_expired = reload_expired_on_use()
 
 
 DEFAULT_SERVE_MAX_FRAME_BYTES = 4 * 1024 * 1024  # 4 MiB
@@ -215,12 +216,38 @@ def save_on_expire() -> bool:
     return _env_bool("MEMNET_SAVE_ON_EXPIRE", False)
 
 
+def reload_expired_on_use() -> bool:
+    """``MEMNET_RELOAD_EXPIRED``: a use of an expired id loads its expire snapshot first.
+
+    Off by default (issue #314). On: a read or write on an id whose
+    ``{expire dir}/{sid}.snap`` exists loads it under the same id (as
+    ``session load --session``) instead of refusing ``session_expired|snap_available``,
+    and ``session close`` removes that file so a closed session stays closed.
+    """
+    return _env_bool("MEMNET_RELOAD_EXPIRED", False)
+
+
+def state_dir() -> Path:
+    """``MEMNET_STATE_DIR``, else ``~/.local/state/memnet`` (upgrade sets, live persist)."""
+    raw = (os.environ.get("MEMNET_STATE_DIR") or "").strip()
+    if raw:
+        return Path(raw)
+    return Path.home() / ".local" / "state" / "memnet"
+
+
+# Under the state dir: where expire snapshots go when save-on-expire is on and no
+# snapshot dir is set (issue #314; before, such a session was dropped unsaved).
+DEFAULT_EXPIRE_SNAPSHOT_SUBDIR = "expire-snapshots"
+
+
 def expire_snapshot_dir() -> Path | None:
     """Snapshot directory: expire-save, cap eviction and session load by sid (MN-REQ-05.5).
 
     ``MEMNET_EXPIRE_SNAPSHOT_DIR``, read whether or not save-on-expire is on. The
     neutral alias ``MEMNET_SNAPSHOT_DIR`` may name the same directory. Two different
-    paths refuse with ``config_conflict``; the message names neither path.
+    paths refuse with ``config_conflict``; the message names neither path. With
+    neither set and ``MEMNET_SAVE_ON_EXPIRE`` on, ``<state dir>/expire-snapshots``,
+    so an expiring session is never dropped for want of a directory.
     """
     primary = (os.environ.get("MEMNET_EXPIRE_SNAPSHOT_DIR") or "").strip()
     alias = (os.environ.get("MEMNET_SNAPSHOT_DIR") or "").strip()
@@ -231,6 +258,8 @@ def expire_snapshot_dir() -> Path | None:
         )
     raw = primary or alias
     if not raw:
+        if save_on_expire():
+            return state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
         return None
     return Path(raw)
 

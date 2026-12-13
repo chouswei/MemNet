@@ -47,7 +47,7 @@
     MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3; (13) live candidate when MEMNET_PERSIST=full (implemented; tests/test_restart_restore.py, tests/test_restore_live.py)
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
-    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
+    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines; opt-in durable ack mutate --durable (17, implemented, #314) (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -954,8 +954,19 @@ package MemNetRequirements {
           EOPNOTSUPP from that fsync are tolerated, so there the rename is not
           guaranteed durable.
 
-          No snapshot dir. MEMNET_EXPIRE_SNAPSHOT_DIR has no default. Without
-          it the cap refuses and nothing is evicted. With it set, a full cap
+          No snapshot dir. MEMNET_EXPIRE_SNAPSHOT_DIR has no default while
+          MEMNET_SAVE_ON_EXPIRE is off; with save-on-expire on it defaults to
+          <MEMNET_STATE_DIR>/expire-snapshots (#314), so an expiring session is
+          never dropped for want of a dir. Without a dir the cap refuses and
+          nothing is evicted.
+
+          Reload on use (#314). With MEMNET_RELOAD_EXPIRED on (default off), a
+          read or write on an id whose {dir}/{sid}.snap exists SHALL load it
+          under the same id (keep_id, fresh TTL, @WRN: session_reloaded|
+          expire_snap) before serving the call, one reload at a time, instead
+          of refusing session_expired|snap_available; session close SHALL
+          remove that file so a closed id is not brought back. The sid and the
+          path are not echoed. With it set, a full cap
           evicts. An optional neutral alias MEMNET_SNAPSHOT_DIR MAY name the
           same directory. If both are set to different paths, serve SHALL
           refuse to start: Caps construction fails with config_conflict and
@@ -1891,9 +1902,9 @@ package MemNetRequirements {
           the PR 1 seam snapshot.capture_view and snapshot_text_from_view.
           Restart restore from live (13 of MN-REQ-06.17) is implemented
           (PR 4, upgrade.py): with full, start-up reads the live dir before
-          the worker starts. Stage 2 (delta
-          log, compaction child, durable ack, lazy restore) is planned
-          and not approved; nothing below claims it. Design note:
+          the worker starts. The opt-in durable ack of (17) is
+          implemented (#314). Stage 2 (delta log, compaction child, lazy
+          restore) is planned and not approved; nothing below claims it. Design note:
           docs/design/incremental-persist.md.
           (1) Config. Read once at serve start; an invalid value SHALL
           fail start with a config_conflict-style error, as Caps()
@@ -1947,9 +1958,10 @@ package MemNetRequirements {
           the full verify guard, the budget check and all file IO run
           off the lock from the frozen view. The session lock SHALL
           NEVER be held during emit, verify or IO.
-          (7) Ack. Unchanged: a reply means applied in RAM. RPO is about
+          (7) Ack. By default a reply means applied in RAM. RPO is about
           INTERVAL_MS plus the save time, plus up to k x the last save
-          for a session that keeps changing (16).
+          for a session that keeps changing (16). A durable mutate is
+          the exception, see (17).
           (8) Oversize. A session with more than FULL_MAX_ROWS rows SHALL
           NOT be persisted. It is counted as oversize, @WRN
           persist_oversize is written once per session in the serve log,
@@ -2031,8 +2043,25 @@ package MemNetRequirements {
           Durability cost: a session that keeps changing reaches disk up
           to k x its last save late (about 8 s at 80 ms, minutes on a
           raised-cap session of seconds per save).
+          (17) Durable ack (#314). mutate --durable (MCP durable=true)
+          SHALL reply only after a MANIFEST naming a base that holds the
+          batch is committed (the (4) step order). The request thread
+          applies the batch, releases the session lock, then saves that
+          session under the worker's pass lock: capture as (6) with a
+          blocking acquire, ignoring the (16) gap and the (10) backoff.
+          Each capture takes a sequence number under the session lock;
+          a waiter whose write was done before a committed capture's
+          number was taken is confirmed by it without a new save (group
+          commit). No write SHALL be confirmed before its base is on
+          disk. With persist off: durable_unavailable|persist_off and
+          nothing written. Not confirmed (oversize per (8), an errno,
+          timeout after 30 s for the pass lock, session_gone, lock_busy,
+          unsafe_sid): @ERR: durable_failed|<code>, ok=0 fail=1; the
+          batch stays applied in RAM and the worker keeps trying as (10).
+          Without --durable nothing changes.
           Verify: MN-VER-06-S18 (PR 1), S19, S20, S21 (PR 3), S22
-          (PR 4), S24 (save spacing). Parts: PersistWorker, PersistMod.
+          (PR 4), S24 (save spacing), S25 (durable ack). Parts:
+          PersistWorker, PersistMod.
         */
         attribute requirementId : String = "MN-REQ-06.20";
       }

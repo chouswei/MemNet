@@ -60,10 +60,9 @@ def snapshot_format_version() -> int:
 
 
 def state_dir() -> Path:
-    raw = (os.environ.get(ENV_STATE_DIR) or "").strip()
-    if raw:
-        return Path(raw)
-    return Path.home() / ".local" / "state" / "memnet"
+    from memnet.config import state_dir as _state_dir
+
+    return _state_dir()
 
 
 def _retry_after_s() -> int:
