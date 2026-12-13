@@ -38,6 +38,7 @@ from memnet_mcp.http_transport import (
     mcp_http_path,
     mcp_http_port,
     run_streamable_http,
+    validate_mcp_http_bind_host,
 )
 from memnet_mcp.seed import supplement_seed_lines
 
@@ -1273,7 +1274,45 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"HTTP MCP path (default: env MEMNET_MCP_HTTP_PATH or {DEFAULT_MCP_HTTP_PATH})",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--with-gateway",
+        action="store_true",
+        help=(
+            "with --transport streamable-http: also run the product gateway "
+            "(MEMNET_GATEWAY_CONFIG) in this process, on the config's own bind. "
+            "--host/--port/--path stay the plain MCP listener."
+        ),
+    )
+    args = parser.parse_args(argv)
+    if args.with_gateway and args.transport != "streamable-http":
+        parser.error("--with-gateway needs --transport streamable-http")
+    return args
+
+
+def _start_gateway_thread():
+    """Load MEMNET_GATEWAY_CONFIG and listen in a background thread; exit 2 on error."""
+    from memnet_mcp.product_gateway import (
+        GatewayBindError,
+        GatewayConfigError,
+        ProductGateway,
+        _unconfigured,
+    )
+
+    path = os.environ.get("MEMNET_GATEWAY_CONFIG", "").strip()
+    if not path:
+        raise SystemExit(_unconfigured())
+    try:
+        gateway = ProductGateway.load(path)
+        gateway.start()
+    except (GatewayConfigError, GatewayBindError, OSError) as exc:
+        sys.stderr.write(f"@ERR: gateway_bad_request|{exc}\n")
+        raise SystemExit(2) from exc
+    sys.stderr.write(
+        f"MEMNET_GATEWAY={gateway.bind_host}:{gateway.bound_port}{gateway.path} "
+        f"products={','.join(sorted(gateway.products))} role=with-mcp\n"
+    )
+    sys.stderr.flush()
+    return gateway
 
 
 def _maybe_install_import_guard() -> None:
@@ -1303,11 +1342,19 @@ def main(argv: list[str] | None = None) -> None:
     host = args.host if args.host is not None else mcp_http_host()
     port = args.port if args.port is not None else mcp_http_port()
     path = args.path if args.path is not None else mcp_http_path()
+    gateway = None
     try:
+        if args.with_gateway:
+            # Refuse a bad MCP bind before the gateway opens its port.
+            validate_mcp_http_bind_host(host)
+            gateway = _start_gateway_thread()
         run_streamable_http(mcp, host=host, port=port, path=path)
     except McpHttpBindError as exc:
         sys.stderr.write(f"@ERR: mcp_http_bind|{exc}\n")
         raise SystemExit(2) from exc
+    finally:
+        if gateway is not None:
+            gateway.stop()
 
 
 if __name__ == "__main__":
