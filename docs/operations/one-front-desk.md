@@ -1,0 +1,68 @@
+# One front desk for a MemNet cluster
+
+**Status:** operations note. **MN-REQ-06.22** / **MN-VER-06-S26**. Model: `MemNetProductGateway` in `sysml-models/models/deploy.sysml`. Code: `parts/memnet-mcp/software/memnet_mcp/product_gateway.py`. No live change is made by this note, and no secret values appear in it.
+
+The gateway is the front desk. Every desk built on MemNet (SysMLEdge, Endleaf, Atelier, Copperleaf) is one `products.<p>` entry in `MEMNET_GATEWAY_CONFIG`, and a cluster of `memnet serve` processes sits behind it. No desk runs its own gateway or reaches a serve except through it. Contract: [`product-gateway-contract.md`](product-gateway-contract.md) (MN-REQ-06.12).
+
+**Not shipped yet.** Plain MCP as a product (`products.plain-mcp`, via a gateway client transport `MEMNET_MCP_TRANSPORT=gateway` in `client.py`) is planned, not built. Until it ships, plain MCP keeps the single-backend rule of MN-REQ-06.12: in-process, or one `MEMNET_SERVE_HOST` and `MEMNET_SERVE_PORT`. The same applies to the model's `gatewayClientTransportImplemented` and `plainMcpRoutedThroughDesk` flags, which stay false.
+
+## 1. Topology
+
+```
+ desks (SysMLEdge, Endleaf, Atelier, Copperleaf)
+        POST /gateway  (product bearer)
+                  |
+        gateway process: memnet-mcp --transport gateway   (the front desk)
+                  |  product -> backends, session owner file
+        +---------+---------+---------+
+        | serve A | serve B | serve C |   (tailnet or loopback bind only)
+```
+
+Plain MCP (bots, Claude Code) stays outside the desk for now and talks to one serve by env.
+
+## 2. Routing: static map plus session owner
+
+- Product to serves: `products.<p>.backends` (ordered) and optional named `houses`. The ops owner edits it.
+- Session to serve: the first call that opens a session picks a backend (pinned by `house` or `backend`, else the first live backend at the pinned version). The gateway records sid to backend in `state_path`, and every later call goes to the owner only.
+- Rejected: a session-id prefix (sids are minted by the serve) and a discovery service (more parts than a few serves need).
+
+## 3. Walls
+
+- **Between desks.** A product credential reaches only its own `backends`. Sessions are owned per product (`gateway_forbidden_session` for another product's or an unknown sid). Do not list a backend under two products unless sharing is intended. The cleanest wall is one serve per desk.
+- **Shared team serve.** The serve that holds walled team sessions must never be listed under a desk product (MN-REQ-06.22 item 3). Inside a serve, walls rely on session ids and, when enabled, session ACL (`memnet.acl`, off by default; [`multi-agent-sessions.md`](multi-agent-sessions.md)).
+- **Hop to the serve.** The gateway to serve hop has no token. Serves bind a loopback or tailnet address only. `MEMNET_SERVE_ALLOW_REMOTE=1` allows any address, so firewall it.
+
+## 4. Add or remove a serve
+
+Add: start `memnet serve` on a tailnet address, add `backends.<id>`, append the id to the products that may use it (failover order is list order), set the product pin if versions differ, and restart the gateway (config is read at start). Existing sessions do not move.
+
+Remove: drop the id from `products.*.backends` and restart. Sessions already owned there fail with `gateway_backend_unreachable` until the serve returns or the sessions are moved by hand (`session_save`, copy, `session_load`). Same-sid relocation (SnapshotHandCarry) is not built. Do not delete owner-file rows silently.
+
+## 5. Add a desk
+
+Add one `products.<p>` block (credential as a SHA-256 digest, `backends`, optional `houses`, `pinned_version`) and restart. Check: 401 without the bearer, `session list` shows only that product's sids. Rollback: remove the block.
+
+## 6. Health and failover
+
+Per call the gateway probes TCP and checks `memnet version` (cached `version_cache_s`). A new unpinned session takes the first live backend at the pin. A known session goes to its owner and waits through a serve restart (`MEMNET_SERVE_RETRY_S`, MN-REQ-06.19) before a 502. There is no automatic return to a recovered backend and no per-backend health route; `GET <path>/admin/counts` gives per-product counts only. Run an external check (TCP plus `memnet version`).
+
+## 7. Versions
+
+`pinned_version` is per product and is the compatibility contract between a desk and its backends. Upgrade serves one at a time, then bump the pin and restart the gateway when all of that product's serves match. A mismatch is refused with 409 and argv is not sent. See [`safe-upgrade.md`](safe-upgrade.md).
+
+## 8. Credentials
+
+Product bearers are stored as SHA-256 digests in the gateway config. Callers hold the plaintext in their own env (for example `MEMNET_GATEWAY_TOKEN`). Rotate by adding a new credential, revoking the old one, and restarting. `MEMNET_MCP_HTTP_TOKEN` is the streamable-http shared secret and is unrelated to the gateway. No unauthenticated MemNet MCP may be public. `mn_tip_` keys belong to the separate [access portal](tip-memnet-access-portal.md).
+
+## 9. Risks
+
+1. The owner file is local and single-instance. There is no HA, and a second gateway is unsupported.
+2. A serve listed under the wrong product, or ACL left off on a shared serve, exposes sessions.
+3. The gateway to serve hop is unauthenticated, and the version cache can let an upgraded serve be reached briefly.
+4. Until the plain-MCP transport ships, bots reach one serve and the "one door" covers desks only.
+
+## 10. Not determined here
+
+How SysMLEdge, Atelier and Copperleaf call MemNet today, which port the droplet proxy publishes, and the live serve list are not in this repo. Plain-MCP open points for the planned transport: session-less verbs (`housekeep`, `typed-walk`, `usage`) have no session to route on, and callers that already hold sessions on a serve need the gateway to adopt them (contract open decision 12).
+
+The cutover plan in the closed PR #327 assumed a `--with-gateway` flag that runs the gateway and streamable-http in one process. That flag is not shipped and is not planned; its cutover steps are dropped.
