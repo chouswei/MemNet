@@ -659,8 +659,8 @@ package MemNetImplementation {
     end code ::> lawSeedMod;
   }
   allocation productGatewayToMod : SoftwareAllocate {
-    doc /* Shipped product gateway. Parent #191 catalogue stays invent-only. */
-    end logical ::> lanMcpFront.productGateway;
+    doc /* Shipped product gateway = the front desk (MN-REQ-06.22). #191 catalogue stays invent-only. */
+    end logical ::> productGateway;
     end code ::> productGatewayMod;
   }
 

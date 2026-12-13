@@ -96,9 +96,12 @@
   is not sole routing). One owner per session; no cross-backend
   graph merge. pin_map / find SHALL NOT span backends. Distinct
   from SliceHandCarry (MN-REQ-06.10 / #47 cousin). tip≠face;
-  inventOnly; no SemVer. Nested MemNetProductGateway (MN-REQ-06.12)
-  is the shipped memnet-mcp cut: per-product credentials, one
-  owning serve per session, exact serve-envelope pass-through.
+  inventOnly; no SemVer. Sibling MemNetProductGateway (MN-REQ-06.12,
+  MN-REQ-06.22) is the shipped memnet-mcp cut and THE front desk for
+  every desk (SysMLEdge, Endleaf, Atelier, Copperleaf) and, once the
+  gateway client transport lands (not yet), plain MCP: per-product
+  credentials, one owning serve per session, exact serve-envelope
+  pass-through.
   The #191 catalogue union and SnapshotHandCarry stay inventOnly.
   APPLICATION / OPS TWO MOVES (not in MemNetSystem): MemNetTwoMoves —
   one nest ClusterRoute vs SliceHandCarry so agents do not conflate
@@ -3892,8 +3895,19 @@ package MemNet {
 
   part def MemNetProductGateway {
     doc /*
-      Shipped capability of memnet-mcp (MN-REQ-06.12), nested
-      on MemNetLanMcpFront. Not a separate droplet shim.
+      THE front desk (MN-REQ-06.22): the one gateway on the droplet
+      for every desk built on MemNet (SysMLEdge, Endleaf, Atelier,
+      Copperleaf) and for plain MCP. A cluster of memnet serves
+      (ServeBackend, registry ids) sits behind it. No desk has its
+      own gateway. Each desk and plain MCP is one products.<p>
+      entry in MEMNET_GATEWAY_CONFIG. Shipped capability of
+      memnet-mcp (MN-REQ-06.12, product_gateway.py). Not a separate
+      droplet shim and not nested under MemNetLanMcpFront: the
+      shipped cut sits beside the invent-only catalogue.
+      NOT YET IMPLEMENTED: plain MCP as a product. It needs a
+      gateway client transport (MEMNET_MCP_TRANSPORT=gateway in
+      memnet_mcp/client.py, planned PR 3); until then plain MCP
+      keeps one backend (MN-REQ-06.12 single-backend rule).
       Registry maps backend id to host:port (no host literal
       in code). Credential is per product, sha256 only, scoped
       to that product's backends, rotatable and revocable.
@@ -3906,8 +3920,8 @@ package MemNet {
       pin per product. List is filtered. Foreign session is
       gateway_forbidden_session. Bind is loopback or tailnet
       unless MEMNET_GATEWAY_ALLOW_PUBLIC=1. Admin counts omit
-      content and session ids. Parent catalogue stays
-      inventOnly.
+      content and session ids. The #191 catalogue
+      (MemNetLanMcpFront) stays inventOnly.
     */
     attribute insideMemNetSystem : Boolean = false;
     attribute tipIsFace : Boolean = false;
@@ -3938,7 +3952,16 @@ package MemNet {
     attribute adminCountsOmitSessionId : Boolean = true;
     attribute singleBackendUnchanged : Boolean = true;
     attribute hardcodedHost : Boolean = false;
+    attribute isFrontDesk : Boolean = true;
+    attribute oneFrontDeskForAllDesks : Boolean = true;
+    attribute deskHasOwnGateway : Boolean = false;
+    attribute serveClusterBehind : Boolean = true;
+    attribute deskProducts : String = "sysmledge,endleaf,atelier,copperleaf,plain-mcp";
+    attribute plainMcpIsProduct : Boolean = true;
+    attribute plainMcpRoutedThroughDesk : Boolean = false;
+    attribute gatewayClientTransportImplemented : Boolean = false;
 
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_9_LanMcpFrontSeveralServes;
   }
@@ -3959,17 +3982,19 @@ package MemNet {
       overlay is optional ops. One serve already hosts many
       sessions (singleServeHostsManySessions); this nest makes
       the complexity-versus-capacity trade-off visible without
-      approving that catalogue. Nested productGateway is the
-      shipped memnet-mcp cut (MN-REQ-06.12; implemented=true).
-      MCP tool union and SnapshotHandCarry stay inventOnly.
-      #191 is closed as done by productGateway.
+      approving that catalogue. Nothing under this part is
+      shipped: the shipped memnet-mcp cut (MN-REQ-06.12) is the
+      sibling part productGateway (MemNetProductGateway, the
+      front desk, MN-REQ-06.22), promoted out so no shipped part
+      sits under inventOnly=true. MCP tool union and
+      SnapshotHandCarry stay inventOnly. #191 is closed as done
+      by productGateway.
     */
     part clusterRoute : ClusterRoute;
     part registry : SessionOwnerRegistry;
     part backends : ServeBackend[1..*];
     part auth : FrontBackendAuth;
     part handCarry : SnapshotHandCarry;
-    part productGateway : MemNetProductGateway;
     port routeOut : RoutedMcpCallOutPort;
     port pinOut : SessionOwnerRecordOutPort;
     port ownerIn : SessionOwnerRecordInPort;
@@ -4048,6 +4073,10 @@ package MemNet {
   }
 
   part lanMcpFront : MemNetLanMcpFront;
+
+  // The one front desk (MN-REQ-06.22). Outside MemNetSystem; sibling
+  // of lanMcpFront, shipped (implemented=true), not a child of it.
+  part productGateway : MemNetProductGateway;
 
   // =====================================================================
   // OPS TWO MOVES — ClusterRoute vs SliceHandCarry (MUST NOT

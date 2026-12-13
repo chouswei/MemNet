@@ -188,6 +188,11 @@ package MemNetArchive {
       RETIRED archive — MUST NOT nest on product path. One-shot import of
       historical @TAG pipe session blobs; convert then discard. Kept for
       as-is traceability only (not first-class product).
+      CODE IS STILL LIVE: parts/common/memnet/memnet/legacy_pipe_import.py
+      ("DEPRECATED") is imported by memnet/mutate_gate.py and memnet_mcp/seed.py, so the
+      model archives it while the code ships. implemented=false here
+      means not a product part, not that the code is gone. Retire
+      only by an owner decision; no code is deleted by the model PR.
     */
     port legacyIn : LegacyPipeInPort;
     attribute implemented : Boolean = false;
