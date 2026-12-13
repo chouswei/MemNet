@@ -31,7 +31,7 @@ SERVE UPGRADE      SafeServeUpgrade on TcpServeBridge — drain, manifest, resto
 SERVE CHECKPOINT   ServeCheckpoint on TcpServeBridge — loaded sessions to disk, no drain (MN-REQ-06.15)
 OPS FLEET          MemNetOpsFleet — device MemNet services; one MemNet MCP at droplet (tip/ops; tip≠face; product face is sysmledge)
 OPS ACCESS         TipMemNetAccessPortal — Szu-Wei invite, Google login, Bearer for keyed tip MCP at droplet WWW (tip≠face; not sysmledge; portal sidecar; look-only service/client status)
-OPS LAN FRONT      MemNetLanMcpFront — ClusterRoute: one MCP catalogue over N LAN serves (inventOnly #191; tip≠face; not shipped)
+OPS LAN FRONT      MemNetLanMcpFront — ClusterRoute: one MCP catalogue over N LAN serves (#191 closed; productGateway shipped, rest inventOnly; tip≠face)
 OPS PRODUCT GATEWAY MemNetProductGateway — memnet-mcp capability (MN-REQ-06.12; implemented; tip≠face; not mn_tip_)
 OPS TWO MOVES      MemNetTwoMoves — ClusterRoute vs SliceHandCarry (inventOnly #191 / #47 cousin; explicit copy ≠ live hop; not shipped)
 IMPLEMENTATION     MemNetImplementation — SoftwareAllocate SSOT → live modules; tracker ledger; one Hatch wheel many hosts; sysmledge not in wheel
