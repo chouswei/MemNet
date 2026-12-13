@@ -98,8 +98,8 @@
   from SliceHandCarry (MN-REQ-06.10 / #47 cousin). tip≠face;
   inventOnly; no SemVer. Sibling MemNetProductGateway (MN-REQ-06.12,
   MN-REQ-06.22) is the shipped memnet-mcp cut and THE front desk for
-  every desk (SysMLEdge, Endleaf, Atelier, Copperleaf) and, once the
-  gateway client transport lands (not yet), plain MCP: per-product
+  every desk (SysMLEdge, Endleaf, Atelier, Copperleaf) and plain MCP
+  (opt-in gateway client transport, shipped): per-product
   credentials, one owning serve per session, exact serve-envelope
   pass-through.
   The #191 catalogue union and SnapshotHandCarry stay inventOnly.
@@ -3904,10 +3904,12 @@ package MemNet {
       memnet-mcp (MN-REQ-06.12, product_gateway.py). Not a separate
       droplet shim and not nested under MemNetLanMcpFront: the
       shipped cut sits beside the invent-only catalogue.
-      NOT YET IMPLEMENTED: plain MCP as a product. It needs a
-      gateway client transport (MEMNET_MCP_TRANSPORT=gateway in
-      memnet_mcp/client.py, planned PR 3); until then plain MCP
-      keeps one backend (MN-REQ-06.12 single-backend rule).
+      Plain MCP is a product: opt-in client transport
+      MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py posts the
+      serve envelope to the gateway (MEMNET_GATEWAY_URL, bearer
+      MEMNET_GATEWAY_TOKEN). Default stays in-process. Session-less
+      verbs and adopting sids already on a serve are refused by the
+      gateway today (LATER, needs server change).
       Registry maps backend id to host:port (no host literal
       in code). Credential is per product, sha256 only, scoped
       to that product's backends, rotatable and revocable.
@@ -3958,8 +3960,8 @@ package MemNet {
     attribute serveClusterBehind : Boolean = true;
     attribute deskProducts : String = "sysmledge,endleaf,atelier,copperleaf,plain-mcp";
     attribute plainMcpIsProduct : Boolean = true;
-    attribute plainMcpRoutedThroughDesk : Boolean = false;
-    attribute gatewayClientTransportImplemented : Boolean = false;
+    attribute plainMcpRoutedThroughDesk : Boolean = true;
+    attribute gatewayClientTransportImplemented : Boolean = true;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway;

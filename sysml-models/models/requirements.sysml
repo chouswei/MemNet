@@ -2145,8 +2145,8 @@ package MemNetRequirements {
       requirement def MN_REQ_06_22_OneFrontDesk {
         doc /*
           Status: front desk implemented (product_gateway.py);
-          plain MCP through it NOT YET IMPLEMENTED (planned
-          gateway client transport, PR 3). Owner goal: one door.
+          plain MCP through it shipped as an opt-in gateway
+          client transport (PR 3). Owner goal: one door.
           MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
           front desk on the droplet for every desk built on MemNet
           (SysMLEdge, Endleaf, Atelier, Copperleaf) and for plain
@@ -2162,10 +2162,9 @@ package MemNetRequirements {
           desk (products.plain-mcp), reached through a gateway
           client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=
           gateway). Same ownership, version pin, list filter and
-          walls as every other product. Not yet implemented: until
-          it ships, plain MCP keeps the single-backend rule of
-          MN-REQ-06.12 (in-process, or one MEMNET_SERVE_HOST and
-          MEMNET_SERVE_PORT).
+          walls as every other product. Opt-in: the default stays
+          the single-backend rule of MN-REQ-06.12 (in-process, or
+          one MEMNET_SERVE_HOST and MEMNET_SERVE_PORT).
           (3) The shared-team serve with walled sessions SHALL NOT
           sit under a desk product.
           (4) MemNetLanMcpFront (#191) stays inventOnly for the

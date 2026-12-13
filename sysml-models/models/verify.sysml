@@ -2238,7 +2238,7 @@ package MemNetVerification {
     subject desk : MemNetProductGateway;
 
     objective oneFrontDesk {
-      doc /* Front desk implemented; plain MCP transport not yet. */
+      doc /* Front desk implemented; plain MCP transport shipped (opt-in). */
       verify requirement oneFrontDeskReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
         desk.isFrontDesk == true
@@ -2248,8 +2248,8 @@ package MemNetVerification {
           and desk.plainMcpIsProduct == true
           and desk.implemented == true
           and desk.inventOnly == false
-          and desk.plainMcpRoutedThroughDesk == false
-          and desk.gatewayClientTransportImplemented == false
+          and desk.plainMcpRoutedThroughDesk == true
+          and desk.gatewayClientTransportImplemented == true
       }
     }
   }
