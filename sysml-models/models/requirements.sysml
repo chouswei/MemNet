@@ -36,7 +36,7 @@
     MN-REQ-09.2        Invalid wire refused, not stored: a bare $name value is refused parameter_unsupported (implemented; tests/test_gql_codec.py)
     MN-REQ-05.3        One decoded value_bytes cap on pipe mutate, GQL mutate, snapshot load
     MN-REQ-05.4        One effective-field cap (default 64) on SCHEMA register, mutate, snapshot save/load; save never stricter than write
-    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over
+    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322)
     MN-REQ-05.6        Live session TTL and size-cap change (session limits / set-limits); cap = min(override, process cap); below usage refuses, never drops rows; #@LIM snapshot line
     MN-REQ-06.11       Admin-only serve usage report (counts/caps; opaque session alias; not agent MCP)
     MN-REQ-06.12       Product gateway on memnet-mcp: per-product route to owning serve (not mn_tip_)
@@ -958,7 +958,12 @@ package MemNetRequirements {
           MEMNET_SAVE_ON_EXPIRE is off; with save-on-expire on it defaults to
           <MEMNET_STATE_DIR>/expire-snapshots (#314), so an expiring session is
           never dropped for want of a dir. Without a dir the cap refuses and
-          nothing is evicted.
+          nothing is evicted. With it set, a full cap
+          evicts. An optional neutral alias MEMNET_SNAPSHOT_DIR MAY name the
+          same directory. If both are set to different paths, serve SHALL
+          refuse to start: Caps construction fails with config_conflict and
+          neither path is printed. The same path under both names is accepted.
+          Dropping a separate eviction knob is deliberate: one dir, one meaning.
 
           Reload on use (#314). With MEMNET_RELOAD_EXPIRED on (default off), a
           read or write on an id whose {dir}/{sid}.snap exists SHALL load it
@@ -966,12 +971,19 @@ package MemNetRequirements {
           expire_snap) before serving the call, one reload at a time, instead
           of refusing session_expired|snap_available; session close SHALL
           remove that file so a closed id is not brought back. The sid and the
-          path are not echoed. With it set, a full cap
-          evicts. An optional neutral alias MEMNET_SNAPSHOT_DIR MAY name the
-          same directory. If both are set to different paths, serve SHALL
-          refuse to start: Caps construction fails with config_conflict and
-          neither path is printed. The same path under both names is accepted.
-          Dropping a separate eviction knob is deliberate: one dir, one meaning.
+          path are not echoed.
+
+          Folder bound (#322). After each expire-save and evict-save the engine
+          SHALL delete the oldest {sid}.snap files in the snapshot dir, by
+          mtime, until it holds at most MEMNET_EXPIRE_SNAPSHOT_MAX_FILES files
+          and MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES bytes (0 = no bound). Unset, the
+          fallback <MEMNET_STATE_DIR>/expire-snapshots gets 1000 files and
+          1 GiB, and a dir the operator named gets no bound. The file just
+          written and any snapshot a reload or session load by id is reading
+          SHALL NOT be deleted; only {sid}.snap names are counted or deleted.
+          Each prune warns @WRN: expire_snap_pruned|{n} files {bytes} bytes,
+          naming no sid and no path. A negative or non-integer bound refuses
+          config_conflict.
 
           Expiry never blocks reads; CLI and MCP reads of a session another thread holds wait for that holder; in-process get_session takes no lock and does not wait.
 

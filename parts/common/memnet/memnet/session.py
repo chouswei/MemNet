@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import itertools
+import os
 import re
 import secrets
+import stat
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -257,6 +259,100 @@ def resolve_expire_load_path(session_id: str, caps: Caps | None = None) -> Path:
     raise MemNetError("session_expired", "snap_missing", exit_code=2)
 
 
+# --- expire-snapshot folder bound (issue #322) -------------------------------------
+
+_pin_lock = threading.Lock()
+_pinned: dict[str, int] = {}  # snapshot file name -> loads in progress
+_prune_lock = threading.Lock()
+
+
+@contextmanager
+def pin_expire_snap(path: Path | None) -> Iterator[None]:
+    """Keep *path* out of every prune while a load of it runs (reload, load by sid)."""
+    if path is None:
+        yield
+        return
+    name = path.name
+    with _pin_lock:
+        _pinned[name] = _pinned.get(name, 0) + 1
+    try:
+        yield
+    finally:
+        with _pin_lock:
+            left = _pinned.get(name, 1) - 1
+            if left:
+                _pinned[name] = left
+            else:
+                _pinned.pop(name, None)
+
+
+def _snap_files(dest_dir: Path) -> list[tuple[float, str, int]]:
+    """``(mtime, name, size)`` of every ``{sid}.snap`` the engine could have written."""
+    out: list[tuple[float, str, int]] = []
+    try:
+        names = os.listdir(dest_dir)
+    except OSError:
+        return out
+    for name in names:
+        if not name.endswith(".snap") or expire_snap_filename(name[: -len(".snap")]) != name:
+            continue
+        try:
+            st = os.stat(dest_dir / name, follow_symlinks=False)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        out.append((st.st_mtime, name, st.st_size))
+    return out
+
+
+def prune_expire_snaps(dest_dir: Path, keep: Path, caps: Caps | None = None) -> int:
+    """Delete the oldest snapshots (by mtime) until the folder is within its bound.
+
+    Issue #322. Runs after each expire-save and evict-save. ``keep`` (the file just
+    written) and any snapshot a load is reading are never deleted, so the folder can
+    stay over the bound when nothing else may go. Only ``{sid}.snap`` files are
+    counted or deleted. Returns how many were deleted. Warns
+    ``expire_snap_pruned|{n} files {bytes} bytes``; names no session and no path.
+    """
+    caps = caps or Caps()
+    max_files = int(getattr(caps, "expire_snapshot_max_files", 0) or 0)
+    max_bytes = int(getattr(caps, "expire_snapshot_max_bytes", 0) or 0)
+    if max_files <= 0 and max_bytes <= 0:
+        return 0
+    removed = 0
+    freed = 0
+    with _prune_lock:
+        files = sorted(_snap_files(dest_dir))
+        count_now = len(files)
+        bytes_now = sum(size for _, _, size in files)
+        for _, name, size in files:
+            over_files = max_files > 0 and count_now > max_files
+            over_bytes = max_bytes > 0 and bytes_now > max_bytes
+            if not (over_files or over_bytes):
+                break
+            if name == keep.name:
+                continue
+            with _pin_lock:
+                if name in _pinned:
+                    continue
+                try:
+                    (dest_dir / name).unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    emit_wrn("expire_snap_prune_failed", type(exc).__name__)
+                    break
+                else:
+                    removed += 1
+                    freed += size
+            count_now -= 1
+            bytes_now -= size
+    if removed:
+        emit_wrn("expire_snap_pruned", f"{removed} files {freed} bytes")
+    return removed
+
+
 _reload_lock = threading.Lock()
 
 
@@ -276,17 +372,19 @@ def reload_expired_session(session_id: str, caps: Caps | None = None) -> Session
     left in place (a later expiry overwrites it; ``session close`` removes it).
     MUST NOT echo the sid or the path.
     """
-    if not reload_expired_enabled(caps) or not expire_snap_exists(session_id, caps):
+    if not reload_expired_enabled(caps):
         return None
     path = expire_snap_path(session_id, caps)
     if path is None:
         return None
     from memnet.snapshot import load_snapshot
 
-    with _reload_lock:
+    with _reload_lock, pin_expire_snap(path):
         entry = get_entry(session_id)
         if entry is not None:
             return entry
+        if not path.is_file():
+            return None
         loaded = load_snapshot(path, caps=caps, keep_id=True, hide_path=True)
     emit_wrn("session_reloaded", "expire_snap")
     return loaded._entry
@@ -365,6 +463,7 @@ def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str |
         return None
     _clear_expire_save_failed(session_id)
     emit_wrn("expire_snapshot", "written")
+    prune_expire_snaps(dest_dir, path, caps)
     return str(path)
 
 
@@ -478,6 +577,7 @@ def save_evict_victim(session_id: str, caps: Caps) -> None:
     if dest is None:
         raise MemNetError("snapshot_unsaveable", "evict dir")
     write_snapshot(SessionStore(session_id, caps), dest)
+    prune_expire_snaps(dest.parent, dest, caps)
 
 
 def _evict_victim(entry: SessionEntry, caps: Caps) -> bool:

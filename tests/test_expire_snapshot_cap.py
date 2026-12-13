@@ -1,0 +1,267 @@
+"""Bound on the expire-snapshot folder (issue #322).
+
+After each expire-save and evict-save the oldest ``{sid}.snap`` files (by mtime)
+are deleted until the folder is within ``MEMNET_EXPIRE_SNAPSHOT_MAX_FILES`` and
+``MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES``. The fallback folder has a default bound; a
+folder the operator named has none unless set. The file just written and any
+snapshot being loaded are never deleted. The warning names no session or path.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+import memnet.snapshot as snapshot_mod
+from memnet.config import (
+    DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES,
+    DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES,
+    Caps,
+)
+from memnet.exceptions import MemNetError
+from memnet.in_process_engine import run_argv
+from memnet.mutate_gate import MutateGate
+from memnet.output import capture_request_stdio
+from memnet.registry import contains, get_entry
+from memnet.session import (
+    get_session,
+    open_session,
+    pin_expire_snap,
+    prune_expire_snaps,
+    purge_expired,
+    set_now_override,
+)
+
+MAP = ["SCHEMA PRT ; fields=id name role"]
+ENVS = (
+    "MEMNET_EXPIRE_SNAPSHOT_DIR",
+    "MEMNET_SNAPSHOT_DIR",
+    "MEMNET_EXPIRE_SNAPSHOT_MAX_FILES",
+    "MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES",
+    "MEMNET_RELOAD_EXPIRED",
+    "MEMNET_MAX_SESSIONS",
+)
+
+
+@pytest.fixture
+def clean_env(memnet_temp, monkeypatch):
+    for name in ENVS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "1")
+    return monkeypatch
+
+
+@pytest.fixture
+def snap_dir(clean_env, tmp_path):
+    d = tmp_path / "snaps"
+    d.mkdir()
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_DIR", str(d))
+    return d
+
+
+def _old_snaps(d: Path, n: int, size: int = 100) -> list[str]:
+    """n fake ``{sid}.snap`` files, oldest first, all older than anything written now."""
+    names = []
+    base = datetime.now(UTC).timestamp() - 10_000
+    for i in range(n):
+        name = f"mn_old{i:03d}.snap"
+        (d / name).write_bytes(b"x" * size)
+        os.utime(d / name, (base + i, base + i))
+        names.append(name)
+    return names
+
+
+def _open_with_rows(rows: int = 2) -> str:
+    ss = open_session(map_lines=list(MAP), ttl_minutes=1)
+    lines = [f"CREATE (:PRT {{id: 'P{i}', name: 'n', role: 'r'}})" for i in range(rows)]
+    with capture_request_stdio(None), ss.lock(exclusive=True):
+        MutateGate(ss).apply(lines, mode="mutate")
+    return ss.session_id
+
+
+def _expire(sid: str) -> None:
+    set_now_override(datetime.now(UTC) + timedelta(minutes=5))
+    try:
+        purge_expired()
+    finally:
+        set_now_override(None)
+    assert not contains(sid)
+
+
+# --- settings ------------------------------------------------------------------------
+
+
+def test_fallback_folder_has_a_default_bound(clean_env, tmp_path):
+    clean_env.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
+    caps = Caps()
+    assert caps.expire_snapshot_dir == tmp_path / "state" / "expire-snapshots"
+    assert (caps.expire_snapshot_max_files, caps.expire_snapshot_max_bytes) == (
+        DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES,
+        DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES,
+    )
+    assert (DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES, DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES) == (1000, 2**30)
+
+
+@pytest.mark.parametrize("env", ["MEMNET_EXPIRE_SNAPSHOT_DIR", "MEMNET_SNAPSHOT_DIR"])
+def test_named_folder_has_no_bound_unless_set(clean_env, tmp_path, env):
+    clean_env.setenv(env, str(tmp_path / "mine"))
+    caps = Caps()
+    assert (caps.expire_snapshot_max_files, caps.expire_snapshot_max_bytes) == (0, 0)
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "50")
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES", "4096")
+    caps = Caps()
+    assert (caps.expire_snapshot_max_files, caps.expire_snapshot_max_bytes) == (50, 4096)
+
+
+def test_zero_turns_the_fallback_bound_off(clean_env, tmp_path):
+    clean_env.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "0")
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES", "0")
+    caps = Caps()
+    assert (caps.expire_snapshot_max_files, caps.expire_snapshot_max_bytes) == (0, 0)
+
+
+@pytest.mark.parametrize("value", ["-1", "ten", "1.5"])
+def test_bad_value_refuses(clean_env, value):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", value)
+    with pytest.raises(MemNetError) as exc:
+        Caps()
+    assert exc.value.code == "config_conflict"
+    assert "MEMNET_EXPIRE_SNAPSHOT_MAX_FILES" in exc.value.message
+
+
+# --- pruning after expire-save ---------------------------------------------------------
+
+
+def test_named_folder_without_a_bound_keeps_everything(snap_dir, capsys):
+    old = _old_snaps(snap_dir, 5)
+    sid = _open_with_rows()
+    _expire(sid)
+    assert sorted(os.listdir(snap_dir)) == sorted([*old, f"{sid}.snap"])
+    assert "expire_snap_pruned" not in capsys.readouterr().err
+
+
+def test_file_bound_deletes_the_oldest_and_names_nothing(snap_dir, clean_env, capsys):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "3")
+    old = _old_snaps(snap_dir, 5, size=100)
+    (snap_dir / "notes.txt").write_text("not a snapshot")
+    (snap_dir / "bad name!.snap").write_text("not an engine name")
+    sid = _open_with_rows()
+    capsys.readouterr()
+    _expire(sid)
+    left = sorted(os.listdir(snap_dir))
+    assert left == sorted([old[3], old[4], f"{sid}.snap", "notes.txt", "bad name!.snap"])
+    err = capsys.readouterr().err
+    assert "@WRN: expire_snap_pruned|3 files 300 bytes" in err
+    assert sid not in err and str(snap_dir) not in err and "mn_old" not in err
+
+
+def test_byte_bound_deletes_the_oldest(snap_dir, clean_env):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES", "6000")
+    old = _old_snaps(snap_dir, 4, size=5000)
+    sid = _open_with_rows()
+    _expire(sid)
+    assert (snap_dir / f"{sid}.snap").stat().st_size < 1000
+    # 20000 + new > 6000: the three oldest go; the newest old file and the new one fit.
+    assert sorted(os.listdir(snap_dir)) == sorted([old[3], f"{sid}.snap"])
+
+
+def test_the_file_just_written_is_never_deleted(snap_dir, clean_env):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES", "1")
+    _old_snaps(snap_dir, 2)
+    sid = _open_with_rows()
+    _expire(sid)
+    assert os.listdir(snap_dir) == [f"{sid}.snap"]
+    out = run_argv(["session", "load", "--session", sid])
+    assert out["exit_code"] == 0, out
+
+
+def test_fallback_folder_prunes_with_its_default(clean_env, tmp_path, monkeypatch):
+    clean_env.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
+    folder = tmp_path / "state" / "expire-snapshots"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr("memnet.config.DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES", 2)
+    old = _old_snaps(folder, 3)
+    sid = _open_with_rows()
+    _expire(sid)
+    assert sorted(os.listdir(folder)) == sorted([old[2], f"{sid}.snap"])
+
+
+# --- loads in progress ------------------------------------------------------------------
+
+
+def test_a_pinned_snapshot_is_never_deleted(snap_dir, clean_env):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "1")
+    old = _old_snaps(snap_dir, 3)
+    with pin_expire_snap(snap_dir / old[0]):
+        removed = prune_expire_snaps(snap_dir, snap_dir / old[2], Caps())
+    assert removed == 1
+    assert sorted(os.listdir(snap_dir)) == sorted([old[0], old[2]])
+    # Once the load is done the pin is gone and the next prune may take it.
+    assert prune_expire_snaps(snap_dir, snap_dir / old[2], Caps()) == 1
+    assert os.listdir(snap_dir) == [old[2]]
+
+
+def test_reload_on_use_keeps_its_snapshot_through_a_prune(snap_dir, clean_env, monkeypatch):
+    clean_env.setenv("MEMNET_RELOAD_EXPIRED", "1")
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "1")
+    sid = _open_with_rows(3)
+    _expire(sid)
+    target = snap_dir / f"{sid}.snap"
+    newer = _old_snaps(snap_dir, 1)[0]
+    os.utime(target, (1, 1))  # the reloaded file is now the oldest
+    os.utime(snap_dir / newer, None)
+    real = snapshot_mod.load_snapshot
+    seen = {}
+
+    def load_with_a_prune(path, *args, **kwargs):
+        # Another session's expire-save prunes while this reload reads its file.
+        seen["removed"] = prune_expire_snaps(snap_dir, snap_dir / newer, Caps())
+        seen["still_there"] = Path(path).is_file()
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(snapshot_mod, "load_snapshot", load_with_a_prune)
+    entry = get_session(sid)
+    assert seen == {"removed": 0, "still_there": True}
+    assert entry.session_id == sid and get_entry(sid).store.row_count_non_law() == 3
+
+
+def test_load_by_session_id_keeps_its_snapshot_through_a_prune(snap_dir, clean_env, monkeypatch):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "1")
+    sid = _open_with_rows(2)
+    _expire(sid)
+    newer = _old_snaps(snap_dir, 1)[0]
+    os.utime(snap_dir / f"{sid}.snap", (1, 1))
+    os.utime(snap_dir / newer, None)
+    import memnet.cli as cli_mod
+
+    real = cli_mod.load_snapshot
+    seen = {}
+
+    def load_with_a_prune(path, *args, **kwargs):
+        seen["removed"] = prune_expire_snaps(snap_dir, snap_dir / newer, Caps())
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "load_snapshot", load_with_a_prune)
+    out = run_argv(["session", "load", "--session", sid])
+    assert out["exit_code"] == 0, out
+    assert seen == {"removed": 0}
+    assert get_entry(sid).store.row_count_non_law() == 2
+
+
+# --- pruning after evict-save -------------------------------------------------------------
+
+
+def test_cap_eviction_prunes_too(snap_dir, clean_env):
+    clean_env.setenv("MEMNET_MAX_SESSIONS", "2")
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "2")
+    old = _old_snaps(snap_dir, 3)
+    first = open_session(map_lines=list(MAP)).session_id
+    second = open_session(map_lines=list(MAP)).session_id
+    open_session(map_lines=list(MAP))  # full cap: one of the first two is evicted
+    gone = [sid for sid in (first, second) if not contains(sid)]
+    assert len(gone) == 1
+    assert sorted(os.listdir(snap_dir)) == sorted([old[2], f"{gone[0]}.snap"])
