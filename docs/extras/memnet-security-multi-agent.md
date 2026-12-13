@@ -215,7 +215,7 @@ memnet session revoke --session S --token TOKEN --llm-id coder_a --member review
 | **MVP** | Non-empty `llm_id` on reserve / reserved mutate | Lease key inside authorised session |
 | **MVP (TCP)** | Default bind **`127.0.0.1`**; non-loopback (`0.0.0.0`, LAN IP) needs **`MEMNET_SERVE_ALLOW_REMOTE=1`** | `config.serve_host()` + `validate_serve_bind_host()` (**0.3.6**) |
 | **MVP (TCP)** | Length-prefixed frame cap (default **4 MiB**); oversized frames get `@ERR: frame_too_large` | `MEMNET_SERVE_MAX_FRAME_BYTES` (**0.3.6**) |
-| Later | Host **serve token** (`MEMNET_SERVE_TOKEN`) | Casual LAN gate before session layer |
+| Later | Host **serve token** (no env var; not built) | Casual LAN gate before session layer |
 | Later | Per-agent bearer / HMAC proving `llm_id` | Stops token-sharing impersonation |
 | Out of scope (v1) | OAuth / mTLS / OS user mapping | Local engineer tooling |
 
