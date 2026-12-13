@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 
 from memnet.in_process_engine import run_argv
@@ -105,8 +107,10 @@ def _append_session(argv: list[str], session: str | None) -> list[str]:
 
 
 def _transport() -> str:
-    """inprocess (default) | tcp — MN-REQ-06.1 primary / 06.3 fallback."""
+    """inprocess (default) | tcp | gateway — MN-REQ-06.1 / 06.3 / 06.22."""
     explicit = os.environ.get("MEMNET_MCP_TRANSPORT", "").strip().lower()
+    if explicit == "gateway":
+        return "gateway"
     if explicit in ("tcp", "serve"):
         return "tcp"
     if explicit in ("inprocess", "inline", "local"):
@@ -117,6 +121,34 @@ def _transport() -> str:
     return "inprocess"
 
 
+def _gateway_call(argv: list[str], stdin: str | None) -> dict:
+    """POST one call to the product gateway (MN-REQ-06.22); return its serve envelope."""
+    url = os.environ.get("MEMNET_GATEWAY_URL", "").strip()
+    token = os.environ.get("MEMNET_GATEWAY_TOKEN", "").strip()
+    if not url or not token:
+        err = "@ERR: gateway_unconfigured|set MEMNET_GATEWAY_URL and MEMNET_GATEWAY_TOKEN"
+        return {"exit_code": 2, "stdout": "", "stderr": err + "\n"}
+    payload = {"args": argv, "stdin": stdin}
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            return json.loads(exc.read().decode("utf-8"))
+        except ValueError:
+            pass
+    except (OSError, ValueError):
+        pass
+    err = "@ERR: gateway_unreachable|gateway did not answer"
+    return {"exit_code": 2, "stdout": "", "stderr": err + "\n"}
+
+
 def run_memnet(
     argv: list[str],
     *,
@@ -125,11 +157,15 @@ def run_memnet(
 ) -> MemNetResponse:
     """Execute a memnet CLI argv list; return structured wire output.
 
-    Default: InProcessEngine. Set MEMNET_MCP_TRANSPORT=tcp to use TcpServeBridge.
+    Default: InProcessEngine. MEMNET_MCP_TRANSPORT=tcp uses TcpServeBridge,
+    =gateway uses the product gateway (MN-REQ-06.22).
     """
     session = session or os.environ.get("MEMNET_SESSION")
     full_argv = _append_session(argv, session)
     mode = _transport()
+
+    if mode == "gateway":
+        return MemNetResponse.from_raw(_gateway_call(full_argv, stdin), session_hint=session)
 
     if mode == "tcp":
         # No probe gate: send_command pauses through a serve restart (MN-REQ-06.19).

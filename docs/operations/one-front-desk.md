@@ -4,7 +4,9 @@
 
 The gateway is the front desk. Every desk built on MemNet (SysMLEdge, Endleaf, Atelier, Copperleaf) is one `products.<p>` entry in `MEMNET_GATEWAY_CONFIG`, and a cluster of `memnet serve` processes sits behind it. No desk runs its own gateway or reaches a serve except through it. Contract: [`product-gateway-contract.md`](product-gateway-contract.md) (MN-REQ-06.12).
 
-**Not shipped yet.** Plain MCP as a product (`products.plain-mcp`, via a gateway client transport `MEMNET_MCP_TRANSPORT=gateway` in `client.py`) is planned, not built. Until it ships, plain MCP keeps the single-backend rule of MN-REQ-06.12: in-process, or one `MEMNET_SERVE_HOST` and `MEMNET_SERVE_PORT`. The same applies to the model's `gatewayClientTransportImplemented` and `plainMcpRoutedThroughDesk` flags, which stay false.
+**Plain MCP through the desk (shipped, opt-in).** Set `MEMNET_MCP_TRANSPORT=gateway`, `MEMNET_GATEWAY_URL` (the full gateway URL, for example `http://127.0.0.1:18770/gateway`) and `MEMNET_GATEWAY_TOKEN` (the product bearer, never logged). `client.run_memnet` then POSTs the same argv and stdin to the gateway and returns the serve envelope unchanged. Plain MCP is one more `products.<p>` entry (for example `plain-mcp`) with the same ownership, pin, list filter and walls. The default transport is unchanged (in-process, or `tcp` to one serve). Model: `gatewayClientTransportImplemented` and `plainMcpRoutedThroughDesk` are true. Proof: `tests/test_mcp_gateway_transport.py`.
+
+**LATER (needs a gateway change).** Session-less verbs: the gateway routes only `session open|load --file`, `session list`, `version` and `session expire-status` without a session. Any other verb with no session (`housekeep stats`, `usage`, `typed-walk` with no `--session`) is refused with `@ERR: gateway_bad_request|session required`, and the client passes that envelope through. Pass a session. Adopting sids that already live on a serve: the gateway owns only sessions it placed, so an existing sid is refused with `gateway_forbidden_session` (contract open decision 12). Open a new session through the desk, or copy the data into one.
 
 ## 1. Topology
 
@@ -18,7 +20,7 @@ The gateway is the front desk. Every desk built on MemNet (SysMLEdge, Endleaf, A
         | serve A | serve B | serve C |   (tailnet or loopback bind only)
 ```
 
-Plain MCP (bots, Claude Code) stays outside the desk for now and talks to one serve by env.
+Plain MCP (bots, Claude Code) joins the desk when `MEMNET_MCP_TRANSPORT=gateway`; by default it still talks to one serve by env.
 
 ## 2. Routing: static map plus session owner
 
@@ -59,10 +61,10 @@ Product bearers are stored as SHA-256 digests in the gateway config. Callers hol
 1. The owner file is local and single-instance. There is no HA, and a second gateway is unsupported.
 2. A serve listed under the wrong product, or ACL left off on a shared serve, exposes sessions.
 3. The gateway to serve hop is unauthenticated, and the version cache can let an upgraded serve be reached briefly.
-4. Until the plain-MCP transport ships, bots reach one serve and the "one door" covers desks only.
+4. Plain MCP is behind the desk only when `MEMNET_MCP_TRANSPORT=gateway` is set; otherwise bots reach one serve.
 
 ## 10. Not determined here
 
-How SysMLEdge, Atelier and Copperleaf call MemNet today, which port the droplet proxy publishes, and the live serve list are not in this repo. Plain-MCP open points for the planned transport: session-less verbs (`housekeep`, `typed-walk`, `usage`) have no session to route on, and callers that already hold sessions on a serve need the gateway to adopt them (contract open decision 12).
+How SysMLEdge, Atelier and Copperleaf call MemNet today, which port the droplet proxy publishes, and the live serve list are not in this repo. Plain-MCP open points are in the LATER note at the top.
 
 The cutover plan in the closed PR #327 assumed a `--with-gateway` flag that runs the gateway and streamable-http in one process. That flag is not shipped and is not planned; its cutover steps are dropped.

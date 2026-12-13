@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- Plain MCP can go through the product gateway: opt-in `MEMNET_MCP_TRANSPORT=gateway` with `MEMNET_GATEWAY_URL` and `MEMNET_GATEWAY_TOKEN` (MN-REQ-06.22). Default unchanged. Session-less verbs and adopting existing sids are LATER.
+
 ## [0.21.5] - 2026-12-13
 
 Upgrading from 0.21.4: no migration. Snapshot and persist file formats are unchanged. New and changed behaviour is opt-in or limited to the save-on-expire case with no snapshot dir: `mutate --durable`, `MEMNET_RELOAD_EXPIRED=1` (off by default), `MEMNET_EXPIRE_SNAPSHOT_MAX_FILES` and `MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES` (bound the fallback dir only), and save-on-expire with no dir now saves under the state dir.
