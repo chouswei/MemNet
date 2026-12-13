@@ -513,26 +513,6 @@ async def pin_map(
 
 
 @mcp.tool()
-async def query_warm(
-    cue: str | None = None,
-    kind: str | None = None,
-    locators: list[str] | None = None,
-    keyword: str | None = None,
-    depth: int = 2,
-    max_rows: int = 50,
-    view: str | None = None,
-    session: str | None = None,
-    caller: str | None = None,
-    anchor: str | None = None,
-    anchors: list[str] | None = None,
-) -> str:
-    """leftover alias for ``pin_map`` — same params. Do not teach as primary."""
-    return await _pin_map(
-        cue, anchor, depth, max_rows, session, view, caller, anchors, kind, locators, keyword
-    )
-
-
-@mcp.tool()
 async def find(
     limit: int,
     kind: str | None = None,

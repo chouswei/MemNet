@@ -47,7 +47,7 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `session_acl_grant` | `caller` | `pin_map`, `mutate`, `write_scope`, `session` | |
 | `session_acl_bind` | `mission_id`, `lease` | `session` | `lease` is `read` or `write`. No `caller` on bind |
 
-leftover façades (registered, not TARGET): `add`, `update`, `query_warm`, `query_walk`. **No** `read_get`. leftover `id_policy` on import is leftover.
+leftover façades (registered, not TARGET): `add`, `update`, `query_walk`. **No** `read_get`. leftover `id_policy` on import is leftover.
 
 ## Envelope (all except `serve_status`)
 

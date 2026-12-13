@@ -99,4 +99,4 @@ At each read: no seed matches means skip `pin_map`. A truncation mark means the 
 | `session_expired`, `session_not_found`, `no_session` | `session_load` (or open fresh); retry once |
 | any other code | Stop. Report the code and the failing line |
 | Prose in `KYWD` / `ENT` properties | Store tokens and codes only |
-| `anchor=` or `query warm` | Use `pin_map` from a cue |
+| `anchor=` | Use `pin_map` from a cue |

@@ -62,7 +62,7 @@ def main() -> int:
         app,
         [
             "query",
-            "warm",
+            "pin-map",
             "--anchor",
             "TSK_codebase_snap_memnet",
             "--depth",

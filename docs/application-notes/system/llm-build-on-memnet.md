@@ -140,7 +140,7 @@ Cursor reads `~/.cursor/mcp.json` at startup (restart Cursor after edits; on Win
 
 ## 5. Tests and checks
 
-- Envelope test: `tests/test_mcp.py::test_query_warm_tool_envelope`. Run `pytest tests/test_mcp.py -q`. Tests run in-process by default; no env needed.
+- Envelope test: `tests/test_mcp.py::test_pin_map_tool_envelope`. Run `pytest tests/test_mcp.py -q`. Tests run in-process by default; no env needed.
 - Do **not** set `MEMNET_TEST_INLINE` in a config: it also bypasses ACL checks (`acl.py:60`).
 - Shared-graph check: `MEMNET_MCP_TRANSPORT=tcp python -c "from memnet_mcp.client import run_memnet; print(run_memnet(['session','list']).to_json())"` (needs a running `memnet serve`; otherwise `serve_required`).
 - No automated test exists for a skill pack. Edit `SKILL.md`; in a fresh chat type a trigger phrase from `description`; the skill must appear in the available-skills list and its tool calls must use the server key from `mcp.json`. If it does not appear, the triggers are too narrow or the YAML frontmatter has a syntax error.

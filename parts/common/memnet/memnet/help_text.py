@@ -71,7 +71,7 @@ def guide_text(*, loose: bool = False) -> str:
 
 Doctrine:
   Agent wire = gated openCypher-shaped GQL only (gql-wire-profile.md)
-  Live pin map = bounded shaped subgraph (query pin-map; query warm is legacy)
+  Live pin map = bounded shaped subgraph (query pin-map)
   leftover id:'NEW' mint is leftover; product mutate does not mint NEW
   Pin-map export: memnet export pin-map (shaped GQL of cue pin_map; empty cue = outline)
   Catalog Snap: snap model → catalog + interiors; look = pin_map; join = import-slice

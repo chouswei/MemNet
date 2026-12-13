@@ -23,7 +23,7 @@ Regression: `tests/test_catalog_snap.py` (`test_cross_cut_satisfy_is_catalog_loc
 |---------|--------|
 | `PinMapComposer` MATCH_L `total>1` | Still `## CueConflict \|Q\|=N`. Not Peak_L. leftover nickname multi-hit unchanged. |
 | `PinMapComposer` codebook miss (kind / locator / keyword; MATCH empty) | `## CueMiss MATCH_L=0` + `## Peak_L \|Q\|=N`. **MUST NOT** emit CueConflict. `npeak>1` lists Peak_L seeds (no ShapeWalk). `npeak=1` prefixes banners then ShapeWalk. `npeak=0` banners only. |
-| CLI `query pin-map` / leftover `query warm` / MCP `pin_map` | Same composer text. |
+| CLI `query pin-map` / MCP `pin_map` | Same composer text. |
 | `query find` / MCP `find` | Still seed-only; codebook miss stays empty skip (no Peak_L). CueConflict only when `total>1`. |
 | `export_pin_map` `conflict=` | Still true only when body contains `## CueConflict`. Peak_L miss is not `conflict=1`. |
 | `write_snapshot` / `session_save` | **0.19.10:** `@WRN: snapshot_schema_drop` when RAM locator keys (`qname`, `path`, `requirementId`, `skill_id`) are absent from SCHEMA columns; extras vanished. **Later honesty `c` (MN-REQ-01.9):** extras persist by widening the snapshot SCHEMA; live SCHEMA unchanged; `snapshot_schema_drop` remains only for fixed-tag extras that cannot persist. |
@@ -77,7 +77,7 @@ Regression: `tests/test_catalog_snap.py` (`test_catalog_session_save_load_roundt
 
 | Surface | Result |
 |---------|--------|
-| `PinMapComposer` / CLI `query pin-map` / leftover `query warm` | When ShapeWalk clips (`max_rows` \(M\), hop \(k\) vs `max_depth`, fan-out, `view=shell`), emit `## Truncation truncated=true M=… omitted=… reason=…`. When the offer fits, the mark is absent. Caps stay hard. |
+| `PinMapComposer` / CLI `query pin-map` | When ShapeWalk clips (`max_rows` \(M\), hop \(k\) vs `max_depth`, fan-out, `view=shell`), emit `## Truncation truncated=true M=… omitted=… reason=…`. When the offer fits, the mark is absent. Caps stay hard. |
 | Outline (empty \(q\)) | Same mark when \(M\) clips the census (per-kind `LIMIT=` stays on `## outline`). |
 | `export_pin_map` | Body is composer text; header MAY add `truncated=1`. |
 | MCP `pin_map` JSON envelope | `stdout` is CLI pin-map (Truncation in `stdout`, CueConflict family). Not a second JSON dialect. |
@@ -89,7 +89,7 @@ Regression: `tests/test_pin_map_truncation.py`. Hid regression remains `tests/te
 
 | Surface | Result |
 |---------|--------|
-| `PinMapComposer` / CLI `query pin-map` / leftover `query warm` | Nickname `id` already off (0.19.4). Store-identity keys now dropped by `SHAPE_DROP_KEYS` even if present in `Record.fields`. |
+| `PinMapComposer` / CLI `query pin-map` | Nickname `id` already off (0.19.4). Store-identity keys now dropped by `SHAPE_DROP_KEYS` even if present in `Record.fields`. |
 | Outline, CueConflict, `query find` / MCP `find` | Same composer / `emit_gql` / `record_to_gql_line` path. PASS after drop. |
 | `export_pin_map` / CLI `export pin-map` / MCP `export_pin_map` | Body is composer text. PASS. |
 | MCP `pin_map` JSON envelope | `stdout` is CLI pin-map. PASS (regression in `tests/test_honesty_c_wire.py`). |

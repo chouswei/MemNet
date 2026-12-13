@@ -60,7 +60,6 @@ _READ_VERBS: frozenset[tuple[str, str | None]] = frozenset(
         ("session", "limits"),
         ("read", "list"),
         ("query", "pin-map"),
-        ("query", "warm"),
         ("query", "find"),
         ("query", "walk"),
         ("query", "typed-walk"),

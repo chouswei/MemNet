@@ -84,7 +84,6 @@ session_open(map) → cue / find → pin_map → reason → mutate → pin_map
 | Name | Status |
 |------|--------|
 | `add` / `update` | leftover façades; still registered. Prefer **`mutate`**. Path-B `session_open` seed still uses leftover `add` internally |
-| `query_warm` | leftover alias of `pin_map` |
 | `query_walk` | leftover hop debug |
 | `anchor=` / `--anchor` | leftover nickname |
 | `read_get` | **not** on this MCP |

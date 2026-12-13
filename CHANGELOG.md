@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Removed:** MCP tool `query_warm` and CLI `query warm` (legacy aliases of `pin_map` / `query pin-map`); use `pin_map`. Bind flags `MEMNET_SERVE_ALLOW_REMOTE`, `MEMNET_MCP_ALLOW_REMOTE`, `MEMNET_GATEWAY_ALLOW_PUBLIC` are unchanged.
 - Plain MCP can go through the product gateway: opt-in `MEMNET_MCP_TRANSPORT=gateway` with `MEMNET_GATEWAY_URL` and `MEMNET_GATEWAY_TOKEN` (MN-REQ-06.22). Default unchanged. Session-less verbs and adopting existing sids are LATER.
 
 ## [0.21.5] - 2026-12-13

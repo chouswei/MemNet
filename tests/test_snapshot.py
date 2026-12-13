@@ -52,7 +52,7 @@ def test_cli_session_save_load(memnet_temp, schema_file, workflow_file, tmp_path
     assert load.exit_code == 0
     new_sid = load.stdout.strip().split("|")[0].replace("@SESSION: ", "")
     assert new_sid.startswith("mn_")
-    warm = runner.invoke(app, ["query", "warm", "--anchor", "PLR01", "--session", new_sid])
+    warm = runner.invoke(app, ["query", "pin-map", "--anchor", "PLR01", "--session", new_sid])
     assert warm.exit_code == 0
     assert "identity:" in warm.stdout
     assert "@PLR:" not in warm.stdout

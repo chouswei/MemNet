@@ -32,7 +32,7 @@ MCP `pin_map` / CLI `query pin-map` emits a bounded neighbourhood. Parse envelop
 | `view` | Grain on a **seed** (`shell` / `interior`). Not the outline |
 | leftover `anchor` / `anchors` | leftover nicknames |
 
-If ego unknown: `find(limit=…)` then `pin_map` from labels+props. CueConflict when \(|Q|>1\). `query_warm` is a leftover alias.
+If ego unknown: `find(limit=…)` then `pin_map` from labels+props. CueConflict when \(|Q|>1\).
 
 Loop: cue → `pin_map` → reason → `mutate` → `pin_map`. Drop the prior map next turn.
 

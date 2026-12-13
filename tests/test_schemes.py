@@ -15,7 +15,7 @@ def test_s01_goldfish_refresh(memnet_temp, schema_file, workflow_file):
     r1 = runner.invoke(app, ["session", "open", "--map-file", str(schema_file)])
     sid = r1.stdout.strip().split("|")[0].replace("@SESSION: ", "")
     runner.invoke(app, ["add", "--file", str(workflow_file), "--session", sid])
-    warm = runner.invoke(app, ["query", "warm", "--anchor", "PLR01", "--session", sid])
+    warm = runner.invoke(app, ["query", "pin-map", "--anchor", "PLR01", "--session", sid])
     assert warm.exit_code == 0
     assert "LAW" in warm.stdout or "EDG" in warm.stdout
     assert "identity:" in warm.stdout
