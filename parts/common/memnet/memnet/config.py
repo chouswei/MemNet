@@ -146,6 +146,7 @@ class Caps:
         self.save_on_expire = save_on_expire()
         self.expire_snapshot_dir = expire_snapshot_dir()
         self.reload_expired = reload_expired_on_use()
+        self.expire_snapshot_max_files, self.expire_snapshot_max_bytes = expire_snapshot_limits()
 
 
 DEFAULT_SERVE_MAX_FRAME_BYTES = 4 * 1024 * 1024  # 4 MiB
@@ -262,6 +263,54 @@ def expire_snapshot_dir() -> Path | None:
             return state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
         return None
     return Path(raw)
+
+
+# Issue #322: a bound on the expire-snapshot folder. The default applies only to the
+# fallback folder above; a folder the operator set has no bound unless one is set.
+ENV_EXPIRE_SNAPSHOT_MAX_FILES = "MEMNET_EXPIRE_SNAPSHOT_MAX_FILES"
+ENV_EXPIRE_SNAPSHOT_MAX_BYTES = "MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES"
+DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES = 100000
+DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES = 10 * 1024**3  # 10 GiB
+
+
+def _expire_limit(name: str, default: int) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise MemNetError("config_conflict", f"{name} must be a whole number, 0 or more")
+    return value
+
+
+def expire_snapshot_dir_is_default() -> bool:
+    """True when the snapshot dir is the ``<state dir>/expire-snapshots`` fallback."""
+    named = (os.environ.get("MEMNET_EXPIRE_SNAPSHOT_DIR") or "").strip() or (
+        os.environ.get("MEMNET_SNAPSHOT_DIR") or ""
+    ).strip()
+    return not named and save_on_expire()
+
+
+def expire_snapshot_limits() -> tuple[int, int]:
+    """``(max_files, max_bytes)`` for the expire-snapshot folder; 0 means no bound.
+
+    ``MEMNET_EXPIRE_SNAPSHOT_MAX_FILES`` / ``MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES`` apply to
+    whichever folder is in effect. Unset, the fallback folder gets 100000 files and
+    10 GiB, and a folder the operator named gets no bound, so nothing they keep there
+    is deleted unless they ask. A negative or non-integer value refuses
+    ``config_conflict``.
+    """
+    fallback = expire_snapshot_dir_is_default()
+    files = _expire_limit(
+        ENV_EXPIRE_SNAPSHOT_MAX_FILES, DEFAULT_EXPIRE_SNAPSHOT_MAX_FILES if fallback else 0
+    )
+    size = _expire_limit(
+        ENV_EXPIRE_SNAPSHOT_MAX_BYTES, DEFAULT_EXPIRE_SNAPSHOT_MAX_BYTES if fallback else 0
+    )
+    return files, size
 
 
 def expire_save_status() -> dict[str, bool]:

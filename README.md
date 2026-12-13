@@ -168,6 +168,8 @@ MemNet reads its settings from environment variables. Set server variables on th
 | `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends, into `MEMNET_EXPIRE_SNAPSHOT_DIR` |
 | `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it. Unset with save-on-expire on: `<MEMNET_STATE_DIR>/expire-snapshots`. Any snapshot dir, this default included, also makes a full session cap evict the oldest idle session into it instead of refusing |
 | `MEMNET_RELOAD_EXPIRED` | off | `1` loads an expired session's snapshot, under the same id, the next time it is used |
+| `MEMNET_EXPIRE_SNAPSHOT_MAX_FILES` | `100000` for the default dir, else no bound | After each expire or evict save, delete the oldest snapshots in the snapshot dir beyond this many files. `0` is no bound |
+| `MEMNET_EXPIRE_SNAPSHOT_MAX_BYTES` | `10737418240` (10 GiB) for the default dir, else no bound | The same, by total bytes. `0` is no bound |
 | `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file |
 | `MEMNET_PERSIST` | `off` | `full` turns on live persist. `mutate --durable` (MCP `durable=true`) then replies only once the write is on disk |
 | `MEMNET_PERSIST_SAVE_GAP_FACTOR` | `99` | Wait between saves of one session, as a multiple of its last save time. `0` saves on every tick |

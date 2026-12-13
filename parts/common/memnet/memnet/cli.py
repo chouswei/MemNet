@@ -67,11 +67,13 @@ from memnet.session import (
     close_session,
     count_sessions,
     expire_hold_count,
+    expire_snap_path,
     get_session,
     get_session_for_close,
     get_session_for_save,
     list_sessions,
     open_session,
+    pin_expire_snap,
     purge_expired,
     resolve_expire_load_path,
     resolve_session_id,
@@ -600,14 +602,16 @@ def session_load(
             if live:
                 ss = get_session(sid, caps)
             else:
-                path = resolve_expire_load_path(sid, caps)
-                ss = load_snapshot(
-                    path,
-                    caps=caps,
-                    ttl_minutes=ttl,
-                    keep_id=True,
-                    hide_path=True,
-                )
+                # The folder bound (#322) never deletes a snapshot while it loads.
+                with pin_expire_snap(expire_snap_path(sid, caps)):
+                    path = resolve_expire_load_path(sid, caps)
+                    ss = load_snapshot(
+                        path,
+                        caps=caps,
+                        ttl_minutes=ttl,
+                        keep_id=True,
+                        hide_path=True,
+                    )
                 from_snapshot = True
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
