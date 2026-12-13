@@ -31,8 +31,14 @@ def _free_port() -> int:
 
 def _env() -> dict[str, str]:
     env = os.environ.copy()
-    for key in ("MEMNET_TEST_INLINE", "MEMNET_SESSION", "MEMNET_MCP_HTTP_TOKEN",
-                "MEMNET_MCP_ALLOW_REMOTE", "MEMNET_MCP_TRANSPORT", "MEMNET_GATEWAY_CONFIG"):
+    for key in (
+        "MEMNET_TEST_INLINE",
+        "MEMNET_SESSION",
+        "MEMNET_MCP_HTTP_TOKEN",
+        "MEMNET_MCP_ALLOW_REMOTE",
+        "MEMNET_MCP_TRANSPORT",
+        "MEMNET_GATEWAY_CONFIG",
+    ):
         env.pop(key, None)
     return env
 
@@ -93,24 +99,44 @@ def test_with_gateway_without_config_exits_2(monkeypatch: pytest.MonkeyPatch) ->
 def test_one_process_answers_mcp_and_gateway(tmp_path: Path) -> None:
     serve_port, mcp_port, gw_port = _free_port(), _free_port(), _free_port()
     cfg = tmp_path / "gateway.json"
-    cfg.write_text(json.dumps({
-        "bind": "127.0.0.1", "port": gw_port, "path": "/gateway",
-        "state_path": str(tmp_path / "owners.json"),
-        "version_cache_s": 0, "backend_timeout_s": 10,
-        "backends": {"a": {"host": "127.0.0.1", "port": serve_port}},
-        "products": {"desk": {
-            "backends": ["a"], "houses": {}, "pinned_version": __version__,
-            "credentials": [{"id": "d1", "sha256": hashlib.sha256(SECRET.encode()).hexdigest(),
-                             "revoked": False}],
-        }},
-    }), encoding="utf-8")
+    cfg.write_text(
+        json.dumps(
+            {
+                "bind": "127.0.0.1",
+                "port": gw_port,
+                "path": "/gateway",
+                "state_path": str(tmp_path / "owners.json"),
+                "version_cache_s": 0,
+                "backend_timeout_s": 10,
+                "backends": {"a": {"host": "127.0.0.1", "port": serve_port}},
+                "products": {
+                    "desk": {
+                        "backends": ["a"],
+                        "houses": {},
+                        "pinned_version": __version__,
+                        "credentials": [
+                            {
+                                "id": "d1",
+                                "sha256": hashlib.sha256(SECRET.encode()).hexdigest(),
+                                "revoked": False,
+                            }
+                        ],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
     env = _env()
     env["MEMNET_SERVE_HOST"] = "127.0.0.1"
     env["MEMNET_SERVE_PORT"] = str(serve_port)
     serve = subprocess.Popen(
         [sys.executable, "-m", "memnet", "serve", "--host", "127.0.0.1", "--port", str(serve_port)],
-        env=env, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env=env,
+        cwd=str(ROOT),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     front = None
     try:
@@ -121,9 +147,19 @@ def test_one_process_answers_mcp_and_gateway(tmp_path: Path) -> None:
 
         env["MEMNET_GATEWAY_CONFIG"] = str(cfg)
         front = subprocess.Popen(
-            [sys.executable, "-m", "memnet_mcp", "--transport", "streamable-http",
-             "--with-gateway", "--port", str(mcp_port)],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [
+                sys.executable,
+                "-m",
+                "memnet_mcp",
+                "--transport",
+                "streamable-http",
+                "--with-gateway",
+                "--port",
+                str(mcp_port),
+            ],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         _wait_port(mcp_port, front)
         _wait_port(gw_port, front)
@@ -138,12 +174,23 @@ def test_one_process_answers_mcp_and_gateway(tmp_path: Path) -> None:
         # Plain MCP role on the same pid: JSON-RPC initialize answers.
         req = urllib.request.Request(
             f"http://127.0.0.1:{mcp_port}/mcp",
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-                "protocolVersion": "2025-03-26", "capabilities": {},
-                "clientInfo": {"name": "t", "version": "0"}}}).encode(),
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "t", "version": "0"},
+                    },
+                }
+            ).encode(),
             method="POST",
-            headers={"Content-Type": "application/json",
-                     "Accept": "application/json, text/event-stream"},
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             assert resp.status == 200
@@ -159,20 +206,42 @@ def test_gateway_port_clash_exits_2_without_serving_mcp(tmp_path: Path) -> None:
     taken.bind(("127.0.0.1", 0))
     taken.listen(1)
     cfg = tmp_path / "gateway.json"
-    cfg.write_text(json.dumps({
-        "bind": "127.0.0.1", "port": taken.getsockname()[1],
-        "state_path": str(tmp_path / "owners.json"),
-        "backends": {"a": {"host": "127.0.0.1", "port": 1}},
-        "products": {"desk": {"backends": ["a"], "pinned_version": __version__,
-                              "credentials": [{"id": "d1", "sha256": "0" * 64}]}},
-    }), encoding="utf-8")
+    cfg.write_text(
+        json.dumps(
+            {
+                "bind": "127.0.0.1",
+                "port": taken.getsockname()[1],
+                "state_path": str(tmp_path / "owners.json"),
+                "backends": {"a": {"host": "127.0.0.1", "port": 1}},
+                "products": {
+                    "desk": {
+                        "backends": ["a"],
+                        "pinned_version": __version__,
+                        "credentials": [{"id": "d1", "sha256": "0" * 64}],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     env = _env()
     env["MEMNET_GATEWAY_CONFIG"] = str(cfg)
     try:
         done = subprocess.run(
-            [sys.executable, "-m", "memnet_mcp", "--transport", "streamable-http",
-             "--with-gateway", "--port", str(_free_port())],
-            env=env, capture_output=True, text=True, timeout=30,
+            [
+                sys.executable,
+                "-m",
+                "memnet_mcp",
+                "--transport",
+                "streamable-http",
+                "--with-gateway",
+                "--port",
+                str(_free_port()),
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
     finally:
         taken.close()
