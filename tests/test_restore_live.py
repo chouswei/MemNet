@@ -407,6 +407,24 @@ def serve_flushes(port: int) -> int:
     return int(hit.group(1)) if hit else -1
 
 
+def wait_start_pass(port: int, timeout: float = 30.0) -> None:
+    """Wait until the worker's start pass has finished (#320).
+
+    The worker starts its first pass in a thread just before the serve listens, so
+    a fixed sleep raced it on a slow disk or a loaded machine: the flush count was
+    read before the pass had saved the set-row sessions. ``persist_health`` reports
+    ``complete|1`` only at the end of a pass that left every session current.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        got = cmd(port, ["session", "expire-status"])
+        if re.search(r"@STAT: persist_health\|.*\|complete\|1(\||$)", got["stdout"], re.M):
+            return
+        if time.monotonic() > deadline:
+            raise AssertionError(f"start pass not complete after {timeout} s: {got['stdout']}")
+        time.sleep(0.05)
+
+
 def restart_serve(box: Box, mode: str = "full") -> Restarted:
     port = _free_port()
     env = serve_env(box.tmp, box.state, port, mode)
@@ -421,7 +439,7 @@ def restart_serve(box: Box, mode: str = "full") -> Restarted:
                 {},
                 log=out,
             )
-        time.sleep(0.3)  # the worker's start pass
+        wait_start_pass(port)
         flushes = serve_flushes(port)
         shas = serve_probe(port, box.tmp)
         assert set(shas) == serve_sids(port)
