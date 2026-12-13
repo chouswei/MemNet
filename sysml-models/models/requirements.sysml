@@ -2141,6 +2141,43 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-06.21";
       }
+
+      requirement def MN_REQ_06_22_OneFrontDesk {
+        doc /*
+          Status: front desk implemented (product_gateway.py);
+          plain MCP through it NOT YET IMPLEMENTED (planned
+          gateway client transport, PR 3). Owner goal: one door.
+          MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
+          front desk on the droplet for every desk built on MemNet
+          (SysMLEdge, Endleaf, Atelier, Copperleaf) and for plain
+          MCP. A cluster of memnet serves (ServeBackend ids in the
+          registry) SHALL sit behind it. No desk SHALL run its own
+          gateway, and no desk SHALL reach a serve except through
+          it.
+          (1) Each desk is one products.<p> entry in the gateway
+          config (credential, backends, houses, version pin).
+          Adding a desk is config, not code and not a new part.
+          Copperleaf is a product like the other three.
+          (2) Plain MCP SHALL be one more product on the same
+          desk (products.plain-mcp), reached through a gateway
+          client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=
+          gateway). Same ownership, version pin, list filter and
+          walls as every other product. Not yet implemented: until
+          it ships, plain MCP keeps the single-backend rule of
+          MN-REQ-06.12 (in-process, or one MEMNET_SERVE_HOST and
+          MEMNET_SERVE_PORT).
+          (3) The shared-team serve with walled sessions SHALL NOT
+          sit under a desk product.
+          (4) MemNetLanMcpFront (#191) stays inventOnly for the
+          MCP tool union and SnapshotHandCarry. The shipped cut is
+          the sibling part productGateway, so no shipped part sits
+          under a parent marked inventOnly. No SemVer bump.
+          Verify: MN-VER-06-S26. Part: MemNetProductGateway
+          (productGateway). Routing, walls and pins stay in
+          MN-REQ-06.12.
+        */
+        attribute requirementId : String = "MN-REQ-06.22";
+      }
     }
 
     // ----- MCP agent boundary -----

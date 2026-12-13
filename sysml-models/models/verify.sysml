@@ -48,8 +48,8 @@
   TcpServeBridge; admin credential; opaque alias; not agent MCP.
   Product gateway (MN-VER-06-S10): MemNetProductGateway on
   memnet-mcp; per-product sha256 credential; one owning serve;
-  no mn_tip_ reuse; pass-through; implemented. Parent #191
-  catalogue stays inventOnly.
+  no mn_tip_ reuse; pass-through; implemented. It is the front
+  desk (S26); the #191 catalogue stays inventOnly.
   Safe serve upgrade (MN-VER-06-S12): SafeServeUpgrade on
   TcpServeBridge; admin drain; manifest; startup restore;
   retire after a clean restore (audit mark; a later restart
@@ -78,6 +78,10 @@
   drain ignores it: tests/test_persist.py); S25 durable ack (mutate
   --durable, #314: tests/test_durable_writes.py). Stage 2
   delta log planned, not approved.
+  One front desk (MN-VER-06-S26): MemNetProductGateway is the single
+  gateway for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP
+  (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
+  MCP through the desk is NOT YET IMPLEMENTED (client transport, PR 3).
   Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
   counted as verified):
@@ -2216,6 +2220,40 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_06_S26_OneFrontDesk {
+    doc /*
+      MN-REQ-06.22 — MemNetProductGateway is the one front desk for
+      all desks and plain MCP; a serve cluster sits behind it. Model
+      checks: the part is a sibling of lanMcpFront, shipped
+      (implemented=true) while lanMcpFront stays inventOnly; no desk
+      has its own gateway; the desk list names sysmledge, endleaf,
+      atelier, copperleaf and plain-mcp. Runtime for the shipped
+      desk path: tests/test_product_gateway.py. NOT YET IMPLEMENTED:
+      plain MCP through the desk (gatewayClientTransportImplemented
+      and plainMcpRoutedThroughDesk stay false until code PR 3, which
+      adds its own runtime test and flips them with this proof).
+    */
+    attribute verificationId : String = "MN-VER-06-S26";
+
+    subject desk : MemNetProductGateway;
+
+    objective oneFrontDesk {
+      doc /* Front desk implemented; plain MCP transport not yet. */
+      verify requirement oneFrontDeskReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+      require constraint {
+        desk.isFrontDesk == true
+          and desk.oneFrontDeskForAllDesks == true
+          and desk.deskHasOwnGateway == false
+          and desk.serveClusterBehind == true
+          and desk.plainMcpIsProduct == true
+          and desk.implemented == true
+          and desk.inventOnly == false
+          and desk.plainMcpRoutedThroughDesk == false
+          and desk.gatewayClientTransportImplemented == false
+      }
+    }
+  }
+
   verification def MN_VER_06_S23_PerVerbUsageCounters {
     doc /*
       MN-REQ-06.21 — per-verb counters, counted once per command.
@@ -4029,6 +4067,8 @@ package MemNetVerification {
     : MN_VER_06_S24_PersistSaveSpacing;
   verification durableAckVerify
     : MN_VER_06_S25_DurableAck;
+  verification oneFrontDeskVerify
+    : MN_VER_06_S26_OneFrontDesk;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify

@@ -1,6 +1,6 @@
 # Case study: product gateway on memnet-mcp (MN-REQ-06.12)
 
-**Shelf:** product canon — shipped memnet-mcp capability (parent catalogue stays inventOnly #191)
+**Shelf:** product canon — shipped memnet-mcp capability (the one front desk, MN-REQ-06.22; catalogue stays inventOnly #191)
 
 Online products reach a `memnet serve` through `memnet-mcp --transport gateway`. Endleaf now. Atelier and SysMLEdge later, each with their own credential and backend list. The #191 MCP tool union and SnapshotHandCarry stay invent-only on `MemNetLanMcpFront`. Lock: **tip≠face**. Product credentials are not `mn_tip_` keys. No SemVer. Wire: [`docs/operations/product-gateway-contract.md`](../../docs/operations/product-gateway-contract.md).
 
@@ -16,7 +16,7 @@ Give each product a scoped credential and a backend list, place each new session
 |---------|-------|
 | Requirement | **MN-REQ-06.12** (`productGatewayReq`) |
 | Verify | **MN-VER-06-S10** |
-| Part | `MemNetProductGateway` nested on `MemNetLanMcpFront`, **outside** `MemNetSystem` |
+| Part | `MemNetProductGateway` (`productGateway`), sibling of `MemNetLanMcpFront`, **outside** `MemNetSystem`. THE front desk for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP (plain MCP through it not yet implemented) |
 | Code | `productGatewayMod` → `parts/memnet-mcp/software/memnet_mcp/product_gateway.py` |
 
 ```text
@@ -24,4 +24,4 @@ MemNetLanMcpFront                            // OUTSIDE — inventOnly #191 (unc
 └── MemNetProductGateway                     // shipped child; implemented=true
 ```
 
-Parent attributes stay `inventOnly=true`, `implemented=false`, `codeApproved=false`. The child is `reusesTipBearer=false`, `oneOwnerPerSession=true`, `silentCrossBackendMove=false`, `failoverOnlyForNewSession=true`, `publicBindDefault=false`.
+`MemNetLanMcpFront` keeps `inventOnly=true`, `implemented=false`, `codeApproved=false`; the gateway is its sibling, not its child. The gateway is `reusesTipBearer=false`, `oneOwnerPerSession=true`, `silentCrossBackendMove=false`, `failoverOnlyForNewSession=true`, `publicBindDefault=false`.
