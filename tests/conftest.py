@@ -30,6 +30,12 @@ def memnet_temp(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture(autouse=True)
+def _state_dir_in_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory):
+    """Whole suite: the default state dir (expire snapshots, live persist) is never $HOME's."""
+    monkeypatch.setenv("MEMNET_STATE_DIR", str(tmp_path_factory.mktemp("state")))
+
+
+@pytest.fixture(autouse=True)
 def _debug_session_bytes(monkeypatch: pytest.MonkeyPatch):
     """Whole suite: every session-bytes check also asserts incremental == full recount."""
     monkeypatch.setenv("MEMNET_DEBUG_SESSION_BYTES", "1")

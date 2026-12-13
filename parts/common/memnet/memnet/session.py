@@ -20,6 +20,7 @@ from memnet.config import (
     examples_dir,
     expire_snapshot_dir,
     normalize_relation,
+    reload_expired_on_use,
     save_on_expire,
 )
 from memnet.exceptions import MemNetError
@@ -252,6 +253,54 @@ def resolve_expire_load_path(session_id: str, caps: Caps | None = None) -> Path:
     if enabled and dest is not None:
         raise MemNetError("snapshot_not_found", "expire_snap", exit_code=2)
     raise MemNetError("session_expired", "snap_missing", exit_code=2)
+
+
+_reload_lock = threading.Lock()
+
+
+def reload_expired_enabled(caps: Caps | None = None) -> bool:
+    if caps is not None:
+        return bool(getattr(caps, "reload_expired", False))
+    return reload_expired_on_use()
+
+
+def reload_expired_session(session_id: str, caps: Caps | None = None) -> SessionEntry | None:
+    """Load an expired id's expire snapshot under the same id (``MEMNET_RELOAD_EXPIRED``).
+
+    Issue #314: a use of an expired id brings it back as ``session load --session``
+    would, instead of refusing ``session_expired|snap_available``. None when reload
+    is off or there is no snapshot (the caller refuses as before). One reload at a
+    time: a request that waited finds the id already back and uses it. The file is
+    left in place (a later expiry overwrites it; ``session close`` removes it).
+    MUST NOT echo the sid or the path.
+    """
+    if not reload_expired_enabled(caps) or not expire_snap_exists(session_id, caps):
+        return None
+    path = expire_snap_path(session_id, caps)
+    if path is None:
+        return None
+    from memnet.snapshot import load_snapshot
+
+    with _reload_lock:
+        entry = get_entry(session_id)
+        if entry is not None:
+            return entry
+        loaded = load_snapshot(path, caps=caps, keep_id=True, hide_path=True)
+    emit_wrn("session_reloaded", "expire_snap")
+    return loaded._entry
+
+
+def drop_expire_snap_on_close(session_id: str, caps: Caps | None = None) -> None:
+    """With reload on, a closed session's expire snapshot goes too, so it stays closed."""
+    if not reload_expired_enabled(caps):
+        return
+    path = expire_snap_path(session_id, caps)
+    if path is None:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        emit_wrn("expire_snap_remove_failed", type(exc).__name__)
 
 
 def _mark_expire_save_failed(session_id: str, code: str) -> None:
@@ -592,15 +641,18 @@ def get_session(session_id: str, caps: Caps | None = None, *, touch: bool = True
     entry = get_entry(session_id)
     if entry is None:
         purge_expired(caps)
-        # session id is a capability secret — do not echo it in errors
-        raise_session_miss(session_id, caps, saw_expire=False)
-    expires = datetime.fromisoformat(entry.meta.expires_at.replace("Z", "+00:00"))
-    if expires < utc_now():
+        entry = reload_expired_session(session_id, caps)
+        if entry is None:
+            # session id is a capability secret — do not echo it in errors
+            raise_session_miss(session_id, caps, saw_expire=False)
+    elif _session_is_expired(entry):
         outcome = _expire_drop_if_overdue(session_id, caps)
         if outcome is ExpireOutcome.DROPPED:
             purge_expired(caps)
-            raise_session_miss(session_id, caps, saw_expire=True)
-        if outcome is not ExpireOutcome.RENEWED:
+            entry = reload_expired_session(session_id, caps)
+            if entry is None:
+                raise_session_miss(session_id, caps, saw_expire=True)
+        elif outcome is not ExpireOutcome.RENEWED:
             purge_expired(caps, keep=session_id)
             raise MemNetError("session_expired", "overdue", exit_code=2)
         # RENEWED: the TTL was extended before the lock was taken, so the session is live.
@@ -676,6 +728,7 @@ def close_session(session_id: str, caps: Caps | None = None) -> None:
     with ss.lock(exclusive=True):
         if not remove_entry(session_id):
             raise MemNetError("session_not_found", "unknown session", exit_code=2)
+        drop_expire_snap_on_close(session_id, caps)
 
 
 def resolve_session_id(cli_session: str | None) -> str:

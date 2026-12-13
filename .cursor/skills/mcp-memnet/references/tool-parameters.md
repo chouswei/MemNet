@@ -33,7 +33,7 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `find` | `limit` | `kind`, `locators`, `keyword`, `session` | Seeds only |
 | `typed_walk` | `start`, `edge_type` | `direction`, `min_hops`, `max_hops`, `where`, `limit`, `cursor`, `session`, `caller` | BFS on one edge type, handles only |
 | `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
-| `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `caller`, `mission_id`, `lease`, `write_scope` | Product Commit |
+| `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `rid`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |
 | `ingest_sysml` | `path` | `max_nodes`, `max_edges`, `max_files`, `root`, `dry_run`, `session` | 1 path → this session |
 | `ingest_codebase` / `ingest_pcba` / `ingest_skills` | `path` | same family | Locator pins |

@@ -1633,6 +1633,11 @@ package MemNet {
     attribute baseByteIdenticalToSave : Boolean = true;
     attribute fullVerifyGuard : Boolean = true;
     attribute ackBeforePersist : Boolean = true;
+    // #314: mutate --durable replies after its base is committed (group commit).
+    attribute durableAckOptIn : Boolean = true;
+    attribute durableAckGroupCommit : Boolean = true;
+    attribute durableAckIgnoresSaveGap : Boolean = true;
+    attribute durableAckWaitS : Real = 30.0;
     attribute drainFlushOnSigterm : Boolean = true;
     attribute offIsZeroChange : Boolean = true;
     attribute fileMode : String = "0600";

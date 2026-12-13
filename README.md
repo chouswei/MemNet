@@ -165,10 +165,11 @@ MemNet reads its settings from environment variables. Set server variables on th
 | `MEMNET_SERVE_ALLOW_REMOTE` | unset | Set to `1` to allow a non-loopback bind |
 | `MEMNET_SESSION_TTL_MINUTES` | `60` | Session TTL when `--ttl` is not given |
 | `MEMNET_STATE_DIR` | `~/.local/state/memnet` | Root for checkpoint, upgrade, and live persist files |
-| `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends. Needs `MEMNET_EXPIRE_SNAPSHOT_DIR` |
-| `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it |
+| `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends, into `MEMNET_EXPIRE_SNAPSHOT_DIR` |
+| `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for expire-time snapshots. `session load --session <id>` reads from it. Unset with save-on-expire on: `<MEMNET_STATE_DIR>/expire-snapshots` |
+| `MEMNET_RELOAD_EXPIRED` | off | `1` loads an expired session's snapshot, under the same id, the next time it is used |
 | `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file |
-| `MEMNET_PERSIST` | `off` | `full` turns on live persist |
+| `MEMNET_PERSIST` | `off` | `full` turns on live persist. `mutate --durable` (MCP `durable=true`) then replies only once the write is on disk |
 | `MEMNET_PERSIST_SAVE_GAP_FACTOR` | `99` | Wait between saves of one session, as a multiple of its last save time. `0` saves on every tick |
 | `MEMNET_MCP_TRANSPORT` | in-process | `tcp` makes `memnet-mcp` use a running `memnet serve` |
 

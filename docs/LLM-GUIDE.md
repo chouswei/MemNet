@@ -93,11 +93,11 @@ Budget: max 1 `pin_map` per generate. Exception: when blocked on a topic hub, 1 
 
 On a later turn that needs memory, repeat from step 1.
 
-Before a long idle, call `session_save`. After expiry, `session_load(session=<sid>)` restores a session you held (the operator must have set `MEMNET_SAVE_ON_EXPIRE=1` and `MEMNET_EXPIRE_SNAPSHOT_DIR`; `serve_status` shows `save_on_expire`, `expire_snapshot_dir_set`). Do not open a database connection: MemNet has no Bolt or Neo4j path.
+Before a long idle, call `session_save`. After expiry, `session_load(session=<sid>)` restores a session you held (the operator must have set `MEMNET_SAVE_ON_EXPIRE=1`; `serve_status` shows `save_on_expire`, `expire_snapshot_dir_set`). With `MEMNET_RELOAD_EXPIRED=1` on the serve, the next call on that id restores it by itself. When a write must survive a crash, pass `durable=true` to `mutate` (serve with `MEMNET_PERSIST=full`): the reply then comes only once the write is on disk. Do not open a database connection: MemNet has no Bolt or Neo4j path.
 
 ### On error
 
-Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@ERR: <code>|...` on stderr. A failed `mutate` wrote nothing. Never retry unchanged. Read the code:
+Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@ERR: <code>|...` on stderr. A failed `mutate` wrote nothing, except `durable_failed`: that batch is applied but not confirmed on disk, so do not resend its `CREATE` lines. Never retry unchanged. Read the code:
 
 | Code | Action |
 |------|--------|
