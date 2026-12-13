@@ -319,7 +319,7 @@ def test_session_open_gql_seed_unknown_relation_names_the_fix(
     first = payload["errors"][0]
     head = f"@ERR: seed_rolled_back|session={sid} rows=0 cause=unknown_relation"
     assert first.startswith(head), payload["errors"]
-    assert "relation=foobarzrel" in first.lower(), first
+    assert " relation=foobarzRel fix=" in first or " relation=foobarzrel fix=" in first, first
     assert first.endswith(" fix=allow_new_relation=true"), first
     stats = json.loads(asyncio.run(housekeep_stats(session=sid)))["stdout"]
     assert "rows|0" in stats, stats

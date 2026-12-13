@@ -238,9 +238,10 @@ def _flag_seed_rolled_back(
         cause, detail = _err_code(seed_errors[0])
     line = f"@ERR: seed_rolled_back|session={session_id} rows=0 cause={cause}"
     if cause == "unknown_relation" and not allow_new_relation:
-        relation = detail.split("|", 1)[0].strip()
-        if relation:
-            line += f" relation={relation}"
+        # The engine writes "<relation>|known: ..." and format_err turns "|" into a space.
+        words = detail.split("|", 1)[0].split()
+        if words:
+            line += f" relation={words[0]}"
         line += " fix=allow_new_relation=true"
     sep = "" if not resp.stderr or resp.stderr.endswith("\n") else "\n"
     stderr = f"{resp.stderr}{sep}{line}\n"
