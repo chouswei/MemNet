@@ -1,6 +1,6 @@
 # Case study: one MCP front, several LAN MemNet serves (#191)
 
-**Shelf:** product canon — ops invent (not N-server peer pipe; not shipped)
+**Shelf:** product canon — ops invent (not N-server peer pipe). #191 is closed: the shipped cut is the product gateway (`MemNetProductGateway`, MN-REQ-06.12); the rest of this catalogue is not shipped
 
 Evidence walk of a **LAN MCP catalogue**: one MemNet MCP in front of N `memnet serve` backends, with `SessionOwnerRegistry` as owner.  
 Companions: [device-fleet-one-mcp-case-study.md](device-fleet-one-mcp-case-study.md) (one droplet MCP bound to **that** host; independent device registries), [session-import-case-study.md](session-import-case-study.md) (Path-B slice, not live-server MERGE), [snapshot-passport-case-study.md](snapshot-passport-case-study.md) (save/load hand-carry).  
@@ -76,10 +76,10 @@ MemNetLanMcpFront                            // OUTSIDE — inventOnly #191; Clu
 | Open LAN / public MCP | `lanAuthRequired=true`; `unauthenticatedPublicMcp=false` |
 | Shipping / SemVer | `inventOnly=true`; `implemented=false`; `codeApproved=false`; `noSemVerBump=true` |
 
-## 5. Worth building? (decision stub)
+## 5. Decision (closed)
 
-A single serve already hosts many sessions (`singleServeHostsManySessions=true`). Default: **keep one serve**. Do not ship. Revisit only if a named InkMirage host hits one-serve RAM/CPU and ops can run N serves plus a registry plus LAN auth. `worthBuildingVisible=true` so the trade-off stays on the model.
+A single serve already hosts many sessions (`singleServeHostsManySessions=true`). Default for agents: **keep one serve**. #191 is closed as done by the product gateway, `memnet-mcp --transport gateway` (0.19.20, MN-REQ-06.12): one authenticated front, one owner per session, filtered `session list` union, loud failure. The full catalogue (agent MCP tools that route by session, `SnapshotHandCarry` relocate, a shared owner file across gateways, an app-level token on the gateway→serve hop) is not shipped and not code-approved. `worthBuildingVisible=true` so the trade-off stays on the model. Question-by-question coverage: [`memnet-lan-mcp-front.md`](../../docs/operations/memnet-lan-mcp-front.md#what-the-gateway-covers).
 
 ## 6. Honesty
 
-SysML + the wire note lock the invent. Engine/MCP **code** is unchanged. Hatch `memnet-llm` is not bumped. `MemNetOpsFleet.nServerFederation` stays false (#47 research). This MemNet repo still has no SysMLEdge product face to invent.
+SysML + the wire note lock the invent. This nest added no engine/MCP **code**; the gateway is its own requirement (MN-REQ-06.12). Hatch `memnet-llm` is not bumped. `MemNetOpsFleet.nServerFederation` stays false (#47 research). This MemNet repo still has no SysMLEdge product face to invent.

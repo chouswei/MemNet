@@ -8,7 +8,7 @@ Agent operating doctrine for this product (not domain recipes).
 | [`honesty-c-wire-audit.md`](honesty-c-wire-audit.md) | 0.19.10 honesty `c` — CueMiss/Peak_L vs CueConflict; snapshot locator SCHEMA warn; Path-B SysML CON; Truncation; hid / nickname |
 | [`../cap-contract.md`](../cap-contract.md) | Product-gate cap contract: every refuse/clip, exact `@ERR` / Truncation, integrator checklist |
 | [`tip-memnet-access-portal.md`](tip-memnet-access-portal.md) | Live sidecar: admin invite, Google login, Bearer for keyed tip MCP (tip≠face; not sysmledge) |
-| [`memnet-lan-mcp-front.md`](memnet-lan-mcp-front.md) | Later invent #191: ClusterRoute — one MCP catalogue, N LAN serves (tip≠face; not shipped) |
+| [`memnet-lan-mcp-front.md`](memnet-lan-mcp-front.md) | #191 (closed): ClusterRoute over N LAN serves; shipped cut is the product gateway, rest inventOnly (tip≠face) |
 | [`product-gateway-contract.md`](product-gateway-contract.md) | Product gateway on memnet-mcp (MN-REQ-06.12): per-product route to one owning serve |
 | [`cluster-route-vs-slice-hand-carry.md`](cluster-route-vs-slice-hand-carry.md) | Two named moves: ClusterRoute vs SliceHandCarry (#191 / #47 cousin; inventOnly) |
 | [`admin-usage-report.md`](admin-usage-report.md) | Admin-only serve usage JSON (opaque alias; not agent MCP; MN-REQ-06.11) |

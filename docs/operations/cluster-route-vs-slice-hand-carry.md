@@ -2,6 +2,8 @@
 
 Agents keep conflating two moves. They are not the same invent. **tip≠face.** Invent-only: no engine code, no SemVer. Public operator: **InkMirage**.
 
+#191 is closed: for online products, ClusterRoute shipped as the product gateway, `memnet-mcp --transport gateway` ([`product-gateway-contract.md`](product-gateway-contract.md)). The gateway has no same-sid relocate, so the cross-host path in column A stays invent-only. SliceHandCarry is unchanged.
+
 | | **ClusterRoute (A)** | **SliceHandCarry (B)** |
 |---|---|---|
 | **What** | Where the session **lives** | Explicit **copy** into another session |

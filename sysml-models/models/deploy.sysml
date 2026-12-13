@@ -3956,6 +3956,7 @@ package MemNet {
       approving that catalogue. Nested productGateway is the
       shipped memnet-mcp cut (MN-REQ-06.12; implemented=true).
       MCP tool union and SnapshotHandCarry stay inventOnly.
+      #191 is closed as done by productGateway.
     */
     part clusterRoute : ClusterRoute;
     part registry : SessionOwnerRegistry;
