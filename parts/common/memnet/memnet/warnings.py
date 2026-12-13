@@ -43,7 +43,7 @@ def emit_stale_warnings(store: SessionStore) -> None:
     if r:
         emit_wrn(
             "stale_in_store",
-            f"{r}|query warm or housekeep prune recyclable --apply",
+            f"{r}|query pin-map or housekeep prune recyclable --apply",
         )
     if d:
         emit_wrn("stale_dangling", f"{d}|housekeep dangling or prune dangling --apply")
