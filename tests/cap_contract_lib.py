@@ -915,7 +915,7 @@ def case_acl() -> list[Case]:
                     )
                 },
                 bug=(
-                    "TCP/IPC serve sets MEMNET_SERVE_INTERNAL=1, so session bind is not "
+                    "TCP serve sets MEMNET_SERVE_INTERNAL=1, so session bind is not "
                     "enforced on the product-gate serve path (who/scope still are)"
                 ),
             )

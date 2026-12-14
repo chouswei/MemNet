@@ -14,7 +14,7 @@ The gateway process reads `MEMNET_GATEWAY_CONFIG` (a JSON file). It stores each 
 
 The product side names its bearer `MEMNET_GATEWAY_TOKEN`, for example in `/etc/<product>/memnet-gateway.env`. The gateway process does not read `MEMNET_GATEWAY_TOKEN`. The caller puts that value in the `Authorization` header.
 
-`MEMNET_MCP_HTTP_TOKEN` is the streamable-http shared secret only. It is unrelated to this gateway. The gateway does not accept an `mn_tip_` key.
+The streamable-http memnet-mcp listener authenticates against this config's `products.plain-mcp` entry (see [one-front-desk.md](one-front-desk.md)). `MEMNET_MCP_HTTP_TOKEN` is deprecated, accepted for one more release, and never authenticates the gateway route itself. The gateway does not accept an `mn_tip_` key.
 
 ## Endpoint
 
@@ -170,7 +170,7 @@ Hash the product credential and an admin credential. Do not commit the plaintext
 python -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" 'REPLACE_WITH_ENDLEAF_CREDENTIAL'
 ```
 
-The product host exports the plaintext bearer as `MEMNET_GATEWAY_TOKEN` (for example from `/etc/endleaf/memnet-gateway.env`). That file is not read by `memnet-mcp`. `MEMNET_MCP_HTTP_TOKEN` is a different variable and does not authenticate this route.
+The product host exports the plaintext bearer as `MEMNET_GATEWAY_TOKEN` (for example from `/etc/endleaf/memnet-gateway.env`). That file is not read by `memnet-mcp`. `MEMNET_MCP_HTTP_TOKEN` is deprecated and does not authenticate this route.
 
 `/etc/memnet/gateway.json` (mode 0600, not in git). Backend ids are chosen by the operator. This sample uses the live id:
 

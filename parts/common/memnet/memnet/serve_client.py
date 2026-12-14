@@ -1,10 +1,9 @@
-"""Route CLI invocations to LocalIpc / TCP serve or run in-process.
+"""Route CLI invocations to TCP serve or run in-process.
 
 Canonical client entry point: dispatch(argv=None) -> int
 
 dispatch decides whether to run inline (stateless commands, test mode, or when no serve is
-running) or to proxy via LocalIpcGateway (AF_UNIX, MN-REQ-06.2) or TCP memnet serve
-(MN-REQ-06.3). Preference when both are up: IPC first (local share preferred over TCP).
+running) or to proxy via TCP memnet serve (MN-REQ-06.3).
 
 Low-level TCP helpers (send_command, probe) live in memnet.serve and are re-exported here
 for advanced clients that need direct control.
@@ -39,7 +38,7 @@ def _inline_mode() -> bool:
 
 
 def _stdin_for_proxy(argv: list[str]) -> str | None:
-    """Forward process stdin when CLI asked for --stdin (match TCP/IPC API)."""
+    """Forward process stdin when CLI asked for --stdin (match TCP API)."""
     if "--stdin" not in argv:
         return None
     if hasattr(sys.stdin, "buffer"):
@@ -54,13 +53,6 @@ def dispatch(argv: list[str] | None = None) -> int:
         return _run_app(argv)
     if not _stateful(argv) or _inline_mode() or tuple(argv[:2]) in _CLIENT_SIDE:
         return _run_app(argv)
-    # MN-REQ-06.2 preferred over TCP when MEMNET_IPC_SOCKET is set and listening.
-    from memnet.local_ipc_gateway import probe as probe_ipc
-    from memnet.local_ipc_gateway import send_command as send_command_ipc
-
-    if probe_ipc():
-        stdin_text = _stdin_for_proxy(argv)
-        return _emit_proxy_response(send_command_ipc(argv, stdin=stdin_text))
     if probe_tcp():
         stdin_text = _stdin_for_proxy(argv)
         return _emit_proxy_response(send_command_tcp(argv, stdin=stdin_text))
@@ -69,7 +61,7 @@ def dispatch(argv: list[str] | None = None) -> int:
     emit_err(
         MemNetError(
             "serve_required",
-            "run memnet serve (or memnet serve --ipc) in another terminal first",
+            "run memnet serve in another terminal first",
         )
     )
     return 2

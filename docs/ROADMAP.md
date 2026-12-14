@@ -206,7 +206,7 @@ Durable (retired): [`cabinet/README.md`](cabinet/README.md). Numbered extras **0
 
 ### Already shipped (from 0.4.x — do not list as deferred)
 
-CapsPolicy ACL (off by default), neighbourhood reserve (RSV), Path-B ingest domains (#64), ImportAbsorb + ImportGuard / CheapLlmImportGuard, LocalIpcGateway. See [`../CHANGELOG.md`](../CHANGELOG.md) and [`../README.md`](../README.md).
+CapsPolicy ACL (off by default), neighbourhood reserve (RSV), Path-B ingest domains (#64), ImportAbsorb + ImportGuard / CheapLlmImportGuard. See [`../CHANGELOG.md`](../CHANGELOG.md) and [`../README.md`](../README.md).
 
 ---
 
@@ -243,7 +243,7 @@ Decision SSOT: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md) 
 | Concern | Default / gate |
 |---------|----------------|
 | Host | LAN bind + `MEMNET_MCP_HTTP_TRUSTED_HOSTS` |
-| Token | Non-empty `MEMNET_MCP_HTTP_TOKEN`; Cursor `Authorization: Bearer …` |
+| Token | `products.plain-mcp` bearer (`MEMNET_GATEWAY_CONFIG`); legacy `MEMNET_MCP_HTTP_TOKEN` deprecated; Cursor `Authorization: Bearer …` |
 | `view=` | Omit → shell-safe default; teach `shell` / `interior` first |
 
 **MUST NOT** advertise empty-token LAN MCP as safe.

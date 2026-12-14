@@ -6,7 +6,7 @@ Design: [`../design/incremental-persist.md`](../design/incremental-persist.md). 
 
 ## Enable
 
-Set on the `memnet serve` (TCP or `--ipc`) process, then restart it:
+Set on the `memnet serve` (TCP) process, then restart it:
 
 ```
 MEMNET_PERSIST=full
@@ -72,7 +72,7 @@ The serve applies the batch as usual, releases the session lock, then saves the 
 
 - **Group commit.** Durable writes to one session that wait together share one save: a waiter whose write is already in a base saved since is confirmed without another save. Saves to all sessions run one at a time (the worker's pass lock), so a durable write may wait for a background pass or another session's save to finish.
 - **Cost.** Each durable reply pays one save of the whole session (about 80 ms for a 3.3k-row session on the dev box, see Save spacing; more on a slow disk). Use it where the write must survive a crash; ordinary writes keep the RAM path.
-- **Persist off.** `@ERR: durable_unavailable|persist_off` (exit 2) and nothing is written. The default in-process `memnet-mcp` has no worker, so durable writes need a serve with `MEMNET_PERSIST=full` (TCP, `--ipc`, or MCP over `tcp`).
+- **Persist off.** `@ERR: durable_unavailable|persist_off` (exit 2) and nothing is written. The default in-process `memnet-mcp` has no worker, so durable writes need a serve with `MEMNET_PERSIST=full` (TCP, or MCP over `tcp`).
 - **Not confirmed.** `@ERR: durable_failed|<code>` and `ok=0 fail=1`, after the ack lines: the batch **is applied in RAM** but is not known to be on disk. Codes: `oversize` (the session is above `MEMNET_PERSIST_FULL_MAX_ROWS`; raise the cap or use `admin checkpoint`), an errno such as `ENOSPC`, `timeout` (no save slot within 30 s), `session_gone` (closed meanwhile), `lock_busy`, `unsafe_sid`. The worker keeps trying in the background as for any write. Do not resend a `CREATE` batch to retry, since it is already applied; send a `MERGE`, or any later durable write, which confirms everything before it.
 - `--dry-run` writes nothing, so `--durable` does nothing there. Only `mutate` takes `--durable`; the leftover `add` and `update` façades do not.
 

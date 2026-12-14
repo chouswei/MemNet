@@ -57,7 +57,6 @@ def _env(**extra: str) -> dict[str, str]:
     # Nothing listens here unless a test starts a serve on it.
     env["MEMNET_SERVE_HOST"] = "127.0.0.1"
     env["MEMNET_SERVE_PORT"] = str(_free_port())
-    env["MEMNET_IPC_SOCKET"] = "/nonexistent/memnet-thin-entry.sock"
     env.update(extra)
     return env
 
@@ -93,29 +92,6 @@ def _sid(stdout: str) -> str:
 
 
 @pytest.fixture
-def ipc_sock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    if not hasattr(socket, "AF_UNIX"):
-        pytest.skip("AF_UNIX required")
-    from memnet.local_ipc_gateway import probe, run_ipc_serve
-
-    reset_registry()
-    purge_expired()
-    sock = str(tmp_path / "thin.sock")
-    monkeypatch.delenv("MEMNET_TEST_INLINE", raising=False)
-    monkeypatch.delenv("MEMNET_SERVE_INTERNAL", raising=False)
-    threading.Thread(target=run_ipc_serve, kwargs={"path": sock}, daemon=True).start()
-    for _ in range(100):
-        if probe(path=sock):
-            break
-        time.sleep(0.05)
-    else:
-        pytest.fail("ipc serve did not start")
-    yield sock
-    reset_registry()
-    purge_expired()
-
-
-@pytest.fixture
 def tcp_port(monkeypatch: pytest.MonkeyPatch):
     from memnet.serve import probe, run_serve
 
@@ -148,7 +124,7 @@ def test_console_script_is_serve_client_main():
 
 def test_serve_client_import_is_light():
     code = (
-        "import sys, memnet.serve_client, memnet.local_ipc_gateway, memnet.serve_pool; "
+        "import sys, memnet.serve_client, memnet.serve_pool; "
         f"print(','.join(m for m in {HEAVY!r} if m in sys.modules))"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
@@ -156,11 +132,11 @@ def test_serve_client_import_is_light():
     assert out.stdout.strip() == ""
 
 
-def test_ipc_forward_matches_serve_reply_and_stays_light(ipc_sock, schema_file):
+def test_tcp_forward_matches_serve_reply_and_stays_light(tcp_port, schema_file):
     """Every forwarded verb prints the serve's reply bytes and exit code; no heavy import."""
-    from memnet.local_ipc_gateway import send_command
+    from memnet.serve import send_command
 
-    env = _env(MEMNET_IPC_SOCKET=ipc_sock)
+    env = _env(MEMNET_SERVE_PORT=str(tcp_port))
     code, out, err, loaded = _run(
         NEW_ENTRY, ["session", "open", "--map-file", str(schema_file)], env
     )
@@ -185,7 +161,7 @@ def test_ipc_forward_matches_serve_reply_and_stays_light(ipc_sock, schema_file):
         ["--help"],
     ]
     for argv in reads:
-        reply = send_command(argv, path=ipc_sock)
+        reply = send_command(argv, host="127.0.0.1", port=tcp_port)
         want_out = reply.get("stdout", "")
         want_err = reply.get("stderr", "")
         code, out, err, loaded = _run(NEW_ENTRY, argv, env)
@@ -195,7 +171,7 @@ def test_ipc_forward_matches_serve_reply_and_stays_light(ipc_sock, schema_file):
         assert _no_clock(err) == _no_clock(_line_end(want_err)), argv
 
 
-def test_tcp_forward_when_no_ipc(tcp_port):
+def test_tcp_forward_session_list_and_error(tcp_port):
     env = _env(MEMNET_SERVE_PORT=str(tcp_port))
     code, out, err, loaded = _run(NEW_ENTRY, ["session", "list"], env)
     assert (code, loaded) == (0, []), err
@@ -205,7 +181,7 @@ def test_tcp_forward_when_no_ipc(tcp_port):
 
 
 def test_no_serve_error_bytes_unchanged():
-    want = "@ERR: serve_required|run memnet serve (or memnet serve --ipc) in another terminal first"
+    want = "@ERR: serve_required|run memnet serve in another terminal first"
     want += "\n"
     for entry in (NEW_ENTRY, OLD_ENTRY):
         code, out, err, _ = _run(entry, ["session", "list"], _env())

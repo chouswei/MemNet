@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Removed:** the LocalIpc door (owner decision 2026-12-14). `memnet serve --ipc`, `--ipc-path`, `MEMNET_IPC_SOCKET`, `local_ipc_gateway.py` and the CLI's AF_UNIX path are gone; no host started it. Use `memnet serve` (TCP) or the gateway. MN-REQ-06.2 is marked retired in the model.
+- **Changed:** the streamable-HTTP memnet-mcp listener authenticates bearers against the `products.plain-mcp` entry of `MEMNET_GATEWAY_CONFIG` (the gateway's own parser and token check; MN-REQ-06.22 (5)). Another product's token gets 401. With `MEMNET_GATEWAY_CONFIG` set but no `plain-mcp` product (and no legacy token) the listener refuses to start. `MEMNET_MCP_ALLOW_REMOTE` is unchanged.
+- **Deprecated:** `MEMNET_MCP_HTTP_TOKEN`. It is still accepted for this release with a stderr warning naming `products.plain-mcp`, and is removed in the next release.
+- The pipe dialect import (`legacy_pipe_import.py`, used by `mutate_gate` and `seed`) is kept by owner decision; the model now says it is live and deprecated, not archived.
 - **Removed:** MCP tool `query_warm` and CLI `query warm` (legacy aliases of `pin_map` / `query pin-map`); use `pin_map`. Bind flags `MEMNET_SERVE_ALLOW_REMOTE`, `MEMNET_MCP_ALLOW_REMOTE`, `MEMNET_GATEWAY_ALLOW_PUBLIC` are unchanged.
 - Plain MCP can go through the product gateway: opt-in `MEMNET_MCP_TRANSPORT=gateway` with `MEMNET_GATEWAY_URL` and `MEMNET_GATEWAY_TOKEN` (MN-REQ-06.22). Default unchanged. Session-less verbs and adopting existing sids are LATER.
 

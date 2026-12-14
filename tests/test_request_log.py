@@ -299,7 +299,7 @@ def test_send_ms_counts_a_blocked_reply_send(served):
     lines = "\n".join(f"CREATE (:CST {{id: 'CST_{i}', name: '{'x' * 200}'}})" for i in range(300))
     added = send_command(["add", "--stdin", "--session", sid], stdin=lines, port=port)
     assert added["exit_code"] == 0, added
-    # serve --ipc runs the same handler; a socketpair with small buffers blocks sendall.
+    # a socketpair with small buffers blocks sendall.
     server_end, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     server_end.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
     client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)

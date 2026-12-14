@@ -1,4 +1,4 @@
-"""Per-request engine log for ``memnet serve`` (TCP and AF_UNIX share one handler).
+"""Per-request engine log for ``memnet serve`` (TCP).
 
 One JSON line per request, written after the reply is sent. Off unless a path is
 set (``--request-log PATH`` or ``MEMNET_REQUEST_LOG``). Never carries payload text,

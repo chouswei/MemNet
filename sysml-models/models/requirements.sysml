@@ -1694,8 +1694,8 @@ package MemNetRequirements {
           snapshot set. Before this cut start-up read only the upgrade
           manifest and skipped it silently once retired, so a restart
           after a checkpoint came up with 0 sessions. Code refs at
-          d64bedf, parts/common/memnet/memnet/upgrade.py; serve.py and
-          local_ipc_gateway.py call startup_restore_or_exit unchanged.
+          d64bedf, parts/common/memnet/memnet/upgrade.py; serve.py calls
+          startup_restore_or_exit unchanged.
           (1) Candidates. With state root R (MEMNET_STATE_DIR, else the
           default state dir), every serve start SHALL consider two
           snapshot sets (upgrade.py:472-480): "checkpoint",

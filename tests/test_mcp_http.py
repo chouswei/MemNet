@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import socket
 import threading
 import time
@@ -12,8 +14,8 @@ import pytest
 
 from memnet_mcp.http_transport import (
     DEFAULT_MCP_HTTP_PORT,
+    BearerASGI,
     McpHttpBindError,
-    SharedBearerASGI,
     build_streamable_http_app,
     build_transport_security,
     mcp_http_allow_remote,
@@ -118,7 +120,7 @@ def test_remote_bind_allowed_with_opt_in(monkeypatch: pytest.MonkeyPatch, capsys
     validate_mcp_http_bind_host("10.0.0.10", token=None)
     err = capsys.readouterr().err
     assert "MEMNET_MCP_ALLOW_REMOTE" in err
-    assert "MEMNET_MCP_HTTP_TOKEN is empty" in err
+    assert "no bearer gate" in err
 
 
 def test_loopback_bind_ok_without_allow(monkeypatch: pytest.MonkeyPatch):
@@ -144,26 +146,108 @@ async def _ok_app(scope, receive, send):
     await send({"type": "http.response.body", "body": body})
 
 
-def test_shared_bearer_rejects_without_token():
+PLAIN = "plain-mcp-secret"
+ENDLEAF = "endleaf-secret"
+LEGACY = "legacy-env-secret"
+
+
+def _sha(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _gateway_config(path, *, with_plain: bool = True) -> str:
+    products = {
+        "endleaf": {
+            "backends": ["a"],
+            "houses": {},
+            "pinned_version": "1.0.0",
+            "credentials": [{"id": "e1", "sha256": _sha(ENDLEAF)}],
+        }
+    }
+    if with_plain:
+        products["plain-mcp"] = {
+            "backends": ["a"],
+            "houses": {},
+            "pinned_version": "1.0.0",
+            "credentials": [{"id": "p1", "sha256": _sha(PLAIN)}],
+        }
+    data = {
+        "state_path": str(path.parent / "state.json"),
+        "backends": {"a": {"host": "127.0.0.1", "port": 1}},
+        "products": products,
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def _client(monkeypatch, tmp_path, *, config=True, with_plain=True, legacy=None):
     pytest.importorskip("starlette")
+    from mcp.server.fastmcp import FastMCP
     from starlette.testclient import TestClient
 
-    app = SharedBearerASGI(_ok_app, "secret-token")
-    client = TestClient(app)
-    r = client.get("/")
+    monkeypatch.delenv("MEMNET_MCP_ALLOW_REMOTE", raising=False)
+    monkeypatch.delenv("MEMNET_MCP_HTTP_TOKEN", raising=False)
+    monkeypatch.delenv("MEMNET_GATEWAY_CONFIG", raising=False)
+    if config:
+        monkeypatch.setenv(
+            "MEMNET_GATEWAY_CONFIG", _gateway_config(tmp_path / "gw.json", with_plain=with_plain)
+        )
+    if legacy:
+        monkeypatch.setenv("MEMNET_MCP_HTTP_TOKEN", legacy)
+    app = build_streamable_http_app(FastMCP("auth-test"))
+    assert isinstance(app, BearerASGI)
+    app.app = _ok_app
+    return TestClient(app)
+
+
+def test_http_auth_no_bearer_401(monkeypatch, tmp_path):
+    r = _client(monkeypatch, tmp_path).get("/")
     assert r.status_code == 401
     assert r.json()["error"] == "unauthorized"
 
 
-def test_shared_bearer_accepts_matching_token():
-    pytest.importorskip("starlette")
-    from starlette.testclient import TestClient
+def test_http_auth_wrong_token_401(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    assert client.get("/", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get("/", headers={"Authorization": f"Basic {PLAIN}"}).status_code == 401
 
-    app = SharedBearerASGI(_ok_app, "secret-token")
-    client = TestClient(app)
-    r = client.get("/", headers={"Authorization": "Bearer secret-token"})
+
+def test_http_auth_plain_mcp_token_accepted(monkeypatch, tmp_path):
+    r = _client(monkeypatch, tmp_path).get("/", headers={"Authorization": f"Bearer {PLAIN}"})
     assert r.status_code == 200
     assert r.json() == {"ok": True}
+
+
+def test_http_auth_other_product_token_refused(monkeypatch, tmp_path):
+    r = _client(monkeypatch, tmp_path).get("/", headers={"Authorization": f"Bearer {ENDLEAF}"})
+    assert r.status_code == 401
+
+
+def test_http_auth_legacy_env_token_warns(monkeypatch, tmp_path, capsys):
+    client = _client(monkeypatch, tmp_path, legacy=LEGACY)
+    err = capsys.readouterr().err
+    assert "DEPRECATED: MEMNET_MCP_HTTP_TOKEN" in err and "products.plain-mcp" in err
+    assert client.get("/", headers={"Authorization": f"Bearer {LEGACY}"}).status_code == 200
+    assert client.get("/", headers={"Authorization": f"Bearer {PLAIN}"}).status_code == 200
+    assert client.get("/", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get("/").status_code == 401
+
+
+def test_http_auth_legacy_env_token_alone_still_gated(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path, config=False, legacy=LEGACY)
+    assert client.get("/").status_code == 401
+    assert client.get("/", headers={"Authorization": f"Bearer {LEGACY}"}).status_code == 200
+
+
+def test_http_auth_gateway_config_without_plain_mcp_refuses_start(monkeypatch, tmp_path):
+    with pytest.raises(McpHttpBindError, match="plain-mcp"):
+        _client(monkeypatch, tmp_path, with_plain=False)
+
+
+def test_http_auth_gateway_config_without_plain_mcp_keeps_legacy_gate(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path, with_plain=False, legacy=LEGACY)
+    assert client.get("/", headers={"Authorization": f"Bearer {ENDLEAF}"}).status_code == 401
+    assert client.get("/", headers={"Authorization": f"Bearer {LEGACY}"}).status_code == 200
 
 
 mcp_pkg = pytest.importorskip("mcp")

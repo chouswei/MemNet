@@ -1,8 +1,9 @@
 """Opt-in streamable-http MCP transport for remote Cursor ``url`` clients.
 
 Default bind is loopback ``127.0.0.1:18766`` path ``/mcp``. Non-loopback bind
-requires ``MEMNET_MCP_ALLOW_REMOTE=1``. Optional shared bearer
-``MEMNET_MCP_HTTP_TOKEN`` — when set, unauthenticated requests are rejected.
+requires ``MEMNET_MCP_ALLOW_REMOTE=1``. Bearer auth: the ``plain-mcp`` product of
+``MEMNET_GATEWAY_CONFIG`` (MN-REQ-06.22). Deprecated shared token
+``MEMNET_MCP_HTTP_TOKEN`` is still accepted for one release.
 Empty token plus LAN bind is unsafe (documented warning).
 
 FastMCP DNS-rebinding protection (Host / Origin allowlist) is refreshed for the
@@ -12,6 +13,7 @@ actual bind host. Override with ``MEMNET_MCP_HTTP_TRUSTED_HOSTS`` (comma list;
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import sys
@@ -68,12 +70,38 @@ def mcp_http_path() -> str:
 
 
 def mcp_http_token() -> str | None:
-    """Shared bearer token; None when unset or empty (auth disabled)."""
+    """DEPRECATED shared bearer token; None when unset or empty."""
     raw = os.environ.get("MEMNET_MCP_HTTP_TOKEN")
     if raw is None:
         return None
     token = raw.strip()
     return token or None
+
+
+PLAIN_MCP_PRODUCT = "plain-mcp"
+
+
+def plain_mcp_gateway(legacy_token: str | None = None) -> Any | None:
+    """Gateway config (the same file the gateway uses) when MEMNET_GATEWAY_CONFIG is set.
+
+    Loaded by ``ProductGateway.load``: one parser, one token check. Raises
+    McpHttpBindError when the file is bad, or has no ``plain-mcp`` product and
+    no legacy token is set (fail closed; never an open listener by config).
+    """
+    path = os.environ.get("MEMNET_GATEWAY_CONFIG", "").strip()
+    if not path:
+        return None
+    from memnet_mcp.product_gateway import GatewayConfigError, ProductGateway
+
+    try:
+        gateway = ProductGateway.load(path)
+    except GatewayConfigError as exc:
+        raise McpHttpBindError(f"gateway config for MCP HTTP auth: {exc}") from exc
+    if PLAIN_MCP_PRODUCT not in gateway.products:
+        if legacy_token:
+            return None
+        raise McpHttpBindError(f"MEMNET_GATEWAY_CONFIG has no products.{PLAIN_MCP_PRODUCT} entry")
+    return gateway
 
 
 def mcp_http_allow_remote() -> bool:
@@ -193,7 +221,9 @@ def build_transport_security(
     )
 
 
-def validate_mcp_http_bind_host(host: str, *, token: str | None = None) -> None:
+def validate_mcp_http_bind_host(
+    host: str, *, token: str | None = None, has_gateway_auth: bool = False
+) -> None:
     """Refuse non-loopback binds unless MEMNET_MCP_ALLOW_REMOTE is set.
 
     Warns when LAN bind is allowed with an empty token (unsafe).
@@ -210,11 +240,10 @@ def validate_mcp_http_bind_host(host: str, *, token: str | None = None) -> None:
         f"WARNING: memnet-mcp streamable-http binding to non-loopback {host!r} "
         f"(MEMNET_MCP_ALLOW_REMOTE=1).\n"
     )
-    effective = token if token is not None else mcp_http_token()
-    if not effective:
+    if not (token or has_gateway_auth):
         sys.stderr.write(
-            "WARNING: MEMNET_MCP_HTTP_TOKEN is empty — LAN MCP HTTP has no "
-            "bearer gate. Set a shared token before advertising this URL.\n"
+            "WARNING: LAN MCP HTTP has no bearer gate. Add a products.plain-mcp "
+            "entry to MEMNET_GATEWAY_CONFIG before advertising this URL.\n"
         )
     trusted = mcp_http_trusted_hosts()
     if _is_unspecified_bind(host) and not trusted:
@@ -227,12 +256,25 @@ def validate_mcp_http_bind_host(host: str, *, token: str | None = None) -> None:
     sys.stderr.flush()
 
 
-class SharedBearerASGI:
-    """Reject HTTP requests without ``Authorization: Bearer <token>`` when set."""
+class BearerASGI:
+    """Reject HTTP requests unless the bearer is a ``plain-mcp`` product token.
 
-    def __init__(self, app: Any, token: str) -> None:
+    ``legacy_token`` (deprecated MEMNET_MCP_HTTP_TOKEN) is also accepted.
+    """
+
+    def __init__(self, app: Any, gateway: Any | None, legacy_token: str | None) -> None:
         self.app = app
-        self.token = token
+        self.gateway = gateway
+        self.legacy_token = legacy_token
+
+    def _allowed(self, authorization: str) -> bool:
+        if self.legacy_token and hmac.compare_digest(
+            authorization.encode(), f"Bearer {self.legacy_token}".encode()
+        ):
+            return True
+        if self.gateway is None:
+            return False
+        return self.gateway.product_id_for_authorization(authorization) == PLAIN_MCP_PRODUCT
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope.get("type") != "http":
@@ -242,9 +284,7 @@ class SharedBearerASGI:
             key.decode("latin-1").lower(): value.decode("latin-1")
             for key, value in scope.get("headers") or ()
         }
-        auth = headers.get("authorization", "")
-        expected = f"Bearer {self.token}"
-        if auth == expected:
+        if self._allowed(headers.get("authorization", "")):
             await self.app(scope, receive, send)
             return
         body = json.dumps(
@@ -290,14 +330,21 @@ def build_streamable_http_app(
     bind_host = host if host is not None else mcp_http_host()
     bind_port = port if port is not None else mcp_http_port()
     bind_path = path if path is not None else mcp_http_path()
-    effective_token = token if token is not None else mcp_http_token()
+    legacy_token = token if token is not None else mcp_http_token()
+    gateway = plain_mcp_gateway(legacy_token)
 
-    validate_mcp_http_bind_host(bind_host, token=effective_token)
+    validate_mcp_http_bind_host(bind_host, token=legacy_token, has_gateway_auth=gateway is not None)
     apply_http_settings(mcp, host=bind_host, port=bind_port, path=bind_path)
+    if legacy_token:
+        sys.stderr.write(
+            "DEPRECATED: MEMNET_MCP_HTTP_TOKEN is accepted for this release only; "
+            "add a products.plain-mcp entry to MEMNET_GATEWAY_CONFIG instead.\n"
+        )
+        sys.stderr.flush()
 
     app = mcp.streamable_http_app()
-    if effective_token:
-        return SharedBearerASGI(app, effective_token)
+    if legacy_token or gateway is not None:
+        return BearerASGI(app, gateway, legacy_token)
     return app
 
 
@@ -316,14 +363,12 @@ def run_streamable_http(
     bind_host = host if host is not None else mcp_http_host()
     bind_port = port if port is not None else mcp_http_port()
     bind_path = path if path is not None else mcp_http_path()
-    effective_token = token if token is not None else mcp_http_token()
-
     app = build_streamable_http_app(
         mcp,
         host=bind_host,
         port=bind_port,
         path=bind_path,
-        token=effective_token,
+        token=token,
     )
 
     security = getattr(mcp.settings, "transport_security", None)
@@ -336,7 +381,7 @@ def run_streamable_http(
     sys.stderr.write(
         f"MEMNET_MCP_HTTP={bind_host}:{bind_port}{bind_path} "
         f"transport=streamable-http "
-        f"auth={'bearer' if effective_token else 'off'} "
+        f"auth={'bearer' if isinstance(app, BearerASGI) else 'off'} "
         f"{host_note}\n"
     )
     sys.stderr.flush()

@@ -36,7 +36,7 @@ from memnet.config import (
 
 _LOG = logging.getLogger(__name__)
 
-# Client wait for one serve/IPC reply. Not a resource cap. Do not change.
+# Client wait for one serve reply. Not a resource cap. Do not change.
 SERVE_CLIENT_TIMEOUT_S = 30.0
 
 
@@ -414,7 +414,7 @@ def send_command(
 
 
 def _peer_gone(sock: socket.socket) -> bool:
-    """True when the caller closed the serve/IPC socket (MN-REQ-11.17.4)."""
+    """True when the caller closed the serve socket (MN-REQ-11.17.4)."""
     try:
         ready, _, _ = select.select([sock], [], [], 0)
     except (OSError, ValueError):

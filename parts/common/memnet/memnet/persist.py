@@ -2,7 +2,7 @@
 
 Opt-in with ``MEMNET_PERSIST=full`` (default ``off``: nothing in this module
 runs; no thread, no files, no signal handler). When full, one daemon thread
-``memnet-persist`` in ``memnet serve`` (TCP or ``--ipc``) keeps, for every
+``memnet-persist`` in ``memnet serve`` (TCP) keeps, for every
 registered session, a base file byte-identical to ``session save`` under
 ``<live>/<sid>/`` plus a ``MANIFEST.json`` naming it, and ``<live>/STATE.json``.
 

@@ -64,7 +64,6 @@ def env_for(root: Path, port: int | None, extra: dict) -> dict:
         XDG_RUNTIME_DIR=str(root / "run"),
         MEMNET_SNAPSHOT_DIR=str(root / "snap"),
         MEMNET_STATE_DIR=str(root / "state"),
-        MEMNET_IPC_SOCKET=str(root / "run" / "ipc.sock"),
         MEMNET_SERVE_HOST="127.0.0.1",
     )
     if port is not None:
