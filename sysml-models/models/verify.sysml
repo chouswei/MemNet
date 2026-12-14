@@ -2203,6 +2203,16 @@ package MemNetVerification {
       ::test_sync_session_disk_failure_is_not_confirmed,
       ::test_durable_refused_with_persist_off_writes_nothing,
       ::test_durable_mutate_failure_says_applied_but_not_confirmed.
+      #340: a kill at each step of the expire snapshot write (empty temp
+      file, half written, not fsynced, not renamed, renamed before the
+      directory fsync), with and without an older snapshot, leaves the
+      older snapshot or the complete new one, never a torn one; a restart
+      restores the last durable base with every row; the next expire-save
+      removes the orphan temp file. Runtime:
+      tests/test_expire_snapshot_crash.py
+      ::test_kill_during_expire_snapshot_write_restarts_from_the_durable_base
+      (child script expire_snap_crash_child.py, seam
+      atomic_file._crash_point).
     */
     attribute verificationId : String = "MN-VER-06-S25";
 

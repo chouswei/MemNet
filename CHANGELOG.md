@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** a kill during the expire snapshot write (#340) left a `<sid>.snap.<random>.tmp` file in the snapshot folder that nothing removed and the folder cap did not count. The next expire-save or evict-save of that session, or its close with `MEMNET_RELOAD_EXPIRED=1`, now removes it. The write itself was already atomic (temp file, fsync, rename, directory fsync), so `<sid>.snap` is never torn: it is the older snapshot (or none) or the complete new one, and with `MEMNET_PERSIST=full` a restart restores the session from its last durable base. A test now kills the process at each step of that write (`atomic_file._crash_point` seam; `tests/test_expire_snapshot_crash.py`).
+
 ## [0.22.1] - 2026-12-14
 
 Upgrading from 0.22.0: no snapshot or persist format change beyond the additive `rows_raised` key in `#@LIM:`, written only for an opted-in session. Nothing changes unless `MEMNET_MAX_ROWS_RAISED` is set. `MEMNET_MCP_HTTP_TOKEN` is still accepted in this release.

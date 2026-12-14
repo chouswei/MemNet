@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from memnet.acl import SessionAcl, WorkerWriteScope, acl_globally_enabled, parse_write_scope
+from memnet.atomic_file import remove_orphan_tmps
 from memnet.config import (
     DEFAULT_EXPIRE_SNAPSHOT_SUBDIR,
     Caps,
@@ -403,6 +404,7 @@ def drop_expire_snap_on_close(session_id: str, caps: Caps | None = None) -> None
         path.unlink(missing_ok=True)
     except OSError as exc:
         emit_wrn("expire_snap_remove_failed", type(exc).__name__)
+    remove_orphan_tmps(path)
 
 
 def _mark_expire_save_failed(session_id: str, code: str) -> None:
@@ -454,6 +456,9 @@ def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str |
         _mark_expire_save_failed(session_id, type(exc).__name__)
         return None
     path = dest_dir / name
+    # A kill during an earlier write of this file left its temp file (#340). This
+    # session's lock is held, so no other writer of this name is running.
+    remove_orphan_tmps(path)
     ss = SessionStore(session_id, caps)
     try:
         write_snapshot(ss, path)
@@ -578,6 +583,7 @@ def save_evict_victim(session_id: str, caps: Caps) -> None:
     dest = expire_snap_path(session_id, caps)
     if dest is None:
         raise MemNetError("snapshot_unsaveable", "evict dir")
+    remove_orphan_tmps(dest)  # as in snapshot_expired_session (#340); victim lock held
     write_snapshot(SessionStore(session_id, caps), dest)
     prune_expire_snaps(dest.parent, dest, caps)
 
