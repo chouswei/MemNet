@@ -611,6 +611,12 @@ class ProductGateway:
             return None
         return raw
 
+    def product_id_for_authorization(self, authorization: str | None) -> str | None:
+        """Product that owns this ``Authorization`` header's bearer, else None."""
+        token = _bearer(authorization)
+        product = self._product_for_token(token) if token else None
+        return product.id if product else None
+
     def _product_for_token(self, token: str) -> Product | None:
         digest = hashlib.sha256(token.encode()).hexdigest()
         found: Product | None = None

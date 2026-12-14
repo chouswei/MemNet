@@ -29,8 +29,8 @@
     │       │       ├── NeighbourhoodReserve // RSV lease — not a third API
     │       │       └── SameThingAbsorb // in-session collapse; not ImportAbsorb
     │       └── Schema / Caps (size + shipped ACL) / …
-    // leftover_* / TierACodec / LegacyPipe* : models/archive.sysml (off ProjectMemNet load)
-    ├── TransportBoundary           // InProcess / LocalIpc / TcpServe
+    // leftover_* / TierACodec : models/archive.sysml (off ProjectMemNet load); LegacyPipe* there is live, deprecated, kept 2026-12-14
+    ├── TransportBoundary           // InProcess / TcpServe (LocalIpc door removed 2026-12-14)
     ├── MemNetMcpServer             // MemNet tip/ops MCP (GQL); fleet: one at droplet; tip≠face
     │   └── McpFacade               // TARGET cue/pattern commands only
     │                                 // Neo4j cabinet: models/archive.sysml (#187)
@@ -1352,20 +1352,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary;
   }
 
-  part def LocalIpcGateway {
-    doc /*
-      Secondary: share one session registry across CLI + MCP processes via
-      AF_UNIX (POSIX; same length-prefixed JSON as TcpServeBridge).
-      Env: MEMNET_IPC_SOCKET. CLI: memnet serve --ipc / --ipc-path.
-      As-is: implemented (MN-REQ-06.2).
-    */
-    port ipcIn : LocalIpcInPort;
-    port envelopeOut : JsonEnvelopeOutPort;
-    attribute implemented : Boolean = true;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_2_LocalIpcShare;
-  }
-
   part def AdminCredentialGate {
     doc /*
       Serve-process admin secret MEMNET_ADMIN_TOKEN. Not CapsPolicy
@@ -1397,7 +1383,7 @@ package MemNet {
       Peek registry only — SHALL NOT open/close/load/save/mutate/
       purge/slide TTL. Counts and caps only. Missing fields named
       in unavailable. SHALL NOT appear on agent MCP tool list.
-      LocalIpcGateway / in-process CLI reuse this command (same argv).
+      In-process CLI reuses this command (same argv).
       mcpProductLabelOpen: in-process MCP-only gates have no shipped
       product-label attach without growing session_open — unbuilt.
     */
@@ -1590,7 +1576,7 @@ package MemNet {
       live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=true). MEMNET_PERSIST off (default) | full; off is zero change (no
       thread, no files, no SIGTERM handler; restore ignores the live
       dir). When full: one in-process daemon thread memnet-persist in
-      serve and the local IPC gateway, started after start-up restore.
+      serve, started after start-up restore.
       Each tick it captures a dirty session's copy-on-write
       FrozenSessionView under the session lock only (try-acquire; after
       5 misses one blocking acquire, 2 s timeout), then emits, runs the
@@ -1714,7 +1700,7 @@ package MemNet {
   part def TcpServeBridge {
     doc /*
       Migration / multi-process fallback: length-prefixed JSON over TCP
-      localhost. Under Multitask this path (or streamable-http / LocalIpc)
+      localhost. Under Multitask this path (or streamable-http)
       is the shared-store binding (MN-REQ-12.2).
       usageLookOut = serve_status (up/host/port + expire-save booleans;
       path redacted) for MemNetUsageDashboard.
@@ -1752,11 +1738,10 @@ package MemNet {
 
   part def TransportBoundary {
     doc /*
-      How clients bind to AgentMemory: in-process primary, local IPC,
+      How clients bind to AgentMemory: in-process primary,
       TCP/http for shared Multitask.
     */
     part inProcess : InProcessEngine;
-    part ipc : LocalIpcGateway;
     part tcp : TcpServeBridge;
   }
 
@@ -2102,7 +2087,6 @@ package MemNet {
       Python rewrite out of scope.
     */
     port apiOut : InProcessOutPort;
-    port ipcOut : LocalIpcOutPort;
     port cmdOut : ServeCommandOutPort;
     port gqlIn : GqlWireInPort;
     port gqlOut : GqlWireOutPort;
@@ -3173,7 +3157,7 @@ package MemNet {
 
   part def MultitaskSharedStoreBinding {
     doc /*
-      Multitask MUST bind to one shared store (TCP / streamable-http / IPC).
+      Multitask MUST bind to one shared store (TCP / streamable-http).
     */
     attribute doctrineAsIs : Boolean = true;
     attribute prefersTcpOrHttp : Boolean = true;
@@ -3222,7 +3206,7 @@ package MemNet {
       PinMapRoadmap (PinMapIngest_* + CatalogSnap 0.15 + PinMapExport 0.19) +
       MultitaskOperatingModel (Coordinator → HandoffEmit /
       AsyncTaskDispatch / SessionImportReceive; WorkerPool).
-      leftover_* / TierACodec / LegacyPipeImport live on MemNetArchive
+      leftover_* / TierACodec / LegacyPipeImport (live, deprecated, kept) live on MemNetArchive
       (models/archive.sysml; off ProjectMemNet load). MUST NOT nest
       here.
       HostSearchBridge / EvidenceCentre / CousinPointingContrast /
@@ -3762,7 +3746,7 @@ package MemNet {
 
   part def ServeBackend {
     doc /*
-      One memnet serve process (TCP / IPC) with its own GraphStore,
+      One memnet serve process (TCP) with its own GraphStore,
       session registry, Caps, Commit gate, and expire snapshot dir.
       A session that this backend owns lives only here. SHALL NOT
       merge another backend's graph. Snapshot dir is this host's
@@ -3904,6 +3888,11 @@ package MemNet {
       memnet-mcp (MN-REQ-06.12, product_gateway.py). Not a separate
       droplet shim and not nested under MemNetLanMcpFront: the
       shipped cut sits beside the invent-only catalogue.
+      The streamable-HTTP memnet-mcp listener checks bearers against
+      products.plain-mcp of the same MEMNET_GATEWAY_CONFIG (the
+      gateway's own token check); another product's token is refused.
+      MEMNET_MCP_HTTP_TOKEN is deprecated: still accepted for one
+      release with a stderr warning, then removed (MN-REQ-06.22 (5)).
       Plain MCP is a product: opt-in client transport
       MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py posts the
       serve envelope to the gateway (MEMNET_GATEWAY_URL, bearer
@@ -3961,6 +3950,8 @@ package MemNet {
     attribute deskProducts : String = "sysmledge,endleaf,atelier,copperleaf,plain-mcp";
     attribute plainMcpIsProduct : Boolean = true;
     attribute plainMcpRoutedThroughDesk : Boolean = true;
+    attribute plainMcpHttpAuthIsProduct : Boolean = true;
+    attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;

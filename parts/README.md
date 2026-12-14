@@ -24,7 +24,6 @@ Only two product parts (novel-writer is out of scope; see root `DROP-NOVEL-WRITE
 | SnapshotStore | `snapshot.py` | Session file; not MN-REQ-11 |
 | SessionLifecycle | `session.py` + `registry.py` | Named sessions |
 | InProcessEngine | `in_process_engine.py` | Primary binding |
-| LocalIpcGateway | `local_ipc_gateway.py` | AF_UNIX; `MEMNET_IPC_SOCKET`; `memnet serve --ipc` (MN-REQ-06.2) |
 | NeighbourhoodReserve | `neighbourhood_reserve.py` | RSV leases (`llm_id` + TTL); MN-REQ-12.13 |
 | TcpServeBridge | `serve.py` | TCP migration |
 | CliFacade | `cli.py` | Thin entry; console script `memnet` |

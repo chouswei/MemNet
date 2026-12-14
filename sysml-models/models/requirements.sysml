@@ -115,7 +115,7 @@
     deleted, and the mutate record classes live in memnet.records).
     Legacy @TAG pipe may still appear in old session files (import once).
     Store is in-memory Node|Edge property-graph records; process binding
-    prefers in-process, then local IPC, TCP as fallback; fixed engine laws
+    prefers in-process, TCP serve as fallback; fixed engine laws
     often LAW01-LAW05. No durable cabinet ships; the file snapshot is the
     durable copy (any future store sits behind MemNet, not LLM-direct). Requirements state behavioural contracts;
     surface spellings may change if the boundary still meets the contract.
@@ -1121,8 +1121,8 @@ package MemNetRequirements {
     requirement def MN_REQ_06_ProcessBoundary {
       doc /*
         Group: how clients bind to GraphStore and the session registry.
-        Locked preference: in-process primary, local IPC for multi-process
-        share, TCP localhost only as migration / fallback (not the core).
+        Locked preference: in-process primary, TCP serve for multi-process
+        share (local IPC retired, MN-REQ-06.2), TCP localhost only as migration / fallback (not the core).
       */
       attribute requirementId : String = "MN-REQ-06";
 
@@ -1136,9 +1136,12 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_2_LocalIpcShare {
         doc /*
-          SHALL support a local IPC gateway when CLI and MCP must share one
-          session registry across processes (prefer named pipe on Windows /
-          AF_UNIX on POSIX).
+          RETIRED (owner decision 2026-12-14). The AF_UNIX local IPC
+          door (memnet serve --ipc, MEMNET_IPC_SOCKET) is deleted: no
+          host started it and it duplicated TCP serve. Processes that
+          must share one session registry SHALL use TCP serve or the
+          front desk (MN-REQ-06.22). The id stays so derive and
+          original links keep resolving.
         */
         attribute requirementId : String = "MN-REQ-06.2";
       }
@@ -1160,7 +1163,7 @@ package MemNetRequirements {
           be the default teach path. No such store ships: the durable
           cabinet client (memnet.durable: Fake and AgensGraph adapters,
           one sync owner) had no runtime caller and is removed, and
-          serve, IPC and MCP bind nothing at startup
+          serve and MCP bind nothing at startup
           (MemNetSystem.durableCabinetShipped=false). The file snapshot is
           the durable copy. A store server SHALL NOT be vendored in-repo.
           Neo4jAdapter, Neo4jLibraryPort, and
@@ -1390,7 +1393,7 @@ package MemNetRequirements {
       requirement def MN_REQ_06_11_AdminServeUsageReport {
         doc /*
           SHALL expose a read-only admin usage report on memnet-serve
-          (TcpServeBridge / LocalIpcGateway argv proxy; optional
+          (TcpServeBridge argv proxy; optional
           envelope admin_usage entry). InkMirage admin MCP / face
           MAY call it later; this repo SHALL NOT nest that admin
           MCP. Distinct from MN-REQ-06.5 (human dashboard may list
@@ -1691,8 +1694,8 @@ package MemNetRequirements {
           snapshot set. Before this cut start-up read only the upgrade
           manifest and skipped it silently once retired, so a restart
           after a checkpoint came up with 0 sessions. Code refs at
-          d64bedf, parts/common/memnet/memnet/upgrade.py; serve.py and
-          local_ipc_gateway.py call startup_restore_or_exit unchanged.
+          d64bedf, parts/common/memnet/memnet/upgrade.py; serve.py calls
+          startup_restore_or_exit unchanged.
           (1) Candidates. With state root R (MEMNET_STATE_DIR, else the
           default state dir), every serve start SHALL consider two
           snapshot sets (upgrade.py:472-480): "checkpoint",
@@ -1951,8 +1954,8 @@ package MemNetRequirements {
           MANIFEST; files it does not name are deleted. Every step is
           idempotent.
           (5) Worker. Only when full: one daemon thread
-          "memnet-persist", started after start-up restore, in serve
-          and in the local IPC gateway. It ticks every INTERVAL_MS and
+          "memnet-persist", started after start-up restore, in serve.
+          It ticks every INTERVAL_MS and
           wakes on stop. A registered session is dirty when
           store.change_count or the header fingerprint (ACL line, LIM
           line, IDHW line, relations, tag_map lines, has_writes) differs
@@ -2169,6 +2172,16 @@ package MemNetRequirements {
           MCP tool union and SnapshotHandCarry. The shipped cut is
           the sibling part productGateway, so no shipped part sits
           under a parent marked inventOnly. No SemVer bump.
+          (5) The streamable-HTTP memnet-mcp listener SHALL
+          authenticate bearers against the products.plain-mcp entry
+          of the same gateway config (MEMNET_GATEWAY_CONFIG), by the
+          gateway's own token check. A token of any other product
+          SHALL be refused. MEMNET_MCP_ALLOW_REMOTE is unchanged.
+          Transition (one release): a still-set MEMNET_MCP_HTTP_TOKEN
+          is accepted with a stderr deprecation warning naming
+          products.plain-mcp; it is removed next release. No request
+          refused before SHALL be accepted now, except a valid
+          plain-mcp product token.
           Verify: MN-VER-06-S26. Part: MemNetProductGateway
           (productGateway). Routing, walls and pins stay in
           MN-REQ-06.12.
@@ -2774,7 +2787,7 @@ package MemNetRequirements {
 
         requirement def MN_REQ_11_17_4_SnapCallerGoneRollback {
           doc /*
-            When the serve or IPC caller is gone before Snap finishes
+            When the serve caller is gone before Snap finishes
             (client wait exceeded, or the peer socket closed), serve
             SHALL stop minting, roll back sessions this call created,
             and SHALL NOT keep creating strata unseen. The client
@@ -2838,8 +2851,8 @@ package MemNetRequirements {
       requirement def MN_REQ_12_2_SharedStoreTransport {
         doc /*
           Under Multitask, parent and workers SHALL bind to the same shared
-          GraphStore/session registry via TCP serve, streamable-http MCP, or
-          local IPC when available. Default isolated in-process MCP (one
+          GraphStore/session registry via TCP serve, or streamable-http MCP.
+          Default isolated in-process MCP (one
           graph per host process) SHALL NOT be used for shared Multitask
           missions. Single-agent goldfish MAY still use in-process (MN-REQ-06.1).
         */

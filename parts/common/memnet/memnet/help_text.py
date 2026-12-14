@@ -59,7 +59,7 @@ def guide_text(*, loose: bool = False) -> str:
             "Pin-map ingest: locators (path=, qname=, refdes=, skill_id=); no client NEW.",
             "Pin-map export: memnet export pin-map (cue GQL write-out; empty cue = outline).",
             "Catalog Snap: memnet snap model --root … ; look = pin_map; join = import-slice.",
-            "Transport: MCP in-process first; serve --ipc (MEMNET_IPC_SOCKET); TCP fallback.",
+            "Transport: MCP in-process first; TCP serve fallback.",
             "leftover @TAG pipe still accepted as import-once; Layer/Tier A retired from accept.",
             "MCP LawSeedHelper: GQL LAW01–LAW05 by default (pipe only to match pipe seed_lines).",
             "Create by labels+properties; MATCH/SET the same pattern. "
@@ -78,11 +78,10 @@ Doctrine:
   leftover import-slice --id-policy is leftover MERGE-as-lookup, not a PK teach
   Goldfish caller: pin_map(q) only when the turn needs memory (real cue;
     outline once at job start); drop prior maps; sparse Δ; env blobs in harness
-  Transport: in-process MCP first; LocalIpc (MEMNET_IPC_SOCKET) or serve/TCP
+  Transport: in-process MCP first; serve/TCP
 
 Quick start (CLI sessions still need serve today):
   memnet serve                    # TCP :18765
-  # or: export MEMNET_IPC_SOCKET=/tmp/memnet.sock && memnet serve --ipc
   memnet session open --map-file schema.example.txt
   memnet mutate --file workflow.example.txt   # GQL Commit; leftover add is leftover
   memnet query pin-map --kind TSK          # cue; leftover --anchor = leftover nickname

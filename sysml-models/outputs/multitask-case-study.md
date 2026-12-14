@@ -32,7 +32,7 @@ MemNet SysML models the **target** software system: in-memory NODE|EDGE working-
 |---------|-------------|----------------|
 | Session SSOT | MN-REQ-01 + MN-REQ-12.1; `SessionLifecycle` / `SessionId` | As-is: named sessions exist; Multitask **requires** one shared id |
 | Live pin map | MN-REQ-04; `PinMapComposer`; `GoldfishLoop` / `WorkerScopedTurn` | As-is shipped |
-| Transport | MN-REQ-06 (in-process primary); MN-REQ-12.2 elevates TCP/HTTP/IPC for Multitask | As-is TCP wired; LocalIpc stub |
+| Transport | MN-REQ-06 (in-process primary); MN-REQ-12.2 elevates TCP/HTTP for Multitask | As-is TCP wired; LocalIpc removed 2026-12-14 |
 | Parent / worker roles | `MultitaskCoordinator`, `MultitaskWorker` (`doctrineAsIs = true`) | As-is **doctrine**; not engine-enforced |
 | Task (TSK_*) lifecycle | `MissionTaskPin` + `ParentTaskLifecycle` + MN-REQ-12.3 | Doctrine + graph rows; CapsPolicy ACL applies when session ACL enabled |
 | Worker write scope | `WorkerWriteScope` + MN-REQ-12.4 / 12.5 | **Hard reject** via shipped CapsPolicy ACL when enabled; reserve/overlap still doctrine |
@@ -171,5 +171,5 @@ Model locus: `models/verify.sysml` (`MemNetVerification`). Method: inspection / 
 ## 8. Recommended model follow-ups
 
 1. Explicit item fields on `MissionTaskPin` / `WorkerWriteScope` (e.g. `status`, `anchorIds`) if the project wants typed attributes beyond doc.  
-2. When LocalIpc ships, allocate `LocalIpcFlow` and satisfy 12.2 from `LocalIpcGateway`.  
+2. LocalIpc removed 2026-12-14 (owner decision); 12.2 is satisfied by TCP serve / streamable-HTTP.  
 3. The CapsPolicy ACL cut and NeighbourhoodReserve (RSV, MN-REQ-12.13) are shipped and modelled as-is. Keep only the full `private`/`shared`/`open` + `session_token` modes in a future to-be package.

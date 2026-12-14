@@ -52,12 +52,13 @@ HTTP is **not** the default. Doctrine remains **in-process first**; HTTP is for 
 | `MEMNET_MCP_HTTP_PORT` | `18766` | Distinct from TCP `memnet serve` `:18765` |
 | `MEMNET_MCP_HTTP_PATH` | `/mcp` | Cursor URL path |
 | `MEMNET_MCP_ALLOW_REMOTE` | unset | Required for non-loopback bind (mirrors `MEMNET_SERVE_ALLOW_REMOTE`) |
-| `MEMNET_MCP_HTTP_TOKEN` | empty | When set, require `Authorization: Bearer <token>`; reject otherwise |
+| `MEMNET_GATEWAY_CONFIG` | unset | Gateway config file. When set, the listener requires `Authorization: Bearer <token>` of its `products.plain-mcp` entry (SHA-256 digest, like every product); other products' tokens get 401. No `plain-mcp` entry and no legacy token: refuses to start |
+| `MEMNET_MCP_HTTP_TOKEN` | empty | **Deprecated, removed next release.** Still accepted as a bearer with a stderr warning; use `products.plain-mcp` instead |
 | `MEMNET_MCP_HTTP_TRUSTED_HOSTS` | unset | Comma-separated Host allowlist for FastMCP DNS-rebinding checks (e.g. `10.0.0.10`). Always includes loopback. Sole `*` / `off` disables Host checks. Binding `0.0.0.0` without this env disables Host checks (with warning). |
 
 CLI overrides: `--host`, `--port`, `--path`.
 
-**Unsafe:** empty `MEMNET_MCP_HTTP_TOKEN` plus LAN bind (`MEMNET_MCP_ALLOW_REMOTE=1`). Prefer a long shared secret before advertising the URL.
+**Unsafe:** no bearer gate (no `MEMNET_GATEWAY_CONFIG`, no legacy token) plus LAN bind (`MEMNET_MCP_ALLOW_REMOTE=1`). Add a `products.plain-mcp` entry before advertising the URL.
 
 **Host header:** FastMCP rejects unknown `Host` values (`Invalid Host header` / 421) when DNS-rebinding protection is on. A specific LAN bind (e.g. `MEMNET_MCP_HTTP_HOST=10.0.0.10`) is added to the allowlist automatically; for `0.0.0.0` set `MEMNET_MCP_HTTP_TRUSTED_HOSTS=10.0.0.10`.
 
@@ -110,7 +111,7 @@ export MEMNET_MCP_HTTP_PORT=18766
 export MEMNET_MCP_HTTP_PATH=/mcp
 export MEMNET_MCP_ALLOW_REMOTE=1
 export MEMNET_MCP_HTTP_TRUSTED_HOSTS=10.0.0.10
-export MEMNET_MCP_HTTP_TOKEN='generate-a-long-shared-secret'
+export MEMNET_GATEWAY_CONFIG=/etc/memnet/gateway.json   # has products.plain-mcp
 memnet-mcp --transport streamable-http
 ```
 
@@ -136,4 +137,4 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Put `MEMNET_MCP_HTTP_TOKEN=…` in `.env.memnet-mcp` (gitignored). Restart: `sudo systemctl restart memnet-mcp-http`.
+Put `MEMNET_GATEWAY_CONFIG=…` in `.env.memnet-mcp` (gitignored); the caller sends the plain-mcp product's plaintext bearer. Restart: `sudo systemctl restart memnet-mcp-http`.

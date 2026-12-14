@@ -61,7 +61,7 @@ Each line is one JSON object.
 - Sink errors are swallowed. One warning is logged.
 - Bare connects, such as probes, are not logged.
 - No payload text, tokens or ids are written.
-- The log applies to TCP `serve` and to `serve --ipc`, which use the same handler.
+- The log applies to TCP `serve`.
 - `memnet-mcp` over HTTP reaches the engine through this `serve` when it uses TCP, so those requests are logged. In-process MCP mode does not go through `serve` and is not logged.
 
 ## Sample line

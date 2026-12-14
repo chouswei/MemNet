@@ -75,7 +75,7 @@ Read output of `pin_map` (shaped GQL), trimmed:
 | Mode | When | Setup |
 |------|------|-------|
 | MCP in-process | One local agent (default) | Register `memnet-mcp` in your MCP host config (Cursor: `.cursor/mcp.json`). Install: `pip install 'memnet-llm[mcp]'`. No `memnet serve` |
-| CLI + serve | Scripts, shared process | Terminal 1: `memnet serve` (or `--ipc`). Terminal 2: every verb gets `--session mn_<masked>`. Serve ignores `MEMNET_SESSION` and your shell env |
+| CLI + serve | Scripts, shared process | Terminal 1: `memnet serve`. Terminal 2: every verb gets `--session mn_<masked>`. Serve ignores `MEMNET_SESSION` and your shell env |
 | MCP streamable-http | Remote shared graph | `memnet-mcp --transport streamable-http` on `:18766/mcp` |
 
 `serve_status` probes TCP serve. Skip it under in-process MCP.
@@ -231,7 +231,7 @@ Selective external artefact → pins with deterministic locator ids (MN-REQ-11.1
 | Key set on the process that runs the import (serve, or in-process MCP / CLI) | Soft review (`allow` / `trim` / `reject`); hard gates still run after |
 | `--no-guard` (MCP `enable_guard=false`) | Skip the soft guard for that call |
 
-Never paste the key into chat, docs or logs. It is not `MEMNET_MCP_HTTP_TOKEN`, CapsPolicy `session_token` or RSV `llm_id`. On a transport or parse failure the guard is skipped and a `@WRN` is printed.
+Never paste the key into chat, docs or logs. It is not the MCP HTTP bearer, CapsPolicy `session_token` or RSV `llm_id`. On a transport or parse failure the guard is skipped and a `@WRN` is printed.
 
 ### Multi-agent / Multitask
 
@@ -277,14 +277,11 @@ memnet release --session "$SID" --llm-id coder_a --rid <rid>
 
 Error `lease_lost`: re-reserve. Design: [`extras/memnet-neighbourhood-reserve.md`](extras/memnet-neighbourhood-reserve.md).
 
-### Local IPC (MN-REQ-06.2)
+### Two processes on one host (MN-REQ-06.3)
 
-Use a Unix socket when two processes on one host share one registry:
+Run one `memnet serve` (TCP), then from another terminal:
 
 ```bash
-export MEMNET_IPC_SOCKET=/tmp/memnet.sock   # same path for server and clients
-memnet serve --ipc                          # or: memnet serve --ipc-path "$MEMNET_IPC_SOCKET"
-# other terminal (MEMNET_IPC_SOCKET set):
 memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt   # drop built-in kinds
 memnet session open --map-file map.txt      # stderr: MEMNET_SESSION=mn_<masked>
 memnet query pin-map --session "$SID" --kind TSK
@@ -362,7 +359,7 @@ Multitask rules: [`multi-agent-sessions.md`](operations/multi-agent-sessions.md)
 
 ## Appendix A — CLI quick reference
 
-- `memnet serve` — TCP daemon (`127.0.0.1:18765`). Every other command except `version`, `guide` and `examples` needs it (or `--ipc`), unless `MEMNET_TEST_INLINE=1`.
+- `memnet serve` — TCP daemon (`127.0.0.1:18765`). Every other command except `version`, `guide` and `examples` needs it unless `MEMNET_TEST_INLINE=1`.
 - `memnet query find --session <id> --kind TSK --limit 8` — seed nodes.
 - `memnet query pin-map --session <id> --kind TSK` — live pin map from a cue.
 - `memnet mutate --session <id> --stdin` — GQL write.

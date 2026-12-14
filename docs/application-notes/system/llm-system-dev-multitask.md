@@ -48,7 +48,6 @@ Parent and every worker MUST bind to the **same** GraphStore (MN-REQ-12.2). Defa
 | Transport | How |
 |-----------|-----|
 | TCP serve | `MEMNET_MCP_TRANSPORT=tcp`, `:18765` |
-| IPC (same host; preferred over TCP when listening) | `memnet serve --ipc` with `MEMNET_IPC_SOCKET` |
 | streamable-http | `:18766/mcp`. Every agent uses the same URL. Do not mix HTTP and TCP stores |
 
 Run `serve_status` before delegating if the transport is uncertain.
@@ -170,7 +169,7 @@ Edges: `owns`, `about`, `constrained_by`, `led_to_success` (parent settle), plus
 
 ## 10. Open decisions (record each in a `DEC_*`)
 
-- Local IPC (`memnet serve --ipc`, shipped) or TCP: choose per host.
+- TCP serve (`memnet serve`); the local IPC door was removed 2026-12-14.
 - Add product-specific `SYS_REQ_MT_*` leaves, or doc-only adoption.
 - Single worker, or SysML-then-code split, per mission class.
 - Full ACL modes / `session_token` are not shipped; `WorkerWriteScope` **hard-rejects** when session ACL is enabled.

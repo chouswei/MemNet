@@ -183,7 +183,7 @@ package MemNetBehaviour {
   }
   attribute def EvCallerGone {
     doc /*
-      Serve or IPC peer closed, or client wait exceeded, while Catalog
+      Serve peer closed, or client wait exceeded, while Catalog
       Snap is still minting. Stop; roll back sessions this call created
       (MN-REQ-11.17.4). Named refuse: caller_gone on serve, serve_timeout
       on the client envelope.
@@ -348,7 +348,7 @@ package MemNetBehaviour {
   state def SessionLifecycleStates {
     doc /*
       Logical lifecycle of one named session in SessionLifecycle /
-      InProcessEngine (primary) or via LocalIpcGateway / TcpServeBridge.
+      InProcessEngine (primary) or via TcpServeBridge.
       Hosted by SessionLifecycle part. Aligns MN-REQ-01.
     */
     entry;

@@ -23,7 +23,7 @@ APPLICATION LOOK   CousinPointingContrast (eight cousins; SysMLEdge
                    downstream bound desk is working model SSOT),
                    HostSearchBridge, …
 ARCHIVE LOOK       MemNetArchive (models/archive.sysml) — leftover_* /
-                   TierACodec / LegacyPipe* / retired Neo4j cabinet (#187);
+                   TierACodec / retired Neo4j cabinet (#187); LegacyPipe* live, deprecated, kept;
                    ProjectMemNet MUST NOT import
 OPS LOOK           MemNetUsageDashboard — human look only; not agent wire
 SERVE ADMIN LOOK   AdminUsageReport on TcpServeBridge — admin JSON; opaque alias; not agent MCP (MN-REQ-06.11)

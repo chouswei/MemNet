@@ -46,7 +46,7 @@ MemNetOpsFleet                               // OUTSIDE MemNetSystem
 
 - Droplet MemNet MCP — the fleet’s one MemNet tip/ops engine face (`fleetMcpHost=droplet`, `mcpCount=1`, `tipIsFace=false`)
 - Droplet `sysmledge` — product invent face (cousin; `mustNotInventUploadBind`; not a MemNet nest)
-- Device MemNet service — engine + TCP/IPC/CLI; optional tip `memnet-mcp` for ops; `mcpNested=false` / `productMcpNested=false`; `tipMcpLegal=true`
+- Device MemNet service — engine + TCP/CLI; optional tip `memnet-mcp` for ops; `mcpNested=false` / `productMcpNested=false`; `tipMcpLegal=true`
 - Human / Memnetor+Devicor — manage serve on each host via CLI, not a second **product** MCP
 
 **Steps (model mandates):**

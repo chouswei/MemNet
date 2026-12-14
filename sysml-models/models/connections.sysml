@@ -532,13 +532,6 @@ package MemNetConnections {
     */
   }
 
-  item def LocalIpcCommand {
-    doc /*
-      Local IPC request (named pipe on Windows / AF_UNIX on POSIX) carrying
-      the same argv+stdin payload shape as ServeCommand, without TCP.
-    */
-  }
-
   item def InProcessCall {
     doc /*
       Direct in-process API call into GraphStore / SessionLifecycle (no
@@ -841,14 +834,6 @@ package MemNetConnections {
     in item command : ServeCommand;
   }
 
-  port def LocalIpcOutPort {
-    doc /* Client sends argv+stdin over local IPC. */
-    out item command : LocalIpcCommand;
-  }
-  port def LocalIpcInPort {
-    doc /* LocalIpcGateway accepts IPC command. */
-    in item command : LocalIpcCommand;
-  }
 
   port def InProcessOutPort {
     doc /* Facade invokes in-process engine API. */
@@ -1207,12 +1192,6 @@ package MemNetConnections {
     doc /* Length-prefixed TCP command (migration path to TcpServeBridge). */
     end port source : ServeCommandOutPort;
     end port sink : ServeCommandInPort;
-  }
-
-  connection def LocalIpcFlow {
-    doc /* Named pipe / AF_UNIX command to LocalIpcGateway. */
-    end port source : LocalIpcOutPort;
-    end port sink : LocalIpcInPort;
   }
 
   connection def InProcessFlow {

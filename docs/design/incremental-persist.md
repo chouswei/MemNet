@@ -42,7 +42,7 @@ Engine-owned state, not a user file. Dirs are mode 0700 and files 0600. Every wr
 
 ## Worker
 
-One daemon thread, `memnet-persist`, started after start-up restore, in serve and in the local IPC gateway, only when `full`. A one-shot CLI process never starts it.
+One daemon thread, `memnet-persist`, started after start-up restore, in serve, only when `full`. A one-shot CLI process never starts it.
 
 - **Tick** every `INTERVAL_MS`; it also wakes on stop.
 - **Dirty rule**: `store.change_count` or the header fingerprint (ACL line, LIM line, IDHW line, relations, tag_map lines, `has_writes`) differs from the last persisted values. A meta-only change counts only once `META_S` has passed since the last persist. A session that was never persisted is dirty.
@@ -70,7 +70,7 @@ A SIGTERM/SIGINT handler in the serve main process. A helper thread puts the dra
 
 ## As built (PR 3)
 
-Code: `memnet/persist.py`. Hooks: `serve.run_serve` and `local_ipc_gateway.run_ipc_serve` call `persist.start_from_env()` right after `startup_restore_or_exit()` and `persist.install_stop_handler(server, worker)` before `serve_forever()`; `session expire-status` prints `persist.status_lines()`; MCP `serve_status` copies those lines into a `persist` key. With `off`, `start_from_env()` returns `None` after reading the env, and nothing else runs.
+Code: `memnet/persist.py`. Hooks: `serve.run_serve` calls `persist.start_from_env()` right after `startup_restore_or_exit()` and `persist.install_stop_handler(server, worker)` before `serve_forever()`; `session expire-status` prints `persist.status_lines()`; MCP `serve_status` copies those lines into a `persist` key. With `off`, `start_from_env()` returns `None` after reading the env, and nothing else runs.
 
 - **IO seam**: every file step goes through `PersistIO` (`base_write`, `base_fsync`, `base_rename`, `base_dirsync`, `manifest_*`, `state_*`, `cleanup`, `remove`, `set_aside`). Tests raise `OSError` or call `os._exit` at a named step.
 - **Generations**: `G` is per session and never reused while a file of that number exists; the worker starts at one past the highest number it sees on disk. The MANIFEST is the commit point: `inspect_dir` trusts a dir only when the MANIFEST parses, names `base.<G>.snap` for its own `gen` and sid, and the file's sha256 matches. An untrusted dir is never read; the next save writes a fresh generation and its cleanup removes the rest.

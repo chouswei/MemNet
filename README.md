@@ -39,19 +39,15 @@ Version 1.0 is not claimed yet. The meaning of each part of the `a.b.c` version 
 
 This walk-through starts a local server, opens a session, writes three rows, and reads them back. Every `memnet` command except `serve`, `version`, `guide` and `examples` talks to a running server.
 
-1. In terminal 1, start the server on a Unix socket:
+1. In terminal 1, start the server. It listens on TCP `127.0.0.1:18765`:
 
    ```bash
-   export MEMNET_IPC_SOCKET=/tmp/memnet.sock
-   memnet serve --ipc
+   memnet serve
    ```
 
-   On a host without Unix sockets, run `memnet serve` instead. It listens on TCP `127.0.0.1:18765`.
-
-2. In terminal 2, set the same socket path and write a session map. The map declares the node kinds and their fields:
+2. In terminal 2, write a session map. The map declares the node kinds and their fields:
 
    ```bash
-   export MEMNET_IPC_SOCKET=/tmp/memnet.sock
    cat > map.txt <<'EOF'
    SCHEMA TSK ; fields=id goal status
    SCHEMA NPC ; fields=id name status
@@ -160,7 +156,6 @@ MemNet reads its settings from environment variables. Set server variables on th
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `MEMNET_IPC_SOCKET` | unset | Unix socket path for `memnet serve --ipc` and for CLI clients |
 | `MEMNET_SERVE_HOST`, `MEMNET_SERVE_PORT` | `127.0.0.1`, `18765` | TCP bind address of `memnet serve` |
 | `MEMNET_SERVE_ALLOW_REMOTE` | unset | Set to `1` to allow a non-loopback bind |
 | `MEMNET_SESSION_TTL_MINUTES` | `60` | Session TTL when `--ttl` is not given |

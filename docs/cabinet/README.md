@@ -3,7 +3,7 @@
 MemNet no longer ships a durable cabinet. Removed:
 
 - the `memnet.durable` package (Fake and AgensGraph adapters, `DurableSyncOwner`, factory);
-- the startup bind in serve, the local IPC gateway and the MCP main;
+- the startup bind in serve and the MCP main;
 - the `memnet-llm[agensgraph]` extra and the `agensgraph_live` pytest marker;
 - the old cabinet docs (AgensGraph buffer, Neo4j buffer, storage-role picture).
 

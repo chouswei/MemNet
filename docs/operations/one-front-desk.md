@@ -54,7 +54,7 @@ Per call the gateway probes TCP and checks `memnet version` (cached `version_cac
 
 ## 8. Credentials
 
-Product bearers are stored as SHA-256 digests in the gateway config. Callers hold the plaintext in their own env (for example `MEMNET_GATEWAY_TOKEN`). Rotate by adding a new credential, revoking the old one, and restarting. `MEMNET_MCP_HTTP_TOKEN` is the streamable-http shared secret and is unrelated to the gateway. No unauthenticated MemNet MCP may be public. `mn_tip_` keys belong to the separate [access portal](tip-memnet-access-portal.md).
+Product bearers are stored as SHA-256 digests in the gateway config. Callers hold the plaintext in their own env (for example `MEMNET_GATEWAY_TOKEN`). Rotate by adding a new credential, revoking the old one, and restarting. The streamable-http memnet-mcp listener checks its bearer against the `products.plain-mcp` entry of the same `MEMNET_GATEWAY_CONFIG` file (same SHA-256 digest check as every other product); a token of another product is refused with 401. The listener reads the config at start, so restart it after changing credentials. If the file has no `plain-mcp` product and no legacy token is set, the listener refuses to start. `MEMNET_MCP_HTTP_TOKEN` is deprecated: it is still accepted for this release with a stderr warning, and is removed in the next release. `MEMNET_MCP_ALLOW_REMOTE` is unchanged. No unauthenticated MemNet MCP may be public. `mn_tip_` keys belong to the separate [access portal](tip-memnet-access-portal.md).
 
 ## 9. Risks
 

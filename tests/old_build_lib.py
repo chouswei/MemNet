@@ -135,7 +135,6 @@ class Serve:
             "MEMNET_TEST_INLINE",
             "MEMNET_SERVE_INTERNAL",
             "MEMNET_SESSION",
-            "MEMNET_IPC_SOCKET",
         ):
             env.pop(key, None)
         self.env = env

@@ -28,7 +28,7 @@ Design authority: rebuilt requirements + ADR-001 (GQL agent wire) + `docs/gramma
 | `models/behaviour.sysml` | `MemNetBehaviour` | HandoffById, SessionImportReceive, Multitask async, landed-client hydrate/flush |
 | `models/verify.sysml` | `MemNetVerification` | MN-VER-12-G00 + S01…S14; MN-VER-04-S01…S05; MN-VER-09-S01, S02; MN-VER-13-S01; MN-VER-05-S03…S09 (MN-REQ-05.5 session cap LRU evict, shipped unreleased; runtime checks in `tests/test_session_evict.py`); MN-VER-06-S01…S10 (S06 storage roles; S07 ClusterRoute LAN MCP front; S08 two named moves; S09 admin usage; S10 product gateway), S26 one front desk; MN-VER-01-S03 |
 | `models/root.sysml` | `ProjectMemNet` | Root imports (load last). MUST NOT import `MemNetArchive` |
-| `models/archive.sysml` | `MemNetArchive` | ARCHIVE shelf (leftover_* / TierACodec / LegacyPipe* / retired Neo4j). **Off** `config.yaml` load |
+| `models/archive.sysml` | `MemNetArchive` | ARCHIVE shelf (leftover_* / TierACodec / retired Neo4j; LegacyPipe* is live, deprecated, kept by owner 2026-12-14). **Off** `config.yaml` load |
 
 **One-page nest:** [outputs/product-nest-one-page.md](outputs/product-nest-one-page.md).
 
@@ -73,7 +73,7 @@ IMPLEMENTATION     MemNetImplementation — SoftwareAllocate SSOT → live modul
 - **WorkerWriteScope:** CapsPolicy / MutateGate hard-rejects out-of-scope mutate when session ACL is enabled; overlap: serialise or **RSV** lease
 - **CapsPolicy ACL (as-is):** who / pin_map-vs-mutate / WorkerWriteScope hard reject / optional bind are shipped (`engineAclShipped=true`); MutateGate, PinMapShapedRead, and SessionHandoffEmit consult; ACL is off by default
 - **Out of scope:** novel-writer; EvidenceCentre / MissionDock / CompanyMemory / **HostSearchBridge** / **CousinPointingContrast** / **MemNetUsageDashboard** / **MemNetOpsFleet** / **TipMemNetAccessPortal** / **MemNetLanMcpFront** / **MemNetTwoMoves** MUST NOT nest under MemNetSystem (optional host locators 0.17 / cousin pointing contrast / human usage look / device fleet with one droplet MemNet MCP tip/ops; product face is sysmledge / tip access portal is ops key gating, not that product / LAN MCP front is invent-only #191 / SliceHandCarry is invent-only #47 cousin)
-- **ARCHIVE (off ProjectMemNet load):** leftover_* / TierACodec / LegacyPipe* / retired Neo4j cabinet in `models/archive.sysml` (`MemNetArchive`). Root MUST NOT import it. Engine leftover codecs may remain on disk for tests; `legacy_pipe_import.py` is still live code (imported by `mutate_gate.py` and `seed.py`), archived in the model only; the Neo4j adapter module is removed. Product teach is GQL only.
+- **ARCHIVE (off ProjectMemNet load):** leftover_* / TierACodec / retired Neo4j cabinet (LegacyPipe* is live, deprecated, kept by owner 2026-12-14) in `models/archive.sysml` (`MemNetArchive`). Root MUST NOT import it. Engine leftover codecs may remain on disk for tests; `legacy_pipe_import.py` is still live code (imported by `mutate_gate.py` and `seed.py`), archived in the model only; the Neo4j adapter module is removed. Product teach is GQL only.
 
 ### CapsPolicy ACL (as-is 0.8)
 
