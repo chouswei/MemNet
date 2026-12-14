@@ -15,7 +15,6 @@
 | dropletMcpToTip | `opsFleet.droplet.memnet.mcp` | `wheel.mcp` | `parts/memnet-mcp/software/memnet_mcp/server.py` | `memnet_mcp.server` | true |
 | deviceServiceToCore | `opsFleet.devices.service` | `wheel.core` | `parts/common/memnet/memnet` | `memnet` | true |
 | inProcessToMod | `…transport.inProcess` | `inProcessMod` | `parts/common/memnet/memnet/in_process_engine.py` | `memnet.in_process_engine` | true |
-| ipcToMod | `…transport.ipc` | `ipcMod` | `parts/common/memnet/memnet/local_ipc_gateway.py` | `memnet.local_ipc_gateway` | true |
 | tcpToMod | `…transport.tcp` | `tcpMod` | `parts/common/memnet/memnet/serve.py` | `memnet.serve` | true |
 | tcpDaemonToMod | `…transport.tcp` | `serveDaemonMod` | `parts/common/memnet/memnet/serve.py` | `memnet.serve` | true |
 | adminUsageToMod | `…transport.tcp.adminUsage` | `adminUsageMod` | `parts/common/memnet/memnet/admin_usage.py` | `memnet.admin_usage` | true |

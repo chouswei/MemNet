@@ -2232,6 +2232,13 @@ package MemNetVerification {
       plain MCP through the desk (gatewayClientTransportImplemented
       and plainMcpRoutedThroughDesk stay false until code PR 3, which
       adds its own runtime test and flips them with this proof).
+      (5) plain-mcp HTTP auth is a gateway product:
+      tests/test_mcp_http.py::test_http_auth_no_bearer_401,
+      ::test_http_auth_wrong_token_401,
+      ::test_http_auth_plain_mcp_token_accepted,
+      ::test_http_auth_other_product_token_refused,
+      ::test_http_auth_legacy_env_token_warns,
+      ::test_http_auth_gateway_config_without_plain_mcp_refuses_start.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 
@@ -2250,6 +2257,15 @@ package MemNetVerification {
           and desk.inventOnly == false
           and desk.plainMcpRoutedThroughDesk == true
           and desk.gatewayClientTransportImplemented == true
+      }
+    }
+
+    objective plainMcpHttpAuthIsProduct {
+      doc /* MCP HTTP listener bearer = products.plain-mcp; env token deprecated. */
+      verify requirement oneFrontDeskReq2 : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+      require constraint {
+        desk.plainMcpHttpAuthIsProduct == true
+          and desk.legacyHttpTokenDeprecated == true
       }
     }
   }

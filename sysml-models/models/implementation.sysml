@@ -125,10 +125,6 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/in_process_engine.py";
     attribute pyName : String = "memnet.in_process_engine";
   }
-  part def LocalIpcGatewayMod {
-    attribute path : String = "parts/common/memnet/memnet/local_ipc_gateway.py";
-    attribute pyName : String = "memnet.local_ipc_gateway";
-  }
   part def TcpServeBridgeMod {
     attribute path : String = "parts/common/memnet/memnet/serve.py";
     attribute pyName : String = "memnet.serve";
@@ -229,8 +225,8 @@ package MemNetImplementation {
       copy-on-write capture under the session lock only, off-lock emit,
       verify and atomic writes to <live>/<sid>/ through the PersistIO
       seam, STATE.json, live dir removal, failure backoff, the SIGTERM /
-      SIGINT drain and the @STAT: persist lines. Started by serve.py and
-      local_ipc_gateway.py after start-up restore; off starts nothing.
+      SIGINT drain and the @STAT: persist lines. Started by serve.py
+      after start-up restore; off starts nothing.
       Live candidate in start-up restore: SafeUpgradeMod (upgrade.py,
       PR 4, MN-REQ-06.17 (13)) reads the live dir before the worker
       starts; the worker adopts sessions restored from their own base
@@ -415,7 +411,6 @@ package MemNetImplementation {
 
   part wheel : MemNetLlmWheel;
   part inProcessMod : InProcessEngineMod;
-  part ipcMod : LocalIpcGatewayMod;
   part tcpMod : TcpServeBridgeMod;
   part serveDaemonMod : ServeDaemonMod;
   part adminUsageMod : AdminUsageReportMod;
@@ -489,10 +484,6 @@ package MemNetImplementation {
     end logical ::> memNetSystem.core.transport.inProcess;
     end code ::> inProcessMod;
   }
-  allocation ipcToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.core.transport.ipc;
-    end code ::> ipcMod;
-  }
   allocation tcpToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.tcp;
     end code ::> tcpMod;
@@ -526,7 +517,7 @@ package MemNetImplementation {
     end code ::> serveCheckpointMod;
   }
   allocation persistWorkerToMod : SoftwareAllocate {
-    doc /* Live persist worker on memnet-serve and the IPC gateway (MN-REQ-06.20). Off by default. */
+    doc /* Live persist worker on memnet-serve (MN-REQ-06.20). Off by default. */
     end logical ::> memNetSystem.core.transport.tcp.persistWorker;
     end code ::> persistMod;
   }
