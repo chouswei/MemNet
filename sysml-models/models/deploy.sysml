@@ -1693,6 +1693,8 @@ package MemNet {
     attribute serveStatusNeedsAdminToken : Boolean = false;
     attribute peekArgv : String = "session verb-usage";
     attribute requestLogNodesTouched : Boolean = true;
+    attribute requestLogClientAddr : Boolean = true;
+    attribute requestLogClientNonTcpMarkers : String = "unix|pipe";
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_21_PerVerbUsageCounters;
   }

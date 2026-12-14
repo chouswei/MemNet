@@ -32,6 +32,7 @@ FIELDS = {
     "seq",
     "recv_ms",
     "send_ms",
+    "client",
 }
 
 
@@ -263,7 +264,7 @@ def test_recv_ms_covers_a_slow_upload_and_server_ms_does_not(served):
     assert rec["server_ms"] < 200 and rec["queue_wait_ms"] < 200
     assert rec["finished_ms"] - rec["received_ms"] < 300  # received_ms still post-body
     assert isinstance(rec["send_ms"], float) and rec["send_ms"] >= 0
-    assert list(rec)[-2:] == ["recv_ms", "send_ms"]  # appended after the old keys
+    assert list(rec)[-3:] == ["recv_ms", "send_ms", "client"]  # appended after the old keys
 
 
 def test_keep_alive_frame_measured_from_its_own_header(served):
@@ -335,3 +336,17 @@ def test_wire_keys_on_protocol_errors(served, monkeypatch):
     assert bad["bytes_in"] == 5 and isinstance(bad["recv_ms"], float)
     assert big["recv_ms"] is None  # body never read
     assert bad["send_ms"] >= 0 and big["send_ms"] >= 0
+
+
+def test_tcp_row_carries_peer_address(served):
+    port, log = served
+    send_command(["--version"], port=port)
+    time.sleep(0.2)
+    host, _, peer_port = _lines(log)[-1]["client"].rpartition(":")
+    assert host == "127.0.0.1"
+    assert 0 < int(peer_port) < 65536
+
+
+def test_non_tcp_peer_gets_fixed_marker():
+    assert request_log.client_label(socket.socket(socket.AF_UNIX), "") == "unix"
+    assert request_log.client_label(object(), None) == "pipe"

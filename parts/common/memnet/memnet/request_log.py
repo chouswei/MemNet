@@ -34,6 +34,19 @@ def next_conn_id() -> int:
         return next(_conn_counter)
 
 
+def client_label(sock: Any, address: Any) -> str:
+    """Peer ``host:port`` for TCP, else ``unix`` (AF_UNIX) or ``pipe`` (no socket peer)."""
+    import socket
+
+    family = getattr(sock, "family", None)
+    is_tcp = family in (socket.AF_INET, socket.AF_INET6)
+    if is_tcp and isinstance(address, tuple) and len(address) >= 2:
+        return f"{address[0]}:{address[1]}"
+    if family == getattr(socket, "AF_UNIX", None):
+        return "unix"
+    return "pipe"
+
+
 def session_label(session_id: str | None) -> str | None:
     """Short one-way label (``s_`` + 8 hex); the engine has no session names, only ids."""
     if not session_id:
@@ -65,6 +78,7 @@ class RequestTrace:
     nodes_touched: int | None = None
     outcome: str = "ok"
     skip: bool = False
+    client: str | None = None
 
 
 _current: contextvars.ContextVar[RequestTrace | None] = contextvars.ContextVar(
@@ -224,6 +238,7 @@ def to_line(trace: RequestTrace) -> str:
             None if trace.t_frame is None else round((trace.t_recv - trace.t_frame) * 1000, 1)
         ),
         "send_ms": None if trace.send_s is None else round(trace.send_s * 1000, 1),
+        "client": trace.client,
     }
     return json.dumps(rec, separators=(",", ":"))
 
