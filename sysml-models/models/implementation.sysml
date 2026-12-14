@@ -664,7 +664,9 @@ package MemNetImplementation {
   // tests/test_id_index.py, tests/test_id_index_perf.py);
   // 14.3 is implemented (TypedWalk; tests/test_typed_walk.py, tests/test_typed_walk_where.py,
   // tests/test_walk_index.py, tests/test_typed_walk_perf.py);
-  // 14.5-14.8 are PROPOSAL target only: no SoftwareAllocate, no CodeModule path.
+  // 14.5 is amended to an opt-in per-session raise (code in this PR: config.py effective_max_rows,
+  // mem_store.py, session.py set_session_limits, snapshot.py, persist.py _full_limit);
+  // 14.6-14.8 are PROPOSAL target only: no SoftwareAllocate, no CodeModule path.
   // 14.2 is PARKED.
   part def AtelierBoardAskPlan {
     doc /*
@@ -691,7 +693,7 @@ package MemNetImplementation {
            load_snapshot_rows :489-658; #@IDHW: line
            snapshot.py:393-438 and load :795, :842; find by id
            pin_map_composer.py:494-512.
-      14.5 record cap: config.py:125, mem_store.py:267-272.
+      14.5 record cap: config.py effective_max_rows / MEMNET_MAX_ROWS_RAISED; opt-in in session.py set_session_limits.
       14.6 id design (mint, tombstone, dup refusal): same index as 14.4.
       14.7 MCP surface: engine-side handle-to-id map; replies carry handles only.
       14.8 developer surface: separate listener/transport, own credential;
@@ -713,7 +715,7 @@ package MemNetImplementation {
     */
     attribute implemented : Boolean = false;
     attribute parkedItems : String = "MN-REQ-14.2";
-    attribute dependsOn : String = "MN-REQ-14.5 after MN-REQ-14.4";
+    attribute dependsOn : String = "MN-REQ-14.5 after MN-REQ-14.4 (14.4 implemented)";
     // No satisfy: implemented=false must not look done to a tracker.
   }
 
