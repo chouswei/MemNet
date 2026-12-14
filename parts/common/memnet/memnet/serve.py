@@ -196,6 +196,7 @@ class _Handler(socketserver.BaseRequestHandler):
             self._keep_alive = False
             self._trace = request_log.begin(conn_id)
             self._trace.seq = seq
+            self._trace.client = request_log.client_label(self.request, self.client_address)
             try:
                 self._handle_one()
             finally:

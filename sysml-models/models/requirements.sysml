@@ -2137,6 +2137,10 @@ package MemNetRequirements {
           one integer add per touched row; no logging or JSON on the
           hot path. Off-by-default request log unchanged except
           nodes_touched may be an integer. No SemVer bump.
+          (9) The request log row gains an additive client field: the
+          caller's peer "host:port" for a TCP connection, else the
+          fixed marker "unix" (AF_UNIX) or "pipe" (no socket peer).
+          Never a token, session id or payload text.
           Verify: MN-VER-06-S23. Part: VerbUsageTally; module
           memnet.verb_usage (VerbUsageMod).
         */

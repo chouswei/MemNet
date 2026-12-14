@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import os
+import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
-sys.path.insert(0, str(SRC))
-
 os.environ.setdefault("MEMNET_TEST_INLINE", "1")
 
 from memnet.config import Caps, examples_dir  # noqa: E402
@@ -147,28 +146,60 @@ def bench_in_process() -> list[str]:
     return rows
 
 
+MEMNET = str(Path(sys.executable).parent / "memnet")
+_CLI_ENV = {k: v for k, v in os.environ.items() if k != "MEMNET_TEST_INLINE"}
+
+
+def start_serve() -> subprocess.Popen:
+    """CLI sessions live in the serve process; inline mode forgets them between subprocesses."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    _CLI_ENV["MEMNET_SERVE_PORT"] = str(port)
+    proc = subprocess.Popen(
+        [MEMNET, "serve", "--port", str(port)],
+        env=_CLI_ENV,
+        cwd=str(ROOT),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            return proc
+        except OSError:
+            time.sleep(0.1)
+    proc.kill()
+    raise RuntimeError("memnet serve did not start")
+
+
 def run_cli(args: list[str], *, input_text: str | None = None) -> tuple[float, int]:
-    env = os.environ.copy()
-    env["MEMNET_TEST_INLINE"] = "1"
     t0 = time.perf_counter()
     r = subprocess.run(
-        [sys.executable, "-m", "memnet", *args],
+        [MEMNET, *args],
         capture_output=True,
         text=True,
         input=input_text,
-        env=env,
+        env=_CLI_ENV,
         cwd=str(ROOT),
     )
     elapsed = (time.perf_counter() - t0) * 1000
+    assert r.returncode == 0, f"memnet {' '.join(args[:2])} exit={r.returncode}: {r.stderr.strip()[:200]}"
     return elapsed, r.returncode
 
 
 def bench_cli() -> list[str]:
     rows = []
-    reset_registry()
-    purge_expired()
     schema = str(examples_dir() / "schema.example.txt")
-    workflow = str(examples_dir() / "workflow.example.txt")
+    workflow = Path(tempfile.mkdtemp()) / "workflow.txt"
+    workflow.write_text(
+        "".join(
+            emit_record_line("NPC", [f"N{i:04d}", f"name{i}", "t", "0", "c", "0", "active", "persistent"])
+            + "\n"
+            for i in range(15)
+        ),
+        encoding="utf-8",
+    )
 
     times: list[float] = []
     for _ in range(10):
@@ -178,15 +209,15 @@ def bench_cli() -> list[str]:
     rows.append(stat("CLI session open (subprocess)", times))
 
     r = subprocess.run(
-        [sys.executable, "-m", "memnet", "session", "open", "--map-file", schema],
+        [MEMNET, "session", "open", "--map-file", schema],
         capture_output=True,
         text=True,
-        env={**os.environ, "MEMNET_TEST_INLINE": "1"},
+        env=_CLI_ENV,
         cwd=str(ROOT),
     )
-    sid = r.stdout.strip().split("\n")[0].split("|")[0].replace("@SESSION: ", "")
+    sid = next(x for x in r.stdout.splitlines() if x.startswith("@SESSION: "))[10:].split("|")[0]
 
-    elapsed, code = run_cli(["add", "--file", workflow, "--session", sid])
+    elapsed, code = run_cli(["add", "--file", str(workflow), "--session", sid])
     rows.append(f"{'CLI add --file workflow (15 lines)':40} {elapsed:8.2f} ms  exit={code}")
 
     rows.append(
@@ -211,7 +242,7 @@ def bench_cli() -> list[str]:
     loop_times = []
     for _ in range(10):
         t0 = time.perf_counter()
-        run_cli(["update", "@SYS: SYS01|1|Day|0|0|0|1:1", "--session", sid])
+        run_cli(["update", "@NPC: N0000|name0|t|1|c|0|active|persistent", "--session", sid])
         run_cli(["query", "pin-map", "--anchor", "PLR01", "--session", sid])
         loop_times.append((time.perf_counter() - t0) * 1000)
     rows.append(stat("CLI goldfish loop (1 update + pin-map)", loop_times))
@@ -225,9 +256,13 @@ def main() -> None:
     print("\n[in-process engine — pure RAM]")
     for line in bench_in_process():
         print(line)
-    print("\n[CLI subprocess — MEMNET_TEST_INLINE=1]")
-    for line in bench_cli():
-        print(line)
+    print("\n[CLI subprocess — memnet serve]")
+    serve = start_serve()
+    try:
+        for line in bench_cli():
+            print(line)
+    finally:
+        serve.terminate()
     print("\n" + "=" * 72)
     print("Notes:")
     print("- Graph engine is in-memory; session get is registry lookup + TTL check.")

@@ -7,6 +7,9 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Added:** the serve request log row carries `client`, the caller's peer `host:port` (TCP), or `unix` / `pipe` for a non-TCP peer (additive; MN-REQ-06.21 (9)).
+- **Fixed:** `scripts/benchmark_efficiency.py` runs from a plain `uv run` checkout (no `PYTHONPATH`), drives its CLI rows through a local `memnet serve`, and every row exits 0.
+
 ## [0.22.0] - 2026-12-14
 
 Upgrading from 0.21.5: no snapshot or persist format change. Two public surfaces are removed: MCP tool `query_warm` / CLI `query warm` (use `pin_map` / `query pin-map`) and `memnet serve --ipc` (use TCP serve or the gateway). `MEMNET_MCP_HTTP_TOKEN` is deprecated (still accepted this release). `MEMNET_MCP_TRANSPORT=gateway` is opt-in.
