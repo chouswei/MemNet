@@ -142,7 +142,7 @@ package MemNetBehaviour {
     doc /* MN-REQ-06.20 (PR 3): OSError or snapshot_unsaveable; previous files kept. */
   }
   attribute def EvPersistOversize {
-    doc /* MN-REQ-06.20 (PR 3): rows over MEMNET_PERSIST_FULL_MAX_ROWS. */
+    doc /* MN-REQ-06.20 (PR 3): rows over MEMNET_PERSIST_FULL_MAX_ROWS; a session opted in to the raised row cap (MN-REQ-14.5) is judged against its own cap in force. */
   }
   attribute def EvError {
     doc /* Hard @ERR; command aborts without necessarily closing session. */
@@ -1689,8 +1689,8 @@ package MemNetBehaviour {
       the same order as a scan (match_nickname, mem_store.py:835). Pass
       bar: tests/test_id_index_perf.py::test_snapshot_load_is_linear
       (8,000 rows at most 8 x the 2,000-row time). The record cap (5,000
-      default, MEMNET_MAX_ROWS, config.py:125) is raisable only after this
-      action holds (14.5, still PROPOSAL, depends on 14.4).
+      default, MEMNET_MAX_ROWS, config.py:125) is raisable per session, opt in,
+      up to MEMNET_MAX_ROWS_RAISED now that this action holds (14.5, amended).
     */
     in item snapshotText : String;
     out item session : String;

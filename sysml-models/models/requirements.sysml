@@ -57,12 +57,12 @@
     MN-REQ-11.17.4     Caller gone or wait exceeded: named refuse; rollback
     MN-REQ-11.17.5     Repeat Snap of the same model identity replaces, not doubles
     MN-REQ-14          Atelier-board engine asks (PROPOSAL, 2026-11-02; Atelier Keeper
-                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.13 implemented; 14.2 PARKED; 14.5-14.8 PROPOSAL
+                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.13 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
     MN-REQ-14.1        WHERE range comparisons < > <= >= on SET / DELETE WHERE, never on id; a quoted number or a quoted string against a stored number is refused where_type_mismatch (implemented; tests/test_range_where.py, test_range_type_refusal.py)
     MN-REQ-14.2        Paged reads past the 50-row cap (PARKED: Elon review; since-filter note)
     MN-REQ-14.3        Typed directed walks: query typed-walk, one edge type, out/in/both, 1..10 hops (implemented; tests/test_typed_walk.py, test_walk_index.py)
     MN-REQ-14.4        Nickname id index and linear session load (implemented; tests/test_id_index.py, test_id_index_perf.py)
-    MN-REQ-14.5        Session record cap raisable once 14.4 lands (depends on 14.4)
+    MN-REQ-14.5        Per-session opt-in raised record cap, MEMNET_MAX_ROWS_RAISED ceiling (amended from process-wide; 14.4 implemented)
     MN-REQ-14.6        Id design: UUIDv7 minted, never reused, tombstoned (PROPOSAL; traced to 14.4)
     MN-REQ-14.7        MCP surface: handles only, never real ids (PROPOSAL; traced to 14.6)
     MN-REQ-14.8        Developer surface: real ids, stable outside references (PROPOSAL; traced to 14.6)
@@ -1082,7 +1082,10 @@ package MemNetRequirements {
           in force SHALL be min(override, process cap) (MEMNET_MAX_ROWS,
           MEMNET_MAX_SESSION_BYTES): an override only tightens, or loosens
           back up to the process cap (default clears it). A request above the
-          process cap SHALL refuse bad_limit. A cap below current usage (non-LAW
+          process cap SHALL refuse bad_limit, except that a session opted in
+          to the raised row cap (MN-REQ-14.5; --raise-rows / raise_rows) is
+          checked against MEMNET_MAX_ROWS_RAISED instead, and the opt-in
+          while that ceiling is off refuses bad_limit. A cap below current usage (non-LAW
           rows, or escaped snapshot bytes) SHALL refuse limit_below_usage and
           SHALL NOT drop rows; a cap equal to usage is allowed. The row cap
           and the byte budget SHALL be enforced at the same points as the
@@ -1105,7 +1108,11 @@ package MemNetRequirements {
           set, so other snapshot files stay byte-identical and SNAPSHOT_FORMAT
           stays 2. A malformed line SHALL fail the load bad_snapshot; unknown
           keys are ignored; a value above the loading process cap is clamped
-          with @WRN limit_clamped. The line survives session save / load,
+          with @WRN limit_clamped. The opt-in is the key rows_raised (true,
+          written only when set); the row cap in force is applied before the
+          rows load, and a rows_raised on a process whose ceiling is off is
+          dropped with @WRN limit_clamped, so the load then refuses
+          rows|n/max rather than loosen the cap. The line survives session save / load,
           checkpoint restore, upgrade-prepare / restore, and expire and evict
           snapshots. Rollback: 0.20.8 skips the # line and loads with the
           process caps; no row is lost.
@@ -1976,7 +1983,9 @@ package MemNetRequirements {
           for a session that keeps changing (16). A durable mutate is
           the exception, see (17).
           (8) Oversize. A session with more than FULL_MAX_ROWS rows SHALL
-          NOT be persisted. It is counted as oversize, @WRN
+          NOT be persisted, except a session opted in to the raised row cap
+          (MN-REQ-14.5): its limit is max(FULL_MAX_ROWS, its row cap in
+          force), so it is always persisted. It is counted as oversize, @WRN
           persist_oversize is written once per session in the serve log,
           and the worker writes <live>/<sid>/MANIFEST.json with
           "skipped":"oversize" and no base, so restart restore falls back
@@ -3400,18 +3409,40 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_5_RaisableSessionRecordCap {
         doc /*
-          Status: PROPOSAL; DEPENDS ON MN-REQ-14.4. A session holds at most
-          5,000 records, nodes plus edges (config.py:125, mem_store.py:
-          267-272), about 25 symphonies of 195 records; load at 7.8k / 31k
-          records is refused rows|5001/5000. The cap SHALL be raisable by
-          the operator as a process-wide environment setting, not per
-          session (default 5,000, unchanged) only once 14.4 lands: raising
-          it before then runs into quadratic load. The raised cap SHALL
-          apply the same way to mutate, import and snapshot load (one
-          helper, as MN-REQ-05.3 / 05.4). Tombstones (14.6) do not count
-          against this cap. Raising it multiplies the memory bound of 14.9;
-          the per-session total-bytes cap (MN-REQ-14.10) bounds that.
-          Verify: MN-VER-14-S05. Behaviour: SessionLoadLinear.
+          Status: amended to an opt-in per-session raise (Atelier ask,
+          MemNet#337; owner ceiling 50,000, Atelier card t566s3077); code
+          follows this model commit. 14.4 (linear snapshot load) is
+          implemented (tests/test_id_index_perf.py::test_snapshot_load_is_linear),
+          so the blocker is gone. A session holds at most 5,000 records,
+          nodes plus edges (MEMNET_MAX_ROWS, config.py:125), unless it opts in.
+          (1) Ceiling. A second process setting MEMNET_MAX_ROWS_RAISED
+          (Caps.max_rows_raised) is off when unset (0), and unset behaviour
+          SHALL be exactly as before this requirement. The operator sets it,
+          for example 50,000. A value at or below MEMNET_MAX_ROWS counts as
+          off. (2) Opt-in. A session opts in through the live-limits path
+          (MN-REQ-05.6): CLI session set-limits --raise-rows (or
+          --no-raise-rows), MCP session_set_limits raise_rows true or false.
+          An opt-in while the ceiling is off SHALL refuse bad_limit and change
+          nothing. (3) Cap. The cap in force is min(override, ceiling) for an
+          opted-in session (the ceiling when no override is set) and
+          min(override, MEMNET_MAX_ROWS) for every other session. (4) One
+          helper, effective_max_rows, SHALL serve mutate, import, snapshot
+          load, the near-cap warnings and the usage report (as MN-REQ-05.3 /
+          05.4). A batch that would cross the cap is refused whole, with the
+          row count unchanged. Opting out, or lowering the cap, below usage
+          refuses limit_below_usage and never drops a row. (5) Durable. The
+          opt-in persists in the #@LIM: line (MN-REQ-05.6), so a restored
+          session has the same cap. A raised session SHALL NOT be skipped by
+          the full-snapshot oversize guard (MN-REQ-06.20 (8)): the guard
+          limit for it is max(MEMNET_PERSIST_FULL_MAX_ROWS, its cap in force).
+          (6) Memory. Tombstones (14.6) do not count against this cap.
+          Raising the cap multiplies the memory bound of 14.9 per raised
+          session; the per-session total-bytes cap (MN-REQ-14.10,
+          MEMNET_MAX_SESSION_BYTES) still bounds it and its default is
+          unchanged, so the operator SHALL raise MEMNET_MAX_SESSION_BYTES in
+          proportion to the ceiling or a raised session meets the byte cap
+          first (session_bytes refusal). Verify: MN-VER-14-S05. Behaviour:
+          SessionLoadLinear.
         */
         attribute requirementId : String = "MN-REQ-14.5";
       }
@@ -3549,7 +3580,7 @@ package MemNetRequirements {
           at most 135,168 bytes on the wire, whatever its field count, so
           records x line cap is 5,000 x 135,168 = 675,840,000 bytes
           (644.53 MiB), and the per-session total-bytes cap (MN-REQ-14.10)
-          is the bound that counts. Snapshot size, save and load time, and pin_map read size
+          is the bound that counts, and a raised row cap (14.5) multiplies it per raised session. Snapshot size, save and load time, and pin_map read size
           all grow with value size. Verify: MN-VER-14-S09. Behaviour:
           ValueLineCapEnforce.
         */
@@ -3578,7 +3609,10 @@ package MemNetRequirements {
           line cap would be 675,840,000 bytes, so the default can refuse a
           write that the value and line caps allow, and a lower setting can
           refuse to load a session that is over it (the setting to
-          raise is named in the error). Linked from 14.5 and
+          raise is named in the error). A session opted in to the raised
+          row cap (14.5) holds up to MEMNET_MAX_ROWS_RAISED records, so the
+          operator SHALL raise this setting in proportion (the default is
+          sized for 5,000 records and is not changed). Linked from 14.5 and
           14.9. The total is kept incrementally (MN-REQ-14.12).
           Verify: MN-VER-14-S10; incremental total: MN-VER-14-S12. Behaviour: ValueLineCapEnforce, SessionByteBudgetStates, BypassPathCapEnforce.
         */

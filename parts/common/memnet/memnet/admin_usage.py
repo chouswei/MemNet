@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from memnet import __version__, verb_usage
-from memnet.config import Caps, expire_save_status, serve_max_frame_bytes
+from memnet.config import Caps, effective_max_rows, expire_save_status, serve_max_frame_bytes
 from memnet.exceptions import MemNetError
 from memnet.registry import count as registry_count
 from memnet.registry import count_expire_snapshot_failed, list_entries
@@ -282,10 +282,11 @@ def _peek_session_rows(
             n_rel = None
             unavailable.append(f"session_rows.{alias}.relations")
         try:
-            rows_max = int(sess_caps.max_rows)
-            row_cap = getattr(entry.store, "row_cap", None)  # MN-REQ-05.6 override
-            if row_cap is not None:
-                rows_max = min(int(row_cap), rows_max)
+            rows_max = effective_max_rows(
+                sess_caps,
+                getattr(entry.store, "row_cap", None),  # MN-REQ-05.6 override
+                bool(getattr(entry.store, "rows_raised", False)),  # MN-REQ-14.5
+            )
         except Exception:  # noqa: BLE001
             rows_max = None
             unavailable.append(f"session_rows.{alias}.rows_max")

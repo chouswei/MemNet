@@ -11,6 +11,7 @@ from memnet.config import (
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
     Caps,
+    effective_max_rows,
     normalize_relation,
     standard_relation,
 )
@@ -306,6 +307,8 @@ class MemStore:
         self.caps = caps or Caps()
         # Per-session row cap override (MN-REQ-05.6), mirrored from SessionMeta.max_rows.
         self.row_cap: int | None = None
+        # Opt-in to the raised ceiling (MN-REQ-14.5), mirrored from SessionMeta.rows_raised.
+        self.rows_raised: bool = False
         # Graph is elements keyed by hidden handle (off the wire).
         # RecordTable keeps the nickname index on every write, rollbacks included.
         self._by_hid: RecordTable = RecordTable()
@@ -419,10 +422,8 @@ class MemStore:
         return sum(len(s) for t, s in self._by_tag.items() if t != "LAW")
 
     def effective_max_rows(self) -> int:
-        """The row cap in force: min(session override, MEMNET_MAX_ROWS) (MN-REQ-05.6)."""
-        if self.row_cap is None:
-            return self.caps.max_rows
-        return min(self.row_cap, self.caps.max_rows)
+        """The row cap in force (MN-REQ-05.6, MN-REQ-14.5)."""
+        return effective_max_rows(self.caps, self.row_cap, self.rows_raised)
 
     def law_count(self) -> int:
         return len(self._by_tag.get("LAW", set()))

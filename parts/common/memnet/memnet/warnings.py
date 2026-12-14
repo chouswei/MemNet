@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from memnet.config import Caps
+from memnet.config import Caps, effective_max_rows
 from memnet.housekeep import stale_counts
 from memnet.output import emit_wrn
 from memnet.session import SessionStore, utc_now
 
 
 def emit_cap_warnings(store: SessionStore, caps: Caps) -> None:
-    max_rows = caps.max_rows
-    if store.store.row_cap is not None:  # MN-REQ-05.6 session override
-        max_rows = min(store.store.row_cap, max_rows)
+    max_rows = effective_max_rows(caps, store.store.row_cap, store.store.rows_raised)
     checks = [
         ("rows", store.store.row_count_non_law(), max_rows),
         ("law", store.store.law_count(), caps.max_law),

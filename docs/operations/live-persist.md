@@ -14,7 +14,7 @@ MEMNET_PERSIST=full
 MEMNET_PERSIST_DIR=/var/lib/memnet/live      # default <MEMNET_STATE_DIR>/live
 MEMNET_PERSIST_INTERVAL_MS=1000              # scan tick
 MEMNET_PERSIST_META_S=60                     # clock-only changes at most this often
-MEMNET_PERSIST_FULL_MAX_ROWS=20000           # larger sessions are skipped (checkpoint covers them)
+MEMNET_PERSIST_FULL_MAX_ROWS=20000           # larger sessions are skipped (checkpoint covers them); a session opted in to the raised row cap (MN-REQ-14.5) is judged by its own cap instead, so it is never skipped
 MEMNET_PERSIST_SAVE_GAP_FACTOR=99            # after a save, wait k x that save before the next (0 = every tick)
 ```
 

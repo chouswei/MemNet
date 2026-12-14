@@ -633,6 +633,14 @@ class PersistWorker:
             return False
         return force or now - st.last_persist_mono >= self.config.meta_s
 
+    def _full_limit(self, entry: Any) -> int:
+        """Rows above this skip the full snapshot. A raised session (MN-REQ-14.5) is judged by
+        its own cap in force, so it is never skipped for being within it."""
+        limit = self.config.full_max_rows
+        if entry.store.rows_raised:
+            limit = max(limit, entry.store.effective_max_rows())
+        return limit
+
     def _service(self, sid: str, st: _SidState, now: float, *, force: bool) -> None:
         if not self._dirty(st, now, force):
             st.first_dirty_mono = None
@@ -652,7 +660,7 @@ class PersistWorker:
             rows = st.entry.store.row_count_non_law()
         except Exception:  # noqa: BLE001
             rows = 0
-        if rows > self.config.full_max_rows:
+        if rows > self._full_limit(st.entry):
             self._save_oversize(sid, st, rows, now)
             return
         captured = self._capture(sid, st, block=force)
@@ -892,7 +900,7 @@ class PersistWorker:
                 rows = entry.store.row_count_non_law()
             except Exception:  # noqa: BLE001
                 rows = 0
-            if rows > self.config.full_max_rows:
+            if rows > self._full_limit(entry):
                 self._save_oversize(sid, st, rows, now)
                 raise MemNetError("durable_failed", SKIPPED_OVERSIZE)
             captured = self._capture(sid, st, block=True)

@@ -86,3 +86,5 @@ class SessionMeta(BaseModel):
     # cap is min(override, process cap), so an override only ever tightens.
     max_rows: int | None = None
     max_session_bytes: int | None = None
+    # Opt-in to MEMNET_MAX_ROWS_RAISED (MN-REQ-14.5); persisted in the #@LIM: line.
+    rows_raised: bool = False

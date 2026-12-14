@@ -815,7 +815,10 @@ def _emit_session_limits(ss) -> None:
     emit_stat("ttl_minutes", m.ttl_minutes, "session")
     emit_stat("expires_at", m.expires_at)
     max_rows = ss.store.effective_max_rows()
-    emit_stat("max_rows", max_rows, "session" if m.max_rows is not None else "process")
+    owner = "session" if m.max_rows is not None else "process"
+    if m.rows_raised:
+        owner = f"{owner},raised"
+    emit_stat("max_rows", max_rows, owner)
     max_bytes = effective_session_bytes(ss)
     owner = "session" if m.max_session_bytes is not None else "process"
     emit_stat("max_session_bytes", max_bytes, owner)
@@ -854,6 +857,13 @@ def session_set_limits(
         str | None,
         typer.Option("--max-bytes", help="Byte cap 1..MEMNET_MAX_SESSION_BYTES, or default"),
     ] = None,
+    raise_rows: Annotated[
+        bool | None,
+        typer.Option(
+            "--raise-rows/--no-raise-rows",
+            help="Opt this session in or out of the raised row ceiling MEMNET_MAX_ROWS_RAISED",
+        ),
+    ] = None,
     caller: Annotated[
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
@@ -868,7 +878,9 @@ def session_set_limits(
     with lock:
         _acl_check(ss, caller, "mutate")
         try:
-            set_session_limits(ss, ttl=ttl, max_rows=max_rows, max_bytes=max_bytes)
+            set_session_limits(
+                ss, ttl=ttl, max_rows=max_rows, max_bytes=max_bytes, raise_rows=raise_rows
+            )
         except MemNetError as exc:
             _handle_error(exc)
         _emit_session_limits(ss)

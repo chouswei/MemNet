@@ -20,9 +20,11 @@ from memnet.config import (
     DEFAULT_EXPIRE_SNAPSHOT_SUBDIR,
     Caps,
     default_ttl_minutes,
+    effective_max_rows,
     examples_dir,
     expire_snapshot_dir,
     normalize_relation,
+    raise_enabled,
     reload_expired_on_use,
     save_on_expire,
     state_dir,
@@ -897,8 +899,12 @@ def set_session_limits(
     ttl: int | str | None = None,
     max_rows: int | str | None = None,
     max_bytes: int | str | None = None,
+    raise_rows: bool | None = None,
 ) -> None:
     """Change a live session's TTL and cap overrides, all or nothing (MN-REQ-05.6).
+
+    ``raise_rows`` opts the session in (True) or out (False) of the raised row
+    ceiling MEMNET_MAX_ROWS_RAISED (MN-REQ-14.5). None leaves it as it is.
 
     The caller holds the session lock exclusively. Every argument is checked before
     anything changes. A cap below current usage refuses ``limit_below_usage``: rows
@@ -907,22 +913,32 @@ def set_session_limits(
     """
     from memnet.snapshot import apply_limits
 
-    if ttl is None and max_rows is None and max_bytes is None:
+    if ttl is None and max_rows is None and max_bytes is None and raise_rows is None:
         raise MemNetError("no_limit", "give --ttl, --max-rows or --max-bytes")
     caps = ss.caps
+    if raise_rows and not raise_enabled(caps):
+        raise MemNetError(
+            "bad_limit", "raise_rows needs MEMNET_MAX_ROWS_RAISED set above MEMNET_MAX_ROWS"
+        )
+    raised = ss.meta.rows_raised if raise_rows is None else raise_rows
+    row_ceiling = caps.max_rows_raised if raised and raise_enabled(caps) else caps.max_rows
     new_ttl = _parse_ttl_arg(ttl) if ttl is not None else None
     changes: dict[str, int | None] = {}
     if max_rows is not None:
-        changes["max_rows"] = _parse_cap_arg(max_rows, "max_rows", caps.max_rows)
+        changes["max_rows"] = _parse_cap_arg(max_rows, "max_rows", row_ceiling)
     if max_bytes is not None:
         changes["max_session_bytes"] = _parse_cap_arg(
             max_bytes, "max_session_bytes", caps.max_session_bytes
         )
-    rows_cap = changes.get("max_rows")
-    if rows_cap is not None:
+    if raise_rows is not None:
+        changes["rows_raised"] = raise_rows  # type: ignore[assignment]
+    # The cap that will be in force once applied; refuse if usage is over it.
+    new_override = changes["max_rows"] if "max_rows" in changes else ss.meta.max_rows
+    new_cap = effective_max_rows(caps, new_override, raised)
+    if "max_rows" in changes or raise_rows is not None:
         rows = ss.store.row_count_non_law()
-        if rows_cap < rows:
-            raise MemNetError("limit_below_usage", f"rows|{rows}/{rows_cap}")
+        if new_cap < rows:
+            raise MemNetError("limit_below_usage", f"rows|{rows}/{new_cap}")
     bytes_cap = changes.get("max_session_bytes")
     if bytes_cap is not None:
         used = session_bytes_used(ss)

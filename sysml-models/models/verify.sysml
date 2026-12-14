@@ -3585,18 +3585,22 @@ package MemNetVerification {
 
   verification def MN_VER_14_S05_RaisableSessionRecordCap {
     doc /*
-      MN-REQ-14.5 (PROPOSAL; DEPENDS ON MN-VER-14-S04) — with the cap
-      raised above 5,000 (config.py:125) a 7.8k and a 31k record session
-      mutate, save and load without rows|n/max refusal, and the default cap
-      still refuses at 5,001; tombstones do not count against it. 14.4
-      has landed (S04); this case has no runtime test yet. Behaviour: SessionLoadLinear.
+      MN-REQ-14.5 (amended, opt-in per session; runtime tests follow in the
+      code commits, tests/test_raised_row_cap.py) — with
+      MEMNET_MAX_ROWS_RAISED=50000 an opted-in session accepts more than
+      5,000 rows while a normal session is still refused at 5,001; a batch
+      crossing the raised cap is refused whole with the row count unchanged;
+      an opt-in with the ceiling off refuses bad_limit; an opted-in session
+      above MEMNET_PERSIST_FULL_MAX_ROWS is written to the full snapshot and
+      restores with 0 rows lost and the same cap; load at 50,000 rows stays
+      linear against 10,000. 14.4 has landed (S04). Behaviour: SessionLoadLinear.
     */
     attribute verificationId : String = "MN-VER-14-S05";
 
     subject system : MemNetSystem;
 
     objective atelierBoardS05 {
-      doc /* PROPOSAL: no runtime test yet; model-level trace only. */
+      doc /* Runtime: tests/test_raised_row_cap.py (code commits of the same PR). */
       verify raisableSessionRecordCapReq;
       verify idIndexAndLinearLoadReq;
     }

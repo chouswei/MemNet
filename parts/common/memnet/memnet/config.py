@@ -101,6 +101,7 @@ class Caps:
     """
 
     max_rows: int
+    max_rows_raised: int
     max_law: int
     max_relations: int
     max_tags: int
@@ -123,6 +124,8 @@ class Caps:
 
     def __init__(self) -> None:
         self.max_rows = _env_int("MEMNET_MAX_ROWS", 5000)
+        # MN-REQ-14.5: ceiling for sessions that opt in. 0 (unset) = off.
+        self.max_rows_raised = _env_int("MEMNET_MAX_ROWS_RAISED", 0)
         self.max_law = _env_int("MEMNET_MAX_LAW", 100)
         self.max_relations = _env_int("MEMNET_MAX_RELATIONS", 200)
         self.max_tags = _env_int("MEMNET_MAX_TAGS", 64)
@@ -147,6 +150,21 @@ class Caps:
         self.expire_snapshot_dir = expire_snapshot_dir()
         self.reload_expired = reload_expired_on_use()
         self.expire_snapshot_max_files, self.expire_snapshot_max_bytes = expire_snapshot_limits()
+
+
+def raise_enabled(caps: Caps) -> bool:
+    """True when the raised row ceiling is set above the process cap (MN-REQ-14.5)."""
+    return caps.max_rows_raised > caps.max_rows
+
+
+def effective_max_rows(caps: Caps, row_cap: int | None, rows_raised: bool) -> int:
+    """The row cap in force (MN-REQ-05.6, MN-REQ-14.5). The one helper every path uses.
+
+    An opted-in session runs under the raised ceiling; every other session under
+    MEMNET_MAX_ROWS. A session override only tightens either.
+    """
+    ceiling = caps.max_rows_raised if rows_raised and raise_enabled(caps) else caps.max_rows
+    return ceiling if row_cap is None else min(row_cap, ceiling)
 
 
 DEFAULT_SERVE_MAX_FRAME_BYTES = 4 * 1024 * 1024  # 4 MiB
