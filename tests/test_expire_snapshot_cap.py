@@ -213,6 +213,39 @@ def test_a_pinned_snapshot_is_never_deleted(snap_dir, clean_env):
     assert os.listdir(snap_dir) == [old[2]]
 
 
+def test_an_interrupted_pin_does_not_lower_another_loads_pin(snap_dir, clean_env, monkeypatch):
+    clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "1")
+    old = _old_snaps(snap_dir, 3)
+    real_lock = session_mod._pin_lock
+    monkeypatch.setattr(session_mod, "fcntl", None)  # only the in-process count pins
+
+    class InterruptedLock:
+        """Interrupts the first entry (the increment); later entries work."""
+
+        def __init__(self):
+            self.entered = 0
+
+        def __enter__(self):
+            self.entered += 1
+            if self.entered == 1:
+                raise KeyboardInterrupt
+            return real_lock.__enter__()
+
+        def __exit__(self, *exc):
+            return real_lock.__exit__(*exc)
+
+    with pin_expire_snap(snap_dir / old[0]):
+        monkeypatch.setattr(session_mod, "_pin_lock", InterruptedLock())
+        with pytest.raises(KeyboardInterrupt), pin_expire_snap(snap_dir / old[0]):
+            pytest.fail("the body must not run when the pin was interrupted")
+        monkeypatch.setattr(session_mod, "_pin_lock", real_lock)
+        # The first load still holds its pin, so the prune skips its file.
+        assert session_mod._pinned.get(old[0]) == 1
+        removed = prune_expire_snaps(snap_dir, snap_dir / old[2], Caps())
+        assert removed == 1
+        assert sorted(os.listdir(snap_dir)) == sorted([old[0], old[2]])
+
+
 def test_reload_on_use_keeps_its_snapshot_through_a_prune(snap_dir, clean_env, monkeypatch):
     clean_env.setenv("MEMNET_RELOAD_EXPIRED", "1")
     clean_env.setenv("MEMNET_EXPIRE_SNAPSHOT_MAX_FILES", "1")

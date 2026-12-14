@@ -316,20 +316,23 @@ def pin_expire_snap(path: Path | None) -> Iterator[None]:
         return
     name = path.name
     fd = None
+    counted = False
     try:
         with _pin_lock:
             _pinned[name] = _pinned.get(name, 0) + 1
+            counted = True
         fd = _lock_shared(path)
         yield
     finally:
         if fd is not None:
             os.close(fd)  # closing the descriptor releases the lock
-        with _pin_lock:
-            left = _pinned.get(name, 1) - 1
-            if left:
-                _pinned[name] = left
-            else:
-                _pinned.pop(name, None)
+        if counted:
+            with _pin_lock:
+                left = _pinned.get(name, 1) - 1
+                if left:
+                    _pinned[name] = left
+                else:
+                    _pinned.pop(name, None)
 
 
 def _locked_by_a_load(path: Path, listed: os.stat_result) -> tuple[bool, int | None]:
