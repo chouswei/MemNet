@@ -978,7 +978,10 @@ package MemNetRequirements {
           fallback <MEMNET_STATE_DIR>/expire-snapshots gets 100000 files and
           10 GiB, and a dir the operator named gets no bound. The file just
           written and any snapshot a reload or session load by id is reading
-          SHALL NOT be deleted; only {sid}.snap names are counted or deleted.
+          SHALL NOT be deleted, whether that load runs in the engine's process
+          or another one (#326: a shared flock on POSIX, which the prune must
+          take exclusively before it deletes); only regular files named
+          {sid}.snap are counted or deleted.
           Each prune warns @WRN: expire_snap_pruned|{n} files {bytes} bytes,
           naming no sid and no path. A negative or non-integer bound refuses
           config_conflict.

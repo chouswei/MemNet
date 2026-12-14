@@ -7,6 +7,9 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** the expire-snapshot folder bound (#322) only protected a snapshot from deletion while a load in the same process read it (#326). A load now also holds a shared `flock` on that file, and the prune skips any file it cannot lock exclusively, so a separate `memnet session load --session` is safe from a serve's prune and the other way round. The prune also skips a file that a newer save replaced after it listed the folder. The lock is advisory and POSIX only; on Windows the in-process pin is unchanged. Docs: `docs/operations/live-persist.md`, `docs/cap-contract.md`.
+- **Changed:** the `<MEMNET_STATE_DIR>/expire-snapshots` fallback is decided in one helper, `config.expire_snapshot_dir(save_on=...)`; the expire-save no longer repeats the rule (#326). No behaviour change.
+- **Tests:** the folder bound now has tests for a symlinked `.snap`, a folder named `*.snap`, other file names, a failed expire-save or evict-save (no prune), a load in another process, and a file replaced between listing and delete (`tests/test_expire_snapshot_cap.py`, #326).
 - **Fixed:** a kill during the expire snapshot write (#340) left a `<sid>.snap.<random>.tmp` file in the snapshot folder that nothing removed and the folder cap did not count. The next expire-save or evict-save of that session, or its close with `MEMNET_RELOAD_EXPIRED=1`, now removes it. The write itself was already atomic (temp file, fsync, rename, directory fsync), so `<sid>.snap` is never torn: it is the older snapshot (or none) or the complete new one, and with `MEMNET_PERSIST=full` a restart restores the session from its last durable base. A test now kills the process at each step of that write (`atomic_file._crash_point` seam; `tests/test_expire_snapshot_crash.py`).
 
 ## [0.22.1] - 2026-12-14
