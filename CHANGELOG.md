@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.21.6] - 2026-12-14
+
+Upgrading from 0.21.5: no snapshot or persist format change. Two public surfaces are removed: MCP tool `query_warm` / CLI `query warm` (use `pin_map` / `query pin-map`) and `memnet serve --ipc` (use TCP serve or the gateway). `MEMNET_MCP_HTTP_TOKEN` is deprecated (still accepted this release). `MEMNET_MCP_TRANSPORT=gateway` is opt-in.
+
 - **Removed:** the LocalIpc door (owner decision 2026-12-14). `memnet serve --ipc`, `--ipc-path`, `MEMNET_IPC_SOCKET`, `local_ipc_gateway.py` and the CLI's AF_UNIX path are gone; no host started it. Use `memnet serve` (TCP) or the gateway. MN-REQ-06.2 is marked retired in the model.
 - **Changed:** the streamable-HTTP memnet-mcp listener authenticates bearers against the `products.plain-mcp` entry of `MEMNET_GATEWAY_CONFIG` (the gateway's own parser and token check; MN-REQ-06.22 (5)). Another product's token gets 401. With `MEMNET_GATEWAY_CONFIG` set but no `plain-mcp` product (and no legacy token) the listener refuses to start. `MEMNET_MCP_ALLOW_REMOTE` is unchanged.
 - **Deprecated:** `MEMNET_MCP_HTTP_TOKEN`. It is still accepted for this release with a stderr warning naming `products.plain-mcp`, and is removed in the next release.
