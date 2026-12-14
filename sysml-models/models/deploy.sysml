@@ -155,6 +155,11 @@ package MemNet {
       (default off). File dir MEMNET_EXPIRE_SNAPSHOT_DIR. Not Neo4j.
     */
     attribute maxRows : Integer = 5000;
+    // MN-REQ-14.5 per-session opt-in raised cap. Off when the env is unset.
+    attribute envMaxRowsRaised : String = "MEMNET_MAX_ROWS_RAISED";
+    attribute maxRowsRaisedDefault : Integer = 0;                // 0 = off; operator sets e.g. 50000
+    attribute maxRowsRaisedIsPerSessionOptIn : Boolean = true;
+    attribute maxRowsRaisedOptInRefusedWhenOff : Boolean = true;
     attribute maxLaw : Integer = 100;
     attribute maxRelations : Integer = 200;
     attribute maxSessions : Integer = 1024;
@@ -236,6 +241,8 @@ package MemNet {
     attribute liveLimitsAboveProcessCapAllowed : Boolean = false;
     attribute liveLimitsBelowUsageRefuses : Boolean = true;      // test_row_cap_below_usage_refuses_and_drops_nothing
     attribute liveLimitsDropsRows : Boolean = false;
+    attribute liveLimitsRaiseRowsFlag : String = "--raise-rows";   // MCP raise_rows; MN-REQ-14.5
+    attribute liveLimitsRaiseRowsKey : String = "rows_raised";     // #@LIM: key
     attribute liveLimitsAllOrNothing : Boolean = true;           // test_bad_values_refuse_and_change_nothing
     attribute liveLimitsTtlRestartsAtCall : Boolean = true;      // test_lowered_ttl_never_makes_the_session_overdue_at_the_call
     attribute liveLimitsSlideAtomic : Boolean = true;            // test_sliding_renew_racing_set_limits_never_keeps_an_old_ttl_expiry
@@ -1607,6 +1614,7 @@ package MemNet {
     attribute metaSecondsDefault : Integer = 60;
     attribute fullMaxRowsEnv : String = "MEMNET_PERSIST_FULL_MAX_ROWS";
     attribute fullMaxRowsDefault : Integer = 20000;
+    attribute fullMaxRowsBypassedByRaisedSession : Boolean = true; // MN-REQ-14.5: limit is max(this, session cap)
     attribute saveGapFactorEnv : String = "MEMNET_PERSIST_SAVE_GAP_FACTOR";
     attribute saveGapFactorDefault : Integer = 99;
     attribute saveGapFactorMin : Integer = 0;
