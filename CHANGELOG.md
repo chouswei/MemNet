@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Added:** an opt-in per-session raised record cap (MN-REQ-14.5, #337). The operator sets `MEMNET_MAX_ROWS_RAISED` (for example `50000`; unset = off, and then nothing changes). A session opts in with `memnet session set-limits --raise-rows` (MCP `session_set_limits` `raise_rows: true`; `--no-raise-rows` opts out) and its cap becomes `min(override, MEMNET_MAX_ROWS_RAISED)`; every other session keeps `min(override, MEMNET_MAX_ROWS)`. The opt-in with the ceiling unset is refused `bad_limit`. It persists in the `#@LIM:` line (`rows_raised`), so a restored session has the same cap. A raised session is never skipped by the `MEMNET_PERSIST_FULL_MAX_ROWS` oversize guard. Raise `MEMNET_MAX_SESSION_BYTES` in proportion; its default is unchanged.
 - **Added:** the serve request log row carries `client`, the caller's peer `host:port` (TCP), or `unix` / `pipe` for a non-TCP peer (additive; MN-REQ-06.21 (9)).
 - **Fixed:** `scripts/benchmark_efficiency.py` runs from a plain `uv run` checkout (no `PYTHONPATH`), drives its CLI rows through a local `memnet serve`, and every row exits 0.
 
