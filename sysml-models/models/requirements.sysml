@@ -36,7 +36,7 @@
     MN-REQ-09.2        Invalid wire refused, not stored: a bare $name value is refused parameter_unsupported (implemented; tests/test_gql_codec.py)
     MN-REQ-05.3        One decoded value_bytes cap on pipe mutate, GQL mutate, snapshot load
     MN-REQ-05.4        One effective-field cap (default 64) on SCHEMA register, mutate, snapshot save/load; save never stricter than write
-    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322)
+    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322); a load pins its snapshot across processes by flock on POSIX only (Windows: in-process only), and the prune usually skips a file a newer save replaced (#326)
     MN-REQ-05.6        Live session TTL and size-cap change (session limits / set-limits); cap = min(override, process cap); below usage refuses, never drops rows; #@LIM snapshot line
     MN-REQ-06.11       Admin-only serve usage report (counts/caps; opaque session alias; not agent MCP)
     MN-REQ-06.12       Product gateway on memnet-mcp: per-product route to owning serve (not mn_tip_)
@@ -981,7 +981,12 @@ package MemNetRequirements {
           SHALL NOT be deleted, whether that load runs in the engine's process
           or another one (#326: a shared flock on POSIX, which the prune must
           take exclusively before it deletes); only regular files named
-          {sid}.snap are counted or deleted.
+          {sid}.snap are counted or deleted. Windows exception: there only a
+          load in the engine's own process pins its snapshot; the cross-process
+          pin is a POSIX flock and is absent. The prune also usually skips a
+          file a newer save replaced after the listing (an inode check, best
+          effort): the race is narrowed, not closed, since a rename onto the
+          same name between that check and the unlink can still lose the new file.
           Each prune warns @WRN: expire_snap_pruned|{n} files {bytes} bytes,
           naming no sid and no path. A negative or non-integer bound refuses
           config_conflict.
