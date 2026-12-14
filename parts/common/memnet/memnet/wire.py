@@ -60,57 +60,81 @@ def split_snapshot_lines(text: str) -> list[str]:
     return split_lf_lines(text)
 
 
+# split_payload (issue #342). The per-char loop it replaced is kept as the reference in
+# tests/test_split_payload_vectorised.py; both functions below match it exactly.
+#
+# A backslash either starts an escape or, with no valid escape after it, stays literal.
+# No escape token holds a second backslash except ``\\\\``, so in a run of backslashes
+# the loop paired them left to right, as ``str.replace`` does. After the pairs (and then
+# ``\\|``) become placeholders, every backslash left starts its own token, and the
+# simple escapes and the hex escapes can be decoded by plain replaces and one regex.
+# The placeholders are outside the BMP, so no ``\\xHH`` or ``\\uHHHH`` decodes to one;
+# a payload that already holds one takes the token scan instead.
+_P_BACKSLASH = "\U0010fffe"
+_P_PIPE = "\U0010ffff"
+_HEX_ESC = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})")
+_SPLIT_TOKEN = re.compile(r"\\(?:[|\\nrvf]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|\|")
+_UNESCAPE_2 = {
+    "\\|": "|",
+    "\\\\": "\\",
+    "\\n": "\n",
+    "\\r": "\r",
+    "\\v": "\x0b",
+    "\\f": "\x0c",
+}
+
+
+def _hex_char(m: re.Match[str]) -> str:
+    return chr(int(m.group()[2:], 16))
+
+
+def _split_scan(payload: str) -> list[str]:
+    """One regex scan over escape tokens and separators (the placeholder fallback)."""
+    fields: list[str] = []
+    parts: list[str] = []
+    pos = 0
+    for m in _SPLIT_TOKEN.finditer(payload):
+        start = m.start()
+        if start > pos:
+            parts.append(payload[pos:start])
+        token = m.group()
+        if token == "|":
+            fields.append("".join(parts))
+            parts = []
+        elif len(token) == 2:
+            parts.append(_UNESCAPE_2[token])
+        else:
+            parts.append(chr(int(token[2:], 16)))
+        pos = m.end()
+    parts.append(payload[pos:])
+    fields.append("".join(parts))
+    return fields
+
+
 def split_payload(payload: str) -> list[str]:
+    """Split a payload on unescaped ``|`` and decode the escapes that ``join_payload``
+    and ``escape_payload_edges`` write."""
     if "\\" not in payload:
         return payload.split("|")
-    fields: list[str] = []
-    current: list[str] = []
-    i = 0
-    n = len(payload)
-    while i < n:
-        ch = payload[i]
-        if ch == "\\" and i + 1 < n:
-            nxt = payload[i + 1]
-            if nxt in ("|", "\\"):
-                current.append(nxt)
-                i += 2
-                continue
-            if nxt == "n":
-                current.append("\n")
-                i += 2
-                continue
-            if nxt == "r":
-                current.append("\r")
-                i += 2
-                continue
-            if nxt == "v":
-                current.append("\x0b")
-                i += 2
-                continue
-            if nxt == "f":
-                current.append("\x0c")
-                i += 2
-                continue
-            if nxt == "x" and i + 3 < n:
-                hx = payload[i + 2 : i + 4]
-                if hx[0] in _HEX and hx[1] in _HEX:
-                    current.append(chr(int(hx, 16)))
-                    i += 4
-                    continue
-            if nxt == "u" and i + 5 < n:
-                hx = payload[i + 2 : i + 6]
-                if all(c in _HEX for c in hx):
-                    current.append(chr(int(hx, 16)))
-                    i += 6
-                    continue
-        if ch == "|":
-            fields.append("".join(current))
-            current = []
-            i += 1
-            continue
-        current.append(ch)
-        i += 1
-    fields.append("".join(current))
+    if _P_BACKSLASH in payload or _P_PIPE in payload:
+        return _split_scan(payload)
+    held = payload.replace("\\\\", _P_BACKSLASH).replace("\\|", _P_PIPE)
+    fields = held.split("|")
+    for i, field in enumerate(fields):
+        if "\\" in field:
+            field = (
+                field.replace("\\n", "\n")
+                .replace("\\r", "\r")
+                .replace("\\v", "\x0b")
+                .replace("\\f", "\x0c")
+            )
+            if "\\x" in field or "\\u" in field:
+                field = _HEX_ESC.sub(_hex_char, field)
+        if _P_BACKSLASH in field:
+            field = field.replace(_P_BACKSLASH, "\\")
+        if _P_PIPE in field:
+            field = field.replace(_P_PIPE, "|")
+        fields[i] = field
     return fields
 
 
