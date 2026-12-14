@@ -238,15 +238,8 @@ def state_dir() -> Path:
 DEFAULT_EXPIRE_SNAPSHOT_SUBDIR = "expire-snapshots"
 
 
-def expire_snapshot_dir() -> Path | None:
-    """Snapshot directory: expire-save, cap eviction and session load by sid (MN-REQ-05.5).
-
-    ``MEMNET_EXPIRE_SNAPSHOT_DIR``, read whether or not save-on-expire is on. The
-    neutral alias ``MEMNET_SNAPSHOT_DIR`` may name the same directory. Two different
-    paths refuse with ``config_conflict``; the message names neither path. With
-    neither set and ``MEMNET_SAVE_ON_EXPIRE`` on, ``<state dir>/expire-snapshots``,
-    so an expiring session is never dropped for want of a directory.
-    """
+def _named_expire_snapshot_dir() -> str:
+    """The snapshot dir the operator named, or ``""``. Two different paths refuse."""
     primary = (os.environ.get("MEMNET_EXPIRE_SNAPSHOT_DIR") or "").strip()
     alias = (os.environ.get("MEMNET_SNAPSHOT_DIR") or "").strip()
     if primary and alias and os.path.realpath(primary) != os.path.realpath(alias):
@@ -254,12 +247,30 @@ def expire_snapshot_dir() -> Path | None:
             "config_conflict",
             "MEMNET_EXPIRE_SNAPSHOT_DIR and MEMNET_SNAPSHOT_DIR name different directories",
         )
-    raw = primary or alias
-    if not raw:
-        if save_on_expire():
-            return state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
-        return None
-    return Path(raw)
+    return primary or alias
+
+
+def expire_snapshot_dir(*, save_on: bool | None = None) -> Path | None:
+    """Snapshot directory: expire-save, cap eviction and session load by sid (MN-REQ-05.5).
+
+    ``MEMNET_EXPIRE_SNAPSHOT_DIR``, read whether or not save-on-expire is on. The
+    neutral alias ``MEMNET_SNAPSHOT_DIR`` may name the same directory. Two different
+    paths refuse with ``config_conflict``; the message names neither path. With
+    neither set and save-on-expire on, ``<state dir>/expire-snapshots``, so an
+    expiring session is never dropped for want of a directory.
+
+    This is the one place that fallback is decided (#326). ``save_on`` is whether
+    save-on-expire is on; ``None`` reads ``MEMNET_SAVE_ON_EXPIRE``. A caller that
+    already knows it is on (its ``Caps`` say so) passes ``True``.
+    """
+    raw = _named_expire_snapshot_dir()
+    if raw:
+        return Path(raw)
+    if save_on is None:
+        save_on = save_on_expire()
+    if save_on:
+        return state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
+    return None
 
 
 # Issue #322: a bound on the expire-snapshot folder. The default applies only to the
@@ -285,10 +296,7 @@ def _expire_limit(name: str, default: int) -> int:
 
 def expire_snapshot_dir_is_default() -> bool:
     """True when the snapshot dir is the ``<state dir>/expire-snapshots`` fallback."""
-    named = (os.environ.get("MEMNET_EXPIRE_SNAPSHOT_DIR") or "").strip() or (
-        os.environ.get("MEMNET_SNAPSHOT_DIR") or ""
-    ).strip()
-    return not named and save_on_expire()
+    return not _named_expire_snapshot_dir() and save_on_expire()
 
 
 def expire_snapshot_limits() -> tuple[int, int]:

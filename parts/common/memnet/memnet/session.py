@@ -15,10 +15,14 @@ from enum import Enum
 from pathlib import Path
 from typing import NoReturn
 
+try:  # POSIX advisory locks pin a snapshot across processes (#326).
+    import fcntl
+except ImportError:  # pragma: no cover - Windows: the in-process pin only
+    fcntl = None  # type: ignore[assignment]
+
 from memnet.acl import SessionAcl, WorkerWriteScope, acl_globally_enabled, parse_write_scope
 from memnet.atomic_file import remove_orphan_tmps
 from memnet.config import (
-    DEFAULT_EXPIRE_SNAPSHOT_SUBDIR,
     Caps,
     default_ttl_minutes,
     effective_max_rows,
@@ -28,7 +32,6 @@ from memnet.config import (
     raise_enabled,
     reload_expired_on_use,
     save_on_expire,
-    state_dir,
 )
 from memnet.exceptions import MemNetError
 from memnet.mem_store import MemStore
@@ -269,29 +272,105 @@ _pinned: dict[str, int] = {}  # snapshot file name -> loads in progress
 _prune_lock = threading.Lock()
 
 
+def _lock_shared(path: Path) -> int | None:
+    """Open *path* and hold a shared ``flock`` on it: the cross-process pin (#326).
+
+    A prune in any process takes an exclusive lock, without waiting, before it
+    deletes a snapshot, so it skips a file that a load anywhere holds. Returns the
+    open descriptor, or None when there is nothing to lock (no ``fcntl``, no file).
+    Retries when a prune deleted or replaced the file between our open and our
+    lock, so the lock is on the file that *path* names.
+    """
+    if fcntl is None:
+        return None
+    for _ in range(3):
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError:
+            return None
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            held = os.fstat(fd)
+            now = os.stat(path, follow_symlinks=False)
+        except OSError:
+            os.close(fd)
+            continue
+        if (held.st_dev, held.st_ino) == (now.st_dev, now.st_ino):
+            return fd
+        os.close(fd)
+    emit_wrn("expire_snap_lock_gave_up", "3 tries")
+    return None
+
+
 @contextmanager
 def pin_expire_snap(path: Path | None) -> Iterator[None]:
-    """Keep *path* out of every prune while a load of it runs (reload, load by sid)."""
+    """Keep *path* out of every prune while a load of it runs (reload, load by sid).
+
+    In this process the pin is a count by file name. Across processes (#326) it is
+    a shared ``flock`` on the file, so a separate ``memnet session load --session``
+    is safe from a serve's prune, and the other way round. The lock is advisory and
+    POSIX only; on Windows only the in-process pin applies.
+    """
     if path is None:
         yield
         return
     name = path.name
-    with _pin_lock:
-        _pinned[name] = _pinned.get(name, 0) + 1
+    fd = None
+    counted = False
     try:
+        with _pin_lock:
+            _pinned[name] = _pinned.get(name, 0) + 1
+            counted = True
+        fd = _lock_shared(path)
         yield
     finally:
-        with _pin_lock:
-            left = _pinned.get(name, 1) - 1
-            if left:
-                _pinned[name] = left
-            else:
-                _pinned.pop(name, None)
+        if fd is not None:
+            os.close(fd)  # closing the descriptor releases the lock
+        if counted:
+            with _pin_lock:
+                left = _pinned.get(name, 1) - 1
+                if left:
+                    _pinned[name] = left
+                else:
+                    _pinned.pop(name, None)
 
 
-def _snap_files(dest_dir: Path) -> list[tuple[float, str, int]]:
-    """``(mtime, name, size)`` of every ``{sid}.snap`` the engine could have written."""
-    out: list[tuple[float, str, int]] = []
+def _locked_by_a_load(path: Path, listed: os.stat_result) -> tuple[bool, int | None]:
+    """Try an exclusive lock on *path* before deleting it (#326).
+
+    Returns ``(pinned, fd)``. ``pinned`` is True when a load in some process holds
+    the file, or when *path* is no longer the file that was listed (a newer save
+    replaced it), so the prune must skip it. ``fd`` holds the lock until closed.
+    """
+    if fcntl is None:
+        return False, None
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return False, None  # gone, or cannot be opened to lock: go on as before #326
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return True, None
+    try:
+        held = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        return False, None
+    if (held.st_dev, held.st_ino) != (listed.st_dev, listed.st_ino):
+        os.close(fd)
+        return True, None
+    return False, fd
+
+
+def _snap_files(dest_dir: Path) -> list[tuple[float, str, int, os.stat_result]]:
+    """``(mtime, name, size, stat)`` of every ``{sid}.snap`` the engine could have written.
+
+    Only regular files: a symlink, a directory or any other entry with a ``.snap``
+    name is neither counted nor deleted, and nor is a name the engine never writes.
+    """
+    out: list[tuple[float, str, int, os.stat_result]] = []
     try:
         names = os.listdir(dest_dir)
     except OSError:
@@ -305,7 +384,7 @@ def _snap_files(dest_dir: Path) -> list[tuple[float, str, int]]:
             continue
         if not stat.S_ISREG(st.st_mode):
             continue
-        out.append((st.st_mtime, name, st.st_size))
+        out.append((st.st_mtime, name, st.st_size, st))
     return out
 
 
@@ -315,7 +394,8 @@ def prune_expire_snaps(dest_dir: Path, keep: Path, caps: Caps | None = None) -> 
     Issue #322. Runs after each expire-save and evict-save. ``keep`` (the file just
     written) and any snapshot a load is reading are never deleted, so the folder can
     stay over the bound when nothing else may go. Only ``{sid}.snap`` files are
-    counted or deleted. Returns how many were deleted. Warns
+    counted or deleted. A load in another process pins its file too (#326): the
+    prune skips a file it cannot lock exclusively. Returns how many were deleted. Warns
     ``expire_snap_pruned|{n} files {bytes} bytes``; names no session and no path.
     """
     caps = caps or Caps()
@@ -326,10 +406,10 @@ def prune_expire_snaps(dest_dir: Path, keep: Path, caps: Caps | None = None) -> 
     removed = 0
     freed = 0
     with _prune_lock:
-        files = sorted(_snap_files(dest_dir))
+        files = sorted(_snap_files(dest_dir), key=lambda f: (f[0], f[1]))
         count_now = len(files)
-        bytes_now = sum(size for _, _, size in files)
-        for _, name, size in files:
+        bytes_now = sum(f[2] for f in files)
+        for _, name, size, listed in files:
             over_files = max_files > 0 and count_now > max_files
             over_bytes = max_bytes > 0 and bytes_now > max_bytes
             if not (over_files or over_bytes):
@@ -338,6 +418,9 @@ def prune_expire_snaps(dest_dir: Path, keep: Path, caps: Caps | None = None) -> 
                 continue
             with _pin_lock:
                 if name in _pinned:
+                    continue
+                pinned, fd = _locked_by_a_load(dest_dir / name, listed)
+                if pinned:
                     continue
                 try:
                     (dest_dir / name).unlink()
@@ -349,6 +432,9 @@ def prune_expire_snaps(dest_dir: Path, keep: Path, caps: Caps | None = None) -> 
                 else:
                     removed += 1
                     freed += size
+                finally:
+                    if fd is not None:
+                        os.close(fd)
             count_now -= 1
             bytes_now -= size
     if removed:
@@ -440,7 +526,7 @@ def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str |
         return None
     dest_dir = getattr(caps, "expire_snapshot_dir", None) if caps is not None else None
     if dest_dir is None:
-        dest_dir = expire_snapshot_dir() or state_dir() / DEFAULT_EXPIRE_SNAPSHOT_SUBDIR
+        dest_dir = expire_snapshot_dir(save_on=True)
     entry = get_entry(session_id)
     if entry is None:
         return None
