@@ -29,7 +29,7 @@ from memnet.config import (
 from memnet.exceptions import MemNetError
 from memnet.in_process_engine import run_argv
 from memnet.mutate_gate import MutateGate
-from memnet.output import capture_request_stdio
+from memnet.output import capture_request_stdio, reset_warn_budget
 from memnet.registry import contains, get_entry
 from memnet.session import (
     get_session,
@@ -420,6 +420,47 @@ def test_a_prune_skips_a_file_replaced_after_it_was_listed(snap_dir, monkeypatch
     monkeypatch.setattr(session_mod, "_snap_files", listed_then_replaced)
     assert prune_expire_snaps(snap_dir, snap_dir / old[1], caps) == 0
     assert (snap_dir / old[0]).read_bytes() == b"new"
+
+
+def _replace_on_flock(monkeypatch, path: Path, times: int) -> None:
+    """Make a newer save replace *path* just before each of the first *times* lock calls."""
+    real = session_mod.fcntl.flock
+    left = [times]
+
+    def flock(fd, op):
+        if left[0] > 0:
+            left[0] -= 1
+            fresh = path.with_name("fresh.tmp")
+            fresh.write_bytes(b"new")
+            os.replace(fresh, path)
+        return real(fd, op)
+
+    monkeypatch.setattr(session_mod.fcntl, "flock", flock)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the cross-process pin is a POSIX flock")
+def test_a_load_locks_the_new_file_when_its_snapshot_is_replaced_mid_open(snap_dir, monkeypatch):
+    path = snap_dir / _old_snaps(snap_dir, 1)[0]
+    _replace_on_flock(monkeypatch, path, 1)
+    fd = session_mod._lock_shared(path)
+    assert fd is not None
+    try:
+        held, now = os.fstat(fd), os.stat(path)
+        assert (held.st_dev, held.st_ino) == (now.st_dev, now.st_ino)
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the cross-process pin is a POSIX flock")
+def test_a_load_that_cannot_settle_on_one_file_warns_and_holds_no_lock(
+    snap_dir, monkeypatch, capsys
+):
+    path = snap_dir / _old_snaps(snap_dir, 1)[0]
+    _replace_on_flock(monkeypatch, path, 99)
+    reset_warn_budget()
+    with capture_request_stdio(None) as (_, err):
+        assert session_mod._lock_shared(path) is None
+    assert "@WRN: expire_snap_lock_gave_up" in err.getvalue()
 
 
 # --- one fallback rule (#326) ---------------------------------------------------------------

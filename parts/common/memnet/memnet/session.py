@@ -298,6 +298,7 @@ def _lock_shared(path: Path) -> int | None:
         if (held.st_dev, held.st_ino) == (now.st_dev, now.st_ino):
             return fd
         os.close(fd)
+    emit_wrn("expire_snap_lock_gave_up", "3 tries")
     return None
 
 
@@ -314,10 +315,11 @@ def pin_expire_snap(path: Path | None) -> Iterator[None]:
         yield
         return
     name = path.name
-    with _pin_lock:
-        _pinned[name] = _pinned.get(name, 0) + 1
-    fd = _lock_shared(path)
+    fd = None
     try:
+        with _pin_lock:
+            _pinned[name] = _pinned.get(name, 0) + 1
+        fd = _lock_shared(path)
         yield
     finally:
         if fd is not None:
@@ -348,7 +350,11 @@ def _locked_by_a_load(path: Path, listed: os.stat_result) -> tuple[bool, int | N
     except OSError:
         os.close(fd)
         return True, None
-    held = os.fstat(fd)
+    try:
+        held = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        return False, None
     if (held.st_dev, held.st_ino) != (listed.st_dev, listed.st_ino):
         os.close(fd)
         return True, None
