@@ -18,7 +18,7 @@ Only two product parts (novel-writer is out of scope; see root `DROP-NOVEL-WRITE
 | IdAllocator | `id_allocator.py` | `NEW` mint + locator keys |
 | GraphStore | `mem_store.py` (`MemStore`) | NODE\|EDGE indexes |
 | MutateGate | `mutate_gate.py` | Parse → mint → commit (GQL; pipe import-once) |
-| PinMapComposer | `pin_map_composer.py` | Live pin map Tier A; CLI `query pin-map` (`query warm` alias) |
+| PinMapComposer | `pin_map_composer.py` | Live pin map Tier A; CLI `query pin-map` |
 | WalkQuery | `walk_query.py` | Hop lines |
 | HousekeepSettle | `housekeep.py` | Stats / prune |
 | SnapshotStore | `snapshot.py` | Session file; not MN-REQ-11 |

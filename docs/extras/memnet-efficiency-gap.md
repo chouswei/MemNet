@@ -71,7 +71,7 @@ The durable cabinet (`memnet.durable`: AgensGraph adapter, `DurableSyncOwner`) i
 
 Default MCP stdio is in-process, but every tool still builds **CLI argv**:
 
-- `parts/memnet-mcp/software/memnet_mcp/server.py` `_run` → leftover `query_warm` / `add` / `update` / `query_walk` / `read_list` still registered beside product `pin_map` / `find` / `mutate`
+- `parts/memnet-mcp/software/memnet_mcp/server.py` `_run` → leftover `add` / `update` / `query_walk` / `read_list` still registered beside product `pin_map` / `find` / `mutate`
 - `client.py` `run_memnet` → `in_process_engine.py` `run_argv` (Typer `cli.app`, stdio capture)
 - TCP (`MEMNET_MCP_TRANSPORT=tcp`) adds a serve hop. Streamable-HTTP is a further process hop.
 
@@ -110,7 +110,7 @@ Leftover tools are **token / teach noise** on the goldfish turn if the model lis
 | **P1-a** | `snap_model`: 1+N `open_session` + ingest via `MutateGate` GQL | Reuse map parse; commit interiors through the store without a second GQL parse; interiors still `session=` look | **`c`** if Snap API and look loop stay the same |
 | **P1-b** | Dropped — cabinet code removed (§2.4) | — | — |
 | **P1-c** | Absorb lists all EDG | Use incident-edge indexes already on the store | **`c`** — absorb stays agent-gated (0.12) |
-| **P2-a** | Leftover MCP `query_warm` / `add` / `update` / `query_walk` / `read_list` still registered | Teach: product-first descriptions; benches aim at `pin_map`+`mutate` | **`c`** if tools remain callable |
+| **P2-a** | Leftover MCP `add` / `update` / `query_walk` / `read_list` still registered | Teach: product-first descriptions; benches aim at `pin_map`+`mutate` | **`c`** if tools remain callable |
 | **P2-x** | Same leftover tools | Unregister leftover MCP tools | **`b` — exclude** (agents must drop names) |
 | **X-dump** | MN-REQ-00 unmeasured | Ship dump-as-Recall SKU | **exclude** (not this cut; not a SKU) |
 | **X-M** | `max_rows` 50 / `max_fanout` 256 | Raise \(M\) as a speed fix | **exclude** |
@@ -144,7 +144,7 @@ Package remains **0.19.3** until a later `c` that actually ships code. This extr
 - Silent MERGE-by-name; invent a store key; put hid on the wire.
 - Revive Layer / Tier A.
 - Reopen N-server (#47).
-- Treat leftover `add`/`update`/`query_warm` tests as the goldfish SLO.
+- Treat leftover `add`/`update` tests as the goldfish SLO.
 - Implement engine changes from this note before M0.
 
 ---

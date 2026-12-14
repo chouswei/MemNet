@@ -11,7 +11,7 @@ Generic MemNet MCP server (`memnet_mcp`). It runs the goldfish-loop tools throug
 
 ## Tools (thin)
 
-Primary read: **`pin_map`** (`query_warm` = deprecated alias). Emits shaped
+Primary read: **`pin_map`**. Emits shaped
 openCypher-family subgraph (GQL wire). Cue with `kind` / `locators` /
 `keyword`; leftover `anchor` is a nickname cue. Empty cue is session outline
 (0.11: kinds + LIMIT exemplars of S). Goldfish caller (0.13): call

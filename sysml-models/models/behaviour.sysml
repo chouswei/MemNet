@@ -68,7 +68,7 @@ package MemNetBehaviour {
       empty-q SessionOutline, or Peak_L last-resort on codebook miss). SHALL NOT require a store-key --anchor
       (leftover_require_anchor is leftover engine). Goldfish IN: X̃ from
       Q, or outline census when q is empty. Same Recall operator as
-      BoundedMatchFind MATCH_L. Legacy alias: query_warm.
+      BoundedMatchFind MATCH_L.
     */
   }
   attribute def EvWalkRead {

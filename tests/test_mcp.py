@@ -37,7 +37,7 @@ def test_run_memnet_add_and_warm(memnet_temp, schema_file):
     )
     assert add_resp.exit_code == 0, add_resp.stderr
     warm_resp = run_memnet(
-        ["query", "warm", "--anchor", "PLR77", "--depth", "1"],
+        ["query", "pin-map", "--anchor", "PLR77", "--depth", "1"],
         session=sid,
     )
     assert warm_resp.exit_code == 0
@@ -131,9 +131,9 @@ def test_serve_status_tool(monkeypatch):
     assert payload["expire_snapshot_failed"] == 0
 
 
-def test_query_warm_tool_envelope(memnet_temp, schema_file, monkeypatch):
+def test_pin_map_tool_envelope(memnet_temp, schema_file, monkeypatch):
     monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
-    from memnet_mcp.server import pin_map, query_warm, session_open
+    from memnet_mcp.server import pin_map, session_open
 
     open_raw = asyncio.run(
         session_open(map_lines=schema_file.read_text(encoding="utf-8").strip().splitlines())
@@ -158,10 +158,6 @@ def test_query_warm_tool_envelope(memnet_temp, schema_file, monkeypatch):
     assert "identity:" in warm_payload["stdout"]
     assert warm_payload["errors"] == []
 
-    alias_raw = asyncio.run(query_warm(anchor="PLR55", depth=1, session=sid))
-    alias_payload = json.loads(alias_raw)
-    assert alias_payload["stdout"] == warm_payload["stdout"]
-
     shell_raw = asyncio.run(pin_map(anchor="PLR55", depth=2, view="shell", session=sid))
     shell_payload = json.loads(shell_raw)
     assert shell_payload["exit_code"] == 0
@@ -183,7 +179,7 @@ def test_mcp_tool_names(monkeypatch):
     assert "pin_map" in tool_names
     assert "mutate" in tool_names
     assert "export_pin_map" in tool_names
-    assert "query_warm" in tool_names
+    assert "query_warm" not in tool_names
     assert "snap_model" in tool_names
     assert "session_list" in tool_names
     assert "session_close" in tool_names

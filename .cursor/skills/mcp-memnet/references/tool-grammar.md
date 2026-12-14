@@ -19,7 +19,7 @@ Envelope JSON is transport. **`stdout` / `wire_lines`** carry GQL. `serve_status
 | `reserve` / `extend` / `release` | RSV | `:RSV` present |
 | `read_list` | Enumerate | rows |
 
-leftover: `query_warm` (= `pin_map`), `add`/`update` (façades), `query_walk`. **No** `read_get`. leftover `anchor=` is leftover.
+leftover: `add`/`update` (façades), `query_walk`. **No** `read_get`. leftover `anchor=` is leftover.
 
 | Situation | Tool |
 |-----------|------|

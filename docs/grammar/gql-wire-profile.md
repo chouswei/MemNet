@@ -245,7 +245,7 @@ GQL has one relationship primitive. MemNet preserves **two endpoint grains** via
 
 | Item | Contract |
 |------|----------|
-| **Tool** | Keep MCP `pin_map` / CLI `query pin-map` (aliases `query_warm` / `query warm` = legacy **tool** names only, not a dialect). |
+| **Tool** | Keep MCP `pin_map` / CLI `query pin-map`. |
 | **Internal** | Composer wraps GQL / graph walk; agents do not author the internal query. |
 | **Primary emit** | Shaped subgraph (§5.2). |
 | **Non-goal** | Raw `RETURN n, r, m` tables as the default tool result. |

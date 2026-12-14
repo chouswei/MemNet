@@ -2028,43 +2028,6 @@ def query_pin_map(
     )
 
 
-@query_app.command("warm")
-def query_warm(
-    cue: Annotated[
-        list[str] | None,
-        typer.Option("--cue", help="Product nickname cue; CueConflict if |Q|>1"),
-    ] = None,
-    anchor: Annotated[
-        list[str] | None,
-        typer.Option("--anchor", help="leftover alias for --cue"),
-    ] = None,
-    depth: Annotated[int, typer.Option("--depth")] = DEFAULT_QUERY_DEPTH,
-    max_rows: Annotated[int, typer.Option("--max-rows")] = DEFAULT_QUERY_MAX_ROWS,
-    view: Annotated[
-        str | None,
-        typer.Option(
-            "--view",
-            help="Pin-map grain: shell|interior (teach); flowchart|parts|statechart (soft).",
-        ),
-    ] = None,
-    caller: Annotated[
-        str | None,
-        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
-    ] = None,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """leftover alias for pin-map (do not teach as primary)."""
-    _run_pin_map(
-        cue=cue,
-        anchor=anchor,
-        depth=depth,
-        max_rows=max_rows,
-        session=session,
-        view=view,
-        caller=caller,
-    )
-
-
 @query_app.command("find")
 def query_find(
     limit: Annotated[int | None, typer.Option("--limit")] = None,

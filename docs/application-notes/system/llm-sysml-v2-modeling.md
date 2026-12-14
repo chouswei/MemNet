@@ -144,7 +144,7 @@ CREATE (:SYM {id:'SYM_PDUController', name:'PDUController', kind:'partDef', path
 | Re-Snap a type that has a session | Present the existing `session=` |
 | Depth-2 to a nested port | Parent shell, then re-anchor |
 | `Peak_L` as the default cue | Cue `qname=` |
-| `query_warm`, `rag_query`, `id:'NEW'`, `anchor=` | `pin_map` + `mutate` |
+| `rag_query`, `id:'NEW'`, `anchor=` | `pin_map` + `mutate` |
 | Several `pin_map`s in one generate | Look loop: one per generate |
 | Parallel workers before the parent names children | Serial until the shell is in `.sysml` |
 | Two workers on the same interior | One `TSK_*` per disjoint `session=` |

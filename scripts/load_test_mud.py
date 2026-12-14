@@ -172,7 +172,7 @@ def op_warm_serve(session_id: str, anchor: str) -> OpResult:
 
     t0 = time.perf_counter()
     try:
-        resp = send_command(["query", "warm", "--anchor", anchor, "--depth", "2", "--session", session_id])
+        resp = send_command(["query", "pin-map", "--anchor", anchor, "--depth", "2", "--session", session_id])
         ok = resp.get("exit_code") == 0
         return OpResult(ok, (time.perf_counter() - t0) * 1000, "warm")
     except Exception:

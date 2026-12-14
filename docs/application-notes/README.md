@@ -8,7 +8,7 @@ How to **use** MemNet (not engine internals). Folders: `system/` (repos, SysML, 
 - Worked GQL example: [`examples/inverting-amplifier-gql-case-study.md`](examples/inverting-amplifier-gql-case-study.md).
 - Only if a `pin_map` emit looks clipped or conflicted: [`../operations/honesty-c-wire-audit.md`](../operations/honesty-c-wire-audit.md).
 
-Note bodies teach GQL. Do **not** use Layer, Tier A or the line codec as agent wire. Do **not** use `query_warm`, `add`, `update`, `--anchor`, `anchor=` or `id:'NEW'` (legacy; use `pin_map` and `mutate`).
+Note bodies teach GQL. Do **not** use Layer, Tier A or the line codec as agent wire. Do **not** use `add`, `update`, `--anchor`, `anchor=` or `id:'NEW'` (legacy; use `pin_map` and `mutate`).
 
 ## Shared contract (every note)
 

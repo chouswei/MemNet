@@ -558,8 +558,7 @@ package MemNetRequirements {
         Recall(q) (MN-REQ-13); pin_map and leftover find are the same
         operator with different seed rules. Nickname id is optional.
         Engine fixed-law rows (often LAW01-LAW05) are a current
-        realisation, not the contract identity. Legacy name "warm" = live
-        pin map (deprecated alias).
+        realisation, not the contract identity.
       */
       attribute requirementId : String = "MN-REQ-04";
 
@@ -834,7 +833,7 @@ package MemNetRequirements {
 
           State (checked at 0.19.25 source). Session-scoped CLI commands
           call _load_session, which calls ss.touch(). So the MCP reads
-          pin_map, query_warm, find, query_walk, read_list, export_pin_map,
+          pin_map, find, query_walk, read_list, export_pin_map,
           housekeep_stats and session_current already touch today, and so do
           the CLI-only reads (session_resume calls ss.touch() itself). The
           in-process get_session() only extends the TTL and does NOT touch:
@@ -888,7 +887,6 @@ package MemNetRequirements {
           READ-SURFACES-BEGIN
           get_session
           pin_map
-          query_warm
           find
           query_walk
           query_typed_walk

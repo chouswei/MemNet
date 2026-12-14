@@ -100,7 +100,7 @@ When the user continues a design thread:
 
 ## `pin_map` prompts (copy patterns)
 
-Use a **cue** (`kind` / `locators` / `keyword`), not leftover `anchor=` as law (`query_warm` is leftover alias):
+Use a **cue** (`kind` / `locators` / `keyword`), not leftover `anchor=` as law:
 
 | Task | Cue |
 |------|-----|

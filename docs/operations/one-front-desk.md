@@ -32,7 +32,7 @@ Plain MCP (bots, Claude Code) joins the desk when `MEMNET_MCP_TRANSPORT=gateway`
 
 - **Between desks.** A product credential reaches only its own `backends`. Sessions are owned per product (`gateway_forbidden_session` for another product's or an unknown sid). Do not list a backend under two products unless sharing is intended. The cleanest wall is one serve per desk.
 - **Shared team serve.** The serve that holds walled team sessions must never be listed under a desk product (MN-REQ-06.22 item 3). Inside a serve, walls rely on session ids and, when enabled, session ACL (`memnet.acl`, off by default; [`multi-agent-sessions.md`](multi-agent-sessions.md)).
-- **Hop to the serve.** The gateway to serve hop has no token. Serves bind a loopback or tailnet address only. `MEMNET_SERVE_ALLOW_REMOTE=1` allows any address, so firewall it.
+- **Hop to the serve.** The gateway to serve hop has no token. Serves bind a loopback or tailnet address only. `MEMNET_SERVE_ALLOW_REMOTE=1` allows any address, so firewall it. The three bind flags (`MEMNET_SERVE_ALLOW_REMOTE`, `MEMNET_MCP_ALLOW_REMOTE`, `MEMNET_GATEWAY_ALLOW_PUBLIC`) each guard one listener of the same wall and are kept separate on purpose.
 
 ## 4. Add or remove a serve
 
