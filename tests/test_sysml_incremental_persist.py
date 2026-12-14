@@ -174,6 +174,7 @@ def test_behaviour_items_and_verifications():
                     "test_persist_drain.py",
                     "test_restore_live.py",
                     "test_durable_writes.py",
+                    "test_expire_snapshot_crash.py",
                 )
             ), name_
         assert "MN_REQ_06_20_IncrementalLivePersist" in body
