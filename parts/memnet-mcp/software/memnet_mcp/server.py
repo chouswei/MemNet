@@ -287,9 +287,15 @@ async def session_set_limits(
     ttl: int | None = None,
     max_rows: int | str | None = None,
     max_bytes: int | str | None = None,
+    raise_rows: bool | None = None,
     caller: str | None = None,
 ) -> str:
     """Change a live session's TTL (minutes) and caps, all or nothing.
+
+    ``raise_rows=true`` opts the session in to the raised row ceiling
+    (MEMNET_MAX_ROWS_RAISED, set by the operator; refused ``bad_limit`` when it is
+    unset); ``false`` opts out (refused ``limit_below_usage`` if rows exceed the
+    normal cap).
 
     A cap may only be at or below the serve cap; ``"default"`` clears an override.
     A cap below current usage refuses ``limit_below_usage`` and changes nothing:
@@ -302,6 +308,8 @@ async def session_set_limits(
         argv.extend(["--max-rows", str(max_rows)])
     if max_bytes is not None:
         argv.extend(["--max-bytes", str(max_bytes)])
+    if raise_rows is not None:
+        argv.append("--raise-rows" if raise_rows else "--no-raise-rows")
     if caller:
         argv.extend(["--caller", caller])
     return await _run(argv)

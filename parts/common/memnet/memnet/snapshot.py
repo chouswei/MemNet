@@ -16,6 +16,7 @@ from memnet.atomic_file import atomic_write_bytes
 from memnet.config import (
     Caps,
     normalize_relation,
+    raise_enabled,
     standard_relation,
     validate_snapshot_relation,
 )
@@ -73,6 +74,7 @@ _IDHW_PREFIX = "#@IDHW: "
 # the process caps, which are never tighter than the override.
 _LIM_PREFIX = "#@LIM: "
 _LIM_KEYS = ("max_rows", "max_session_bytes")
+_LIM_RAISED = "rows_raised"  # MN-REQ-14.5 opt-in, written only when true
 _SECTION_MAP = "# map"
 _SECTION_REL = "# relations"
 _SECTION_REC = "# records"
@@ -743,9 +745,12 @@ def _idhw_line(ss: SessionStore) -> str | None:
     return _IDHW_PREFIX + json.dumps(hw, sort_keys=True, separators=(",", ":"))
 
 
-def _limits_of(meta: SessionMeta) -> dict[str, int]:
+def _limits_of(meta: SessionMeta) -> dict[str, int | bool]:
     """The cap overrides set on a session; empty when it runs on the process caps."""
-    return {k: v for k in _LIM_KEYS if (v := getattr(meta, k)) is not None}
+    out: dict[str, int | bool] = {k: v for k in _LIM_KEYS if (v := getattr(meta, k)) is not None}
+    if meta.rows_raised:
+        out[_LIM_RAISED] = True
+    return out
 
 
 def _lim_line(meta: SessionMeta) -> str | None:
@@ -755,7 +760,7 @@ def _lim_line(meta: SessionMeta) -> str | None:
     return _LIM_PREFIX + json.dumps(limits, sort_keys=True, separators=(",", ":"))
 
 
-def _parse_lim(lines: list[str]) -> dict[str, int]:
+def _parse_lim(lines: list[str]) -> dict[str, int | bool]:
     """Cap overrides from the ``#@LIM:`` line. Absent: {}.
 
     Fail closed on a malformed line: dropping it would silently loosen the session.
@@ -771,7 +776,11 @@ def _parse_lim(lines: list[str]) -> dict[str, int]:
             raise MemNetError("bad_snapshot", "malformed LIM line") from exc
         if not isinstance(data, dict):
             raise MemNetError("bad_snapshot", "malformed LIM line")
-        out: dict[str, int] = {}
+        out: dict[str, int | bool] = {}
+        if _LIM_RAISED in data:
+            if data[_LIM_RAISED] is not True:
+                raise MemNetError("bad_snapshot", "malformed LIM line")
+            out[_LIM_RAISED] = True
         for key in _LIM_KEYS:
             if key not in data:
                 continue
@@ -787,11 +796,23 @@ def _process_cap(caps: Caps, key: str) -> int:
     return caps.max_rows if key == "max_rows" else caps.max_session_bytes
 
 
-def _clamped_limits(limits: dict[str, int], caps: Caps) -> dict[str, int]:
-    """Clamp loaded overrides to this process's caps, warning on each clamp."""
-    out: dict[str, int] = {}
+def _clamped_limits(limits: dict[str, int | bool], caps: Caps) -> dict[str, int | bool]:
+    """Clamp loaded overrides to this process's caps, warning on each clamp.
+
+    An opt-in the process cannot honour (ceiling off) is dropped, not kept: the
+    load then refuses rows over the normal cap rather than loosen it.
+    """
+    out: dict[str, int | bool] = {}
+    raised = bool(limits.get(_LIM_RAISED)) and raise_enabled(caps)
+    if limits.get(_LIM_RAISED) and not raised:
+        emit_wrn("limit_clamped", f"{_LIM_RAISED}|1/0")
+    if raised:
+        out[_LIM_RAISED] = True
     for key, val in limits.items():
-        cap = _process_cap(caps, key)
+        if key == _LIM_RAISED:
+            continue
+        assert isinstance(val, int)
+        cap = caps.max_rows_raised if key == "max_rows" and raised else _process_cap(caps, key)
         if val > cap:
             emit_wrn("limit_clamped", f"{key}|{val}/{cap}")
             val = cap
@@ -799,11 +820,17 @@ def _clamped_limits(limits: dict[str, int], caps: Caps) -> dict[str, int]:
     return out
 
 
-def apply_limits(entry: SessionEntry, limits: dict[str, int | None]) -> None:
+def apply_limits(entry: SessionEntry, limits: dict[str, int | bool | None]) -> None:
     """Set the cap overrides on a session entry: meta and the store's row cap."""
     for key, val in limits.items():
         setattr(entry.meta, key, val)
-    entry.store.row_cap = entry.meta.max_rows
+    prime_row_cap(entry.store, entry.meta.max_rows, entry.meta.rows_raised)
+
+
+def prime_row_cap(store: MemStore, row_cap: int | None, rows_raised: bool) -> None:
+    """Put the row cap on a store. Load calls it before the rows go in, so load obeys it."""
+    store.row_cap = row_cap
+    store.rows_raised = rows_raised
 
 
 def _parse_idhw(lines: list[str]) -> dict[str, int] | None:
@@ -1205,7 +1232,7 @@ def load_snapshot_text(
     lines = split_snapshot_lines(text)
     meta, map_lines, rel_lines, rec_lines = _parse_sections(lines)
     acl = _parse_acl(lines)
-    limits = _parse_lim(lines)
+    limits = _clamped_limits(_parse_lim(lines), caps)
     refuse_snapshot_text_budget(map_lines, rec_lines, caps)  # MN-REQ-14.11
     tag_map = load_persisted_map_from_lines(map_lines, caps)
     relations = _parse_relations(rel_lines)
@@ -1238,6 +1265,7 @@ def load_snapshot_text(
         acl_enabled=bool(acl and acl.enabled),
     )
     store = MemStore(tag_map, caps)
+    prime_row_cap(store, None, bool(limits.get(_LIM_RAISED)))  # override applies after load
     row_map = _snapshot_row_map(tag_map, map_lines)  # EDG widened by bind ports etc.
     used_nicks: set[str] = set()
     parsed = [
@@ -1258,7 +1286,7 @@ def load_snapshot_text(
         acl=acl,
         touch_seq=_next_touch_seq(),
     )
-    apply_limits(entry, _clamped_limits(limits, caps))
+    apply_limits(entry, limits)
     _seed_write_state(entry)
     claim_slot(caps)
     try:
@@ -1536,6 +1564,7 @@ def materialise_snapshot_text(text: str, *, caps: Caps | None = None) -> Session
 
         relations = set(_seed_relations())
     store = MemStore(tag_map, caps)
+    prime_row_cap(store, None, bool(limits.get(_LIM_RAISED)))  # override applies after load
     row_map = _snapshot_row_map(tag_map, map_lines)  # EDG widened by bind ports etc.
     used_nicks: set[str] = set()
     parsed = [
