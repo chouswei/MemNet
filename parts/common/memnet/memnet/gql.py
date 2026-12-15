@@ -245,9 +245,11 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
             depth -= 1
             while statement and open_ and depth < open_[-1].base:
                 close(i)
-        elif ch.isalpha() or ch == "_":
+        elif (ch.isascii() and ch.isalpha()) or ch == "_":
             m = _RE_WORD.match(text, i)
-            assert m is not None
+            if m is None:
+                i += 1
+                continue
             prev = text[i - 1] if i else ""
             word = m.group(0).upper()
             start, i = i, m.end()

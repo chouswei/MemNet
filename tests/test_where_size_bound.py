@@ -318,6 +318,57 @@ def test_gql_read_over_bound_refused(board, name):
     assert "@ROW" not in out["stdout"]
 
 
+# ----- non-ASCII letters outside quotes: the scanner skips them -----------------------
+# Refusal codes are master's (before the size scanner existed): the downstream parser
+# decides, the scanner never raises an internal error.
+
+NON_ASCII_MUTATE = [
+    ("MATCH (n:T) WHERE n.é = 1 SET n.x = 1", "unsupported_predicate"),
+    ("MATCH (n:T) WHERE n.名 = 1 SET n.x = 1", "unsupported_predicate"),
+    ("MATCH (n:Café) WHERE n.a = 1 SET n.x = 1", "parse_error"),
+    ("MATCH (n:T) WHERE n.a = 1 SET n.é = 1", "parse_error"),
+]
+NON_ASCII_WHERE = ["n.é = 1", "n.名 = 1", "n.x = '7' AND n.é = 1"]
+
+
+@pytest.mark.parametrize(("stmt", "code"), NON_ASCII_MUTATE)
+def test_mutate_non_ascii_refused_like_master(board, stmt, code):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, stmt)
+    assert ei.value.code == code, ei.value.message
+    assert _state(board) == before
+
+
+@pytest.mark.parametrize("where", NON_ASCII_WHERE)
+def test_typed_walk_and_gql_read_non_ascii_refused_like_master(board, where):
+    with pytest.raises(MemNetError) as ei:
+        tw.typed_walk(board.store, start="A1", relation="PART_OF", direction="in", where=where)
+    assert ei.value.code == "unsupported_predicate"
+    with pytest.raises(MemNetError) as ei:
+        _read(board, _read_text(where))
+    assert ei.value.code == "unsupported_predicate"
+
+
+def test_check_where_size_skips_non_ascii():
+    gql.check_where_size("é = 1")
+    gql.check_where_size("n.名 = 1 AND n.é = 2")
+    gql.check_statement_where_size("MATCH (n:Café) WHERE n.a = 1 SET n.é = 1")
+
+
+def test_non_ascii_cli_named_refusal_not_internal(board):
+    before = _state(board)
+    out = run_argv(
+        ["mutate", "--stdin", "--session", board.session_id],
+        stdin="MATCH (n:T) WHERE n.é = 1 SET n.x = 1\n",
+    )
+    assert out["exit_code"] != 0, out
+    assert "@ERR: unsupported_predicate|" in out["stderr"], out["stderr"]
+    assert "internal" not in out["stderr"]
+    assert "AssertionError" not in out["stderr"]
+    assert _state(board) == before
+
+
 # ----- GraphGlot never parses a WHERE body ------------------------------------------------
 # GraphGlot backtracks: about 2.5x slower per bracket level (8 s at 7 levels) and
 # ~8 ms per AND / OR. Its accept parse gets each WHERE body as ``true``; our own
