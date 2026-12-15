@@ -3904,7 +3904,31 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective atelierBoardS14 {
-      doc /* Implemented: tests/test_gql_read.py. */
+      doc /*
+        Implemented: tests/test_gql_read.py. Cited tests: (a)
+        tests/test_gql_read.py::test_specs_for_parameter_under_condition_ordered_by_value,
+        tests/test_gql_read.py::test_order_by_desc_reverses_and_puts_missing_first;
+        (b) tests/test_gql_read.py::test_count_forms,
+        tests/test_gql_read.py::test_count_with_no_match_is_one_zero_row_and_grouped_is_none,
+        tests/test_gql_read.py::test_distinct_rows;
+        (c) tests/test_gql_read.py::test_where_property_to_property_on_one_node,
+        tests/test_gql_read.py::test_number_against_text_property_is_unknown,
+        tests/test_gql_read.py::test_property_on_the_right_stays_refused_on_other_surfaces;
+        (d) tests/test_gql_read.py::test_join_uses_a_hash_index_not_the_cross_product;
+        (e) tests/test_gql_read.py::test_relationship_properties_and_directions,
+        tests/test_gql_read.py::test_one_edge_is_not_matched_twice_in_a_pattern;
+        (f) tests/test_gql_read.py::test_refusals,
+        tests/test_gql_read.py::test_quoted_keywords_and_properties_do_not_split_clauses,
+        tests/test_gql_read.py::test_budget_refuses_rather_than_a_partial_count;
+        (g) tests/test_gql_read.py::test_plain_lookup_stops_at_its_limit,
+        tests/test_gql_read.py::test_reply_byte_cap_cuts_rows_and_keeps_a_cursor,
+        tests/test_gql_read.py::test_pages_join_into_the_unpaged_rows,
+        tests/test_gql_read.py::test_cursor_mismatch_and_stale;
+        (h) tests/test_gql_read.py::test_cli_reply_lines_and_nothing_written,
+        tests/test_gql_read.py::test_cli_refusal_and_paging,
+        tests/test_gql_read.py::test_mutate_return_stays_product_gated,
+        tests/test_gql_read.py::test_mcp_gql_read_envelope.
+      */
       verify boundedGqlReadReq;
     }
   }
@@ -3930,7 +3954,24 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective atelierBoardS15 {
-      doc /* Implemented: tests/test_where_size_bound.py. */
+      doc /*
+        Implemented: tests/test_where_size_bound.py. Cited tests: (a)
+        tests/test_where_size_bound.py::test_at_bound_parses,
+        tests/test_where_size_bound.py::test_mutate_at_bound_filters,
+        tests/test_where_size_bound.py::test_typed_walk_at_bound_filters,
+        tests/test_where_size_bound.py::test_gql_read_at_bound_filters;
+        (b) tests/test_where_size_bound.py::test_over_bound_refused_before_parse,
+        tests/test_where_size_bound.py::test_mutate_over_bound_refused,
+        tests/test_where_size_bound.py::test_typed_walk_over_bound_refused,
+        tests/test_where_size_bound.py::test_gql_read_over_bound_refused,
+        tests/test_where_size_bound.py::test_mutate_cli_named_refusal_not_internal;
+        (c) tests/test_where_size_bound.py::test_mutate_inline_where_bound,
+        tests/test_where_size_bound.py::test_mutate_relationship_where_bound;
+        (d) tests/test_where_size_bound.py::test_quotes_and_names_do_not_count;
+        (e) tests/test_where_size_bound.py::test_graphglot_sees_where_as_true,
+        tests/test_where_size_bound.py::test_product_gate_still_sees_clauses_after_where,
+        tests/test_where_size_bound.py::test_bad_where_still_refused_without_graphglot.
+      */
       verify whereSizeBoundReq;
     }
   }
