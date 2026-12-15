@@ -4,6 +4,7 @@ S14 verify case (issue #341)."""
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -91,3 +92,24 @@ def test_s14_refusal_codes_are_codes_the_code_emits():
     assert codes <= emitted, sorted(codes - emitted)
     for code in codes & {"read_budget", "unsupported_clause", "unsupported_order"}:
         assert f'"{code}"' in (PACKAGE / "gql_read.py").read_text(encoding="utf-8"), code
+
+
+def code_literals(path: Path) -> set[str]:
+    """Every literal code gql_read.py passes to _refuse(...) or MemNetError(...)."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and node.args:
+            fn = node.func
+            name = getattr(fn, "id", getattr(fn, "attr", None))
+            first = node.args[0]
+            if name in {"_refuse", "MemNetError"} and isinstance(first, ast.Constant):
+                found.add(first.value)
+    return found
+
+
+def test_s14_names_every_refusal_code_gql_read_returns():
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S14_BoundedGqlRead")
+    emitted = code_literals(PACKAGE / "gql_read.py")
+    assert len(emitted) >= 10, emitted
+    missing = sorted(c for c in emitted if not re.search(rf"\b{c}\b", ver))
+    assert not missing, f"gql_read returns codes the S14 model does not name: {missing}"

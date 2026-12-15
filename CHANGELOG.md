@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Tests:** MN-VER-14-S14 (f) now also names `parse_error` and `bad_cursor`, and `tests/test_sysml_gql_read.py` checks the reverse direction: every refusal code `gql_read.py` can return is named in the S14 model case (#361).
 - **Tests:** the verify cases MN-VER-14-S14 and MN-VER-14-S15 now cite their tests as `file::test_name`, and `tests/test_sysml_gql_read.py` and `tests/test_sysml_where_size_bound.py` check that every cited test exists and that the refusal codes the model names are codes the code emits (#349, #355).
 - **Fixed:** a bare non-ASCII word in a `gql-read` WHERE (`WHERE é = 1`) raised `AssertionError`; it is now refused `unsupported_predicate` like `n.é = 1` (#352). Only ASCII letters start a word.
 - **Tests:** `gql_read` tests now fail if the hash-join index build or the adjacency edge expansion stops counting against the 20,000 read budget (#347).
