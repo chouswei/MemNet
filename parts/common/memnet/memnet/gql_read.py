@@ -193,15 +193,15 @@ def _top_level_words(text: str) -> Iterator[tuple[int, str]]:
             depth += 1
         elif ch in ")]}":
             depth -= 1
-        elif depth == 0 and (ch.isalpha() or ch == "_"):
+        elif depth == 0 and ((ch.isascii() and ch.isalpha()) or ch == "_"):
             if i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_.$"):
                 i += 1
                 continue
             m = _RE_IDENT.match(text, i)
-            assert m is not None
-            yield i, m.group(0).upper()
-            i = m.end()
-            continue
+            if m is not None:
+                yield i, m.group(0).upper()
+                i = m.end()
+                continue
         i += 1
 
 
@@ -233,7 +233,7 @@ def _split_clauses(text: str) -> dict[str, str]:
     if "RETURN" not in seen:
         raise _refuse("parse_error", "bounded read needs RETURN")
     if "LIMIT" not in seen:
-        raise _refuse("no_limit", f"bounded read needs LIMIT n (1..{READ_MAX_LIMIT})")
+        raise _refuse("bad_limit", f"LIMIT is required (1..{READ_MAX_LIMIT})")
     out: dict[str, str] = {}
     for k, (_start, body, name) in enumerate(marks):
         end = marks[k + 1][0] if k + 1 < len(marks) else len(text)
@@ -623,10 +623,10 @@ def parse_read(text: str, store: MemStore, tag_of: Callable[[str], str]) -> Read
     )
     lim = clauses["LIMIT"]
     if not _RE_LIMIT.match(lim):
-        raise _refuse("limit_out_of_range", f"LIMIT {lim!r} must be a whole number")
+        raise _refuse("bad_limit", f"LIMIT {lim!r} must be a whole number")
     limit = int(lim)
     if not 1 <= limit <= READ_MAX_LIMIT:
-        raise _refuse("limit_out_of_range", f"limit {limit} must be 1..{READ_MAX_LIMIT}")
+        raise _refuse("bad_limit", f"LIMIT {limit} must be 1..{READ_MAX_LIMIT}")
     head = text[: text.upper().rfind("LIMIT")] if "LIMIT" in clauses else text
     return ReadQuery(
         nodes=pp.nodes,
