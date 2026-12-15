@@ -1523,7 +1523,7 @@ package MemNetBehaviour {
       then hostIdle;
   }
 
-  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.3, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13 implemented; 14.2 PARKED; others PROPOSAL) -----
+  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.3, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.14 implemented; 14.2 PARKED; others PROPOSAL) -----
 
   action def BoardWakeRead {
     doc /*
@@ -1574,6 +1574,30 @@ package MemNetBehaviour {
       moves it to the first dropped row; a budget cut gives none); MCP
       typed_walk repeats it as next_cursor. No id value or hid sets any
       position.
+    */
+  }
+
+  action def BoundedGqlReadAction {
+    doc /*
+      Implemented (MN-REQ-14.14; verify MN-VER-14-S14; tests
+      tests/test_gql_read.py). Entry: memnet query gql-read --query; MCP
+      gql_read; serve proxies the same argv. Steps: (1) ACL as pin_map.
+      (2) Split the statement into MATCH, WHERE, RETURN, ORDER BY, LIMIT
+      (refuse other clauses, a missing LIMIT, a LIMIT outside 1..500).
+      (3) Parse the pattern (labels to tags, relationship types to the
+      stored camelCase), WHERE (property on the right allowed), RETURN
+      items and ORDER BY keys; refuse with named codes. (4) With a cursor,
+      paging.decode_cursor (kind "read"; statement without LIMIT is the
+      fingerprint). (5) Plan: start from the smallest candidate set
+      (match_nodes, filtered by inline props and pushed-down WHERE
+      conjuncts); expand one-hop by typed_edges from bound variables; join
+      two unrelated sets on an equality conjunct by a hash join. Count
+      every candidate read; over 20,000 refuse read_budget. (6) Group and
+      count when RETURN has a count; sort when ORDER BY is given;
+      otherwise stop once skip + limit + 1 rows are found. (7) Emit
+      @READ, @ROW lines and read_rows / read_truncated / read_cursor stats
+      (MCP: columns, rows, stats, next_cursor); cut at 1,048,576 reply
+      bytes with a cursor at the first dropped row. Nothing is written.
     */
   }
 

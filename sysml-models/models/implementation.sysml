@@ -657,7 +657,7 @@ package MemNetImplementation {
 
   // CousinSysMLEdge has no SoftwareAllocate in this package.
 
-  // ----- Atelier-board asks (PROPOSAL; MN-REQ-14; 14.1, 14.3, 14.4, 14.9-14.13 implemented, 14.2 PARKED) -----
+  // ----- Atelier-board asks (PROPOSAL; MN-REQ-14; 14.1, 14.3, 14.4, 14.9-14.14 implemented, 14.2 PARKED) -----
   // 14.9 to 14.12 are shipped with runtime tests (SessionByteBudget in snapshot.py,
   // BypassPathCaps in bypass_caps.py, SessionByteLedger in session_bytes.py; config.py holds the caps).
   // 14.1 and 14.4 are implemented (tests/test_range_where.py, tests/test_id_opaque_range.py,
@@ -904,6 +904,26 @@ package MemNetImplementation {
     perform action page : MemNetBehaviour::PagedRead;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor;
+  }
+
+  part def BoundedGqlRead {
+    doc /*
+      Implemented (MN-REQ-14.14; behaviour BoundedGqlReadAction; verify
+      MN-VER-14-S14; tests/test_gql_read.py). Engine module
+      memnet/gql_read.py (parse_read, run_read, bounded_read, emit_read,
+      parse_reply); property-on-the-right WHERE in memnet/gql.py
+      (parse_where_clause allow_props, compare_props), off for mutate and
+      typed-walk; read verb cli.py query gql-read (--query, --cursor,
+      --paged, --caller); serve_retry read-verb list; memnet_mcp.server
+      gql_read. Uses MemStore.match_nodes for candidates and
+      MemStore.typed_edges for one-hop expansion; paging by memnet/paging.py
+      (kind "read").
+    */
+    attribute implemented : Boolean = true;
+
+    perform action read : MemNetBehaviour::BoundedGqlReadAction;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
   }
 
   // ----- One-hop PROXY nodes (MN-REQ-15, implemented) -----
