@@ -3743,8 +3743,9 @@ package MemNetRequirements {
           pin_map stays the primary goldfish read, and agent RETURN on the
           mutate path stays product_gate: this leaf opens neither.
           Statement: MATCH, optional WHERE, RETURN [DISTINCT], optional
-          ORDER BY, LIMIT n (1..500, required: no_limit,
-          limit_out_of_range), in that order, one statement. Pattern:
+          ORDER BY, LIMIT n (1..500, required; a missing or
+          out-of-range LIMIT is bad_limit, as for find), in that order,
+          one statement. Pattern:
           comma-separated chains of node patterns (one label, inline
           property map) and typed one-hop relationships (->, <-, undirected),
           at most 5 node patterns and 4 relationships (read_too_wide); a
