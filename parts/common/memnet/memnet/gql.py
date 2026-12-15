@@ -156,6 +156,172 @@ def _unsupported_pred(name: str, line_no: int | None = None) -> None:
     raise ParseError(f"WHERE {name} is not honoured", line_no, code="unsupported_predicate")
 
 
+# WHERE size bound (MN-REQ-14.15, issue #348). The WHERE parser and its
+# evaluators recurse, so a very deep or very long WHERE used to end in
+# RecursionError (answered internal). Every WHERE surface refuses past these
+# bounds with where_too_complex before anything recursive runs.
+#
+# GraphGlot never sees a WHERE body: its parser backtracks without memo, about
+# 2.5x slower per bracket level (8 s at 7 levels) and ~8 ms per AND / OR term.
+# The accept parse gets the statement with each WHERE body replaced by ``true``;
+# the WHERE itself is honoured or refused by parse_where_clause (MN-REQ-03.4).
+WHERE_MAX_DEPTH = 32
+WHERE_MAX_TERMS = 256
+_WHERE_BOOL_WORDS = frozenset({"AND", "OR", "NOT", "XOR"})
+# A statement's WHERE ends at the next clause at its own depth (WITH after
+# STARTS / ENDS is part of the WHERE).
+_WHERE_END_WORDS = frozenset(
+    {
+        "SET",
+        "DELETE",
+        "DETACH",
+        "REMOVE",
+        "RETURN",
+        "CREATE",
+        "MERGE",
+        "MATCH",
+        "OPTIONAL",
+        "WITH",
+        "UNWIND",
+        "CALL",
+        "FOREACH",
+        "ORDER",
+        "SKIP",
+        "LIMIT",
+        "UNION",
+        "INSERT",
+        "FOR",
+        "WHERE",
+    }
+)
+_RE_WORD = re.compile(_IDENT)
+
+
+@dataclass
+class _WhereSpan:
+    base: int  # bracket depth at the WHERE keyword
+    start: int  # offset of the body (just after WHERE)
+    end: int = -1  # offset just past the body
+    depth: int = 0
+    terms: int = 0
+
+
+def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
+    """Each WHERE body in *text* with its nesting depth and boolean terms.
+
+    ``statement=False``: *text* is one WHERE body. ``statement=True``: *text* is a
+    whole statement and only the bodies after a WHERE keyword count; a body ends
+    when its bracket closes or at the next clause at its own depth, and its depth
+    is counted from where the WHERE keyword stands. Quoted strings and
+    backtick names are skipped; ``n.or`` and ``:Or`` are names, not terms.
+    """
+    open_: list[_WhereSpan] = [] if statement else [_WhereSpan(0, 0)]
+    done: list[_WhereSpan] = []
+    depth = 0
+    prev_word = ""
+    i = 0
+    n = len(text)
+
+    def close(at: int) -> None:
+        span = open_.pop()
+        span.end = at
+        done.append(span)
+
+    while i < n:
+        ch = text[i]
+        if ch in "'\"`":
+            j = i + 1
+            while j < n and text[j] != ch:
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            prev_word = ""
+            continue
+        if ch in "([{":
+            depth += 1
+            if open_:
+                span = open_[-1]
+                span.depth = max(span.depth, depth - span.base)
+        elif ch in ")]}":
+            depth -= 1
+            while statement and open_ and depth < open_[-1].base:
+                close(i)
+        elif (ch.isascii() and ch.isalpha()) or ch == "_":
+            m = _RE_WORD.match(text, i)
+            if m is None:
+                i += 1
+                continue
+            prev = text[i - 1] if i else ""
+            word = m.group(0).upper()
+            start, i = i, m.end()
+            if prev and (prev.isalnum() or prev in "_.:$"):
+                prev_word = ""
+                continue
+            if statement and word in _WHERE_END_WORDS:
+                if word == "WITH" and prev_word in ("STARTS", "ENDS"):
+                    pass
+                else:
+                    while open_ and depth <= open_[-1].base:
+                        close(start)
+            if word in _WHERE_BOOL_WORDS and open_:
+                open_[-1].terms += 1
+            elif statement and word == "WHERE":
+                open_.append(_WhereSpan(depth, i))
+            prev_word = word
+            continue
+        elif ch.isdigit():
+            while i < n and (text[i].isalnum() or text[i] in "_."):
+                i += 1
+            prev_word = ""
+            continue
+        i += 1
+    while open_:
+        close(n)
+    return done
+
+
+def _refuse_where_spans(spans: list[_WhereSpan], line_no: int | None) -> None:
+    for span in spans:
+        if span.depth > WHERE_MAX_DEPTH:
+            raise ParseError(
+                f"WHERE nesting depth {span.depth} > {WHERE_MAX_DEPTH}",
+                line_no,
+                code="where_too_complex",
+            )
+        if span.terms > WHERE_MAX_TERMS:
+            raise ParseError(
+                f"WHERE has {span.terms} AND/OR/NOT/XOR > {WHERE_MAX_TERMS}",
+                line_no,
+                code="where_too_complex",
+            )
+
+
+def check_where_size(text: str, line_no: int | None = None) -> None:
+    """Refuse one WHERE body past the size bound (where_too_complex)."""
+    _refuse_where_spans(_where_spans(text, statement=False), line_no)
+
+
+def check_statement_where_size(stmt: str, line_no: int | None = None) -> str:
+    """Refuse a statement any of whose WHERE is past the size bound.
+
+    Returns the statement with every WHERE body replaced by ``true``: the text
+    the GraphGlot accept parse sees (the WHERE is checked by our own parser).
+    """
+    if "WHERE" not in stmt.upper():
+        return stmt
+    spans = _where_spans(stmt, statement=True)
+    _refuse_where_spans(spans, line_no)
+    outer: list[_WhereSpan] = []
+    for span in sorted(spans, key=lambda s: s.start):
+        if outer and span.start < outer[-1].end:
+            continue  # a WHERE inside another WHERE's body goes with it
+        outer.append(span)
+    out = stmt
+    for span in reversed(outer):
+        tail = out[span.end :]
+        out = out[: span.start] + " true" + (" " if tail and not tail[0].isspace() else "") + tail
+    return out
+
+
 def parse_where_clause(
     text: str, line_no: int | None = None, *, allow_props: bool = False
 ) -> WherePred:
@@ -163,8 +329,10 @@ def parse_where_clause(
 
     ``allow_props`` (the bounded read, issue #341) also takes a property on the
     right of a comparison (``a.x < b.y``); every other surface refuses it
-    ``unsupported_predicate`` as before.
+    ``unsupported_predicate`` as before. A WHERE past the size bound
+    (MN-REQ-14.15) is refused ``where_too_complex`` before it is parsed.
     """
+    check_where_size(text, line_no)
     parser = _WhereParser(text, line_no, allow_props=allow_props)
     pred = parser.parse()
     parser.skip_ws()
@@ -1503,6 +1671,9 @@ def _accept_parse(stmt: str, line_no: int) -> None:
             line_no,
             code="legacy_dialect_retired",
         )
+    # GraphGlot gets every WHERE body as ``true`` (MN-REQ-14.15): it is
+    # exponential in WHERE nesting; parse_statement honours or refuses the WHERE.
+    s = check_statement_where_size(s, line_no)
     if not _needs_graphglot(s):
         return
     shape = _accepted_shape(s)
