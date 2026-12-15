@@ -72,7 +72,7 @@
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
     MN-REQ-14.13       Opaque paging cursor for find and typed walks: limit + cursor in, next cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (implemented; tests/test_gql_read.py)
-    MN-REQ-14.15       WHERE size bound on every WHERE surface: nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal (implemented; tests/test_where_size_bound.py)
+    MN-REQ-14.15       WHERE size bound on every WHERE surface: nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
@@ -3794,9 +3794,9 @@ package MemNetRequirements {
           (MATCH ... WHERE ... SET / DELETE, inline MATCH (n:T WHERE ...)
           and relationship WHERE), query typed-walk --where (14.3) and the
           bounded read query gql-read / gql_read (14.14). (2) Depth is the
-          deepest nesting of ( [ { inside the WHERE, counted from the
-          WHERE keyword (an inline WHERE does not count the node pattern's
-          own parenthesis); brackets inside a quoted string or a
+          deepest nesting of round, square and curly brackets inside the
+          WHERE, counted from the WHERE keyword (an inline WHERE does not
+          count the node pattern's own parenthesis); brackets inside a quoted string or a
           backtick-quoted name do not count. (3) Terms are the bare words
           AND, OR, NOT and XOR, any case, outside quotes, not part of a
           longer name and not a property or label name (n.or, :Or). (4)
@@ -3808,7 +3808,14 @@ package MemNetRequirements {
           and evaluated as before. (5) The bound is fixed, not an
           environment setting; it holds whatever the record count or the
           other caps. (6) Out of scope: nesting outside a WHERE (a property
-          map or list literal) keeps its present behaviour.
+          map or list literal) keeps its present behaviour. (7) The
+          GraphGlot accept parse never sees a WHERE body (owner decision,
+          15 Dec 2026): it gets the statement with each WHERE body replaced
+          by true, because GraphGlot 0.14.3 backtracks without memo (each
+          bracket level about 2.5 times slower, 8 s at 7 levels; about 8 ms
+          per AND / OR term). The WHERE is honoured or refused by MemNet's
+          own WHERE parser (MN-REQ-03.4); the product gate still sees every
+          clause after the WHERE (RETURN, WITH, UNWIND, CALL).
           Evidence: tests/test_where_size_bound.py.
           Verify: MN-VER-14-S15.
         */

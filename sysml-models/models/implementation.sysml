@@ -932,7 +932,8 @@ package MemNetImplementation {
       tests/test_where_size_bound.py). memnet/gql.py: WHERE_MAX_DEPTH = 32,
       WHERE_MAX_TERMS = 256, check_where_size (one WHERE body) and
       check_statement_where_size (every WHERE in a mutate statement, run in
-      _accept_parse before GraphGlot). parse_where_clause runs the check
+      _accept_parse before GraphGlot, which then parses the statement with
+      each WHERE body replaced by true). parse_where_clause runs the check
       first, so mutate, query typed-walk --where and query gql-read share
       it. Refusal: ParseError code where_too_complex.
     */

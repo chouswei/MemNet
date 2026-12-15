@@ -3920,7 +3920,10 @@ package MemNetVerification {
       nothing written and never internal; (c) an inline WHERE does not
       count its node pattern's parenthesis, a relationship WHERE is
       bounded too; (d) brackets and AND / OR inside quoted strings and
-      property names such as n.or do not count. Part: WhereSizeBound.
+      property names such as n.or do not count; (e) GraphGlot gets each
+      WHERE body as true, the product gate still refuses RETURN, WITH and
+      UNWIND after a WHERE, and a malformed WHERE is still refused with
+      nothing written. Part: WhereSizeBound.
     */
     attribute verificationId : String = "MN-VER-14-S15";
 

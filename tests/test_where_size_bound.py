@@ -316,3 +316,67 @@ def test_gql_read_over_bound_refused(board, name):
     assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
     assert "internal" not in out["stderr"]
     assert "@ROW" not in out["stdout"]
+
+
+# ----- GraphGlot never parses a WHERE body ------------------------------------------------
+# GraphGlot backtracks: about 2.5x slower per bracket level (8 s at 7 levels) and
+# ~8 ms per AND / OR. Its accept parse gets each WHERE body as ``true``; our own
+# parser honours or refuses the WHERE (MN-REQ-03.4).
+
+
+def test_graphglot_sees_where_as_true(board, monkeypatch):
+    seen: list[str] = []
+    real = gql.parse_program
+
+    def spy(text):
+        seen.append(text)
+        return real(text)
+
+    monkeypatch.setattr(gql, "parse_program", spy)
+    gql._ACCEPTED_SHAPES.clear()
+    _apply(
+        board,
+        f"MATCH (n:T WHERE {_nested(DEPTH)}) SET n.y = 'hit'",
+        f"MATCH (n:T) WHERE n.x STARTS WITH 'q' OR {_nested(DEPTH)} SET n.y = 'hit2'",
+    )
+    ys = {r.fields["id"]: r.fields.get("y", "") for r in board.store.list_records("T")}
+    assert ys == {"N1": "hit2", "N2": ""}
+    assert seen, "GraphGlot was not called"
+    for text in seen:
+        assert "n.x" not in text and "WHERE true" in text, text
+
+
+@pytest.mark.parametrize(
+    "stmt",
+    [
+        f"MATCH (n:T) WHERE {HIT} RETURN n",
+        f"MATCH (n:T) WHERE {HIT} WITH n SET n.y = 'hit'",
+        "MATCH (n:T) WHERE n.x STARTS WITH '7' WITH n SET n.y = 'hit'",
+        f"MATCH (n:T) WHERE {HIT} UNWIND [1] AS k SET n.y = 'hit'",
+    ],
+)
+def test_product_gate_still_sees_clauses_after_where(board, stmt):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, stmt)
+    assert ei.value.code == "product_gate", ei.value.message
+    assert _state(board) == before
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "n.x = ",
+        "n.x = '7' AND",
+        "(n.x = '7'",
+        "n.x == '7'",
+        "count(n) > 1",
+        "EXISTS { MATCH (m) WHERE m.x = '7' }",
+    ],
+)
+def test_bad_where_still_refused_without_graphglot(board, where):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, f"MATCH (n:T) WHERE {where} SET n.y = 'hit'")
+    assert ei.value.code != "internal", ei.value.message
+    assert _state(board) == before

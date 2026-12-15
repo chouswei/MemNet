@@ -35,6 +35,7 @@ def test_14_15_leaf_states_the_bound():
     for word in ("where_too_complex", "typed-walk", "gql-read", "GraphGlot", "#348"):
         assert word in d, word
     assert "tests/test_where_size_bound.py" in d and "MN-VER-14-S15" in d
+    assert "replaced by true" in d
 
 
 def test_index_lists_14_15_implemented():
