@@ -53,3 +53,23 @@ def test_part_and_verify_case_exist():
     assert "whereSizeBoundReq" in ver and "tests/test_where_size_bound.py" in ver
     assert "whereSizeBoundReq" in _text("requirements.sysml")
     assert "whereSizeBoundVerify" in _text("verify.sysml")
+
+
+def test_s15_cites_tests_that_exist():
+    repo = MODELS.parents[1]
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S15_WhereSizeBound")
+    cites = re.findall(r"(tests/test_\w+\.py)::(test_\w+)", ver)
+    assert cites, "the verify case cites no ::test names"
+    assert {f for f, _ in cites} == {"tests/test_where_size_bound.py"}
+    for rel, name in cites:
+        text = (repo / rel).read_text(encoding="utf-8")
+        assert re.search(rf"^def {name}\(", text, re.M), (rel, name)
+
+
+def test_s15_refusal_code_is_the_one_the_code_emits():
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S15_WhereSizeBound")
+    codes = set(re.findall(r"refused (\w+_\w+)", ver))
+    assert codes == {"where_too_complex"}, codes
+    src = (MODELS.parents[1] / "parts/common/memnet/memnet/gql.py").read_text(encoding="utf-8")
+    for code in codes:
+        assert f'code="{code}"' in src, code

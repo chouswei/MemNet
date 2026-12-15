@@ -49,3 +49,45 @@ def test_part_action_and_verify_case_exist():
     assert "boundedGqlReadReq" in ver and "tests/test_gql_read.py" in ver
     assert "boundedGqlReadReq" in _text("requirements.sysml")
     assert "boundedGqlReadVerify" in _text("verify.sysml")
+
+
+PACKAGE = Path(__file__).resolve().parents[1] / "parts" / "common" / "memnet" / "memnet"
+REPO = Path(__file__).resolve().parents[1]
+
+
+def cited_tests(block: str) -> list[tuple[str, str]]:
+    return re.findall(r"(tests/test_\w+\.py)::(test_\w+)", block)
+
+
+def assert_cited_tests_exist(block: str, own_file: str) -> None:
+    cites = cited_tests(block)
+    assert cites, "the verify case cites no ::test names"
+    assert own_file in {f for f, _ in cites}
+    for rel, name in cites:
+        path = REPO / rel
+        assert path.is_file(), rel
+        assert re.search(rf"^def {name}\(", path.read_text(encoding="utf-8"), re.M), (rel, name)
+
+
+def package_codes() -> set[str]:
+    found: set[str] = set()
+    for path in PACKAGE.glob("*.py"):
+        found |= set(re.findall(r'"([a-z]+(?:_[a-z]+)+)"', path.read_text(encoding="utf-8")))
+    return found
+
+
+def test_s14_cites_tests_that_exist():
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S14_BoundedGqlRead")
+    assert_cited_tests_exist(ver, "tests/test_gql_read.py")
+
+
+def test_s14_refusal_codes_are_codes_the_code_emits():
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S14_BoundedGqlRead")
+    named = re.search(r"\(f\) every refusal is named \(([^)]*)\)", ver)
+    assert named, "S14 case (f) no longer lists the refusal codes"
+    codes = {c.strip() for c in named.group(1).split(",") if c.strip()}
+    assert len(codes) >= 8, codes
+    emitted = package_codes()
+    assert codes <= emitted, sorted(codes - emitted)
+    for code in codes & {"read_budget", "unsupported_clause", "unsupported_order"}:
+        assert f'"{code}"' in (PACKAGE / "gql_read.py").read_text(encoding="utf-8"), code
