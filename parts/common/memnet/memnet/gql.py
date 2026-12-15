@@ -213,8 +213,8 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
     whole statement and only the bodies after a WHERE keyword count; a body ends
     when its bracket closes or at the next clause at its own depth, and its depth
     is counted from where the WHERE keyword stands. Quoted strings, backtick
-    names, ``//`` / ``/* */`` comments and ``--`` line comments (inside a WHERE) are skipped; ``n.or`` and ``:Or`` are
-    names, not terms.
+    names, ``//`` / ``/* */`` comments and ``--`` line comments (inside a WHERE)
+    are skipped; ``n.or`` and ``:Or`` are names, not terms.
     """
     open_: list[_WhereSpan] = [] if statement else [_WhereSpan(0, 0)]
     done: list[_WhereSpan] = []
