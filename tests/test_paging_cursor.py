@@ -19,6 +19,7 @@ import re
 
 import pytest
 
+from memnet import paging
 from memnet.in_process_engine import run_argv
 from memnet.mutate_gate import MutateGate
 from memnet.session import open_session
@@ -70,19 +71,43 @@ def _code(r: dict) -> str:
 # ----- the token -------------------------------------------------------------------
 
 
+def _payload(tok: str) -> bytes:
+    """The cursor bytes minus the trailing HMAC, which is keyed noise, not a carrier of ids."""
+    raw = base64.b32decode(tok[2:].upper() + "=" * (-len(tok[2:]) % 8))
+    return raw[: -paging._MAC_LEN]
+
+
+def _assert_no_id(chain, tok: str) -> None:
+    payload = _payload(tok)
+    for nick in _NICKS:
+        assert nick.encode() not in payload
+    for rec in chain.store._by_hid.values():
+        assert rec.hid.encode() not in payload
+
+
 def test_cursor_is_opaque_and_carries_no_id(chain):
     r = _walk(chain, "--limit", "2")
     tok = _stat(r["stdout"], "walk_cursor")
     assert re.fullmatch(r"c_[a-z2-7]+", tok), tok
-    raw = base64.b32decode(tok[2:].upper() + "=" * (-len(tok[2:]) % 8))
-    for nick in _NICKS:
-        assert nick.encode() not in raw
-    for rec in chain.store._by_hid.values():
-        assert rec.hid.encode() not in raw
+    _assert_no_id(chain, tok)
+
+
+def test_cursor_mac_bytes_matching_a_nick_are_not_an_id_leak(chain):
+    """Take the first session id whose HMAC bytes spell a nickname; the payload has no id."""
+    fp = paging.fingerprint("typed-walk", start="QA")
+    count = chain.store.change_count
+    nicks = [n.encode() for n in _NICKS]
+    for i in range(100_000):
+        tok = paging.encode_cursor(f"mn_{i:08x}", "walk", fp, count, 2)
+        raw = base64.b32decode(tok[2:].upper() + "=" * (-len(tok[2:]) % 8))
+        if any(n in raw[-paging._MAC_LEN :] for n in nicks):
+            break
+    else:
+        pytest.fail("no session id with a nickname in the HMAC bytes")
+    _assert_no_id(chain, tok)
 
 
 def test_cursor_roundtrip_in_paging_module(chain):
-    from memnet import paging
 
     fp = paging.fingerprint("find", kind="T")
     tok = paging.encode_cursor(chain.session_id, "find", fp, chain.store.change_count, 5)
