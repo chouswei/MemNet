@@ -657,7 +657,7 @@ package MemNetImplementation {
 
   // CousinSysMLEdge has no SoftwareAllocate in this package.
 
-  // ----- Atelier-board asks (PROPOSAL; MN-REQ-14; 14.1, 14.3, 14.4, 14.9-14.14 implemented, 14.2 PARKED) -----
+  // ----- Atelier-board asks (PROPOSAL; MN-REQ-14; 14.1, 14.3, 14.4, 14.9-14.15 implemented, 14.2 PARKED) -----
   // 14.9 to 14.12 are shipped with runtime tests (SessionByteBudget in snapshot.py,
   // BypassPathCaps in bypass_caps.py, SessionByteLedger in session_bytes.py; config.py holds the caps).
   // 14.1 and 14.4 are implemented (tests/test_range_where.py, tests/test_id_opaque_range.py,
@@ -924,6 +924,23 @@ package MemNetImplementation {
     perform action read : MemNetBehaviour::BoundedGqlReadAction;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
+  }
+
+  part def WhereSizeBound {
+    doc /*
+      Implemented (MN-REQ-14.15; verify MN-VER-14-S15;
+      tests/test_where_size_bound.py). memnet/gql.py: WHERE_MAX_DEPTH = 32,
+      WHERE_MAX_TERMS = 256, check_where_size (one WHERE body) and
+      check_statement_where_size (every WHERE in a mutate statement, run in
+      _accept_parse before GraphGlot). parse_where_clause runs the check
+      first, so mutate, query typed-walk --where and query gql-read share
+      it. Refusal: ParseError code where_too_complex.
+    */
+    attribute implemented : Boolean = true;
+    attribute whereMaxDepth : Integer = 32;
+    attribute whereMaxTerms : Integer = 256;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_15_WhereSizeBound;
   }
 
   // ----- One-hop PROXY nodes (MN-REQ-15, implemented) -----

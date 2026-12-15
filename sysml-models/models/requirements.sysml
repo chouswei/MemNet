@@ -57,7 +57,7 @@
     MN-REQ-11.17.4     Caller gone or wait exceeded: named refuse; rollback
     MN-REQ-11.17.5     Repeat Snap of the same model identity replaces, not doubles
     MN-REQ-14          Atelier-board engine asks (PROPOSAL, 2026-11-02; Atelier Keeper
-                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.14 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
+                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.15 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
     MN-REQ-14.1        WHERE range comparisons < > <= >= on SET / DELETE WHERE, never on id; a quoted number or a quoted string against a stored number is refused where_type_mismatch (implemented; tests/test_range_where.py, test_range_type_refusal.py)
     MN-REQ-14.2        Paged reads past the 50-row cap (PARKED: Elon review; since-filter note)
     MN-REQ-14.3        Typed directed walks: query typed-walk, one edge type, out/in/both, 1..10 hops (implemented; tests/test_typed_walk.py, test_walk_index.py)
@@ -72,6 +72,7 @@
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
     MN-REQ-14.13       Opaque paging cursor for find and typed walks: limit + cursor in, next cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (implemented; tests/test_gql_read.py)
+    MN-REQ-14.15       WHERE size bound on every WHERE surface: nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
@@ -3133,7 +3134,7 @@ package MemNetRequirements {
       }
     }
 
-    // ----- Atelier-board asks (14.1, 14.3, 14.4, 14.9-14.14 implemented; 14.2 PARKED; 14.5-14.8 PROPOSAL, target only) -----
+    // ----- Atelier-board asks (14.1, 14.3, 14.4, 14.9-14.15 implemented; 14.2 PARKED; 14.5-14.8 PROPOSAL, target only) -----
 
     requirement def MN_REQ_14_AtelierBoardAsks {
       doc /*
@@ -3147,9 +3148,10 @@ package MemNetRequirements {
         gate enforce the same caps. A twelfth (14.12) makes the byte-budget
         check incremental. A thirteenth (14.13) pages find and typed walks
         by an opaque cursor. A fourteenth (14.14) adds a bounded tabular
-        GQL read (issue #341).
+        GQL read (issue #341). A fifteenth (14.15) bounds the size of a
+        WHERE on every surface (issue #348).
         Implemented with runtime tests: leaves 14.1, 14.3, 14.4 and 14.9 to
-        14.14 (test files named in each leaf's doc). The rest are target
+        14.15 (test files named in each leaf's doc). The rest are target
         only: leaves 14.5 to 14.8 are PROPOSAL, and leaf 14.2 is PARKED
         until Elon reviews it (scope note r00002195). Leaf 14.3 was
         un-parked by owner issue #247 (items 1-3) and built. A target-only
@@ -3778,6 +3780,40 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-14.14";
       }
+
+      requirement def MN_REQ_14_15_WhereSizeBound {
+        doc /*
+          Status: implemented (owner issue #348, follow-up from the #346
+          review). Before this cut a WHERE with about 3000 nested
+          parentheses or a 3000-term OR chain was answered @ERR:
+          internal|RecursionError (exit 1, nothing written): the WHERE
+          parser and its evaluator recurse, and so does GraphGlot on the
+          mutate accept path. Rules: (1) Every WHERE surface SHALL take a
+          WHERE of at most WHERE_MAX_DEPTH = 32 nested brackets and at most
+          WHERE_MAX_TERMS = 256 boolean operators. The surfaces are mutate
+          (MATCH ... WHERE ... SET / DELETE, inline MATCH (n:T WHERE ...)
+          and relationship WHERE), query typed-walk --where (14.3) and the
+          bounded read query gql-read / gql_read (14.14). (2) Depth is the
+          deepest nesting of ( [ { inside the WHERE, counted from the
+          WHERE keyword (an inline WHERE does not count the node pattern's
+          own parenthesis); brackets inside a quoted string or a
+          backtick-quoted name do not count. (3) Terms are the bare words
+          AND, OR, NOT and XOR, any case, outside quotes, not part of a
+          longer name and not a property or label name (n.or, :Or). (4)
+          Over either bound the whole statement is refused before any
+          parse that recurses (before GraphGlot on mutate) with @ERR:
+          where_too_complex|WHERE nesting depth <d> > 32 or @ERR:
+          where_too_complex|WHERE has <t> AND/OR/NOT/XOR > 256; exit 1,
+          nothing written, nothing read. At the bounds the WHERE is parsed
+          and evaluated as before. (5) The bound is fixed, not an
+          environment setting; it holds whatever the record count or the
+          other caps. (6) Out of scope: nesting outside a WHERE (a property
+          map or list literal) keeps its present behaviour.
+          Evidence: tests/test_where_size_bound.py.
+          Verify: MN-VER-14-S15.
+        */
+        attribute requirementId : String = "MN-REQ-14.15";
+      }
     }
 
     // ----- One-hop PROXY nodes (implemented) -----
@@ -4168,6 +4204,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor;
   requirement boundedGqlReadReq
     : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
+  requirement whereSizeBoundReq
+    : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_15_WhereSizeBound;
 
   requirement proxyNodesReq
     : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;

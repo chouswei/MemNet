@@ -1,0 +1,318 @@
+"""Issue #348 / MN-REQ-14.15 / MN-VER-14-S15: WHERE size bound on every surface.
+
+A WHERE of about 3000 nested parentheses or a 3000-term OR chain used to end in
+``@ERR: internal|RecursionError``: the WHERE parser, its evaluators and GraphGlot
+(mutate accept path) recurse. Every WHERE surface now takes at most
+``WHERE_MAX_DEPTH`` (32) nested brackets and ``WHERE_MAX_TERMS`` (256)
+AND / OR / NOT / XOR words, and refuses past that with ``where_too_complex``
+before anything recursive runs. Surfaces: mutate (MATCH ... WHERE ... SET /
+DELETE, inline and relationship WHERE), ``query typed-walk --where`` and the
+bounded read ``query gql-read``.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from memnet import gql
+from memnet import gql_read as gr
+from memnet import typed_walk as tw
+from memnet.exceptions import MemNetError
+from memnet.in_process_engine import run_argv
+from memnet.mutate_gate import MutateGate
+from memnet.session import open_session
+
+DEPTH = 32
+TERMS = 256
+
+_MAP = [
+    "SCHEMA ASK ; fields=id title",
+    "SCHEMA T ; fields=id x y",
+]
+
+HIT = "n.x = '7'"
+
+
+def _nested(depth: int, pred: str = HIT) -> str:
+    return "(" * depth + pred + ")" * depth
+
+
+def _chain(word: str, ops: int) -> str:
+    """``ops`` AND / OR words; only the first term matches N1 (OR) or all repeat it (AND)."""
+    if word == "OR":
+        terms = [HIT] + [f"n.x = 'v{i}'" for i in range(ops)]
+    else:
+        terms = [HIT] * (ops + 1)
+    return f" {word} ".join(terms)
+
+
+def _nots(ops: int) -> str:
+    """An even count of NOT keeps the predicate's sense."""
+    assert ops % 2 == 0
+    return "NOT " * ops + HIT
+
+
+AT_BOUND = {
+    "depth": _nested(DEPTH),
+    "or_chain": _chain("OR", TERMS),
+    "and_chain": _chain("AND", TERMS),
+    "not_chain": _nots(TERMS),
+    "both": _nested(DEPTH, _nots(TERMS - 2) + " OR n.x = 'v'"),
+}
+
+OVER_BOUND = {
+    "depth": _nested(DEPTH + 1),
+    "or_chain": _chain("OR", TERMS + 1),
+    "and_chain": _chain("AND", TERMS + 1),
+    "not_chain": _nots(TERMS + 2),
+    "issue_parens_3000": _nested(3000),
+    "issue_or_3000": _chain("OR", 3000),
+    "list_depth": "'a' IN " + "[" * (DEPTH + 1) + "]" * (DEPTH + 1),
+}
+
+
+def _apply(ss, *stmts):
+    return MutateGate(ss).apply(list(stmts), mode="mutate", allow_new_relation=True)
+
+
+@pytest.fixture
+def board(memnet_temp):
+    """ASK A1; T nodes N1 (x=7) and N2 (x=3), each PART_OF A1 with edge k='7' / '3'."""
+    ss = open_session(map_lines=list(_MAP))
+    _apply(
+        ss,
+        "CREATE (:ASK {id: 'A1', title: 'claim'})",
+        "CREATE (:T {id: 'N1', x: '7'})",
+        "CREATE (:T {id: 'N2', x: '3'})",
+    )
+    for nid, k in (("N1", "7"), ("N2", "3")):
+        _apply(
+            ss,
+            f"MATCH (a {{id: '{nid}'}}), (b {{id: 'A1'}}) "
+            f"CREATE (a)-[:PART_OF {{id: 'E{nid}', k: '{k}'}}]->(b)",
+        )
+    return ss
+
+
+def _state(ss):
+    rows = [
+        (r.hid, tuple(sorted(r.fields.items())))
+        for tag in ("ASK", "T", "EDG")
+        for r in ss.store.list_records(tag)
+    ]
+    return sorted(rows)
+
+
+def _hits(ss) -> list[str]:
+    return sorted(r.fields["id"] for r in ss.store.list_records("T") if r.fields.get("y") == "hit")
+
+
+# ----- the bound itself --------------------------------------------------------------
+
+
+def test_bounds_are_fixed():
+    assert gql.WHERE_MAX_DEPTH == DEPTH
+    assert gql.WHERE_MAX_TERMS == TERMS
+
+
+@pytest.mark.parametrize("name", sorted(AT_BOUND))
+def test_at_bound_parses(name):
+    gql.check_where_size(AT_BOUND[name])
+    assert gql.parse_where_clause(AT_BOUND[name]) is not None
+
+
+@pytest.mark.parametrize("name", sorted(OVER_BOUND))
+def test_over_bound_refused_before_parse(name):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.parse_where_clause(OVER_BOUND[name])
+    assert ei.value.code == "where_too_complex"
+
+
+def test_refusal_names_the_bound():
+    with pytest.raises(gql.ParseError) as deep:
+        gql.check_where_size(_nested(40))
+    assert str(deep.value) == "WHERE nesting depth 40 > 32"
+    with pytest.raises(gql.ParseError) as long:
+        gql.check_where_size(_chain("OR", 300))
+    assert str(long.value) == "WHERE has 300 AND/OR/NOT/XOR > 256"
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "n.x = '" + "(" * 100 + "'",
+        'n.x = "' + "[" * 100 + '"',
+        "n.x = '" + " OR " * 300 + "'",
+        "n.x = 'it''s " + " AND " * 300 + "'",
+        " AND ".join(["n.or = 'a'"] * 2) + " OR n.Not = 'b'" * 100,
+        "n.x CONTAINS '" + ")" * 50 + "(" * 50 + "'",
+    ],
+)
+def test_quotes_and_names_do_not_count(where):
+    gql.check_where_size(where)
+
+
+def test_xor_counts_as_a_term():
+    with pytest.raises(gql.ParseError) as ei:
+        gql.check_where_size(" XOR ".join([HIT] * (TERMS + 2)))
+    assert ei.value.code == "where_too_complex"
+
+
+def test_statement_counts_from_the_where_keyword():
+    # The node pattern's own parenthesis is not part of an inline WHERE's depth.
+    gql.check_statement_where_size(f"MATCH (n:T WHERE {_nested(DEPTH)}) SET n.y = 'hit'")
+    with pytest.raises(gql.ParseError):
+        gql.check_statement_where_size(f"MATCH (n:T WHERE {_nested(DEPTH + 1)}) SET n.y = 'hit'")
+    # Brackets after the WHERE ends (a SET map) are not the WHERE's.
+    deep_map = "{k: " + "[" * 40 + "]" * 40 + "}"
+    gql.check_statement_where_size(f"MATCH (n:T) WHERE {HIT} SET n += {deep_map}")
+    # Two WHEREs are bounded one by one.
+    two = f"MATCH (a:T WHERE {_chain('AND', 200)}), (b:T WHERE {_chain('AND', 200)}) SET a.y = 'x'"
+    gql.check_statement_where_size(two)
+
+
+# ----- mutate --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(AT_BOUND))
+def test_mutate_at_bound_filters(board, name):
+    _apply(board, f"MATCH (n:T) WHERE {AT_BOUND[name]} SET n.y = 'hit'")
+    assert _hits(board) == ["N1"]
+
+
+@pytest.mark.parametrize("name", sorted(OVER_BOUND))
+@pytest.mark.parametrize("verb", ["SET n.y = 'hit'", "DETACH DELETE n"])
+def test_mutate_over_bound_refused(board, name, verb):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, f"MATCH (n:T) WHERE {OVER_BOUND[name]} {verb}")
+    assert ei.value.code == "where_too_complex", ei.value.message
+    assert _state(board) == before
+
+
+def test_mutate_inline_where_bound(board):
+    _apply(board, f"MATCH (n:T WHERE {_nested(DEPTH)}) SET n.y = 'hit'")
+    assert _hits(board) == ["N1"]
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, f"MATCH (n:T WHERE {_nested(DEPTH + 1)}) SET n.y = 'miss'")
+    assert ei.value.code == "where_too_complex"
+    assert _state(board) == before
+
+
+def test_mutate_relationship_where_bound(board):
+    at = _nested(DEPTH, "r.k = '7'")
+    _apply(board, f"MATCH ()-[r:PART_OF]-() WHERE {at} SET r.k = '8'")
+    before = _state(board)
+    over = _nested(DEPTH + 1, "r.k = '8'")
+    for verb in ("SET r.k = '9'", "DELETE r"):
+        with pytest.raises(MemNetError) as ei:
+            _apply(board, f"MATCH ()-[r:PART_OF]-() WHERE {over} {verb}")
+        assert ei.value.code == "where_too_complex"
+    assert _state(board) == before
+
+
+@pytest.mark.parametrize("name", ["issue_parens_3000", "issue_or_3000"])
+def test_mutate_cli_named_refusal_not_internal(board, name):
+    before = _state(board)
+    out = run_argv(
+        ["mutate", "--stdin", "--session", board.session_id],
+        stdin=f"MATCH (n:T) WHERE {OVER_BOUND[name]} SET n.y = 'hit'\n",
+    )
+    assert out["exit_code"] != 0, out
+    assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
+    assert "internal" not in out["stderr"]
+    assert "RecursionError" not in out["stderr"]
+    assert _state(board) == before
+
+
+# ----- query typed-walk --where -----------------------------------------------------
+
+
+def _walk_cli(ss, where: str) -> dict:
+    return run_argv(
+        [
+            "query",
+            "typed-walk",
+            "--from",
+            "A1",
+            "--type",
+            "PART_OF",
+            "--dir",
+            "in",
+            "--where",
+            where,
+            "--session",
+            ss.session_id,
+        ]
+    )
+
+
+@pytest.mark.parametrize("name", sorted(AT_BOUND))
+def test_typed_walk_at_bound_filters(board, name):
+    res = tw.typed_walk(
+        board.store, start="A1", relation="PART_OF", direction="in", where=AT_BOUND[name]
+    )
+    assert [p.end.fields["id"] for p in res.paths] == ["N1"]
+    out = _walk_cli(board, AT_BOUND[name])
+    assert out["exit_code"] == 0, out["stderr"]
+    assert out["stdout"].count("@PATH: ") == 1
+
+
+@pytest.mark.parametrize("name", sorted(OVER_BOUND))
+def test_typed_walk_over_bound_refused(board, name):
+    with pytest.raises(MemNetError) as ei:
+        tw.typed_walk(
+            board.store, start="A1", relation="PART_OF", direction="in", where=OVER_BOUND[name]
+        )
+    assert ei.value.code == "where_too_complex"
+    out = _walk_cli(board, OVER_BOUND[name])
+    assert out["exit_code"] != 0
+    assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
+    assert "internal" not in out["stderr"]
+    assert "@PATH" not in out["stdout"]
+
+
+# ----- query gql-read ------------------------------------------------------------------
+
+
+def _read_text(where: str) -> str:
+    return f"MATCH (n:T) WHERE {where} RETURN n.id AS id LIMIT 10"
+
+
+def _read(ss, text: str) -> gr.ReadResult:
+    from memnet.cli import _read_tag_of
+
+    return gr.bounded_read(ss.store, text, tag_of=_read_tag_of(ss), session_id=ss.session_id)
+
+
+@pytest.mark.parametrize("name", sorted(AT_BOUND))
+def test_gql_read_at_bound_filters(board, name):
+    res = _read(board, _read_text(AT_BOUND[name]))
+    assert [list(r) for r in res.rows] == [["N1"]]
+    out = run_argv(
+        ["query", "gql-read", "--query", _read_text(AT_BOUND[name]), "--session", board.session_id]
+    )
+    assert out["exit_code"] == 0, out["stderr"]
+    assert out["stdout"].count("@ROW: ") == 1
+
+
+@pytest.mark.parametrize("name", sorted(OVER_BOUND))
+def test_gql_read_over_bound_refused(board, name):
+    with pytest.raises(MemNetError) as ei:
+        _read(board, _read_text(OVER_BOUND[name]))
+    assert ei.value.code == "where_too_complex"
+    out = run_argv(
+        [
+            "query",
+            "gql-read",
+            "--query",
+            _read_text(OVER_BOUND[name]),
+            "--session",
+            board.session_id,
+        ]
+    )
+    assert out["exit_code"] != 0
+    assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
+    assert "internal" not in out["stderr"]
+    assert "@ROW" not in out["stdout"]

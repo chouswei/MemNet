@@ -82,7 +82,7 @@
   gateway for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP
   (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
   MCP through the desk is NOT YET IMPLEMENTED (client transport, PR 3).
-  Atelier-board asks (MN-VER-14-S01..S14; S01, S03, S04, S09 to S12, S13 and S14 implemented with
+  Atelier-board asks (MN-VER-14-S01..S15; S01, S03, S04, S09 to S12 and S13 to S15 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
   counted as verified):
     MN-REQ-14.1 WHERE range, never on id, implemented (S01)
@@ -99,6 +99,7 @@
     14.12 incremental byte-budget check, total equal to a full recount (S12)
     14.13 opaque paging cursor for find and typed walks, opt-in (S13)
     14.14 bounded GQL read: RETURN props, count, ORDER BY, LIMIT, property WHERE (S14)
+    14.15 WHERE size bound: depth 32, 256 AND/OR/NOT/XOR, where_too_complex (S15)
   Defect records:
     MN-VER-14-D01 two-step walk up to about 42% slower, ee36a95 to bb4a4dc
     MN-VER-14-D02 WHERE on a relationship with SET refused with a DELETE message (FIXED)
@@ -3908,6 +3909,29 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_14_S15_WhereSizeBound {
+    doc /*
+      MN-REQ-14.15, run by tests/test_where_size_bound.py. Cases: (a) a
+      WHERE at the bounds (32 nested parentheses; 256 terms as an OR
+      chain, an AND chain and a NOT chain) is parsed and filters as
+      before on mutate, query typed-walk --where and query gql-read;
+      (b) one past either bound, and the issue's 3000 levels and 3000
+      terms, are refused where_too_complex on all three surfaces, with
+      nothing written and never internal; (c) an inline WHERE does not
+      count its node pattern's parenthesis, a relationship WHERE is
+      bounded too; (d) brackets and AND / OR inside quoted strings and
+      property names such as n.or do not count. Part: WhereSizeBound.
+    */
+    attribute verificationId : String = "MN-VER-14-S15";
+
+    subject system : MemNetSystem;
+
+    objective atelierBoardS15 {
+      doc /* Implemented: tests/test_where_size_bound.py. */
+      verify whereSizeBoundReq;
+    }
+  }
+
   verification def MN_VER_15_S01_ProxyWriteShape {
     doc /*
       MN-REQ-15, run by tests/test_proxy_nodes.py. Cases: PROXY is a fixed
@@ -4165,6 +4189,8 @@ package MemNetVerification {
     : MN_VER_14_S13_PagingCursor;
   verification boundedGqlReadVerify
     : MN_VER_14_S14_BoundedGqlRead;
+  verification whereSizeBoundVerify
+    : MN_VER_14_S15_WhereSizeBound;
   verification proxyWriteShapeVerify
     : MN_VER_15_S01_ProxyWriteShape;
   verification followOneHopVerify

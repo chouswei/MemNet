@@ -1523,7 +1523,7 @@ package MemNetBehaviour {
       then hostIdle;
   }
 
-  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.3, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.14 implemented; 14.2 PARKED; others PROPOSAL) -----
+  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.3, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.15 implemented; 14.2 PARKED; others PROPOSAL) -----
 
   action def BoardWakeRead {
     doc /*

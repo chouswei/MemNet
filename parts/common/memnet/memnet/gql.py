@@ -156,6 +156,104 @@ def _unsupported_pred(name: str, line_no: int | None = None) -> None:
     raise ParseError(f"WHERE {name} is not honoured", line_no, code="unsupported_predicate")
 
 
+# WHERE size bound (MN-REQ-14.15, issue #348). The WHERE parser, its evaluators
+# and GraphGlot recurse, so a very deep or very long WHERE used to end in
+# RecursionError (answered internal). Every WHERE surface refuses past these
+# bounds with where_too_complex before anything recursive runs.
+WHERE_MAX_DEPTH = 32
+WHERE_MAX_TERMS = 256
+_WHERE_BOOL_WORDS = frozenset({"AND", "OR", "NOT", "XOR"})
+# A mutate statement's WHERE ends at the next write clause at its own depth.
+_WHERE_END_WORDS = frozenset({"SET", "DELETE", "DETACH", "REMOVE", "RETURN", "CREATE", "MERGE"})
+_RE_WORD = re.compile(_IDENT)
+
+
+def _where_sizes(text: str, *, statement: bool) -> list[tuple[int, int]]:
+    """(nesting depth, boolean terms) of each WHERE in *text*.
+
+    ``statement=False``: *text* is one WHERE body. ``statement=True``: *text* is a
+    whole statement and only the spans after a WHERE keyword count; a span ends
+    when its bracket closes or at a write clause at its own depth, and its depth
+    is counted from where the WHERE keyword stands. Quoted strings and
+    backtick names are skipped; ``n.or`` and ``:Or`` are names, not terms.
+    """
+    spans: list[list[int]] = [] if statement else [[0, 0, 0]]  # [base, depth, terms]
+    done: list[tuple[int, int]] = []
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"`":
+            j = i + 1
+            while j < n and text[j] != ch:
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if ch in "([{":
+            depth += 1
+            if spans:
+                span = spans[-1]
+                span[1] = max(span[1], depth - span[0])
+        elif ch in ")]}":
+            depth -= 1
+            while statement and spans and depth < spans[-1][0]:
+                base, d, terms = spans.pop()
+                done.append((d, terms))
+        elif ch.isalpha() or ch == "_":
+            m = _RE_WORD.match(text, i)
+            assert m is not None
+            prev = text[i - 1] if i else ""
+            word = m.group(0).upper()
+            i = m.end()
+            if prev and (prev.isalnum() or prev in "_.:$"):
+                continue
+            if word in _WHERE_BOOL_WORDS and spans:
+                spans[-1][2] += 1
+            elif statement and word == "WHERE":
+                spans.append([depth, 0, 0])
+            elif statement and word in _WHERE_END_WORDS:
+                while spans and depth <= spans[-1][0]:
+                    base, d, terms = spans.pop()
+                    done.append((d, terms))
+            continue
+        elif ch.isdigit():
+            while i < n and (text[i].isalnum() or text[i] in "_."):
+                i += 1
+            continue
+        i += 1
+    done.extend((d, terms) for _base, d, terms in spans)
+    return done
+
+
+def _refuse_where_sizes(sizes: list[tuple[int, int]], line_no: int | None) -> None:
+    for depth, terms in sizes:
+        if depth > WHERE_MAX_DEPTH:
+            raise ParseError(
+                f"WHERE nesting depth {depth} > {WHERE_MAX_DEPTH}",
+                line_no,
+                code="where_too_complex",
+            )
+        if terms > WHERE_MAX_TERMS:
+            raise ParseError(
+                f"WHERE has {terms} AND/OR/NOT/XOR > {WHERE_MAX_TERMS}",
+                line_no,
+                code="where_too_complex",
+            )
+
+
+def check_where_size(text: str, line_no: int | None = None) -> None:
+    """Refuse one WHERE body past the size bound (where_too_complex)."""
+    _refuse_where_sizes(_where_sizes(text, statement=False), line_no)
+
+
+def check_statement_where_size(stmt: str, line_no: int | None = None) -> None:
+    """Refuse a statement any of whose WHERE is past the size bound."""
+    if "WHERE" not in stmt.upper():
+        return
+    _refuse_where_sizes(_where_sizes(stmt, statement=True), line_no)
+
+
 def parse_where_clause(
     text: str, line_no: int | None = None, *, allow_props: bool = False
 ) -> WherePred:
@@ -163,8 +261,10 @@ def parse_where_clause(
 
     ``allow_props`` (the bounded read, issue #341) also takes a property on the
     right of a comparison (``a.x < b.y``); every other surface refuses it
-    ``unsupported_predicate`` as before.
+    ``unsupported_predicate`` as before. A WHERE past the size bound
+    (MN-REQ-14.15) is refused ``where_too_complex`` before it is parsed.
     """
+    check_where_size(text, line_no)
     parser = _WhereParser(text, line_no, allow_props=allow_props)
     pred = parser.parse()
     parser.skip_ws()
@@ -1503,6 +1603,8 @@ def _accept_parse(stmt: str, line_no: int) -> None:
             line_no,
             code="legacy_dialect_retired",
         )
+    # Before GraphGlot, which recurses on a deep WHERE too (MN-REQ-14.15).
+    check_statement_where_size(s, line_no)
     if not _needs_graphglot(s):
         return
     shape = _accepted_shape(s)
