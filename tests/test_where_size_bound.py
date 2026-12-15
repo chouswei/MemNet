@@ -12,6 +12,8 @@ bounded read ``query gql-read``.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from memnet import gql
@@ -375,16 +377,29 @@ def test_non_ascii_cli_named_refusal_not_internal(board):
 # parser honours or refuses the WHERE (MN-REQ-03.4).
 
 
-def test_graphglot_sees_where_as_true(board, monkeypatch):
+@pytest.fixture
+def graphglot_spy(monkeypatch):
+    """Record each text GraphGlot is asked to parse; fail at once on a real WHERE body.
+
+    The real parse backtracks without bound on a deep WHERE, so a regression would
+    hang the suite instead of failing (#354). The spy stops it before that.
+    """
     seen: list[str] = []
     real = gql.parse_program
 
     def spy(text):
         seen.append(text)
+        if re.search(r"WHERE(?!\s+true\b)", text):
+            pytest.fail(f"GraphGlot was given a WHERE body: {text[:120]!r}")
         return real(text)
 
     monkeypatch.setattr(gql, "parse_program", spy)
     gql._ACCEPTED_SHAPES.clear()
+    yield seen
+    gql._ACCEPTED_SHAPES.clear()
+
+
+def test_graphglot_sees_where_as_true(board, graphglot_spy):
     _apply(
         board,
         f"MATCH (n:T WHERE {_nested(DEPTH)}) SET n.y = 'hit'",
@@ -392,9 +407,96 @@ def test_graphglot_sees_where_as_true(board, monkeypatch):
     )
     ys = {r.fields["id"]: r.fields.get("y", "") for r in board.store.list_records("T")}
     assert ys == {"N1": "hit2", "N2": ""}
-    assert seen, "GraphGlot was not called"
-    for text in seen:
+    assert len(graphglot_spy) == 2, graphglot_spy
+    for text in graphglot_spy:
         assert "n.x" not in text and "WHERE true" in text, text
+
+
+def test_graphglot_gets_true_for_each_where(graphglot_spy):
+    gql._accept_parse(
+        f"MATCH (a:T WHERE {_nested(8)}), (b:T WHERE {_chain('OR', 5)}) "
+        f"WHERE {_chain('AND', 5)} SET a.y = 'x'",
+        1,
+    )
+    assert len(graphglot_spy) == 1
+    assert graphglot_spy[0].count("WHERE true") == 3, graphglot_spy[0]
+
+
+def test_over_bound_statement_refused_without_graphglot(graphglot_spy):
+    for where in (_nested(DEPTH + 1), _chain("OR", TERMS + 1)):
+        with pytest.raises(gql.ParseError) as ei:
+            gql._accept_parse(f"MATCH (n:T) WHERE {where} SET n.y = 'hit'", 1)
+        assert ei.value.code == "where_too_complex"
+    assert graphglot_spy == []
+
+
+# ----- comments: skipped by the size scan, still refused by the WHERE parser (#353) ------
+
+COMMENT_UNDER_BOUND = [
+    "n.x = '7' /* ' */",
+    "n.x = '7' /* \" */",
+    "/* " + "(" * 100 + " */ n.x = '7'",
+    "/* " + "[" * 100 + " */ n.x = '7'",
+    "n.x = '7' /* " + " OR " * 300 + " */",
+    "n.x = '7' // " + " AND " * 300,
+    "n.x = '7' // '\n",
+    "n.x = '7' // (((((" + "(" * 100,
+    "n.x = '7' /* never closed ' " + "(" * 100,
+    "/* ' */ " + _nested(DEPTH),
+    "/* ' */ " + _chain("OR", TERMS),
+]
+
+
+@pytest.mark.parametrize("where", COMMENT_UNDER_BOUND)
+def test_comment_contents_do_not_count(where):
+    gql.check_where_size(where)
+
+
+@pytest.mark.parametrize("where", COMMENT_UNDER_BOUND)
+def test_comment_still_refused_by_where_parser(where):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.parse_where_clause(where)
+    assert ei.value.code == "unsupported_predicate"
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "/* ' */ " + _nested(DEPTH + 1),
+        "/* ' */ " + _chain("OR", TERMS + 1),
+        "// '\n" + _chain("AND", TERMS + 1),
+        '/* " */ ' + _nested(DEPTH + 1),
+    ],
+)
+def test_comment_quote_does_not_hide_an_over_bound_where(where):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.check_where_size(where)
+    assert ei.value.code == "where_too_complex"
+
+
+def test_comment_quote_does_not_shift_statement_span(graphglot_spy):
+    over = _chain("OR", TERMS + 1)
+    for stmt in (
+        f"/* ' */ MATCH (n:T) WHERE {over} SET n.y = 'hit'",
+        f"MATCH (n:T) // '\nWHERE {over} SET n.y = 'hit'",
+        f"MATCH (n:T) WHERE {over} /* ' */ SET n.y = 'hit'",
+    ):
+        with pytest.raises(gql.ParseError) as ei:
+            gql.check_statement_where_size(stmt)
+        assert ei.value.code == "where_too_complex", stmt
+    assert graphglot_spy == []
+
+
+def test_comment_with_where_word_opens_no_span():
+    gql.check_statement_where_size(f"/* WHERE {_chain('OR', 300)} */ MATCH (n:T) SET n.y = 'x'")
+
+
+def test_mutate_comment_in_where_refused_and_writes_nothing(board):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, "MATCH (n:T) WHERE n.x = '7' /* ' */ SET n.y = 'hit'")
+    assert ei.value.code == "unsupported_predicate", ei.value.message
+    assert _state(board) == before
 
 
 @pytest.mark.parametrize(
