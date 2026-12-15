@@ -3815,7 +3815,13 @@ package MemNetRequirements {
           bracket level about 2.5 times slower, 8 s at 7 levels; about 8 ms
           per AND / OR term). The WHERE is honoured or refused by MemNet's
           own WHERE parser (MN-REQ-03.4); the product gate still sees every
-          clause after the WHERE (RETURN, WITH, UNWIND, CALL).
+          clause after the WHERE (RETURN, WITH, UNWIND, CALL). (8) The size
+          scan skips a // comment (to the end of the line) and a /* */
+          comment the way it skips a quoted string (issue #353): a quote,
+          bracket or AND / OR word inside a comment neither moves a WHERE
+          span nor counts. This does not accept comments: MemNet's own
+          WHERE parser still refuses a comment inside a WHERE
+          unsupported_predicate on every surface.
           Evidence: tests/test_where_size_bound.py.
           Verify: MN-VER-14-S15.
         */

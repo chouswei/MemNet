@@ -212,8 +212,9 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
     ``statement=False``: *text* is one WHERE body. ``statement=True``: *text* is a
     whole statement and only the bodies after a WHERE keyword count; a body ends
     when its bracket closes or at the next clause at its own depth, and its depth
-    is counted from where the WHERE keyword stands. Quoted strings and
-    backtick names are skipped; ``n.or`` and ``:Or`` are names, not terms.
+    is counted from where the WHERE keyword stands. Quoted strings, backtick
+    names and ``//`` / ``/* */`` comments are skipped; ``n.or`` and ``:Or`` are
+    names, not terms.
     """
     open_: list[_WhereSpan] = [] if statement else [_WhereSpan(0, 0)]
     done: list[_WhereSpan] = []
@@ -234,6 +235,12 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
             while j < n and text[j] != ch:
                 j += 2 if text[j] == "\\" else 1
             i = j + 1
+            prev_word = ""
+            continue
+        if ch == "/" and text.startswith(("//", "/*"), i):
+            # comments are skipped like strings; the WHERE parser still refuses them
+            end = text.find("\n" if text[i + 1] == "/" else "*/", i + 2)
+            i = n if end < 0 else end + (1 if text[i + 1] == "/" else 2)
             prev_word = ""
             continue
         if ch in "([{":
