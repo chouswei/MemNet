@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** the WHERE size scan (MN-REQ-14.15 rule 8) now also skips GQL `--` line comments inside a WHERE, so a bracket or `AND` / `OR` word after `--` no longer counts (#359). A `--` inside a quoted string or backtick name is not a comment, and a `--` edge pattern outside a WHERE hides nothing. No statement is newly accepted: the WHERE parser still refuses any comment `unsupported_predicate`.
 - **Tests:** the verify cases MN-VER-14-S14 and MN-VER-14-S15 now cite their tests as `file::test_name`, and `tests/test_sysml_gql_read.py` and `tests/test_sysml_where_size_bound.py` check that every cited test exists and that the refusal codes the model names are codes the code emits (#349, #355).
 - **Fixed:** a bare non-ASCII word in a `gql-read` WHERE (`WHERE é = 1`) raised `AssertionError`; it is now refused `unsupported_predicate` like `n.é = 1` (#352). Only ASCII letters start a word.
 - **Tests:** `gql_read` tests now fail if the hash-join index build or the adjacency edge expansion stops counting against the 20,000 read budget (#347).

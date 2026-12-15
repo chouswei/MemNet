@@ -213,7 +213,7 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
     whole statement and only the bodies after a WHERE keyword count; a body ends
     when its bracket closes or at the next clause at its own depth, and its depth
     is counted from where the WHERE keyword stands. Quoted strings, backtick
-    names and ``//`` / ``/* */`` comments are skipped; ``n.or`` and ``:Or`` are
+    names, ``//`` / ``/* */`` comments and ``--`` line comments (inside a WHERE) are skipped; ``n.or`` and ``:Or`` are
     names, not terms.
     """
     open_: list[_WhereSpan] = [] if statement else [_WhereSpan(0, 0)]
@@ -235,6 +235,12 @@ def _where_spans(text: str, *, statement: bool) -> list[_WhereSpan]:
             while j < n and text[j] != ch:
                 j += 2 if text[j] == "\\" else 1
             i = j + 1
+            prev_word = ""
+            continue
+        if ch == "-" and open_ and text.startswith("--", i):
+            # GQL line comment; only inside a WHERE, where (a)--(b) is not an edge
+            end = text.find("\n", i + 2)
+            i = n if end < 0 else end + 1
             prev_word = ""
             continue
         if ch == "/" and text.startswith(("//", "/*"), i):

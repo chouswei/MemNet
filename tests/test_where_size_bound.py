@@ -499,6 +499,87 @@ def test_mutate_comment_in_where_refused_and_writes_nothing(board):
     assert _state(board) == before
 
 
+# ----- -- line comments (#359) ------
+
+DASH_UNDER_BOUND = [
+    "n.x = '7' -- " + " OR " * 300,
+    "n.x = '7' -- " + " AND " * 300,
+    "n.x = '7' -- " + "(" * 100,
+    "n.x = '7' -- " + "[" * 100,
+    "n.x = '7' --" + "{" * 100,
+    "n.x = '7' -- '\n",
+    "-- " + "(" * 100 + "\nn.x = '7'",
+    "-- ' \n" + _nested(DEPTH),
+    "-- ' \n" + _chain("OR", TERMS),
+]
+
+
+@pytest.mark.parametrize("where", DASH_UNDER_BOUND)
+def test_dashdash_comment_contents_do_not_count(where):
+    gql.check_where_size(where)
+
+
+@pytest.mark.parametrize("where", DASH_UNDER_BOUND)
+def test_dashdash_comment_still_refused_by_where_parser(where):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.parse_where_clause(where)
+    assert ei.value.code == "unsupported_predicate"
+
+
+def test_dashdash_in_string_is_not_a_comment():
+    over = _chain("OR", TERMS + 1)
+    for where in (f"n.x = '--' AND {over}", f'n.x = "--" AND {over}', f"n.`--` = 1 AND {over}"):
+        with pytest.raises(gql.ParseError) as ei:
+            gql.check_where_size(where)
+        assert ei.value.code == "where_too_complex", where
+    gql.check_where_size("n.x = '-- (((((' " + " AND n.y = 1" * 3)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "-- ' \n" + _nested(DEPTH + 1),
+        "-- ' \n" + _chain("OR", TERMS + 1),
+        "n.x = 1 -- c\nAND " + _chain("OR", TERMS + 1),
+        "-- one\n-- two\n" + _chain("AND", TERMS + 1),
+    ],
+)
+def test_dashdash_comment_does_not_hide_an_over_bound_where(where):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.check_where_size(where)
+    assert ei.value.code == "where_too_complex"
+
+
+def test_dashdash_edge_pattern_hides_no_where(graphglot_spy):
+    over = _chain("OR", TERMS + 1)
+    for stmt in (
+        f"MATCH (a:T)--(b:T) WHERE {over} SET a.y = 'hit'",
+        f"MATCH (a:T)<--(b:T) WHERE {over} SET a.y = 'hit'",
+        f"MATCH (a:T)-->(b:T) WHERE {over} SET a.y = 'hit'",
+        f"MATCH (a:T)-- (b:T) WHERE {over} SET a.y = 'hit'",
+    ):
+        with pytest.raises(gql.ParseError) as ei:
+            gql.check_statement_where_size(stmt)
+        assert ei.value.code == "where_too_complex", stmt
+    assert graphglot_spy == []
+
+
+def test_dashdash_comment_does_not_shift_statement_span():
+    over = _chain("OR", TERMS + 1)
+    stmt = f"MATCH (n:T) WHERE n.x = '7' -- ' ((\n AND {over} SET n.y = 'hit'"
+    with pytest.raises(gql.ParseError) as ei:
+        gql.check_statement_where_size(stmt)
+    assert ei.value.code == "where_too_complex"
+
+
+def test_mutate_dashdash_comment_refused_and_writes_nothing(board):
+    before = _state(board)
+    with pytest.raises(MemNetError) as ei:
+        _apply(board, "MATCH (n:T) WHERE n.x = '7' -- ((((\n SET n.y = 'hit'")
+    assert ei.value.code == "unsupported_predicate", ei.value.message
+    assert _state(board) == before
+
+
 @pytest.mark.parametrize(
     "stmt",
     [
