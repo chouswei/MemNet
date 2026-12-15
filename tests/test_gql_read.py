@@ -308,9 +308,9 @@ def test_unknown_relation_is_refused(specs):
 @pytest.mark.parametrize(
     ("code", "text"),
     [
-        ("bad_limit", "MATCH (s:Spec) RETURN s.id"),
-        ("bad_limit", "MATCH (s:Spec) RETURN s.id LIMIT 0"),
-        ("bad_limit", "MATCH (s:Spec) RETURN s.id LIMIT 501"),
+        ("no_limit", "MATCH (s:Spec) RETURN s.id"),
+        ("limit_out_of_range", "MATCH (s:Spec) RETURN s.id LIMIT 0"),
+        ("limit_out_of_range", "MATCH (s:Spec) RETURN s.id LIMIT 501"),
         ("unsupported_clause", "MATCH (s:Spec) RETURN s.id SKIP 1 LIMIT 2"),
         ("unsupported_clause", "MATCH (s:Spec) WITH s RETURN s.id LIMIT 2"),
         ("unsupported_clause", "MATCH (s:Spec) SET s.unit = 'A' RETURN s.id LIMIT 2"),
@@ -433,7 +433,7 @@ def test_cli_reply_lines_and_nothing_written(specs):
 
 def test_cli_refusal_and_paging(specs):
     out = _cli(specs, "--query", "MATCH (s:Spec) RETURN s")
-    assert out["exit_code"] != 0 and "@ERR: bad_limit|" in out["stderr"]
+    assert out["exit_code"] != 0 and "@ERR: no_limit|" in out["stderr"]
     out = _cli(specs, "--query", "MATCH (s:Spec) RETURN s.lo ORDER BY s.lo LIMIT 3", "--paged")
     tok = next(x for x in out["stdout"].splitlines() if x.startswith("@STAT: read_cursor|"))
     tok = tok.split("|")[1]
@@ -470,4 +470,4 @@ def test_mcp_gql_read_envelope(specs):
     bad = json.loads(
         asyncio.run(gql_read(query="MATCH (s:Spec) RETURN s", session=specs.session_id))
     )
-    assert bad["ok"] is False and bad["error"]["code"] == "bad_limit"
+    assert bad["ok"] is False and bad["error"]["code"] == "no_limit"
