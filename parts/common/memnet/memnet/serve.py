@@ -12,7 +12,6 @@ which handles inline vs TCP routing, probe, and error surfacing.
 
 from __future__ import annotations
 
-import importlib
 import ipaddress
 import json
 import logging
@@ -82,14 +81,9 @@ def _protocol_envelope(code: str, detail: str) -> dict[str, Any]:
 
 
 def _usage_error_types() -> tuple[type[BaseException], ...]:
-    """UsageError classes of the click typer runs on (vendored in newer typer, else click)."""
-    found: list[type[BaseException]] = []
-    for mod in ("typer._click.exceptions", "click.exceptions"):
-        try:
-            found.append(importlib.import_module(mod).UsageError)
-        except (ImportError, AttributeError):
-            continue
-    return tuple(found)
+    from memnet.in_process_engine import usage_error_types
+
+    return usage_error_types()
 
 
 def _handle_request(payload: dict[str, Any]) -> dict[str, Any]:

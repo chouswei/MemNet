@@ -2094,6 +2094,11 @@ package MemNet {
       (tests/test_command_cost.py::test_run_argv_builds_click_command_once,
       ::test_serve_and_mcp_build_click_command_once,
       ::test_serve_usage_error_stays_exit_2, ::test_system_exit_codes_kept).
+      The in-process path (MCP, run_argv) maps a usage error the same way:
+      exit 2, @ERR: usage|..., never internal. A missing, empty, blank or
+      non-string (JSON null) argv word, such as a session or node id, is a
+      usage error on every path; an unknown well-formed id stays
+      session_not_found (issue #366; tests/test_bad_id_usage_error.py).
       Python rewrite out of scope.
     */
     port apiOut : InProcessOutPort;
