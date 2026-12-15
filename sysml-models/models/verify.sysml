@@ -3849,7 +3849,8 @@ package MemNetVerification {
       MN-REQ-14.13, run by tests/test_paging_cursor.py. Cases: (a) typed-walk
       and find pages, joined, equal the unpaged rows once and in order, and
       the last page carries no cursor (an exact fit too); (b) the token is
-      "c_" plus base32, holds no nickname or hid, and a changed byte, a
+      "c_" plus base32, its payload (the bytes before the trailing HMAC) holds
+      no nickname or hid, and a changed byte, a
       foreign session's token, the other verb's token or text that is not a
       token is bad_cursor; (c) a changed type, direction, hops, where, start,
       kind, locator or keyword with a cursor is cursor_mismatch while a
