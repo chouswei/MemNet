@@ -3888,10 +3888,11 @@ package MemNetVerification {
       unrelated sets reads far fewer candidates than the cross product;
       (e) relationship properties (attrs pairs and note) and the three
       directions; one edge is never matched twice; (f) every refusal is
-      named (unsupported_clause, no_limit, limit_out_of_range,
+      named (parse_error, unsupported_clause, no_limit, limit_out_of_range,
       unsupported_pattern, unsupported_return, unsupported_order,
       unsupported_predicate, unknown_variable, unknown_tag,
-      unknown_relation, read_too_wide, parameter_unsupported, read_budget),
+      unknown_relation, read_too_wide, parameter_unsupported, read_budget,
+      bad_cursor),
       and quoted keywords are not clauses; (g) a plain lookup stops at its
       limit; the byte cap returns a cursor; pages join, and a changed
       statement or a write gives cursor_mismatch or stale_cursor; (h) the
