@@ -193,15 +193,15 @@ def _top_level_words(text: str) -> Iterator[tuple[int, str]]:
             depth += 1
         elif ch in ")]}":
             depth -= 1
-        elif depth == 0 and (ch.isalpha() or ch == "_"):
+        elif depth == 0 and ((ch.isascii() and ch.isalpha()) or ch == "_"):
             if i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_.$"):
                 i += 1
                 continue
             m = _RE_IDENT.match(text, i)
-            assert m is not None
-            yield i, m.group(0).upper()
-            i = m.end()
-            continue
+            if m is not None:
+                yield i, m.group(0).upper()
+                i = m.end()
+                continue
         i += 1
 
 

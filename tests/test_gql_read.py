@@ -263,6 +263,41 @@ def test_one_edge_is_not_matched_twice_in_a_pattern(memnet_temp):
     assert _rows(ss, q) == [{"n": 2}]
 
 
+def test_join_index_build_counts_against_the_read_budget(memnet_temp, monkeypatch):
+    ss = open_session(map_lines=["SCHEMA A ; fields=id", "SCHEMA B ; fields=id"])
+    _apply(ss, "CREATE (:A {id: 'a1', k: 'x'})")
+    _apply(ss, *(f"CREATE (:B {{id: 'b{i}', k: 'y{i}'}})" for i in range(12)))
+    monkeypatch.setattr(gr, "READ_MAX_EXAMINED", 10)
+    q = "MATCH (a:A), (b:B) WHERE a.k = b.k RETURN a.id LIMIT 5"
+    # one scan read plus 12 index-build reads, and no probe matches: only the build is over
+    err = _refused(ss, "read_budget", q)
+    assert "10 candidate reads" in err.message
+    monkeypatch.setattr(gr, "READ_MAX_EXAMINED", 20)
+    assert _rows(ss, q) == []
+
+
+def test_edge_expansion_counts_against_the_read_budget(memnet_temp, monkeypatch):
+    ss = open_session(map_lines=["SCHEMA H ; fields=id", "SCHEMA T ; fields=id"])
+    _apply(ss, "CREATE (:H {id: 'h'})", "CREATE (:T {id: 't'})")
+    for i in range(12):
+        _apply(ss, f"MATCH (a {{id: 'h'}}), (b {{id: 't'}}) CREATE (a)-[:L {{note: 'n{i}'}}]->(b)")
+    monkeypatch.setattr(gr, "READ_MAX_EXAMINED", 10)
+    q = "MATCH (h:H {id: 'h'})-[:L {note: 'none'}]->(t:T) RETURN t.id LIMIT 5"
+    # one scan read plus 12 edge reads, none of which match: only the expansion is over
+    _refused(ss, "read_budget", q)
+    monkeypatch.setattr(gr, "READ_MAX_EXAMINED", 20)
+    assert _rows(ss, q) == []
+
+
+@pytest.mark.parametrize("word", ["é", "ñandú", "日本"])
+def test_bare_non_ascii_word_in_where_is_a_named_refusal(specs, word):
+    q = f"MATCH (s:Spec) WHERE {word} = 1 RETURN s.id LIMIT 1"
+    _refused(specs, "unsupported_predicate", q)
+    out = _cli(specs, "--query", q)
+    assert out["exit_code"] != 0 and "@ERR: unsupported_predicate|" in out["stderr"]
+    assert "internal" not in out["stderr"]
+
+
 def test_unknown_relation_is_refused(specs):
     _refused(specs, "unknown_relation", "MATCH (s:Spec)-[:nothere]->(c) RETURN s.id LIMIT 1")
 
