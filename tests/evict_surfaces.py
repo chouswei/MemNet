@@ -29,6 +29,7 @@ READ_SURFACES = (
     "query_walk",
     "query_typed_walk",
     "typed_walk",
+    "gql_read",
     "read_list",
     "export_pin_map",
     "housekeep_stats",
@@ -133,6 +134,7 @@ CLI_SURFACE_ALIAS = {
     "mutate_cmd": "mutate",
     "prune_stale_cmd": "prune_stale",
     "query_find": "find",
+    "query_gql_read": "gql_read",
     "query_pin_map": "pin_map",
     "release_cmd": "release",
     "reserve_cmd": "reserve",
@@ -148,6 +150,7 @@ _READ_ARGS = {
     "find": {"limit": 5, "kind": "PLR"},
     "query_walk": {"cue": "PLR01"},
     "typed_walk": {"start": "PLR01", "edge_type": "binds"},
+    "gql_read": {"query": "MATCH (p:PLR) RETURN count(*) AS n LIMIT 1"},
     "read_list": {"tag": "PLR"},
     "follow_proxy": {"id": "PX_EVICT"},
 }

@@ -57,7 +57,7 @@
     MN-REQ-11.17.4     Caller gone or wait exceeded: named refuse; rollback
     MN-REQ-11.17.5     Repeat Snap of the same model identity replaces, not doubles
     MN-REQ-14          Atelier-board engine asks (PROPOSAL, 2026-11-02; Atelier Keeper
-                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.13 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
+                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.14 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
     MN-REQ-14.1        WHERE range comparisons < > <= >= on SET / DELETE WHERE, never on id; a quoted number or a quoted string against a stored number is refused where_type_mismatch (implemented; tests/test_range_where.py, test_range_type_refusal.py)
     MN-REQ-14.2        Paged reads past the 50-row cap (PARKED: Elon review; since-filter note)
     MN-REQ-14.3        Typed directed walks: query typed-walk, one edge type, out/in/both, 1..10 hops (implemented; tests/test_typed_walk.py, test_walk_index.py)
@@ -71,6 +71,7 @@
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, CLI delete/prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
     MN-REQ-14.13       Opaque paging cursor for find and typed walks: limit + cursor in, next cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
+    MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (implemented; tests/test_gql_read.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
@@ -880,7 +881,8 @@ package MemNetRequirements {
           query_path, query_context, query_typed_walk (14.3),
           housekeep_stale, housekeep_orphans,
           housekeep_dangling, housekeep_recyclable, query_follow (15)) and the in-process
-          get_session. Every session-scoped CLI command in cli.py is a read,
+          get_session. The bounded read (14.14) is the MCP tool gql_read; its
+          CLI command query gql-read is the same surface. Every session-scoped CLI command in cli.py is a read,
           a non-touch read, a maintenance save, or a non-read; the sync test fails
           on any other.
 
@@ -891,6 +893,7 @@ package MemNetRequirements {
           query_walk
           query_typed_walk
           typed_walk
+          gql_read
           read_list
           export_pin_map
           housekeep_stats
@@ -3130,7 +3133,7 @@ package MemNetRequirements {
       }
     }
 
-    // ----- Atelier-board asks (14.1, 14.3, 14.4, 14.9-14.13 implemented; 14.2 PARKED; 14.5-14.8 PROPOSAL, target only) -----
+    // ----- Atelier-board asks (14.1, 14.3, 14.4, 14.9-14.14 implemented; 14.2 PARKED; 14.5-14.8 PROPOSAL, target only) -----
 
     requirement def MN_REQ_14_AtelierBoardAsks {
       doc /*
@@ -3143,9 +3146,10 @@ package MemNetRequirements {
         An eleventh (14.11) makes the write paths that bypass the mutate
         gate enforce the same caps. A twelfth (14.12) makes the byte-budget
         check incremental. A thirteenth (14.13) pages find and typed walks
-        by an opaque cursor.
+        by an opaque cursor. A fourteenth (14.14) adds a bounded tabular
+        GQL read (issue #341).
         Implemented with runtime tests: leaves 14.1, 14.3, 14.4 and 14.9 to
-        14.13 (test files named in each leaf's doc). The rest are target
+        14.14 (test files named in each leaf's doc). The rest are target
         only: leaves 14.5 to 14.8 are PROPOSAL, and leaf 14.2 is PARKED
         until Elon reviews it (scope note r00002195). Leaf 14.3 was
         un-parked by owner issue #247 (items 1-3) and built. A target-only
@@ -3726,6 +3730,54 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-14.13";
       }
+
+      requirement def MN_REQ_14_14_BoundedGqlRead {
+        doc /*
+          Status: implemented (owner issue #341; Datumleaf gate MN-GQL-READ).
+          A separate lookup verb, query gql-read (MCP gql_read; serve proxies
+          the same argv), answers one bounded tabular read such as "spec
+          records for parameter X under condition Y, ordered by value"
+          without the caller pulling the session and joining by hand.
+          pin_map stays the primary goldfish read, and agent RETURN on the
+          mutate path stays product_gate: this leaf opens neither.
+          Statement: MATCH, optional WHERE, RETURN [DISTINCT], optional
+          ORDER BY, LIMIT n (1..500, required: no_limit,
+          limit_out_of_range), in that order, one statement. Pattern:
+          comma-separated chains of node patterns (one label, inline
+          property map) and typed one-hop relationships (->, <-, undirected),
+          at most 5 node patterns and 4 relationships (read_too_wide); a
+          repeated variable joins chains. WHERE: the mutate WHERE rules plus
+          a property on the right (a.lo < a.hi, a.k = b.k); unknown (no
+          match) when a side is missing, numbers compared as numbers only
+          when both sides are numbers, text as text only when neither is.
+          RETURN: v.key [AS a], count(*), count(v), count(v.key),
+          count(DISTINCT v.key); with a count the other items group. ORDER
+          BY: up to 4 keys, ASC / DESC, numbers before text, missing last;
+          never on id (unsupported_order), since ids are opaque. Refused
+          with a named code: SKIP, WITH, UNWIND, CALL and every write clause
+          (unsupported_clause), variable length or several types
+          (unsupported_pattern), RETURN of a whole node or of hid, src,
+          dist or attrs (unsupported_return), an unknown label (unknown_tag)
+          or relationship type (unknown_relation), parameters
+          (parameter_unsupported).
+          Bounds: at most 20,000 candidate reads per call (nodes scanned,
+          adjacency edges read, join probes); over that the read is refused
+          read_budget, never a partial count or order. An equality between
+          two unrelated node sets is a hash join, not a cross product. A
+          lookup without ORDER BY, DISTINCT or a count stops once its page
+          is full. Reply bytes capped at 1,048,576 (truncated=bytes, with a
+          cursor at the first dropped row). Without ORDER BY rows come in
+          the base order: candidates in observable rank order, then
+          first-insert edge order; no id value or hid sets any order.
+          Paging: the 14.13 cursor (opt-in by --paged or a cursor;
+          bad_cursor / cursor_mismatch / stale_cursor). Read only: nothing
+          written, change_count unchanged; ACL as pin_map.
+          Property-on-the-right stays refused on mutate and typed-walk.
+          Evidence: tests/test_gql_read.py.
+          Verify: MN-VER-14-S14. Behaviour: BoundedGqlReadAction.
+        */
+        attribute requirementId : String = "MN-REQ-14.14";
+      }
     }
 
     // ----- One-hop PROXY nodes (implemented) -----
@@ -4114,6 +4166,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_12_IncrementalByteBudget;
   requirement pagingCursorReq
     : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor;
+  requirement boundedGqlReadReq
+    : MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
 
   requirement proxyNodesReq
     : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;

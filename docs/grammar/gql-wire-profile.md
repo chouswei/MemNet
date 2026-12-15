@@ -135,9 +135,37 @@ The engine accepts only the shapes below. Anything else refuses. Shape refusals 
 | Property values | string, number, `true`/`false`, `null`, list, map | — (store keeps text; round trip not specified here) |
 | Rel DELETE ends | Nickname `id` ends | Label or property ends → `parse_error` |
 | Parameters | none | `$name` → `parameter_unsupported` (no binding; write the literal) |
-| Read clauses | none (use `pin_map`) | `RETURN`, `WITH`, `UNWIND`, `CALL` → `product_gate` |
+| Read clauses | none in `mutate` (use `pin_map`; bounded lookups: §1.5) | `RETURN`, `WITH`, `UNWIND`, `CALL` → `product_gate` |
 
 Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NEW'` is accepted silently on CREATE (leftover sugar, stripped).
+
+### 1.5 Bounded read — lookups with RETURN (issue #341)
+
+A separate read verb, not the goldfish read: `pin_map` stays the memory read and `mutate` still refuses `RETURN` (`product_gate`). `memnet query gql-read --query '…'` (MCP `gql_read`) answers one bounded, tabular lookup, such as "spec records for parameter X under condition Y, ordered by value", without pulling the session into the caller. Engine: `parts/common/memnet/memnet/gql_read.py` (MN-REQ-14.14).
+
+```
+MATCH (s:Spec)-[:forParam]->(:Param {id: 'X'}), (s)-[:underCond]->(:Cond {id: 'Y'})
+WHERE s.lo < s.hi
+RETURN s.id AS spec, s.value AS value
+ORDER BY value DESC
+LIMIT 20
+```
+
+| Part | Accepted | Refused |
+|------|----------|---------|
+| Clauses | `MATCH`, optional `WHERE`, `RETURN [DISTINCT]`, optional `ORDER BY`, `LIMIT n`, in that order, one statement | `SKIP` (page with the cursor), `WITH`, `UNWIND`, `CALL`, `CREATE`, `MERGE`, `SET`, `DELETE`, `OPTIONAL`, `UNION` → `unsupported_clause`; a missing `LIMIT` → `no_limit`; `LIMIT` outside 1..500 → `limit_out_of_range` |
+| Pattern | Comma-separated chains of node patterns `(v:Label {k: 'v'})` and typed one-hop relationships `-[r:TYPE {k: 'v'}]->`, `<-[:TYPE]-`, `-[:TYPE]-`; a repeated node variable joins chains. At most 5 node patterns and 4 relationships | Variable length, several types, an untyped `-->`, an inline `WHERE`, two labels → `unsupported_pattern`; more patterns → `read_too_wide`; a type no edge has → `unknown_relation`; an unknown label → `unknown_tag` |
+| WHERE | The §1.2 rules on any node or relationship variable, plus a property on the right: `a.lo < a.hi`, `a.key = b.key`. A property comparison is unknown (no match) when a side is missing; `=` / `<>` compare the stored text; `<` `>` `<=` `>=` compare numbers when both sides are numbers and text when neither is, else unknown | `=~` against a property, a range against `id` → `unsupported_predicate`; an undeclared variable → `unknown_variable`. A property on the right stays refused on mutate and `typed_walk` |
+| RETURN | `v.key [AS a]`, `count(*)`, `count(v)`, `count(v.key)` (rows where it is set), `count(DISTINCT v.key)`; with a count, the other items group the rows (no rows and no other item: one row of 0) | `RETURN v` (use its properties, or `pin_map`), other functions, a repeated column, hid / `src` / `dist` / `attrs` keys → `unsupported_return` |
+| ORDER BY | A RETURN column (alias or text) or, without a count, any `v.key`, `ASC` / `DESC`, up to 4 keys. Numbers sort numerically before text; a missing value sorts last ascending (`DESC` reverses all of it); ties keep the base order | `id` (ids are opaque) and, with a count, anything that is not a column → `unsupported_order` |
+
+Without `ORDER BY` rows come in the base order: the start variable's candidates in observable rank order, then each relationship's first-insert order; never by id value or hid. A relationship's properties are its `attrs` pairs plus `note` (the bare part of `attrs`) and its own fields; one edge is never matched twice in one pattern.
+
+**Bounds.** At most 20,000 candidate reads per call (nodes scanned, edges read from the adjacency index, join probes). Over that the read is refused `read_budget`: never a partial count or a partial order. A lookup without `ORDER BY`, `DISTINCT` or a count stops as soon as its page is full. An equality between two unrelated node sets is a hash join, not a cross product. Reply bytes are capped at 1,048,576 (`truncated=bytes`).
+
+**Reply.** CLI: `@READ: columns=[…]|limit=n`, one `@ROW: <n>|<json object>` per row (a missing property is `null`), then `@STAT: read_rows|k|n`, `@STAT: read_truncated|none\|limit\|bytes|-` and `@STAT: read_cursor|<token or ->|-`. MCP `gql_read`: `ok`, `columns`, `rows` (objects), `stats`, plus `next_cursor` when paging was asked. Nothing is written; reads do not bump `change_count`.
+
+**Paging** (MN-REQ-14.13 rules): `--paged` / `paged=true` or a `--cursor` turns it on; pass the token back with the same statement (`LIMIT` may change). `bad_cursor`, `cursor_mismatch`, `stale_cursor` as for find and typed walks.
 
 ---
 

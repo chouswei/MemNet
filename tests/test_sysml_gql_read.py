@@ -1,0 +1,51 @@
+"""MN-REQ-14.14 model pins: bounded GQL read recorded as implemented, with a
+BoundedGqlReadAction behaviour, a BoundedGqlRead part that satisfies it and an
+S14 verify case (issue #341)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+MODELS = Path(__file__).resolve().parents[1] / "sysml-models" / "models"
+
+
+def _text(name: str) -> str:
+    return (MODELS / name).read_text(encoding="utf-8")
+
+
+def _block(text: str, marker: str) -> str:
+    start = text.index(marker)
+    open_at = text.index("{", start)
+    depth = 0
+    for i in range(open_at, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return " ".join(text[start : i + 1].split())
+    raise AssertionError(marker)
+
+
+def test_14_14_leaf_implemented_and_stated():
+    d = _block(_text("requirements.sysml"), "requirement def MN_REQ_14_14_BoundedGqlRead")
+    assert "Status: implemented" in d and 'requirementId : String = "MN-REQ-14.14"' in d
+    for word in ("gql_read", "read_budget", "no_limit", "unsupported_order", "product_gate"):
+        assert word in d, word
+    assert "tests/test_gql_read.py" in d
+    assert "MN-VER-14-S14" in d and "BoundedGqlReadAction" in d
+
+
+def test_index_lists_14_14_implemented():
+    t = _text("requirements.sysml")
+    line = next(ln for ln in t.splitlines() if re.match(r"\s*MN-REQ-14\.14\s", ln))
+    assert "implemented" in line and "PARKED" not in line
+
+
+def test_part_action_and_verify_case_exist():
+    imp = _block(_text("implementation.sysml"), "part def BoundedGqlRead")
+    assert "MN_REQ_14_14_BoundedGqlRead" in imp
+    assert "MemNetBehaviour::BoundedGqlReadAction" in imp
+    assert "action def BoundedGqlReadAction" in _text("behaviour.sysml")
+    ver = _block(_text("verify.sysml"), "verification def MN_VER_14_S14_BoundedGqlRead")
+    assert "boundedGqlReadReq" in ver and "tests/test_gql_read.py" in ver
+    assert "boundedGqlReadReq" in _text("requirements.sysml")
+    assert "boundedGqlReadVerify" in _text("verify.sysml")

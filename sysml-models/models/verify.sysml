@@ -82,7 +82,7 @@
   gateway for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP
   (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
   MCP through the desk is NOT YET IMPLEMENTED (client transport, PR 3).
-  Atelier-board asks (MN-VER-14-S01..S13; S01, S03, S04, S09 to S12 and S13 implemented with
+  Atelier-board asks (MN-VER-14-S01..S14; S01, S03, S04, S09 to S12, S13 and S14 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
   counted as verified):
     MN-REQ-14.1 WHERE range, never on id, implemented (S01)
@@ -98,6 +98,7 @@
     14.11 bypass-path caps: import; CLI delete/prune line cap only (S11)
     14.12 incremental byte-budget check, total equal to a full recount (S12)
     14.13 opaque paging cursor for find and typed walks, opt-in (S13)
+    14.14 bounded GQL read: RETURN props, count, ORDER BY, LIMIT, property WHERE (S14)
   Defect records:
     MN-VER-14-D01 two-step walk up to about 42% slower, ee36a95 to bb4a4dc
     MN-VER-14-D02 WHERE on a relationship with SET refused with a DELETE message (FIXED)
@@ -3872,6 +3873,41 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_14_S14_BoundedGqlRead {
+    doc /*
+      MN-REQ-14.14, run by tests/test_gql_read.py. Cases: (a) the Datumleaf
+      lookup (spec records for a parameter under a condition, ordered by
+      value) returns the expected rows in order, ASC and DESC, with
+      missing values last; (b) count(*), count(v), count(v.key) and
+      count(DISTINCT v.key) group by the other items, and a count over no
+      rows with no other item is one row of 0; DISTINCT drops repeats;
+      (c) property-to-property WHERE (a.lo < a.hi, a.k = b.k) matches,
+      a number against text is unknown, and the same WHERE stays refused
+      on mutate and typed-walk --where; (d) an equality join of two
+      unrelated sets reads far fewer candidates than the cross product;
+      (e) relationship properties (attrs pairs and note) and the three
+      directions; one edge is never matched twice; (f) every refusal is
+      named (unsupported_clause, no_limit, limit_out_of_range,
+      unsupported_pattern, unsupported_return, unsupported_order,
+      unsupported_predicate, unknown_variable, unknown_tag,
+      unknown_relation, read_too_wide, parameter_unsupported, read_budget),
+      and quoted keywords are not clauses; (g) a plain lookup stops at its
+      limit; the byte cap returns a cursor; pages join, and a changed
+      statement or a write gives cursor_mismatch or stale_cursor; (h) the
+      CLI reply lines and refusals, and the MCP gql_read envelope; mutate
+      RETURN is still refused. Behaviour: BoundedGqlReadAction. Part:
+      BoundedGqlRead.
+    */
+    attribute verificationId : String = "MN-VER-14-S14";
+
+    subject system : MemNetSystem;
+
+    objective atelierBoardS14 {
+      doc /* Implemented: tests/test_gql_read.py. */
+      verify boundedGqlReadReq;
+    }
+  }
+
   verification def MN_VER_15_S01_ProxyWriteShape {
     doc /*
       MN-REQ-15, run by tests/test_proxy_nodes.py. Cases: PROXY is a fixed
@@ -4127,6 +4163,8 @@ package MemNetVerification {
     : MN_VER_14_S12_IncrementalByteBudget;
   verification pagingCursorVerify
     : MN_VER_14_S13_PagingCursor;
+  verification boundedGqlReadVerify
+    : MN_VER_14_S14_BoundedGqlRead;
   verification proxyWriteShapeVerify
     : MN_VER_15_S01_ProxyWriteShape;
   verification followOneHopVerify
