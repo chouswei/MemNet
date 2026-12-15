@@ -3816,12 +3816,18 @@ package MemNetRequirements {
           per AND / OR term). The WHERE is honoured or refused by MemNet's
           own WHERE parser (MN-REQ-03.4); the product gate still sees every
           clause after the WHERE (RETURN, WITH, UNWIND, CALL). (8) The size
-          scan skips a // comment (to the end of the line) and a /* */
+          scan skips a // comment (to the end of the line), a GQL --
+          line comment (to the end of the line; issue #359) and a /* */
           comment the way it skips a quoted string (issue #353): a quote,
           bracket or AND / OR word inside a comment neither moves a WHERE
-          span nor counts. This does not accept comments: MemNet's own
-          WHERE parser still refuses a comment inside a WHERE
-          unsupported_predicate on every surface.
+          span nor counts. A -- inside a quoted string or backtick name is
+          not a comment. A -- is a comment only inside a WHERE body: in a
+          statement, outside any WHERE, it is an edge pattern such as
+          (a)--(b) and hides nothing, so a WHERE after it is still
+          scanned. This does not accept comments: MemNet's own WHERE
+          parser still refuses a comment (// or -- or /* */) inside a
+          WHERE unsupported_predicate on every surface, so no statement
+          is accepted that was refused before.
           Evidence: tests/test_where_size_bound.py.
           Verify: MN-VER-14-S15.
         */

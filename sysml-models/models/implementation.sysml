@@ -935,7 +935,8 @@ package MemNetImplementation {
       _accept_parse before GraphGlot, which then parses the statement with
       each WHERE body replaced by true). parse_where_clause runs the check
       first, so mutate, query typed-walk --where and query gql-read share
-      it. Refusal: ParseError code where_too_complex.
+      it. Refusal: ParseError code where_too_complex. The scan skips //,
+      -- (inside a WHERE body only) and /* */ comments (rule 8).
     */
     attribute implemented : Boolean = true;
     attribute whereMaxDepth : Integer = 32;

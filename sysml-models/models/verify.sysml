@@ -3947,7 +3947,11 @@ package MemNetVerification {
       property names such as n.or do not count; (e) GraphGlot gets each
       WHERE body as true, the product gate still refuses RETURN, WITH and
       UNWIND after a WHERE, and a malformed WHERE is still refused with
-      nothing written. Part: WhereSizeBound.
+      nothing written; (f) brackets and AND / OR inside a // , -- or
+      /* */ comment do not count, a -- inside a string literal is not a
+      comment, a -- edge pattern outside a WHERE hides no WHERE, and a
+      WHERE with a comment is still refused by the WHERE parser.
+      Part: WhereSizeBound.
     */
     attribute verificationId : String = "MN-VER-14-S15";
 
@@ -3970,7 +3974,13 @@ package MemNetVerification {
         (d) tests/test_where_size_bound.py::test_quotes_and_names_do_not_count;
         (e) tests/test_where_size_bound.py::test_graphglot_sees_where_as_true,
         tests/test_where_size_bound.py::test_product_gate_still_sees_clauses_after_where,
-        tests/test_where_size_bound.py::test_bad_where_still_refused_without_graphglot.
+        tests/test_where_size_bound.py::test_bad_where_still_refused_without_graphglot;
+        (f) tests/test_where_size_bound.py::test_dashdash_comment_contents_do_not_count,
+        tests/test_where_size_bound.py::test_dashdash_comment_still_refused_by_where_parser,
+        tests/test_where_size_bound.py::test_dashdash_in_string_is_not_a_comment,
+        tests/test_where_size_bound.py::test_dashdash_comment_does_not_hide_an_over_bound_where,
+        tests/test_where_size_bound.py::test_dashdash_edge_pattern_hides_no_where,
+        tests/test_where_size_bound.py::test_mutate_dashdash_comment_refused_and_writes_nothing.
       */
       verify whereSizeBoundReq;
     }
