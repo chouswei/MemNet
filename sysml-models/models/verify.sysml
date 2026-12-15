@@ -3888,7 +3888,7 @@ package MemNetVerification {
       unrelated sets reads far fewer candidates than the cross product;
       (e) relationship properties (attrs pairs and note) and the three
       directions; one edge is never matched twice; (f) every refusal is
-      named (unsupported_clause, bad_limit,
+      named (unsupported_clause, no_limit, limit_out_of_range,
       unsupported_pattern, unsupported_return, unsupported_order,
       unsupported_predicate, unknown_variable, unknown_tag,
       unknown_relation, read_too_wide, parameter_unsupported, read_budget),

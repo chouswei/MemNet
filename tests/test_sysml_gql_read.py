@@ -28,7 +28,7 @@ def _block(text: str, marker: str) -> str:
 def test_14_14_leaf_implemented_and_stated():
     d = _block(_text("requirements.sysml"), "requirement def MN_REQ_14_14_BoundedGqlRead")
     assert "Status: implemented" in d and 'requirementId : String = "MN-REQ-14.14"' in d
-    for word in ("gql_read", "read_budget", "bad_limit", "unsupported_order", "product_gate"):
+    for word in ("gql_read", "read_budget", "no_limit", "unsupported_order", "product_gate"):
         assert word in d, word
     assert "tests/test_gql_read.py" in d
     assert "MN-VER-14-S14" in d and "BoundedGqlReadAction" in d
