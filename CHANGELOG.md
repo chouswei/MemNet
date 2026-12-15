@@ -7,6 +7,11 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-15
+
+Upgrading from 0.22.1: no snapshot or persist format change. New: `memnet query gql-read` and MCP `gql_read` (bounded read). A WHERE past 32 nested brackets or 256 boolean words is now refused `where_too_complex` instead of `internal|RecursionError`.
+
+- **Changed:** snapshot payload decoding (`split_payload` in `wire.py`) no longer walks every character in Python when a payload holds a backslash; it pairs backslashes with `str.replace` and decodes escapes with `replace` and one regex, with the same result as the old loop (#342, #344). On a 1 MB snapshot with multi-line bodies this was about 90% of `load_snapshot_text`.
 - **Tests:** `test_cursor_is_opaque_and_carries_no_id` scanned the cursor's HMAC bytes, which are keyed by a random session id, for nicknames, so about 1 session id in 900 failed it by chance. It now scans the payload before the HMAC (MN-VER-14-S13 case b says so), and a new test pins a session id whose HMAC spells a nickname. `tests/test_thin_entry.py` failed once and did not reproduce in 19 runs (12 under CPU load), so it is unchanged (#360).
 - **Tests:** MN-VER-14-S14 (f) now also names `parse_error` and `bad_cursor`, and `tests/test_sysml_gql_read.py` checks the reverse direction: every refusal code `gql_read.py` can return is named in the S14 model case (#361).
 - **Tests:** the verify cases MN-VER-14-S14 and MN-VER-14-S15 now cite their tests as `file::test_name`, and `tests/test_sysml_gql_read.py` and `tests/test_sysml_where_size_bound.py` check that every cited test exists and that the refusal codes the model names are codes the code emits (#349, #355).
