@@ -37,8 +37,27 @@ def reset_cli_command() -> None:
         _cli_command = None
 
 
+def usage_error_types() -> tuple[type[BaseException], ...]:
+    """UsageError classes of the click typer runs on (vendored in newer typer, else click)."""
+    import importlib
+
+    found: list[type[BaseException]] = []
+    for mod in ("typer._click.exceptions", "click.exceptions"):
+        try:
+            found.append(importlib.import_module(mod).UsageError)
+        except (ImportError, AttributeError):
+            continue
+    return tuple(found)
+
+
 def invoke_cli(argv: list[str]) -> Any:
-    """Run memnet argv on the cached click command (non-standalone)."""
+    """Run memnet argv on the cached click command (non-standalone).
+
+    A non-string element (a JSON null id from a client) is a usage error, not an engine fault.
+    """
+    for i, word in enumerate(argv):
+        if not isinstance(word, str):
+            raise click.UsageError(f"argument {i} must be a string, got {type(word).__name__}")
     return cli_command().main(args=list(argv), prog_name="memnet", standalone_mode=False)
 
 
@@ -76,6 +95,9 @@ def _run_argv(argv: list[str], *, stdin: str | None = None) -> dict[str, Any]:
                 code = result
         except SystemExit as exc:
             code = int(exc.code) if isinstance(exc.code, int) else 1
+        except usage_error_types() as exc:
+            code = 2
+            err.write(f"@ERR: usage|{type(exc).__name__}: {exc.format_message()}\n")
         except Exception as exc:
             code = 1
             err.write(f"@ERR: internal|{type(exc).__name__}: {exc}\n")

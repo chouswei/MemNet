@@ -424,7 +424,7 @@ def session_open(
 
 
 @session_app.command("resume")
-def session_resume(session_id: str) -> None:
+def session_resume(session_id: Annotated[str, typer.Argument(callback=_nonblank_id)]) -> None:
     purge_expired(_caps())
     try:
         ss = get_session(session_id, _caps())
@@ -797,9 +797,16 @@ def session_verb_usage() -> None:
     sys.stdout.write(json.dumps(verb_usage.snapshot(), separators=(",", ":")) + "\n")
 
 
+def _nonblank_id(value: str) -> str:
+    """An empty or blank positional id is a usage error, never a lookup (exit 2, @ERR: usage)."""
+    if not value.strip():
+        raise typer.BadParameter("id must not be empty")
+    return value
+
+
 @session_app.command("close")
 def session_close(
-    session_id: str,
+    session_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
     caller: Annotated[
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
@@ -1844,7 +1851,7 @@ def _query_context(
 
 @query_app.command("neighbors")
 def query_neighbors(
-    node_id: str,
+    node_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
     depth: Annotated[int, typer.Option("--depth")] = 1,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
@@ -1864,8 +1871,8 @@ def query_neighbors(
 
 @query_app.command("path")
 def query_path(
-    source_id: str,
-    target_id: str,
+    source_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
+    target_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
     """leftover shortest-path debug (not goldfish). Prefer cue then pin-map."""
