@@ -204,9 +204,12 @@ def load_report() -> dict[str, Any]:
     Never purges or slides a TTL. The engine reports; placement policy is the
     front desk's (MN-REQ-06.24). Headroom is the free session slots: at zero the
     next new session evicts the least recently touched one (MN-REQ-05.5).
-    """
-    from memnet.session import SessionStore, session_bytes_used
 
+    Takes no session lock and runs no ledger sync or recount (#387): it sums the
+    counts each session published under its own lock at its last write or lock
+    release (``session.publish_load_counters``), one attribute read per session.
+    A session mid-write is counted as of its last finished write.
+    """
     caps = Caps()
     unavailable: list[str] = []
     rss = _rss_bytes()
@@ -216,15 +219,16 @@ def load_report() -> dict[str, Any]:
     used = 0
     entries = list_entries()
     for entry in entries:
-        try:
-            ss = SessionStore(entry.meta.session_id, caps)
-            with ss.lock(exclusive=False):
-                rows += entry.store.row_count_non_law()
-                used += session_bytes_used(ss)
-        except Exception:  # noqa: BLE001 — gone or unreadable: name the fields, do not fake zero
-            for name in ("rows", "bytes"):
-                if name not in unavailable:
-                    unavailable.append(name)
+        pub = entry.load_counters  # one read: a whole tuple, never half of one
+        if pub is None:
+            missing: tuple[str, ...] = ("rows", "bytes")
+        else:
+            rows += pub.rows
+            missing = ("bytes",) if pub.bytes is None else ()
+            used += pub.bytes or 0
+        for name in missing:  # not computed: name the field, do not fake zero
+            if name not in unavailable:
+                unavailable.append(name)
     live = len(entries)
     report = {
         "ok": True,

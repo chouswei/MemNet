@@ -85,3 +85,107 @@ def test_mcp_tool_returns_report(memnet_temp, monkeypatch) -> None:
     env = json.loads(asyncio.run(serve_load_report()))
     assert env["exit_code"] == 0, env
     assert json.loads(env["stdout"])["headroom"]["sessions"] >= 0
+
+
+# --- #387: the report reads published counts; no session lock, no sync, no recount ---
+
+
+def _truth() -> tuple[int, int]:
+    """Rows and bytes counted the old way, under each entry lock (reference only)."""
+    from memnet.registry import list_entries
+    from memnet.session import SessionStore, session_bytes_used
+
+    rows = used = 0
+    for entry in list_entries():
+        with entry.lock:
+            rows += entry.store.row_count_non_law()
+            used += session_bytes_used(SessionStore.for_entry(entry))
+    return rows, used
+
+
+def _assert_matches_truth() -> dict:
+    from memnet.admin_usage import load_report
+
+    got = load_report()
+    assert (got["rows"], got["bytes"]) == _truth()
+    assert got["unavailable"] in ([], ["rss_bytes"])
+    return got
+
+
+def test_report_does_not_wait_on_a_held_session_lock(memnet_temp, schema_file) -> None:
+    import threading
+
+    from memnet.admin_usage import load_report
+
+    sid = _open_with_row(schema_file).session_id
+    want = _truth()
+    entry = get_entry(sid)
+    held, release = threading.Event(), threading.Event()
+    got: list[dict] = []
+
+    def _hold() -> None:
+        with entry.lock:
+            held.set()
+            release.wait(10)
+
+    holder = threading.Thread(target=_hold, daemon=True)
+    holder.start()
+    assert held.wait(5)
+    try:
+        reporter = threading.Thread(target=lambda: got.append(load_report()), daemon=True)
+        reporter.start()
+        reporter.join(timeout=1.0)
+        assert not reporter.is_alive(), "load_report waited on a held session lock"
+    finally:
+        release.set()
+        holder.join(5)
+    assert (got[0]["sessions"], got[0]["rows"], got[0]["bytes"]) == (1, *want)
+
+
+def test_report_counts_follow_creates_deletes_refusals_close(memnet_temp, schema_file) -> None:
+    from memnet.exceptions import MemNetError
+    from memnet.session import set_session_limits
+
+    a = _open_with_row(schema_file, rid="A1")
+    b = open_session(map_file=str(schema_file))
+    assert _assert_matches_truth()["sessions"] == 2
+    with b.lock(exclusive=True):
+        MutateGate(b).apply(
+            [f"CREATE (:TSK {{id: 'B{i}', goal: 'g', status: 'open'}})" for i in range(3)],
+            mode="add",
+        )
+    assert _assert_matches_truth()["rows"] == 4
+    res = runner.invoke(app, ["delete", "--id", "B0", "--session", b.session_id])
+    assert res.exit_code == 0, res.output
+    assert _assert_matches_truth()["rows"] == 3
+    before = _truth()
+    with b.lock(exclusive=True):  # a refused write rolls back: the counts do not move
+        set_session_limits(b, max_rows=2)
+        with pytest.raises(MemNetError):
+            MutateGate(b).apply(["CREATE (:TSK {id: 'B9', goal: 'g', status: 'open'})"], mode="add")
+    assert _assert_matches_truth()["rows"] == 3 and _truth() == before
+    res = runner.invoke(app, ["session", "close", a.session_id])
+    assert res.exit_code == 0, res.output
+    got = _assert_matches_truth()
+    assert got["sessions"] == 1 and got["rows"] == 2
+
+
+def test_report_runs_no_lock_sync_or_recount(memnet_temp, schema_file, monkeypatch) -> None:
+    from memnet import session, session_bytes
+    from memnet.admin_usage import load_report
+    from memnet.mem_store import MemStore
+
+    _open_with_row(schema_file)
+    _open_with_row(schema_file, rid="T2")
+    want = _truth()
+
+    def _refuse(*_a, **_k):
+        raise AssertionError("load_report must not lock, sync or recount")
+
+    monkeypatch.setattr(session.SessionStore, "lock", _refuse)
+    monkeypatch.setattr(session_bytes.SessionBytes, "_sync", _refuse)
+    monkeypatch.setattr(session_bytes, "full_recount_total", _refuse)
+    monkeypatch.setattr(session, "session_bytes_used", _refuse)
+    monkeypatch.setattr(MemStore, "row_count_non_law", _refuse)
+    got = load_report()
+    assert (got["sessions"], got["rows"], got["bytes"]) == (2, *want)

@@ -2268,6 +2268,21 @@ package MemNetRequirements {
           On a shared serve the report shows whole-serve counts to
           any authenticated product bearer. It carries no session
           id and no owner data.
+          The report SHALL NOT take any session's lock and SHALL NOT
+          run a byte-ledger sync or a row or byte recount (#387). It
+          sums per-session row and byte counts that each session
+          publishes under its own lock at the end of a write and on
+          the release of its lock; a session in the middle of a write
+          is counted as of its last finished write. A count a session
+          could not publish is listed under unavailable.
+          Measured 2026-12-16 (scripts/bench_load_report.py, 1024
+          sessions of 20 rows, on a 4-core CI-class container,
+          median of 7): a report took about 27 ms with every ledger
+          synced and about 270 ms with every ledger due for a
+          rebuild, and waited out a held session lock (2.0 s); it now
+          takes under 0.3 ms in both cases and returns in under 1 ms
+          while a session lock is held. A 20-row write stays at about
+          1.2 ms.
           Verify: MN-VER-06-S27. Part: ServeLoadReport.
         */
         attribute requirementId : String = "MN-REQ-06.23";

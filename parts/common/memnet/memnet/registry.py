@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from memnet.mem_store import MemStore
 from memnet.models import SessionMeta, TagMap
@@ -16,6 +16,25 @@ if TYPE_CHECKING:
     from memnet.session_bytes import SessionBytes
 
 _registry_lock = threading.RLock()
+
+
+class LoadCounters(NamedTuple):
+    """Row and byte counts a session publishes for the load report (MN-REQ-06.23, #387).
+
+    Written under the session lock (or while the entry is still private) by
+    ``session.publish_load_counters``; read by the report without any lock (one
+    attribute read). ``store``, ``change`` and ``schema`` say what state the counts
+    are for, so an unchanged session skips the recount. ``bytes`` is None when the
+    serve cannot compute it (an unsaveable snapshot): the report lists it unavailable.
+    """
+
+    store: Any
+    change: int
+    schema: tuple
+    rows: int
+    bytes: int | None
+
+
 _sessions: dict[str, SessionEntry] = {}
 
 
@@ -38,6 +57,10 @@ class SessionEntry:
     evict_unsaveable: bool = False
     # MN-REQ-14.12: incremental session byte ledger (memnet.session_bytes.ledger_for).
     bytes_ledger: SessionBytes | None = None
+    # MN-REQ-06.23 (#387): counts published for the lock-free load report.
+    load_counters: LoadCounters | None = None
+    # Depth of SessionStore.lock holds (changed only under ``lock``): publish at the outermost.
+    lock_depth: int = 0
 
     def ensure_reserves(self) -> NeighbourhoodReserveTable:
         from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
