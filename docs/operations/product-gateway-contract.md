@@ -83,6 +83,10 @@ The gateway is a threaded HTTP server. Each POST is one `send_command` to the ow
 
 There is no serve-wide lock. Requests on different sessions still overlap. The cost is a context-local lookup on each write, not a queue. On this VM, 12 successful TCP mutates at once took 0.494 s against 0.525 s one after another (ratio 0.94). The work is CPU-bound under the GIL, so the overlap is small. A lock would queue every command and could not beat that serial time. The TCP listen backlog is 128 so a burst is queued instead of refused at `accept`.
 
+The HTTP listener speaks HTTP/1.1 with keep-alive and sets `TCP_NODELAY` on each connection, so a caller that reuses its connection does not wait for a delayed ACK between the headers and the body (about 40 ms per call with Nagle on). The plain-MCP gateway client keeps one connection per thread. When the gateway has closed it, a write is sent again only if it cannot have reached the gateway; a read is retried once on a new connection, the same rule as the serve pool (MN-REQ-06.19).
+
+The hop itself is small next to the serve: run the gateway on the same host as the products that call it, so the only network hop is gateway to serve, the same hop a direct client would make. On a tailnet that crosses sites, each hop can cost tens of milliseconds, so a gateway on a third host, an uncached version check or a new connection per call each add a full round trip.
+
 ## Limits
 
 The gateway does not enforce `MEMNET_MAX_ROWS`, `MEMNET_MAX_BATCH_LINES`, or `MEMNET_MAX_VALUE_BYTES`. Engine defaults are `MEMNET_MAX_ROWS` 5000, batch 1000 lines, value 32768 decoded bytes, line 135168 escaped bytes (`parts/common/memnet/memnet/config.py`). A product may send `--max-rows` and a mutate stdin up to the body ceiling. The backend still applies its own caps. Those refusals come back verbatim.
@@ -97,7 +101,7 @@ The gateway body ceiling is `body_max_bytes`, default **4194304** (4 MiB), the s
 
 Each product has `pinned_version` (sample below, `0.20.0`). Before a forward, the gateway calls `version` on that backend and requires `@VER: memnet|<pin>`. A mismatch is `gateway_backend_version_mismatch` and the argv is not sent. Upgrading a serve without changing the pin refuses the product. Changing the pin is how the owner is notified: edit the config and restart the gateway.
 
-`version_cache_s` defaults to 15. Set `0` to check every call. A serve upgraded inside a non-zero window can still be reached until the cache expires.
+`version_cache_s` defaults to 15. Set `0` to check every call. A serve upgraded inside a non-zero window can still be reached until the cache expires. `0` costs a second round trip to the serve on every call (the `version` command before the forward), which roughly doubles a call when the serve hop is the slow part, so keep a non-zero value unless upgrades happen without a gateway restart.
 
 ## Admin counts
 
@@ -181,7 +185,7 @@ The product host exports the plaintext bearer as `MEMNET_GATEWAY_TOKEN` (for exa
   "path": "/gateway",
   "body_max_bytes": 4194304,
   "state_path": "/var/lib/memnet/gateway-owners.json",
-  "version_cache_s": 0,
+  "version_cache_s": 15,
   "backend_timeout_s": 30,
   "admin": {"sha256": "<sha256 hex of the admin bearer>"},
   "backends": {

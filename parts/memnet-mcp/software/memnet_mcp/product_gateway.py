@@ -1044,6 +1044,10 @@ def _filter_sessions(stdout: str, owned: set[str]) -> tuple[list[str], str | Non
 def _handler_factory(gateway: ProductGateway) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        # TCP_NODELAY: the headers and the body go out as two writes. With Nagle on, a
+        # client that keeps its connection alive waits for its own delayed ACK (about
+        # 40 ms) before the body arrives, on every call after the first.
+        disable_nagle_algorithm = True
 
         def do_POST(self) -> None:  # noqa: N802
             self._respond()
