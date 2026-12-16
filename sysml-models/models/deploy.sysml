@@ -4054,6 +4054,9 @@ package MemNet {
       Headroom is free session slots only (rows, bytes, rss ignored;
       weighted headroom LATER). On a shared serve it shows whole-serve
       counts to any authenticated product bearer: no sids, no owner data.
+      Rows and bytes are the sums of counts each session publishes under
+      its own lock (end of a write, release of the lock); the report takes
+      no session lock and runs no ledger sync or recount (#387).
     */
     attribute sessionsLive : Integer;
     attribute sessionsMax : Integer;
@@ -4066,6 +4069,9 @@ package MemNet {
     attribute carriesContent : Boolean = false;
     attribute readOnly : Boolean = true;
     attribute sessionLess : Boolean = true;
+    attribute takesSessionLock : Boolean = false;
+    attribute runsLedgerSync : Boolean = false;
+    attribute readsPublishedCounts : Boolean = true;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport;
   }

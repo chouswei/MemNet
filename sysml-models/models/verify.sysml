@@ -2290,12 +2290,17 @@ package MemNetVerification {
   verification def MN_VER_06_S27_ServeLoadReport {
     doc /*
       MN-REQ-06.23 — session load-report: counts, caps, headroom, no
-      session id or content, never slides a TTL.
+      session id or content, never slides a TTL; takes no session lock
+      and runs no ledger sync or recount (#387).
       tests/test_load_report.py::test_report_counts_sessions_rows_bytes,
       ::test_report_headroom_derived_from_caps,
       ::test_report_has_no_session_ids_or_content,
       ::test_report_is_a_peek_and_needs_no_session,
-      ::test_report_over_serve_tcp, ::test_mcp_tool_returns_report.
+      ::test_report_over_serve_tcp, ::test_mcp_tool_returns_report,
+      ::test_report_does_not_wait_on_a_held_session_lock,
+      ::test_report_counts_follow_creates_deletes_refusals_close,
+      ::test_report_runs_no_lock_sync_or_recount.
+      Measured cost at 1024 sessions: scripts/bench_load_report.py.
     */
     attribute verificationId : String = "MN-VER-06-S27";
 
@@ -2309,6 +2314,16 @@ package MemNetVerification {
           and report.carriesContent == false
           and report.readOnly == true
           and report.sessionLess == true
+      }
+    }
+
+    objective loadReportTakesNoSessionLock {
+      doc /* Sums published per-session counts: no session lock, sync or recount. */
+      verify requirement loadReportLockFreeReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport;
+      require constraint {
+        report.takesSessionLock == false
+          and report.runsLedgerSync == false
+          and report.readsPublishedCounts == true
       }
     }
   }
