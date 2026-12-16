@@ -7,6 +7,10 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.22.3] - 2026-12-16
+
+Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.
+
 - **Fixed:** `session close` with a null id (a JSON `null` in the serve request args, or a non-string argv word) was answered `@ERR: internal|TypeError` (#366). A missing, empty, blank or non-string id on `session close`, `session resume`, `query neighbors` and `query path`, and any non-string argv word, is now `@ERR: usage|...` exit 2 on serve, CLI and MCP. The in-process path (MCP, `run_argv`) also reported real click usage errors as `internal`; it now answers `usage` like serve. An unknown well-formed id is still `session_not_found`.
 
 ## [0.22.2] - 2026-12-15
