@@ -2255,6 +2255,10 @@ package MemNetVerification {
       tests/test_mcp_gateway_transport.py::test_serve_status_goes_through_gateway,
       ::test_serve_status_gateway_down_reports_not_running,
       ::test_serve_status_gateway_never_contacts_serve_directly.
+      A missing expire stat line is null, never local (#392):
+      tests/test_serve_status_missing_stat.py::test_gateway_reply_without_stat_lines_reports_null,
+      ::test_tcp_running_serve_without_stat_lines_reports_null,
+      ::test_helper_reports_absent_lines_as_unknown.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 
