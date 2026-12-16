@@ -103,6 +103,17 @@ Each product has `pinned_version` (sample below, `0.20.0`). Before a forward, th
 
 `version_cache_s` defaults to 15. Set `0` to check every call. A serve upgraded inside a non-zero window can still be reached until the cache expires. `0` costs a second round trip to the serve on every call (the `version` command before the forward), which roughly doubles a call when the serve hop is the slow part, so keep a non-zero value unless upgrades happen without a gateway restart.
 
+## Placement probes
+
+For a new unpinned session with more than one live backend, the gateway asks each live, pin-matching backend for `session load-report` (MN-REQ-06.24). Two keys bound what that costs:
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `load_probe_timeout_s` | the smaller of `1` and `backend_timeout_s` | Timeout for one load-report probe. Must be above `0`. It applies only to these probes; forwarded calls and `version` checks keep `backend_timeout_s`. |
+| `load_fail_cache_s` | `5` | How long a failed or missing report is remembered as unknown, capped by `version_cache_s`. `0` turns it off, so every placement asks that backend again. Must not be negative. |
+
+The load reports are probed in parallel, so a cold cache costs about one `load_probe_timeout_s`, not one per backend. The `version` checks before them stay serial, because the last candidate's pause through a serve restart (MN-REQ-06.19) depends on list order. A good report is cached for `version_cache_s`. Backends that reported free slots rank first (most slots wins, a tie keeps list order), then backends whose report is unknown, in list order, then backends that reported no free slots, in list order, since placing there evicts a session (MN-REQ-05.5). Each placement takes one slot off the chosen backend's cached report, so a burst inside one cache window spreads.
+
 ## Admin counts
 
 `GET <path>/admin/counts` with `Authorization: Bearer <admin credential>`.
@@ -187,6 +198,8 @@ The product host exports the plaintext bearer as `MEMNET_GATEWAY_TOKEN` (for exa
   "state_path": "/var/lib/memnet/gateway-owners.json",
   "version_cache_s": 15,
   "backend_timeout_s": 30,
+  "load_probe_timeout_s": 1,
+  "load_fail_cache_s": 5,
   "admin": {"sha256": "<sha256 hex of the admin bearer>"},
   "backends": {
     "pi-endleaf": {

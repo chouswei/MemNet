@@ -2315,16 +2315,26 @@ package MemNetVerification {
 
   verification def MN_VER_06_S28_CapacityPlacement {
     doc /*
-      MN-REQ-06.24 — most headroom wins; list-order fallback when the
-      verb is missing or the report fails; owner stickiness.
+      MN-REQ-06.24 — most headroom wins; reported room ranks before
+      unknown, unknown before zero room; short parallel load probes;
+      short negative cache; burst spread; owner stickiness.
       tests/test_gateway_placement.py::test_new_session_goes_to_most_headroom,
-      ::test_fallback_to_list_order_when_verb_missing,
+      ::test_unknown_report_ranks_after_reported_room,
       ::test_fallback_when_report_fails_on_every_backend,
+      ::test_unknown_ranks_before_reported_zero,
       ::test_down_backend_is_not_chosen_even_with_room, ::test_tie_keeps_list_order,
       ::test_known_session_stays_with_owner,
       ::test_load_report_allowed_session_less,
       ::test_burst_in_one_cache_window_spreads_by_room,
-      ::test_failed_report_is_not_cached.
+      ::test_burst_spreads_with_an_unknown_backend,
+      ::test_failed_report_is_probed_once_per_negative_window,
+      ::test_negative_window_never_outlives_version_cache,
+      ::test_negative_cache_off_probes_every_time,
+      ::test_cold_cache_probes_in_parallel,
+      ::test_load_probe_uses_its_own_timeout,
+      ::test_load_probe_config_defaults,
+      ::test_load_probe_config_validation,
+      ::test_single_live_backend_skips_the_load_probe.
     */
     attribute verificationId : String = "MN-VER-06-S28";
 
@@ -2335,7 +2345,13 @@ package MemNetVerification {
       verify requirement placementReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;
       require constraint {
         placement.placementPolicy == "most_headroom"
-          and placement.fallbackListOrder == true
+          and placement.rankReportedBeforeUnknown == true
+          and placement.rankUnknownBeforeFull == true
+          and placement.parallelLoadProbes == true
+          and placement.serialVersionProbes == true
+          and placement.cachesFailedReport == true
+          and placement.loadFailCacheS <= placement.loadCacheS
+          and placement.loadProbeTimeoutS <= 1.0
           and placement.movesExistingSessions == false
       }
     }
