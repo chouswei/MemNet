@@ -154,7 +154,12 @@ package MemNet {
       Expire session_save: Caps.save_on_expire from MEMNET_SAVE_ON_EXPIRE
       (default off). File dir MEMNET_EXPIRE_SNAPSHOT_DIR. Not Neo4j.
     */
-    attribute maxRows : Integer = 5000;
+    attribute maxRows : Integer = 5000;                          // code default (config.py)
+    // Pi deployment value (deployment attribute, not the code default):
+    // MEMNET_MAX_ROWS=100000 with MEMNET_MAX_ROWS_RAISED=50000 as the
+    // per-session opt-in (MN-REQ-14.5).
+    attribute piDeploymentMaxRows : Integer = 100000;
+    attribute piDeploymentMaxRowsRaised : Integer = 50000;
     // MN-REQ-14.5 per-session opt-in raised cap. Off when the env is unset.
     attribute envMaxRowsRaised : String = "MEMNET_MAX_ROWS_RAISED";
     attribute maxRowsRaisedDefault : Integer = 0;                // 0 = off; operator sets e.g. 50000
@@ -3893,6 +3898,53 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_9_LanMcpFrontSeveralServes;
   }
 
+  part def EnvSurface {
+    doc /*
+      Env knobs read by the code that had no model element (audit 1.1,
+      sysml-models 27 of 70 MEMNET_*). One attribute per variable; the
+      trailing comment gives default, code path (under parts/common/memnet/
+      memnet/ or parts/memnet-mcp/software/memnet_mcp/), owning MN-REQ and
+      meaning. Product-flavoured ones are removal candidates, not promises.
+      MEMNET_SERVE_HOST and MEMNET_SERVE_PORT are read by serve_status,
+      which bypasses the gateway (#383, open gap; MN-REQ-06.22 (2)).
+    */
+    attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py:148; acl.py:55; MN-REQ-06.16; session ACL enabled for new sessions
+    attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py:74; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
+    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py:151,211; proxy.py:140; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py:347; cli.py:214; MN-REQ-06.16; session bind lease
+    attribute envLlmId : String = "MEMNET_LLM_ID";   // default unset; cli.py:215; MN-REQ-06.16; caller llm id; product-flavoured, REMOVAL CANDIDATE
+    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py:346; cli.py:213; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py:140; MN-REQ-05.1; store lock wait in ms
+    attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py:136; MN-REQ-05.1; mutate batch line cap
+    attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py:138; MN-REQ-05.2; query depth cap
+    attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py:139; MN-REQ-05.2; query fanout cap
+    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py:129; MN-REQ-05.1; law record cap
+    attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py:131; MN-REQ-05.1; tags per record cap
+    attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py:28,56; MN-REQ-06.22; streamable-HTTP listener host
+    attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py:30,64; MN-REQ-06.22; listener path
+    attribute envMcpHttpPort : String = "MEMNET_MCP_HTTP_PORT";   // default 18766; http_transport.py:29,60; MN-REQ-06.22; listener port
+    attribute envMcpHttpTrustedHosts : String = "MEMNET_MCP_HTTP_TRUSTED_HOSTS";   // default unset (loopback only); http_transport.py:112-121; MN-REQ-06.22; extra Host allowlist; * / off / disable turns the Host check off
+    attribute envRequestLog : String = "MEMNET_REQUEST_LOG";   // default unset (off); config.py:185-189; MN-REQ-06.11; JSONL request log path for memnet serve
+    attribute envRequestLogBackups : String = "MEMNET_REQUEST_LOG_BACKUPS";   // default 3; config.py:195; MN-REQ-06.11; rotated request-log files kept
+    attribute envRequestLogMaxBytes : String = "MEMNET_REQUEST_LOG_MAX_BYTES";   // default 10485760; config.py:191; MN-REQ-06.11; request-log rotation size
+    attribute envServeAllowRemote : String = "MEMNET_SERVE_ALLOW_REMOTE";   // default off; config.py:199; MN-REQ-06.3; allow a non-loopback serve bind
+    attribute envServeIdleS : String = "MEMNET_SERVE_IDLE_S";   // default 60; serve.py:164-172; MN-REQ-06.3; kept-alive socket idle seconds
+    attribute envServeKeepalive : String = "MEMNET_SERVE_KEEPALIVE";   // default on (0/false/no/off disables); serve_pool.py:34; MN-REQ-06.3; ServePool socket keep-alive
+    attribute envServeMaxFrameBytes : String = "MEMNET_SERVE_MAX_FRAME_BYTES";   // default 4194304; config.py:170,182; MN-REQ-06.3; serve request frame ceiling
+    attribute envSession : String = "MEMNET_SESSION";   // default unset; cli.py:441; session.py:935; client.py:63; MN-REQ-06.3; default session id hint
+    attribute envSessionTtlMinutes : String = "MEMNET_SESSION_TTL_MINUTES";   // default 60; config.py:209; MN-REQ-05.6; default live session TTL
+    attribute envTestInline : String = "MEMNET_TEST_INLINE";   // default unset; client.py:119; serve_client.py:37; in_process_engine.py:88; MN-REQ-06.1; test-only in-process switch
+    attribute envUpgradeRetryAfterS : String = "MEMNET_UPGRADE_RETRY_AFTER_S";   // default 5; upgrade.py:47-75; MN-REQ-06.14; retry-after seconds in an upgrade refusal
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_1_StoreResourceCaps;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_6_LiveSessionLimits;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_3_TcpServeMigration;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_14_SafeServeUpgrade;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+  }
+
   part def MemNetProductGateway {
     doc /*
       THE front desk (MN-REQ-06.22): the one gateway on the droplet
@@ -3909,10 +3961,15 @@ package MemNet {
       gateway's own token check); another product's token is refused.
       MEMNET_MCP_HTTP_TOKEN is deprecated: still accepted for one
       release with a stderr warning, then removed (MN-REQ-06.22 (5)).
-      Plain MCP is a product: opt-in client transport
-      MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py posts the
-      serve envelope to the gateway (MEMNET_GATEWAY_URL, bearer
-      MEMNET_GATEWAY_TOKEN). Default stays in-process. Session-less
+      Plain MCP is a product and goes through this gateway on the
+      product deployment (owner t255s1553, lifts t206s1265): client
+      transport MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py
+      posts the serve envelope to the gateway (MEMNET_GATEWAY_URL,
+      bearer MEMNET_GATEWAY_TOKEN). Backends: pi-serve, then
+      pi-labour. In-process and tcp are dev modes. Open gaps: the
+      code default is still in-process (set by deployment env), and
+      serve_status bypasses the gateway via MEMNET_SERVE_HOST (#383).
+      Session-less
       verbs and adopting sids already on a serve are refused by the
       gateway today (LATER, needs server change).
       Registry maps backend id to host:port (no host literal
@@ -3966,6 +4023,11 @@ package MemNet {
     attribute deskProducts : String = "sysmledge,endleaf,atelier,copperleaf,plain-mcp";
     attribute plainMcpIsProduct : Boolean = true;
     attribute plainMcpRoutedThroughDesk : Boolean = true;
+    attribute plainMcpGatewayOnProductDeployment : Boolean = true;
+    attribute plainMcpInProcessIsDevModeOnly : Boolean = true;
+    attribute plainMcpCodeDefaultIsGateway : Boolean = false;    // open gap: code default in-process
+    attribute gatewayBackendOrder : String = "pi-serve,pi-labour";
+    attribute serveStatusBypassesGateway : Boolean = true;       // open gap #383, not closed
     attribute plainMcpHttpAuthIsProduct : Boolean = true;
     attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;
