@@ -6,6 +6,9 @@
     MN-REQ-NN          group requirement (organisational; short framing doc)
     MN-REQ-NN.M        atomic leaf (one SHALL/SHOULD idea)
     MN-REQ-10          LLM assumed properties + limitation leaves
+    MN-ASM-01          Goldfish caller assumption (in MN-REQ-10; constraint def, not a
+                       requirement, not a caller policy): the caller forgets and drifts;
+                       engine requirements trace to it by goldfishTrace_* dependencies (#378)
     MN-REQ-11          Snapshot / interoperability (map of pins)
     MN-REQ-12          Multitask Mode (parent/worker; shared session as-is)
     MN-REQ-13          0.5 Recall/Commit (thin; math skeleton; no engine cut)
@@ -2612,6 +2615,37 @@ package MemNetRequirements {
       attribute weakAtBrittlePositionalFormalism : Boolean = true;
       attribute strongAtEnglishAndLowNoiseTemplates : Boolean = true;
 
+      // Goldfish caller assumption (#378): an assumption, not a requirement
+      // def, not a SHALL and not a caller policy. The engine requirements
+      // that answer it trace to it through the goldfishTrace_* dependencies
+      // at the end of this package.
+      constraint def MN_ASM_01_GoldfishCaller {
+        doc /*
+          Assumption MN-ASM-01 (goldfish caller). The caller, an LLM loop,
+          forgets between turns and drifts: it may repeat itself or
+          contradict what it said or wrote earlier, and its chat context
+          is lost or cut at any turn. Nothing in the engine relies on the
+          caller remembering: not a session's content, not an element's
+          identity, not what an earlier read returned. This is the
+          unreliableCrossTurnMemory property of MN-REQ-10 stated as an
+          assumption about the caller. It is not a requirement, not a
+          SHALL and not a caller policy; it does not tell the caller how
+          to behave, and the GoldfishLoop behaviour describes caller usage,
+          not an engine rule. Engine requirements that trace to it
+          (dependency goldfishTrace_<leaf>, requirement to assumption):
+          memory lives in the session, not in chat: MN-REQ-10.1;
+          bounded reads: MN-REQ-10.2, MN-REQ-04.3, MN-REQ-04.6,
+          MN-REQ-05.2, MN-REQ-14.14;
+          stable identity: MN-REQ-02.8, MN-REQ-14.4;
+          disk-backed sessions: MN-REQ-01.4, MN-REQ-01.9, MN-REQ-06.17,
+          MN-REQ-06.20.
+        */
+        attribute assumptionId : String = "MN-ASM-01";
+        attribute callerForgetsBetweenTurns : Boolean = true;
+        attribute callerDrifts : Boolean = true;
+        attribute engineReliesOnCallerMemory : Boolean = false;
+      }
+
       requirement def MN_REQ_10_1_NoChatAsDurableStore {
         doc /*
           SHALL NOT treat chat context as the durable store of pipeline facts
@@ -4805,5 +4839,71 @@ package MemNetRequirements {
     end #original ::> memoryNetGraphReq;
     end #original ::> sessionAsSsotHandleReq;
     end #derive ::> proxyNodesReq;
+  }
+
+  // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
+  // Each engine requirement that answers the goldfish caller assumption
+  // traces to it by a plain dependency goldfishTrace_<leaf>, from the
+  // requirement to the assumption. A trace, not a satisfy and not a
+  // derivation; the assumption is not a requirement.
+  dependency goldfishTrace_10_1
+    from MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_1_NoChatAsDurableStore
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): memory lives in the session, not in chat. */
+  }
+  dependency goldfishTrace_10_2
+    from MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_2_PinMapMustFitContext
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
+  }
+  dependency goldfishTrace_04_3
+    from MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_3_PinMapDepthAndRowCaps
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
+  }
+  dependency goldfishTrace_04_6
+    from MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_6_BoundedMatchFind
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
+  }
+  dependency goldfishTrace_05_2
+    from MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
+  }
+  dependency goldfishTrace_14_14
+    from MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
+  }
+  dependency goldfishTrace_02_8
+    from MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): stable identity. */
+  }
+  dependency goldfishTrace_14_4
+    from MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_4_IdIndexAndLinearLoad
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): stable identity. */
+  }
+  dependency goldfishTrace_01_4
+    from MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_4_SaveSessionSnapshot
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): disk-backed session. */
+  }
+  dependency goldfishTrace_01_9
+    from MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_9_SnapshotLosslessRoundTrip
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): disk-backed session. */
+  }
+  dependency goldfishTrace_06_17
+    from MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): disk-backed session. */
+  }
+  dependency goldfishTrace_06_20
+    from MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
+    doc /* Traces to MN-ASM-01 (goldfish caller): disk-backed session. */
   }
 }
