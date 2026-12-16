@@ -1,6 +1,6 @@
 # Product gateway contract
 
-**Status:** implemented and deployed. **MN-REQ-06.12** / **MN-VER-06-S10**. Model: `MemNetProductGateway` nested on `MemNetLanMcpFront` (`sysml-models/models/deploy.sysml`). Code: `parts/memnet-mcp/software/memnet_mcp/product_gateway.py`.
+**Status:** implemented and deployed. **MN-REQ-06.12** / **MN-VER-06-S10**. Model: `MemNetProductGateway`, the part `productGateway` beside `MemNetLanMcpFront`, not nested under it (`sysml-models/models/deploy.sysml`). Code: `parts/memnet-mcp/software/memnet_mcp/product_gateway.py`.
 
 The gateway is `memnet-mcp --transport gateway`. It is not a separate droplet shim. The #191 catalogue (MCP tool union, SnapshotHandCarry) stays invent-only on the parent part.
 

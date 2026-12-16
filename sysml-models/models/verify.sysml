@@ -2273,6 +2273,7 @@ package MemNetVerification {
           and desk.inventOnly == false
           and desk.plainMcpRoutedThroughDesk == true
           and desk.gatewayClientTransportImplemented == true
+          and desk.serveStatusBypassesGateway == false
       }
     }
 

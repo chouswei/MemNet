@@ -66,3 +66,31 @@ def test_contract_is_not_draft_and_no_semver_bump():
     project = PROJECT.read_text(encoding="utf-8")
     assert 'version = "0.22.4"' in project
     assert "0.19.28" not in project
+
+
+LAN_FRONT = ROOT / "docs" / "operations" / "memnet-lan-mcp-front.md"
+
+
+def _part_block(text: str, name: str) -> str:
+    start = text.index(f"part def {name} {{")
+    end = text.index("\n  }\n", start)
+    return text[start:end]
+
+
+def test_serve_status_through_desk_on_gateway_part():
+    """#383 fixed by #390: the gateway part itself says serve_status goes through the desk."""
+    block = _part_block(DEPLOY.read_text(encoding="utf-8"), "MemNetProductGateway")
+    assert "attribute serveStatusBypassesGateway : Boolean = false;" in block
+    assert "bypasses the gateway via MEMNET_SERVE_HOST" not in block
+    verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
+    s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
+    assert "desk.serveStatusBypassesGateway == false" in s26
+
+
+def test_ops_docs_agree_gateway_is_deployed_beside_lan_front():
+    front = LAN_FRONT.read_text(encoding="utf-8")
+    assert "Shipped in the package, not deployed" not in front
+    assert "has been deployed since as the front desk" in front
+    contract = CONTRACT.read_text(encoding="utf-8")
+    assert "nested on `MemNetLanMcpFront`" not in contract
+    assert "not nested under it" in contract
