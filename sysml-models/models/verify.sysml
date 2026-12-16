@@ -3661,7 +3661,7 @@ package MemNetVerification {
       MEMNET_MAX_ROWS_RAISED=50000 an opted-in session accepts more than
       5,000 rows while a normal session is still refused at 5,001; a batch
       crossing the raised cap is refused whole with the row count unchanged;
-      an opt-in with the ceiling off refuses bad_limit; an opted-in session
+      an opt-in with the ceiling off refuses limit_out_of_range; an opted-in session
       above MEMNET_PERSIST_FULL_MAX_ROWS is written to the full snapshot and
       restores with 0 rows lost and the same cap; load at 50,000 rows stays
       linear against 10,000. 14.4 has landed (S04). Behaviour: SessionLoadLinear.
