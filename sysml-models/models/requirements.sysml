@@ -48,6 +48,9 @@
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
     MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines; opt-in durable ack mutate --durable (17, implemented, #314) (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
+    MN-REQ-06.23       Serve load report: read-only session-less `session load-report`; counts and caps only, headroom derived; no session id or content (implemented)
+    MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; list-order fallback; known sessions stay with their owner (implemented)
+    MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -2191,8 +2194,13 @@ package MemNetRequirements {
           walls as every other product. Opt-in: the default stays
           the single-backend rule of MN-REQ-06.12 (in-process, or
           one MEMNET_SERVE_HOST and MEMNET_SERVE_PORT).
-          (3) The shared-team serve with walled sessions SHALL NOT
-          sit under a desk product.
+          (3) The shared team serve MAY be listed as a backend of
+          the plain-mcp product: the owner lifted the earlier
+          prohibition (card t255s1553, 2026-12-16; t206s1265: plain
+          MCP goes through the front desk, with the shared serve and
+          pi-labour behind it). The walls between desks stay: a
+          session belongs to one product, and every other product
+          is refused it (MN-REQ-06.12).
           (4) MemNetLanMcpFront (#191) stays inventOnly for the
           MCP tool union and SnapshotHandCarry. The shipped cut is
           the sibling part productGateway, so no shipped part sits
@@ -2212,6 +2220,51 @@ package MemNetRequirements {
           MN-REQ-06.12.
         */
         attribute requirementId : String = "MN-REQ-06.22";
+      }
+
+      requirement def MN_REQ_06_23_ServeLoadReport {
+        doc /*
+          Status: implemented. The serve SHALL answer a read-only,
+          session-less `session load-report` (CLI, serve TCP, MCP
+          serve_load_report) with one JSON line of counts and caps:
+          sessions, rows, bytes, rss_bytes, caps {max_sessions,
+          max_rows, max_session_bytes} and headroom derived from
+          them. No session id, alias or content. Output is bounded
+          (fixed keys, no per-session list). A field the serve cannot
+          compute SHALL be listed under unavailable, never zero
+          (as MN-REQ-06.11). It SHALL NOT slide any TTL or purge.
+          The engine only reports; it holds no placement policy.
+          Verify: MN-VER-06-S27. Part: ServeLoadReport.
+        */
+        attribute requirementId : String = "MN-REQ-06.23";
+      }
+
+      requirement def MN_REQ_06_24_CapacityAwarePlacement {
+        doc /*
+          Status: implemented (product_gateway.py). A new session
+          with no house and no backend pin SHALL go to the live,
+          version-pin-matching backend of the product with the most
+          headroom (from MN-REQ-06.23, cached like version_cache_s).
+          Ties keep list order. A backend that lacks the verb, or
+          whose report fails, SHALL fall back to list order (it is
+          still placed, never skipped for that alone). A known
+          session SHALL still go only to its owner. The gateway
+          decides; the engine reports. `session load-report` is
+          allowed session-less through the gateway.
+          Verify: MN-VER-06-S28. Part: CapacityPlacement.
+        */
+        attribute requirementId : String = "MN-REQ-06.24";
+      }
+
+      requirement def MN_REQ_06_25_SessionRelocate {
+        doc /*
+          Status: LATER. Not approved, not built; inventOnly until
+          the owner picks relocation. Move a session between serves
+          keeping its id: one owner at all times, a fence state
+          while moving, the owner row as commit record, each step
+          idempotent. No verification yet.
+        */
+        attribute requirementId : String = "MN-REQ-06.25";
       }
     }
 
