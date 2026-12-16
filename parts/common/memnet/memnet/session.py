@@ -39,6 +39,7 @@ from memnet.models import SessionMeta
 from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
 from memnet.output import emit_wrn
 from memnet.registry import (
+    LoadCounters,
     SessionEntry,
     clear_all,
     count,
@@ -103,6 +104,15 @@ class SessionStore:
             raise MemNetError("session_not_found", "unknown session", exit_code=2)
         self._entry = entry
 
+    @classmethod
+    def for_entry(cls, entry: SessionEntry, caps: Caps | None = None) -> SessionStore:
+        """A handle on ``entry`` without the registry lookup (an entry not yet registered)."""
+        ss = cls.__new__(cls)
+        ss.session_id = entry.meta.session_id
+        ss.caps = caps or entry.store.caps
+        ss._entry = entry
+        return ss
+
     @property
     def meta(self) -> SessionMeta:
         return self._entry.meta
@@ -141,15 +151,25 @@ class SessionStore:
     def mark_written(self) -> None:
         self.meta.has_writes = True
         self.touch()
+        publish_load_counters(self)
 
     @contextmanager
     def lock(self, exclusive: bool) -> Iterator[None]:
-        with self._entry.lock:
+        entry = self._entry
+        with entry.lock:
             # The handle was read before this wait. An eviction drops its victim while
             # holding the victim lock, so the entry may be gone now: refuse, never write.
-            if get_entry(self.session_id) is not self._entry or self._entry.evicting:
+            if get_entry(self.session_id) is not entry or entry.evicting:
                 raise_session_miss(self.session_id, self.caps)
-            yield
+            entry.lock_depth += 1
+            try:
+                yield
+            finally:
+                entry.lock_depth -= 1
+                if not entry.lock_depth:
+                    # Outermost release, still under the lock: publish the counts the
+                    # load report reads without it (MN-REQ-06.23). Cheap when unchanged.
+                    publish_load_counters(self)
 
     def mark_saved(self) -> None:
         """A successful save clears the unsaveable-held mark (MN-REQ-05.5 R3)."""
@@ -732,6 +752,8 @@ def register_claimed(session_id: str, entry: SessionEntry) -> None:
     release_claim (the open and load paths do, on any error after claim_slot).
     """
     global _pending_slots
+    # The entry is still private: publish its load-report counts before anyone sees it.
+    publish_load_counters(SessionStore.for_entry(entry))
     with _cap_lock:
         register(session_id, entry)
         _pending_slots -= 1
@@ -983,6 +1005,36 @@ def session_bytes_used(ss: SessionStore) -> int:
 
     total = incremental_total(ss)
     return full_recount_total(ss) if total is None else total
+
+
+def publish_load_counters(ss: SessionStore) -> None:
+    """Publish ``ss``'s row and byte counts for the load report (MN-REQ-06.23, #387).
+
+    The caller holds the session lock, or the entry is not registered yet. Writers
+    call this at the end of a write (``mark_written``) and on every lock release,
+    so the report sums these with no lock, no ledger sync and no recount. Skipped
+    (O(tags)) when the store, its change count and the schema are those of the last
+    publish. After a write the ledger was just synced by the write's own budget
+    check, so the byte total costs O(tags); a ledger left for a rebuild (a refused
+    bypass write) is rebuilt here, as the next write would have done. Never raises:
+    a byte total the serve cannot compute is published as None (unavailable).
+    """
+    entry = ss._entry
+    try:
+        store = entry.store
+        change = store.change_count
+        schema = tuple((tag, tuple(td.fields)) for tag, td in ss.tag_map.tags.items())
+        pub = entry.load_counters
+        if pub is not None and pub.store is store and pub.change == change and pub.schema == schema:
+            return
+        rows = store.row_count_non_law()
+        try:
+            used: int | None = session_bytes_used(ss)
+        except Exception:  # noqa: BLE001 — unsaveable or unreadable: unavailable, never zero
+            used = None
+        entry.load_counters = LoadCounters(store, change, schema, rows, used)
+    except Exception:  # noqa: BLE001 — publishing must never fail the caller's write or read
+        entry.load_counters = None
 
 
 def set_session_limits(

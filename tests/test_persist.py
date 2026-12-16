@@ -928,7 +928,9 @@ def test_mcp_serve_status_parses_persist_lines():
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_thread_and_watchdog_restart(memnet_temp, tmp_path, monkeypatch):
-    cfg = PersistConfig("full", tmp_path / "live", 50, 60, 20000)
+    # gap=0: this checks the restart, not save spacing. With the default gap a slow
+    # first save (60 ms on a busy runner) holds the next one past the 5 s wait.
+    cfg = PersistConfig("full", tmp_path / "live", 50, 60, 20000, 0)
     w = PersistWorker(cfg)
     calls = {"n": 0}
     real = w.run_pass
