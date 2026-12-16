@@ -95,7 +95,7 @@ Source: `_collect_sysml_files` and cousins.
 | Batch | All-or-nothing rollback (probe: 3 CREATEs with cap 2 → 0 rows left) |
 | In memory at cap | Further CREATE refuses; existing graph stays |
 | Per session | `session set-limits --max-rows N` (MN-REQ-05.6) sets a tighter cap on one live session; the cap in force is `min(N, MEMNET_MAX_ROWS)` and the refusal names it |
-| Raised cap | `MEMNET_MAX_ROWS_RAISED` (MN-REQ-14.5; unset = off, behaviour unchanged). A session opts in with `session set-limits --raise-rows` (MCP `raise_rows`); its cap is `min(override, MEMNET_MAX_ROWS_RAISED)`, others keep `min(override, MEMNET_MAX_ROWS)`. Opt-in with the ceiling unset refuses `bad_limit`. Opt-out or lowering below usage refuses `limit_below_usage`; rows are never dropped. The opt-in persists in the `#@LIM:` line (`rows_raised`) |
+| Raised cap | `MEMNET_MAX_ROWS_RAISED` (MN-REQ-14.5; unset = off, behaviour unchanged). A session opts in with `session set-limits --raise-rows` (MCP `raise_rows`); its cap is `min(override, MEMNET_MAX_ROWS_RAISED)`, others keep `min(override, MEMNET_MAX_ROWS)`. Opt-in with the ceiling unset refuses `limit_out_of_range`. Opt-out or lowering below usage refuses `limit_below_usage`; rows are never dropped. The opt-in persists in the `#@LIM:` line (`rows_raised`) |
 | Raised cap, operator | A raised session holds up to the ceiling in RAM, and `MEMNET_MAX_SESSION_BYTES` (MN-REQ-14.10) still bounds its bytes. The default (163,840,000) is sized for 5,000 records: raise it in proportion to the ceiling (e.g. x10 for 50,000) or a raised session meets `session_bytes` first. A raised session is saved by live persist whatever `MEMNET_PERSIST_FULL_MAX_ROWS` says |
 | Gate should | Housekeep, split sessions, or raise `MEMNET_MAX_ROWS` **before** open |
 | Gate must not | Retry the same CREATE; assume old rows were dropped |
@@ -288,7 +288,7 @@ Empty cue is session outline (`OUTLINE_EXEMPLAR_LIMIT=3` per kind, still one `ma
 | Listed seeds | `hits[:limit]`; cardinality is the true hit count |
 | Gate must not | Pick one root. Tighten locators |
 
-`bad_limit` when `--limit < 1`.
+`limit_out_of_range` when `--limit < 1`.
 
 ## Concurrent sessions
 
@@ -352,7 +352,7 @@ Source: `memnet/session.py`, `memnet/config.py` `save_on_expire` / `expire_snaps
 | Read | `memnet session limits --session S [--caller C]` / MCP `session_limits`. READ (replayed after a reset); a touch |
 | Change | `memnet session set-limits --session S [--ttl N] [--max-rows N\|default] [--max-bytes N\|default] [--raise-rows\|--no-raise-rows] [--caller C]` / MCP `session_set_limits`. WRITE (never replayed; refused `serve_draining` while draining) |
 | Reply | `@STAT: ttl_minutes\|N\|session`, `@STAT: expires_at\|ISO\|-`, `@STAT: max_rows\|N\|session` or `process`, `@STAT: max_session_bytes\|N\|session` or `process`, `@STAT: rows\|n\|max`, `@STAT: session_bytes\|n\|max` (`-` when not exactly countable) |
-| Cap in force | `min(override, process cap)`. An override only tightens; `default` clears it. Above the process cap: `@ERR: bad_limit\|max_rows must be 1..5000` (or `max_session_bytes must be 1..163840000`; the number is the serve cap) |
+| Cap in force | `min(override, process cap)`. An override only tightens; `default` clears it. Above the process cap: `@ERR: limit_out_of_range\|max_rows must be 1..5000` (or `max_session_bytes must be 1..163840000`; the number is the serve cap) |
 | Below usage | `@ERR: limit_below_usage\|rows {n}/{cap}` or `session_bytes {n}/{cap}`. Nothing changes; **rows are never dropped**. Prune first. A cap equal to usage is allowed (the session is then at its cap) |
 | TTL | `1..1440` else `@ERR: bad_ttl\|ttl must be 1..1440`. The clock restarts at the call (`expires_at = now + ttl`); later slides use the new TTL. An already overdue session gets the usual expiry codes |
 | Nothing given | `@ERR: no_limit\|give --ttl, --max-rows or --max-bytes` |

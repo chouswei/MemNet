@@ -81,7 +81,7 @@ def test_override_below_ceiling_tightens_a_raised_session(memnet_temp, monkeypat
         _mutate(ss, _nodes("X", 1))
     with pytest.raises(MemNetError) as exc:
         _raise(ss, max_rows=501)
-    assert exc.value.code == "bad_limit"
+    assert exc.value.code == "limit_out_of_range"
 
 
 def test_batch_crossing_raised_cap_is_refused_whole(memnet_temp, monkeypatch):
@@ -101,7 +101,7 @@ def test_opt_in_without_a_ceiling_is_refused_and_changes_nothing(memnet_temp, mo
     ss = open_session(map_lines=list(MAP))
     with pytest.raises(MemNetError) as exc:
         _raise(ss)
-    assert exc.value.code == "bad_limit" and "MEMNET_MAX_ROWS_RAISED" in str(exc.value)
+    assert exc.value.code == "limit_out_of_range" and "MEMNET_MAX_ROWS_RAISED" in str(exc.value)
     assert ss.meta.rows_raised is False and ss.store.effective_max_rows() == 50
 
 

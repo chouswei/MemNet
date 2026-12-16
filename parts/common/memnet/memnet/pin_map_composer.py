@@ -505,7 +505,7 @@ def bounded_match_find(
     ``offset`` skips that many ranked hits (paging); ``total`` stays all hits.
     """
     if limit < 1:
-        raise MemNetError("bad_limit", "find --limit must be >= 1")
+        raise MemNetError("limit_out_of_range", "find --limit must be >= 1")
     kind_u = kind.upper() if kind else None
     id_val = next((val for key, val in locators if key == "id"), "")
     by_hid = getattr(store, "_by_hid", None)

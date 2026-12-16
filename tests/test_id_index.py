@@ -504,7 +504,7 @@ def _reference_find(store, *, kind, locators, keyword, limit):
     from memnet.observable_rank import ranked
 
     if limit < 1:
-        raise MemNetError("bad_limit", "find --limit must be >= 1")
+        raise MemNetError("limit_out_of_range", "find --limit must be >= 1")
     kind_u = kind.upper() if kind else None
     if kind_u:
         rows = store.list_records(kind_u, active_only=True)
