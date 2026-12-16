@@ -995,7 +995,7 @@ def _parse_cap_arg(raw: int | str, name: str, process_cap: int) -> int | None:
     except ValueError:
         val = 0
     if val < 1 or val > process_cap:
-        raise MemNetError("bad_limit", f"{name} must be 1..{process_cap}")
+        raise MemNetError("limit_out_of_range", f"{name} must be 1..{process_cap}")
     return val
 
 
@@ -1062,7 +1062,8 @@ def set_session_limits(
     caps = ss.caps
     if raise_rows and not raise_enabled(caps):
         raise MemNetError(
-            "bad_limit", "raise_rows needs MEMNET_MAX_ROWS_RAISED set above MEMNET_MAX_ROWS"
+            "limit_out_of_range",
+            "raise_rows needs MEMNET_MAX_ROWS_RAISED set above MEMNET_MAX_ROWS",
         )
     raised = ss.meta.rows_raised if raise_rows is None else raise_rows
     row_ceiling = caps.max_rows_raised if raised and raise_enabled(caps) else caps.max_rows
