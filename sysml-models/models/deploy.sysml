@@ -4079,17 +4079,29 @@ package MemNet {
   part def CapacityPlacement {
     doc /*
       MN-REQ-06.24. Gateway policy for a new unpinned session: the live
-      pin-matching backend with the most headroom, report cached like
-      version_cache_s, list order when the verb or report is missing.
+      pin-matching backend with the most headroom; a good report is
+      cached like version_cache_s. Ranking: reported room above zero
+      (most wins, ties in list order), then unknown reports (list
+      order), then reported zero room (list order). Load reports are
+      probed in parallel with their own short timeout
+      (load_probe_timeout_s, default min(1.0, backend_timeout_s));
+      version probes stay serial for the MN-REQ-06.19 restart pause.
+      A failed report is cached as unknown for
+      min(load_fail_cache_s, version_cache_s), default 5 s.
       Headroom is free session slots only. A placement decrements the
-      chosen backend's cached free slots (burst spread); a failed
-      report is never cached. Moves nothing (relocation is MN-REQ-06.25, LATER).
+      chosen backend's cached free slots (burst spread). Moves nothing
+      (relocation is MN-REQ-06.25, LATER).
     */
     attribute placementPolicy : String = "most_headroom";
     attribute loadCacheS : Integer = 15;
-    attribute fallbackListOrder : Boolean = true;
+    attribute loadProbeTimeoutS : Real = 1.0;
+    attribute loadFailCacheS : Integer = 5;
+    attribute parallelLoadProbes : Boolean = true;
+    attribute serialVersionProbes : Boolean = true;
+    attribute rankReportedBeforeUnknown : Boolean = true;
+    attribute rankUnknownBeforeFull : Boolean = true;
     attribute decrementsCachedRoomOnPlace : Boolean = true;
-    attribute cachesFailedReport : Boolean = false;
+    attribute cachesFailedReport : Boolean = true;
     attribute movesExistingSessions : Boolean = false;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;

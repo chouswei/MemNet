@@ -22,6 +22,7 @@ import socket
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -36,6 +37,10 @@ DEFAULT_PATH = "/gateway"
 DEFAULT_BODY_MAX = 4 * 1024 * 1024
 DEFAULT_TIMEOUT_S = 30.0
 DEFAULT_VERSION_CACHE_S = 15.0
+# MN-REQ-06.24: a load-report probe has its own short timeout (capped by
+# backend_timeout_s) and a failed report is remembered briefly as unknown.
+DEFAULT_LOAD_PROBE_TIMEOUT_S = 1.0
+DEFAULT_LOAD_FAIL_CACHE_S = 5.0
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 _TAILSCALE_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 _STAT_SESSIONS = re.compile(r"^@STAT:\s*sessions\|(\d+)/(\d+)\s*$")
@@ -117,6 +122,8 @@ class ProductGateway:
     admin_sha256: str | None
     timeout_s: float = DEFAULT_TIMEOUT_S
     version_cache_s: float = DEFAULT_VERSION_CACHE_S
+    load_probe_timeout_s: float = DEFAULT_LOAD_PROBE_TIMEOUT_S
+    load_fail_cache_s: float = DEFAULT_LOAD_FAIL_CACHE_S
     owners: dict[str, OwnerRow] = field(default_factory=dict)
     counts: dict[str, Counts] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -174,6 +181,14 @@ class ProductGateway:
         version_cache_s = float(
             raw["version_cache_s"] if "version_cache_s" in raw else DEFAULT_VERSION_CACHE_S
         )
+        load_probe_timeout_s = _float_key(
+            raw, "load_probe_timeout_s", min(DEFAULT_LOAD_PROBE_TIMEOUT_S, timeout_s)
+        )
+        if not load_probe_timeout_s > 0:
+            raise GatewayConfigError("load_probe_timeout_s must be positive")
+        load_fail_cache_s = _float_key(raw, "load_fail_cache_s", DEFAULT_LOAD_FAIL_CACHE_S)
+        if not load_fail_cache_s >= 0:
+            raise GatewayConfigError("load_fail_cache_s must be zero or positive")
         gw = cls(
             backends=backends,
             products=products,
@@ -185,6 +200,8 @@ class ProductGateway:
             admin_sha256=admin_sha,
             timeout_s=timeout_s,
             version_cache_s=version_cache_s,
+            load_probe_timeout_s=load_probe_timeout_s,
+            load_fail_cache_s=load_fail_cache_s,
             counts={pid: Counts() for pid in products},
         )
         gw._load_owners()
@@ -525,6 +542,10 @@ class ProductGateway:
         unreachable: HandleResult | None = None
         live: list[Backend] = []
         last = len(product.backends) - 1
+        # Version probes stay serial: the last-candidate pause through a restart
+        # depends on list order and on whether an earlier one is live
+        # (MN-REQ-06.19). Only the load-report probes in ``_roomiest`` run in
+        # parallel (MN-REQ-06.24).
         for i, backend_id in enumerate(product.backends):
             backend = self.backends[backend_id]
             # A down candidate with another behind it fails over at once; only the
@@ -550,13 +571,25 @@ class ProductGateway:
         return None, unreachable or _gateway("backend_unreachable", "none", http=502)
 
     def _roomiest(self, live: list[Backend]) -> Backend:
-        """MN-REQ-06.24: most free session slots; list order on a tie or any unknown."""
+        """MN-REQ-06.24: rank by reported free session slots.
+
+        Reported room above zero first (most wins, ties keep list order), then
+        unknown reports in list order, then reported zero room in list order
+        (placing there evicts, MN-REQ-05.5). One live backend needs no probe.
+        """
         if len(live) == 1:
             return live[0]
-        room = [self._headroom(b) for b in live]
-        if any(r is None for r in room):
-            return live[0]
-        best = max(range(len(live)), key=lambda i: (room[i], -i))
+        room = self._headrooms(live)
+
+        def rank(i: int) -> tuple[int, int, int]:
+            r = room[i]
+            if r is None:
+                return (1, 0, i)
+            if r > 0:
+                return (0, -r, i)
+            return (2, 0, i)
+
+        best = min(range(len(live)), key=rank)
         self._take_slot(live[best])
         return live[best]
 
@@ -567,24 +600,55 @@ class ProductGateway:
             if hit is not None and hit[1] is not None:
                 self._load_cache[backend.id] = (hit[0], max(hit[1] - 1, 0))
 
-    def _headroom(self, backend: Backend) -> int | None:
-        """Free session slots from ``session load-report`` (cached like the version), else None."""
+    def _headrooms(self, live: list[Backend]) -> list[int | None]:
+        """Free slots per backend: cache first, then every miss probed in parallel.
+
+        A cold cache costs about one ``load_probe_timeout_s``, not one per backend.
+        """
+        room: list[int | None] = [None] * len(live)
+        misses: list[int] = []
+        for i, backend in enumerate(live):
+            fresh, cached = self._cached_headroom(backend)
+            if fresh:
+                room[i] = cached
+            else:
+                misses.append(i)
+        if len(misses) == 1:
+            room[misses[0]] = self._probe_headroom(live[misses[0]])
+        elif misses:
+            with ThreadPoolExecutor(
+                max_workers=len(misses), thread_name_prefix="memnet-gateway-load"
+            ) as pool:
+                probed = pool.map(self._probe_headroom, [live[i] for i in misses])
+                for i, value in zip(misses, probed, strict=True):
+                    room[i] = value
+        return room
+
+    def _cached_headroom(self, backend: Backend) -> tuple[bool, int | None]:
+        """``(fresh, room)``. A good report lives ``version_cache_s``; a failed one
+        (room None) lives ``min(load_fail_cache_s, version_cache_s)``."""
         now = time.monotonic()
         with self._lock:
             hit = self._load_cache.get(backend.id)
-            if (
-                hit is not None
-                and self.version_cache_s > 0
-                and (now - hit[0]) < self.version_cache_s
-            ):
-                return hit[1]
+        if hit is None:
+            return False, None
+        ttl = self.version_cache_s
+        if hit[1] is None:
+            ttl = min(self.load_fail_cache_s, self.version_cache_s)
+        if ttl > 0 and (now - hit[0]) < ttl:
+            return True, hit[1]
+        return False, None
+
+    def _probe_headroom(self, backend: Backend) -> int | None:
+        """Ask ``session load-report`` with the short load-probe timeout; cache the answer."""
+        now = time.monotonic()
         room: int | None = None
         try:
             raw = send_command(
                 ["session", "load-report"],
                 host=backend.host,
                 port=backend.port,
-                timeout=self.timeout_s,
+                timeout=self.load_probe_timeout_s,
                 retry_s=0.0,
             )
             if isinstance(raw, dict) and raw.get("exit_code") == 0:
@@ -593,9 +657,8 @@ class ProductGateway:
                     room = value
         except (OSError, ValueError, KeyError, TypeError):
             room = None
-        if room is not None:
-            with self._lock:
-                self._load_cache[backend.id] = (now, room)
+        with self._lock:
+            self._load_cache[backend.id] = (now, room)
         return room
 
     def _named_backend(
@@ -871,6 +934,19 @@ def _bearer(authorization: str | None) -> str | None:
     if not token or " " in token:
         return None
     return token
+
+
+def _float_key(raw: dict[str, Any], key: str, default: float) -> float:
+    """Optional numeric config key; absent or null takes ``default``."""
+    value = raw.get(key)
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise GatewayConfigError(f"{key} must be a number")
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise GatewayConfigError(f"{key} must be a number") from exc
 
 
 def _hex64(value: str, *, what: str) -> str:

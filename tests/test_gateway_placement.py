@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from memnet import __version__
 from memnet_mcp import product_gateway
-from memnet_mcp.product_gateway import ProductGateway
+from memnet_mcp.product_gateway import GatewayConfigError, ProductGateway
 
 TOKEN = "placement-secret"
 PORTS = {"a": 7001, "b": 7002, "c": 7003}
@@ -29,14 +31,17 @@ class FakeCluster:
 
     def __init__(self) -> None:
         self.slots: dict[str, int] = {"a": 10, "b": 10, "c": 10}
-        self.report_mode: dict[str, str] = {}  # id -> "missing" | "broken" | "down"
+        # id -> "missing" | "broken" | "down" | "slow" (waits out the probe timeout)
+        self.report_mode: dict[str, str] = {}
         self.opened_on: list[str] = []
         self.calls: list[tuple[str, tuple[str, ...]]] = []
+        self.timeouts: list[tuple[str, tuple[str, ...], float | None]] = []
         self._n = 0
 
-    def send(self, args, *, host=None, port=None, **_kw):
+    def send(self, args, *, host=None, port=None, **kw):
         bid = next(k for k, v in PORTS.items() if v == port)
         self.calls.append((bid, tuple(args)))
+        self.timeouts.append((bid, tuple(args), kw.get("timeout")))
         if args == ["version"]:
             return {"exit_code": 0, "stdout": f"@VER: memnet|{__version__}\n", "stderr": ""}
         if args[:2] == ["session", "load-report"]:
@@ -47,6 +52,13 @@ class FakeCluster:
                 return {"exit_code": 0, "stdout": "not json\n", "stderr": ""}
             if mode == "down":
                 raise OSError("refused")
+            if mode == "slow":
+                time.sleep(kw.get("timeout") or 0.0)
+                return {
+                    "exit_code": 2,
+                    "stdout": "",
+                    "stderr": "@ERR: serve_timeout|wait exceeded\n",
+                }
             body = {"ok": True, "headroom": {"sessions": self.slots[bid]}}
             return {"exit_code": 0, "stdout": json.dumps(body) + "\n", "stderr": ""}
         if args[:2] == ["session", "open"]:
@@ -64,8 +76,7 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> FakeCluster:
     return fake
 
 
-@pytest.fixture
-def gw(tmp_path: Path, cluster: FakeCluster) -> ProductGateway:
+def _cfg(tmp_path: Path, **extra) -> dict:
     cfg = {
         "state_path": str(tmp_path / "owners.json"),
         "version_cache_s": 0,
@@ -85,7 +96,13 @@ def gw(tmp_path: Path, cluster: FakeCluster) -> ProductGateway:
             }
         },
     }
-    return ProductGateway.from_dict(cfg)
+    cfg.update(extra)
+    return cfg
+
+
+@pytest.fixture
+def gw(tmp_path: Path, cluster: FakeCluster) -> ProductGateway:
+    return ProductGateway.from_dict(_cfg(tmp_path))
 
 
 def _call(gw: ProductGateway, args: list[str], **extra):
@@ -115,12 +132,26 @@ def test_tie_keeps_list_order(gw, cluster) -> None:
 
 
 @pytest.mark.parametrize("mode", ["missing", "broken", "down"])
-def test_fallback_to_list_order_when_verb_missing(gw, cluster, mode) -> None:
+def test_unknown_report_ranks_after_reported_room(gw, cluster, mode) -> None:
+    # One unknown report no longer drops every backend to list order.
     cluster.slots = {"a": 1, "b": 99, "c": 50}
     cluster.report_mode = {"b": mode}
     res = _call(gw, ["session", "open", "--map-file", "x"])
     assert res.exit_code == 0, res.stderr
-    assert cluster.opened_on == ["a"]
+    assert cluster.opened_on == ["c"]
+
+
+@pytest.mark.parametrize("mode", ["missing", "broken", "down"])
+def test_unknown_ranks_before_reported_zero(gw, cluster, mode) -> None:
+    # Reported zero room means placing there evicts (MN-REQ-05.5); unknown may not.
+    cluster.slots = {"a": 0, "b": 99, "c": 0}
+    cluster.report_mode = {"b": mode}
+    _open(gw)
+    assert cluster.opened_on == ["b"]
+    cluster.report_mode = {}
+    cluster.slots = {"a": 0, "b": 0, "c": 0}
+    _open(gw)
+    assert cluster.opened_on == ["b", "a"]
 
 
 def test_fallback_when_report_fails_on_every_backend(gw, cluster) -> None:
@@ -145,15 +176,120 @@ def test_burst_in_one_cache_window_spreads_by_room(gw, cluster) -> None:
     assert len(reports) == 3
 
 
-def test_failed_report_is_not_cached(gw, cluster) -> None:
+def test_burst_spreads_with_an_unknown_backend(gw, cluster) -> None:
     _cached(gw)
-    cluster.slots = {"a": 1, "b": 99, "c": 5}
-    cluster.report_mode = {"b": "down"}
-    _open(gw)
-    assert cluster.opened_on == ["a"]
+    cluster.slots = {"a": 2, "b": 99, "c": 1}
+    cluster.report_mode = {"b": "missing"}
+    for _ in range(5):
+        _open(gw)
+    # Reported room is spent first (a, a, then c), then the unknown backend.
+    assert cluster.opened_on == ["a", "a", "c", "b", "b"]
+
+
+def _clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    now = [1000.0]
+    monkeypatch.setattr(product_gateway, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    return now
+
+
+def _reports(cluster: FakeCluster, bid: str) -> int:
+    return sum(
+        1 for b, args in cluster.calls if b == bid and args[:2] == ("session", "load-report")
+    )
+
+
+def test_failed_report_is_probed_once_per_negative_window(gw, cluster, monkeypatch) -> None:
+    now = _clock(monkeypatch)
+    _cached(gw)
+    assert gw.load_fail_cache_s == 5.0
+    cluster.slots = {"a": 0, "b": 99, "c": 0}
+    cluster.report_mode = {"b": "missing"}
+    for _ in range(4):
+        _open(gw)
+        now[0] += 1.0
+    assert cluster.opened_on == ["b"] * 4
+    assert _reports(cluster, "b") == 1
+    assert _reports(cluster, "a") == 1
+    # Past the negative window (good reports still cached): b is asked again.
+    now[0] += 2.0
     cluster.report_mode = {}
+    cluster.slots = {"a": 0, "b": 7, "c": 0}
     _open(gw)
-    assert cluster.opened_on == ["a", "b"]
+    assert _reports(cluster, "b") == 2
+    assert _reports(cluster, "a") == 1
+    assert cluster.opened_on[-1] == "b"
+
+
+def test_negative_window_never_outlives_version_cache(gw, cluster, monkeypatch) -> None:
+    now = _clock(monkeypatch)
+    gw.version_cache_s = 2
+    gw.load_fail_cache_s = 30
+    cluster.report_mode = {"b": "missing"}
+    _open(gw)
+    now[0] += 3.0
+    _open(gw)
+    assert _reports(cluster, "b") == 2
+
+
+def test_negative_cache_off_probes_every_time(tmp_path, cluster, monkeypatch) -> None:
+    _clock(monkeypatch)
+    gw = ProductGateway.from_dict(_cfg(tmp_path, version_cache_s=60, load_fail_cache_s=0))
+    cluster.report_mode = {"b": "missing"}
+    for _ in range(3):
+        _open(gw)
+    assert _reports(cluster, "b") == 3
+    assert _reports(cluster, "a") == 1
+
+
+def test_cold_cache_probes_in_parallel(tmp_path, cluster) -> None:
+    probe = 0.4
+    gw = ProductGateway.from_dict(_cfg(tmp_path, load_probe_timeout_s=probe))
+    cluster.report_mode = {k: "slow" for k in PORTS}
+    started = time.monotonic()
+    _open(gw)
+    elapsed = time.monotonic() - started
+    # Serial probes would take len(PORTS) * probe (1.2 s); parallel take about one.
+    assert elapsed < probe * 2, elapsed
+    assert _reports(cluster, "a") == _reports(cluster, "b") == _reports(cluster, "c") == 1
+    assert cluster.opened_on == ["a"]
+
+
+def test_load_probe_uses_its_own_timeout(tmp_path, cluster) -> None:
+    gw = ProductGateway.from_dict(_cfg(tmp_path, backend_timeout_s=30))
+    _open(gw)
+    by_verb = {args[:2]: t for _, args, t in cluster.timeouts}
+    assert by_verb[("session", "load-report")] == 1.0
+    assert by_verb[("version",)] == 30.0
+    assert by_verb[("session", "open")] == 30.0
+
+
+def test_load_probe_config_defaults(tmp_path) -> None:
+    gw = ProductGateway.from_dict(_cfg(tmp_path))
+    assert gw.load_probe_timeout_s == 1.0
+    assert gw.load_fail_cache_s == 5.0
+    gw = ProductGateway.from_dict(_cfg(tmp_path, backend_timeout_s=0.25))
+    assert gw.load_probe_timeout_s == 0.25
+    gw = ProductGateway.from_dict(_cfg(tmp_path, load_probe_timeout_s=2.5, load_fail_cache_s=0))
+    assert gw.load_probe_timeout_s == 2.5
+    assert gw.load_fail_cache_s == 0.0
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("load_probe_timeout_s", 0),
+        ("load_probe_timeout_s", -1),
+        ("load_probe_timeout_s", "soon"),
+        ("load_probe_timeout_s", True),
+        ("load_probe_timeout_s", float("nan")),
+        ("load_fail_cache_s", -0.5),
+        ("load_fail_cache_s", "x"),
+        ("load_fail_cache_s", [5]),
+    ],
+)
+def test_load_probe_config_validation(tmp_path, key, value) -> None:
+    with pytest.raises(GatewayConfigError, match=key):
+        ProductGateway.from_dict(_cfg(tmp_path, **{key: value}))
 
 
 def test_known_session_stays_with_owner(gw, cluster) -> None:
@@ -187,3 +323,17 @@ def test_load_report_allowed_session_less(gw, cluster) -> None:
     res = _call(gw, ["session", "load-report"])
     assert res.exit_code == 0, res.stderr
     assert json.loads(res.stdout)["headroom"]["sessions"] == 3
+
+
+def test_single_live_backend_skips_the_load_probe(gw, cluster, monkeypatch) -> None:
+    real = cluster.send
+
+    def send(args, *, port=None, **kw):
+        if port != PORTS["c"] and args == ["version"]:
+            raise OSError("down")
+        return real(args, port=port, **kw)
+
+    monkeypatch.setattr(product_gateway, "send_command", send)
+    _open(gw)
+    assert cluster.opened_on == ["c"]
+    assert not any(args[:2] == ("session", "load-report") for _, args in cluster.calls)
