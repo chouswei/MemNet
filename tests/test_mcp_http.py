@@ -421,3 +421,70 @@ def test_tools_call_works_after_restart_without_session_header():
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+@pytest.mark.parametrize(
+    ("token", "caller"), [(None, "open"), ("t373-bearer", "plain-mcp")], ids=["open", "bearer"]
+)
+def test_call_tool_logs_door_tool_and_caller_class_without_arguments(tmp_path, token, caller):
+    """#373: mcp-http writes one MEMNET_CALL line per CallTool: tool name and caller class only."""
+    import os
+    import subprocess
+    import sys
+
+    port = _free_port()
+    env = dict(os.environ)
+    for key in ("MEMNET_MCP_HTTP_TOKEN", "MEMNET_MCP_ALLOW_REMOTE", "MEMNET_MCP_TRANSPORT"):
+        env.pop(key, None)
+    env["MEMNET_TEST_INLINE"] = "1"
+    if token:
+        env["MEMNET_MCP_HTTP_TOKEN"] = token
+    err_path = tmp_path / "mcp.err"
+    with err_path.open("w") as err:
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "memnet_mcp",
+                "--transport",
+                "streamable-http",
+                "--port",
+                str(port),
+            ],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=err,
+        )
+    marker = "SECRET_ARG_VALUE_373"
+    try:
+        deadline = time.time() + 20.0
+        while time.time() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.05)
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        body = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "session_list", "arguments": {"note": marker}},
+        }
+        req = Request(
+            f"http://127.0.0.1:{port}/mcp", data=json.dumps(body).encode(), headers=headers
+        )
+        with urlopen(req, timeout=10.0) as resp:
+            assert resp.status == 200
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    text = err_path.read_text()
+    lines = [ln for ln in text.splitlines() if ln.startswith("MEMNET_CALL")]
+    assert lines == [f"MEMNET_CALL door=mcp-http tool=session_list caller={caller}"], text
+    assert marker not in text and (token is None or token not in text)

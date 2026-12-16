@@ -272,6 +272,7 @@ class ProductGateway:
             return _gateway("auth", "bearer required", http=401)
         self._bump(product.id, requests=1)
         result = self._dispatch(product, payload)
+        _log_gateway_call(product.id, payload, result)
         if result.stderr.startswith("@ERR: gateway_"):
             self._bump(product.id, refusals=1)
         elif result.exit_code != 0:
@@ -776,6 +777,16 @@ def validate_gateway_bind(host: str) -> None:
         f"refusing public gateway bind {host!r}: loopback or tailnet only "
         "(set MEMNET_GATEWAY_ALLOW_PUBLIC=1 to override)"
     )
+
+
+def _log_gateway_call(product_id: str, payload: dict[str, Any], result: HandleResult) -> None:
+    from memnet.request_log import op_of_argv, outcome_of
+    from memnet_mcp.door_log import log_call
+
+    args = payload.get("args")
+    words = [w for w in args if isinstance(w, str)] if isinstance(args, list) else []
+    outcome = outcome_of({"exit_code": result.exit_code, "stderr": result.stderr})
+    log_call("gateway", op_of_argv(words), product_id, outcome)
 
 
 def serve_from_env(*, host: str | None = None, port: int | None = None) -> None:

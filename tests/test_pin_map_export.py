@@ -142,3 +142,25 @@ def test_export_engine_matches_composer_and_hides_hid(memnet_temp):
     assert "_el" not in result.body
     assert "_memnet_hid" not in result.body
     assert "hid" not in result.header
+
+
+def test_export_out_creates_missing_parent_directories(memnet_temp, tmp_path):
+    sid = _open()
+    _seed_two_kinds(sid)
+    target = tmp_path / "new" / "nested" / "pm.gql"
+    r = runner.invoke(
+        app, ["export", "pin-map", "--kind", "TSK", "--out", str(target), "--session", sid]
+    )
+    assert r.exit_code == 0, r.stderr
+    assert f"path={target}" in r.stdout
+    assert "(:TSK" in target.read_text(encoding="utf-8")
+
+
+def test_export_out_unwritable_target_is_still_export_io(memnet_temp, tmp_path):
+    sid = _open()
+    _seed_two_kinds(sid)
+    r = runner.invoke(
+        app, ["export", "pin-map", "--kind", "TSK", "--out", str(tmp_path), "--session", sid]
+    )
+    assert r.exit_code != 0
+    assert "export_io" in r.stderr

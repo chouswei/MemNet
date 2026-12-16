@@ -45,6 +45,26 @@ from memnet_mcp.seed import supplement_seed_lines
 # MemNet session is a tool argument), so a restart or a second process drops no session.
 mcp = FastMCP("memnet", stateless_http=True, json_response=True)
 
+_door = "mcp-stdio"
+
+
+def _log_tool_calls(server: Any) -> None:
+    """One MEMNET_CALL stderr line per CallTool: door, tool name, caller class (#373)."""
+    import mcp.types as mcp_types
+
+    from memnet_mcp.door_log import caller_class, log_call
+
+    inner = server.request_handlers[mcp_types.CallToolRequest]
+
+    async def handler(req: Any) -> Any:
+        log_call(_door, req.params.name, caller_class.get())
+        return await inner(req)
+
+    server.request_handlers[mcp_types.CallToolRequest] = handler
+
+
+_log_tool_calls(mcp._mcp_server)
+
 
 def _json(resp: MemNetResponse) -> str:
     return resp.to_json()
@@ -1352,6 +1372,9 @@ def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
     _maybe_install_import_guard()
     if args.transport == "stdio":
+        from memnet_mcp.door_log import caller_class
+
+        caller_class.set("stdio")
         mcp.run(transport="stdio")
         return
 
@@ -1361,6 +1384,8 @@ def main(argv: list[str] | None = None) -> None:
         serve_from_env(host=args.host, port=args.port)
         return
 
+    global _door
+    _door = "mcp-http"
     host = args.host if args.host is not None else mcp_http_host()
     port = args.port if args.port is not None else mcp_http_port()
     path = args.path if args.path is not None else mcp_http_path()

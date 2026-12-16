@@ -1167,6 +1167,7 @@ package MemNetRequirements {
           original links keep resolving.
         */
         attribute requirementId : String = "MN-REQ-06.2";
+        attribute traceMode : String = "doc-only: retired (owner decision 2026-12-14); no part satisfies it";
       }
 
       requirement def MN_REQ_06_3_TcpServeMigration {
@@ -1485,10 +1486,13 @@ package MemNetRequirements {
           SysMLEdge later) SHALL reach a memnet serve only
           through this gateway. tip≠face. SHALL NOT nest under
           MemNetSystem. SHALL NOT bump SemVer for this cut.
-          When MEMNET_GATEWAY_CONFIG is unset, memnet-mcp SHALL
-          keep today's single backend: in-process by default,
-          or one MEMNET_SERVE_HOST and MEMNET_SERVE_PORT when
-          MEMNET_MCP_TRANSPORT=tcp.
+          Plain MCP on the product deployment (the droplet front
+          desk) SHALL go through this gateway (MN-REQ-06.22 (2)).
+          When MEMNET_GATEWAY_CONFIG is unset (dev or single
+          host), memnet-mcp SHALL keep a single backend:
+          in-process, or one MEMNET_SERVE_HOST and
+          MEMNET_SERVE_PORT when MEMNET_MCP_TRANSPORT=tcp.
+          Those are dev modes, not the product path.
           Registry: a config file SHALL map each backend id to
           a tailnet host and port. No host literal in code.
           Route by product (the credential), optional house,
@@ -2175,8 +2179,9 @@ package MemNetRequirements {
       requirement def MN_REQ_06_22_OneFrontDesk {
         doc /*
           Status: front desk implemented (product_gateway.py);
-          plain MCP through it shipped as an opt-in gateway
-          client transport (PR 3). Owner goal: one door.
+          the gateway client transport shipped (PR 3). Owner
+          decision (t255s1553, lifts t206s1265): plain MCP goes
+          through the product gateway. Owner goal: one door.
           MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
           front desk on the droplet for every desk built on MemNet
           (SysMLEdge, Endleaf, Atelier, Copperleaf) and for plain
@@ -2192,16 +2197,26 @@ package MemNetRequirements {
           desk (products.plain-mcp), reached through a gateway
           client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=
           gateway). Same ownership, version pin, list filter and
-          walls as every other product. Opt-in: the default stays
-          the single-backend rule of MN-REQ-06.12 (in-process, or
-          one MEMNET_SERVE_HOST and MEMNET_SERVE_PORT).
+          walls as every other product. On the product deployment
+          plain MCP SHALL run with MEMNET_MCP_TRANSPORT=gateway
+          against the droplet front desk, whose backends are
+          pi-serve first, then pi-labour (registry ids). In-process
+          and one-serve tcp (MN-REQ-06.12) remain dev modes only.
+          Open gap: the code default of MEMNET_MCP_TRANSPORT is
+          still in-process (client.py), so the gateway path comes
+          from deployment env, not from a code default.
+          Open gap (#383): serve_status reaches a serve directly
+          through MEMNET_SERVE_HOST and MEMNET_SERVE_PORT and
+          bypasses the gateway; the gateway _kind table has no
+          serve_status case. Not closed by this model change.
           (3) The shared team serve MAY be listed as a backend of
           the plain-mcp product: the owner lifted the earlier
-          prohibition (card t255s1553, 2026-12-16; t206s1265: plain
-          MCP goes through the front desk, with the shared serve and
-          pi-labour behind it). The walls between desks stay: a
-          session belongs to one product, and every other product
-          is refused it (MN-REQ-06.12).
+          prohibition on a shared-team serve under a desk product
+          (card t255s1553, 2026-12-16; lifts t206s1265: plain MCP
+          goes through the droplet front desk, Syson/pi-serve
+          first, pi-labour second). The walls between desks stay:
+          a session belongs to one product, and every other
+          product is refused it (MN-REQ-06.12).
           (4) MemNetLanMcpFront (#191) stays inventOnly for the
           MCP tool union and SnapshotHandCarry. The shipped cut is
           the sibling part productGateway, so no shipped part sits
@@ -2633,6 +2648,7 @@ package MemNetRequirements {
           requirement.
         */
         attribute requirementId : String = "MN-REQ-11.1";
+        attribute traceMode : String = "doc-only: allocated to SysMLEdge (#66); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_2_NodeMapsToSysmlStructure {
@@ -2644,6 +2660,7 @@ package MemNetRequirements {
           satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.2";
+        attribute traceMode : String = "doc-only: allocated to SysMLEdge (#66); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_3_EdgeMapsToSysmlConnection {
@@ -2654,6 +2671,7 @@ package MemNetRequirements {
           claim it. No MemNet part SHALL satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.3";
+        attribute traceMode : String = "doc-only: allocated to SysMLEdge (#66); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_4_DistinctFromSessionSnapshot {
@@ -2677,6 +2695,7 @@ package MemNetRequirements {
           satisfy this requirement.
         */
         attribute requirementId : String = "MN-REQ-11.5";
+        attribute traceMode : String = "doc-only: allocated to SysMLEdge (#66); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_6_SnapshotCodebaseIntoGraph {

@@ -501,7 +501,10 @@ def session_save(
 
 @session_app.command("copy")
 def session_copy(
-    source: Annotated[str, typer.Option("--from", help="Session id to copy (left untouched)")],
+    source: Annotated[
+        str,
+        typer.Option("--from", help="Session id to copy (left untouched)", callback=_nonblank_id),
+    ],
     caller: Annotated[
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),

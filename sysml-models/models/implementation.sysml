@@ -69,7 +69,8 @@ package MemNetImplementation {
   part def McpServerMod {
     doc /*
       memnet-mcp console: memnet_mcp.entry:main, which checks the [mcp]
-      extra (mcp.server.fastmcp, then uvicorn) before it parses any
+      extra (anyio, then mcp.server.fastmcp, then uvicorn; the extra
+      declares each module memnet_mcp imports, issue #372) before it parses any
       argument and then runs memnet_mcp.server main (MN-REQ-06.18). A
       missing module gives one stderr line, @ERR: mcp_extra_missing|...;
       install with: pip install 'memnet-llm[mcp]', and exit 2, for every
@@ -285,6 +286,39 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/mem_store.py";
     attribute pyName : String = "memnet.mem_store";
   }
+  part def WhereRangeCompare {
+    doc /*
+      Implemented (MN-REQ-14.1; gql.py _RANGE_OPS). < > <= >= on SET and
+      DELETE WHERE, never on id. Verify MN-VER-14-S01; tests
+      tests/test_range_where.py, tests/test_sysml_range_where_id_index.py.
+    */
+    attribute implemented : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_1_WhereRangeComparison;
+  }
+
+  part def RaisedSessionRowCap {
+    doc /*
+      Implemented (MN-REQ-14.5; config.py max_rows_raised). A session may
+      opt in to the ceiling in MEMNET_MAX_ROWS_RAISED; off when unset. The
+      Pi deployment sets MEMNET_MAX_ROWS=100000 and 50000 here (deploy.sysml
+      CapsPolicy piDeployment*). Tests tests/test_raised_row_cap.py.
+    */
+    attribute implemented : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_5_RaisableSessionRecordCap;
+  }
+
+  part def ValueCap32k {
+    doc /*
+      Implemented (MN-REQ-14.9; config.py max_value_bytes 32768, enforced
+      through snapshot.py and tag_map.py). Tests tests/test_value_cap_32k.py.
+    */
+    attribute implemented : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_9_ValueCap32k;
+  }
+
   part def CapsPolicyMod {
     attribute path : String = "parts/common/memnet/memnet/config.py";
     attribute pyName : String = "memnet.config";
