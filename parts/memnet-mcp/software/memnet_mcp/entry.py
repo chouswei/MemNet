@@ -12,8 +12,8 @@ def _missing(exc: ImportError, tried: str) -> str:
 
 
 def require_mcp_extra() -> None:
-    """Exit 2 with one stderr line when the mcp extra (mcp, uvicorn) is missing."""
-    for module in ("mcp.server.fastmcp", "uvicorn"):
+    """Exit 2 with one stderr line when the mcp extra (anyio, mcp, uvicorn) is missing."""
+    for module in ("anyio", "mcp.server.fastmcp", "uvicorn"):
         try:
             __import__(module)
         except ImportError as exc:

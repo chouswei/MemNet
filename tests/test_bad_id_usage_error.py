@@ -23,6 +23,9 @@ BAD_ID_ARGV = [
     pytest.param(["query", "neighbors", ""], id="neighbors-empty"),
     pytest.param(["query", "path", "a", None], id="path-null"),
     pytest.param(["query", "path", "", "b"], id="path-empty"),
+    pytest.param(["session", "copy", "--from", ""], id="copy-from-empty"),
+    pytest.param(["session", "copy", "--from", "  "], id="copy-from-blank"),
+    pytest.param(["session", "copy", "--from", None], id="copy-from-null"),
 ]
 
 
