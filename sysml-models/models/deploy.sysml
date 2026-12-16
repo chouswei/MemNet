@@ -2498,6 +2498,9 @@ package MemNet {
       false).
       Module: memnet.pin_map_export. CLI: memnet export pin-map.
       MCP: export_pin_map.
+      --out PATH creates missing parent directories; a PATH that cannot be
+      written (a directory, a parent that cannot be made) is export_io
+      (issue #371; tests/test_pin_map_export.py).
     */
     attribute implemented : Boolean = true;
     attribute productCommand : Boolean = true;

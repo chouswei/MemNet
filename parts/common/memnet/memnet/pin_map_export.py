@@ -101,6 +101,7 @@ def export_pin_map(
     if out_path is not None:
         path = Path(out_path)
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body, encoding="utf-8")
         except OSError as exc:
             raise MemNetError("export_io", f"cannot write {path}: {exc}") from exc
