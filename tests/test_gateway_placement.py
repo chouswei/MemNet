@@ -129,6 +129,33 @@ def test_fallback_when_report_fails_on_every_backend(gw, cluster) -> None:
     assert cluster.opened_on == ["a"]
 
 
+def _cached(gw: ProductGateway) -> ProductGateway:
+    gw.version_cache_s = 60
+    return gw
+
+
+def test_burst_in_one_cache_window_spreads_by_room(gw, cluster) -> None:
+    _cached(gw)
+    cluster.slots = {"a": 2, "b": 3, "c": 1}
+    for _ in range(6):
+        _open(gw)
+    assert sorted(cluster.opened_on) == ["a", "a", "b", "b", "b", "c"]
+    assert cluster.opened_on[0] == "b"
+    reports = [c for c in cluster.calls if c[1][:2] == ("session", "load-report")]
+    assert len(reports) == 3
+
+
+def test_failed_report_is_not_cached(gw, cluster) -> None:
+    _cached(gw)
+    cluster.slots = {"a": 1, "b": 99, "c": 5}
+    cluster.report_mode = {"b": "down"}
+    _open(gw)
+    assert cluster.opened_on == ["a"]
+    cluster.report_mode = {}
+    _open(gw)
+    assert cluster.opened_on == ["a", "b"]
+
+
 def test_known_session_stays_with_owner(gw, cluster) -> None:
     cluster.slots = {"a": 50, "b": 1, "c": 1}
     sid = _open(gw)

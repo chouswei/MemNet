@@ -544,7 +544,15 @@ class ProductGateway:
         if any(r is None for r in room):
             return live[0]
         best = max(range(len(live)), key=lambda i: (room[i], -i))
+        self._take_slot(live[best])
         return live[best]
+
+    def _take_slot(self, backend: Backend) -> None:
+        """Spend one cached free slot so a burst inside the cache window spreads."""
+        with self._lock:
+            hit = self._load_cache.get(backend.id)
+            if hit is not None and hit[1] is not None:
+                self._load_cache[backend.id] = (hit[0], max(hit[1] - 1, 0))
 
     def _headroom(self, backend: Backend) -> int | None:
         """Free session slots from ``session load-report`` (cached like the version), else None."""
@@ -572,8 +580,9 @@ class ProductGateway:
                     room = value
         except (OSError, ValueError, KeyError, TypeError):
             room = None
-        with self._lock:
-            self._load_cache[backend.id] = (now, room)
+        if room is not None:
+            with self._lock:
+                self._load_cache[backend.id] = (now, room)
         return room
 
     def _named_backend(
