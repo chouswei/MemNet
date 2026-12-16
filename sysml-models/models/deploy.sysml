@@ -3913,7 +3913,9 @@ package MemNet {
       MEMNET_SERVE_HOST and MEMNET_SERVE_PORT are read by serve_status
       on the in-process and tcp transports only; with
       MEMNET_MCP_TRANSPORT=gateway serve_status asks the front desk and
-      reads neither (#383 fixed by #390; MN-REQ-06.22 (2)).
+      reads neither (code path changed by #390, MN-REQ-06.22 (2)).
+      #383 stays open until the live service drop-in no longer sets
+      MEMNET_SERVE_HOST and MEMNET_SERVE_PORT.
     */
     attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py:148; acl.py:55; MN-REQ-06.16; session ACL enabled for new sessions
     attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py:74; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
@@ -3978,7 +3980,9 @@ package MemNet {
       code default is still in-process (set by deployment env).
       serve_status on the gateway transport asks the front desk for
       `session expire-status` and no longer reads MEMNET_SERVE_HOST
-      (#383, fixed by #390).
+      (code path changed by #390; #383 stays open until the live
+      service drop-in no longer sets MEMNET_SERVE_HOST and
+      MEMNET_SERVE_PORT).
       Session-less
       verbs and adopting sids already on a serve are refused by the
       gateway today (LATER, needs server change).
@@ -4037,7 +4041,7 @@ package MemNet {
     attribute plainMcpInProcessIsDevModeOnly : Boolean = true;
     attribute plainMcpCodeDefaultIsGateway : Boolean = false;    // open gap: code default in-process
     attribute gatewayBackendOrder : String = "pi-serve,pi-labour";
-    attribute serveStatusBypassesGateway : Boolean = false;      // #383 fixed by #390: gateway transport asks the desk
+    attribute serveStatusBypassesGateway : Boolean = false;      // code path changed by #390 (gateway transport asks the desk); #383 stays open for the drop-in
     attribute plainMcpHttpAuthIsProduct : Boolean = true;
     attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;

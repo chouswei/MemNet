@@ -81,7 +81,8 @@
   One front desk (MN-VER-06-S26): MemNetProductGateway is the single
   gateway for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP
   (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
-  MCP through the desk is NOT YET IMPLEMENTED (client transport, PR 3).
+  MCP through the desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=
+  gateway (runtime: tests/test_mcp_gateway_transport.py).
   Atelier-board asks (MN-VER-14-S01..S15; S01, S03, S04, S09 to S12 and S13 to S15 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
   counted as verified):
@@ -2247,10 +2248,13 @@ package MemNetVerification {
       (implemented=true) while lanMcpFront stays inventOnly; no desk
       has its own gateway; the desk list names sysmledge, endleaf,
       atelier, copperleaf and plain-mcp. Runtime for the shipped
-      desk path: tests/test_product_gateway.py. NOT YET IMPLEMENTED:
-      plain MCP through the desk (gatewayClientTransportImplemented
-      and plainMcpRoutedThroughDesk stay false until code PR 3, which
-      adds its own runtime test and flips them with this proof).
+      desk path: tests/test_product_gateway.py. Plain MCP through the
+      desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=gateway, so
+      gatewayClientTransportImplemented and plainMcpRoutedThroughDesk
+      are true, as the constraint below requires:
+      tests/test_mcp_gateway_transport.py::test_list_read_write_through_gateway,
+      ::test_foreign_session_is_rejected,
+      ::test_missing_config_and_unreachable_gateway_fail_clearly.
       (5) plain-mcp HTTP auth is a gateway product:
       tests/test_mcp_http.py::test_http_auth_no_bearer_401,
       ::test_http_auth_wrong_token_401,
@@ -2272,6 +2276,14 @@ package MemNetVerification {
       ::test_https_gateway_is_tunnelled_through_https_proxy,
       ::test_no_proxy_host_is_reached_directly,
       ::test_changed_proxy_opens_a_new_connection.
+      (8) hop latency (#394, MN-REQ-06.22 (6)):
+      tests/test_gateway_hop_latency.py::test_gateway_handler_turns_nagle_off,
+      ::test_kept_alive_calls_do_not_wait_for_delayed_ack,
+      ::test_stop_closes_kept_alive_connections,
+      ::test_client_reuses_one_connection,
+      ::test_client_reconnects_after_gateway_hung_up,
+      ::test_client_never_sends_a_write_twice,
+      ::test_client_retries_a_read_once_on_a_new_connection.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 
