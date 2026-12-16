@@ -4042,6 +4042,49 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_9_LanMcpFrontSeveralServes;
   }
 
+  part def ServeLoadReport {
+    doc /*
+      MN-REQ-06.23. One JSON line from `session load-report`: sessions,
+      rows, bytes, rssBytes, the caps and the headroom derived from
+      them. Counts only. The engine reports; it decides nothing.
+      Headroom is free session slots only (rows, bytes, rss ignored;
+      weighted headroom LATER). On a shared serve it shows whole-serve
+      counts to any authenticated product bearer: no sids, no owner data.
+    */
+    attribute sessionsLive : Integer;
+    attribute sessionsMax : Integer;
+    attribute rows : Integer;
+    attribute bytes : Integer;
+    attribute rssBytes : Integer;
+    attribute maxRows : Integer;
+    attribute maxSessionBytes : Integer;
+    attribute carriesSessionIds : Boolean = false;
+    attribute carriesContent : Boolean = false;
+    attribute readOnly : Boolean = true;
+    attribute sessionLess : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport;
+  }
+
+  part def CapacityPlacement {
+    doc /*
+      MN-REQ-06.24. Gateway policy for a new unpinned session: the live
+      pin-matching backend with the most headroom, report cached like
+      version_cache_s, list order when the verb or report is missing.
+      Headroom is free session slots only. A placement decrements the
+      chosen backend's cached free slots (burst spread); a failed
+      report is never cached. Moves nothing (relocation is MN-REQ-06.25, LATER).
+    */
+    attribute placementPolicy : String = "most_headroom";
+    attribute loadCacheS : Integer = 15;
+    attribute fallbackListOrder : Boolean = true;
+    attribute decrementsCachedRoomOnPlace : Boolean = true;
+    attribute cachesFailedReport : Boolean = false;
+    attribute movesExistingSessions : Boolean = false;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;
+  }
+
   part def MemNetLanMcpFront {
     doc /*
       OPS nest outside MemNetSystem (MN-REQ-06.9 / #191). One

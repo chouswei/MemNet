@@ -57,6 +57,7 @@ _READ_VERBS: frozenset[tuple[str, str | None]] = frozenset(
         ("session", "resume"),
         ("session", "expire-status"),
         ("session", "verb-usage"),
+        ("session", "load-report"),
         ("session", "limits"),
         ("read", "list"),
         ("query", "pin-map"),

@@ -145,6 +145,10 @@ def _non_touch_read(surface: str, ckpt_dir) -> None:
     """One non-touch read through the surface named in NON_TOUCH_READS."""
     if surface == "serve_status":
         _serve_status_payload()
+    elif surface == "serve_load_report":
+        from memnet_mcp import server as mcp_server
+
+        asyncio.run(mcp_server.serve_load_report())
     elif surface == "session_list":
         from memnet_mcp import server as mcp_server
 

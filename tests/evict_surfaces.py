@@ -51,6 +51,7 @@ READ_SURFACES = (
 # Reads that SHALL NOT touch: status, listing, usage and checkpoint verification.
 NON_TOUCH_READS = (
     "serve_status",
+    "serve_load_report",
     "session_list",
     "admin_usage_report",
     "admin_checkpoint_verify",

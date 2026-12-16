@@ -800,6 +800,14 @@ def session_verb_usage() -> None:
     sys.stdout.write(json.dumps(verb_usage.snapshot(), separators=(",", ":")) + "\n")
 
 
+@session_app.command("load-report")
+def session_load_report() -> None:
+    """Load of this serve, one JSON line (MN-REQ-06.23). Counts and caps only; no session ids."""
+    from memnet.admin_usage import load_report
+
+    sys.stdout.write(json.dumps(load_report(), separators=(",", ":")) + "\n")
+
+
 def _nonblank_id(value: str) -> str:
     """An empty or blank positional id is a usage error, never a lookup (exit 2, @ERR: usage)."""
     if not value.strip():

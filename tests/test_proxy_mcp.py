@@ -53,6 +53,7 @@ def test_follow_proxy_is_the_one_new_tool(monkeypatch):
     assert len(BASE_TOOLS) == 29
     assert names == BASE_TOOLS | {
         "follow_proxy",
+        "serve_load_report",
         "session_limits",
         "session_set_limits",
         "session_copy",

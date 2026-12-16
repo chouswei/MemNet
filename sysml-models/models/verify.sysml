@@ -2282,6 +2282,60 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_06_S27_ServeLoadReport {
+    doc /*
+      MN-REQ-06.23 — session load-report: counts, caps, headroom, no
+      session id or content, never slides a TTL.
+      tests/test_load_report.py::test_report_counts_sessions_rows_bytes,
+      ::test_report_headroom_derived_from_caps,
+      ::test_report_has_no_session_ids_or_content,
+      ::test_report_is_a_peek_and_needs_no_session,
+      ::test_report_over_serve_tcp, ::test_mcp_tool_returns_report.
+    */
+    attribute verificationId : String = "MN-VER-06-S27";
+
+    subject report : ServeLoadReport;
+
+    objective loadReportCountsOnly {
+      doc /* Counts and caps only; engine holds no policy. */
+      verify requirement loadReportReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport;
+      require constraint {
+        report.carriesSessionIds == false
+          and report.carriesContent == false
+          and report.readOnly == true
+          and report.sessionLess == true
+      }
+    }
+  }
+
+  verification def MN_VER_06_S28_CapacityPlacement {
+    doc /*
+      MN-REQ-06.24 — most headroom wins; list-order fallback when the
+      verb is missing or the report fails; owner stickiness.
+      tests/test_gateway_placement.py::test_new_session_goes_to_most_headroom,
+      ::test_fallback_to_list_order_when_verb_missing,
+      ::test_fallback_when_report_fails_on_every_backend,
+      ::test_down_backend_is_not_chosen_even_with_room, ::test_tie_keeps_list_order,
+      ::test_known_session_stays_with_owner,
+      ::test_load_report_allowed_session_less,
+      ::test_burst_in_one_cache_window_spreads_by_room,
+      ::test_failed_report_is_not_cached.
+    */
+    attribute verificationId : String = "MN-VER-06-S28";
+
+    subject placement : CapacityPlacement;
+
+    objective mostHeadroomWins {
+      doc /* Policy lives in the gateway only. */
+      verify requirement placementReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;
+      require constraint {
+        placement.placementPolicy == "most_headroom"
+          and placement.fallbackListOrder == true
+          and placement.movesExistingSessions == false
+      }
+    }
+  }
+
   verification def MN_VER_06_S23_PerVerbUsageCounters {
     doc /*
       MN-REQ-06.21 — per-verb counters, counted once per command.
@@ -4205,6 +4259,10 @@ package MemNetVerification {
     : MN_VER_06_S25_DurableAck;
   verification oneFrontDeskVerify
     : MN_VER_06_S26_OneFrontDesk;
+  verification serveLoadReportVerify
+    : MN_VER_06_S27_ServeLoadReport;
+  verification capacityPlacementVerify
+    : MN_VER_06_S28_CapacityPlacement;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify
