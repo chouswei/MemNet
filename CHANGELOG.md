@@ -8,6 +8,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 ## [Unreleased]
 
 - **Fixed:** `memnet-mcp --transport gateway` crash-looped on `ModuleNotFoundError: anyio` (#372). `memnet_mcp` imports `anyio` directly but the `mcp` extra did not declare it; it now does, and the entry check names `anyio` with the other extra modules (one `@ERR: mcp_extra_missing` line, exit 2).
+- **Docs:** model-only. Plain MCP goes through the product gateway on the product deployment (MN-REQ-06.12, 06.22; `serve_status` bypass #383 stays open). The Pi deployment row cap (100000, raised 50000) is a deployment attribute; the code default stays 5000. Model elements added for 27 `MEMNET_*` variables (`EnvSurface`) and the 14.1, 14.5 and 14.9 satisfy links; five retired or SysMLEdge-allocated requirements are marked doc-only.
+- **Fixed:** `session copy --from ""` (or blank) now answers `@ERR: usage|...` exit 2 like the other id arguments (#374), not a session lookup.
 ## [0.22.3] - 2026-12-16
 
 Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.
