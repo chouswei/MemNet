@@ -366,7 +366,7 @@ async def session_set_limits(
     """Change a live session's TTL (minutes) and caps, all or nothing.
 
     ``raise_rows=true`` opts the session in to the raised row ceiling
-    (MEMNET_MAX_ROWS_RAISED, set by the operator; refused ``bad_limit`` when it is
+    (MEMNET_MAX_ROWS_RAISED, set by the operator; refused ``limit_out_of_range`` when it is
     unset); ``false`` opts out (refused ``limit_below_usage`` if rows exceed the
     normal cap).
 

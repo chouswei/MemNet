@@ -629,6 +629,12 @@ package MemNetRequirements {
           Distinct from mutate MATCH … SET. Shipped as BoundedMatchFind
           (implemented=true; #73) — realizes RelativeSeed MATCH_L, not
           pin_map k-hop, not copy-id then --anchor.
+          Limit refusals (#350, one naming on every verb): a missing limit
+          SHALL refuse no_limit and a limit value outside its range SHALL
+          refuse limit_out_of_range, on find, Peak_L, typed-walk
+          (MN-REQ-14.3), gql-read (MN-REQ-14.14) and session set-limits
+          (MN-REQ-05.6, MN-REQ-14.5). bad_limit is retired, not aliased:
+          one refusal line carries one code.
         */
         attribute requirementId : String = "MN-REQ-04.6";
       }
@@ -1101,10 +1107,10 @@ package MemNetRequirements {
           in force SHALL be min(override, process cap) (MEMNET_MAX_ROWS,
           MEMNET_MAX_SESSION_BYTES): an override only tightens, or loosens
           back up to the process cap (default clears it). A request above the
-          process cap SHALL refuse bad_limit, except that a session opted in
+          process cap SHALL refuse limit_out_of_range, except that a session opted in
           to the raised row cap (MN-REQ-14.5; --raise-rows / raise_rows) is
           checked against MEMNET_MAX_ROWS_RAISED instead, and the opt-in
-          while that ceiling is off refuses bad_limit. A cap below current usage (non-LAW
+          while that ceiling is off refuses limit_out_of_range. A cap below current usage (non-LAW
           rows, or escaped snapshot bytes) SHALL refuse limit_below_usage and
           SHALL NOT drop rows; a cap equal to usage is allowed. The row cap
           and the byte budget SHALL be enforced at the same points as the
@@ -1117,7 +1123,7 @@ package MemNetRequirements {
           with respect to a concurrent sliding renew.
 
           All or nothing. Every argument SHALL be validated before anything
-          changes (no_limit, bad_ttl, bad_limit, limit_below_usage); any
+          changes (no_limit, bad_ttl, limit_out_of_range, limit_below_usage); any
           refusal leaves the session untouched. set-limits holds the session
           lock exclusively. Who: ACL off, whoever holds the sid; ACL on,
           the mutate grant for set-limits and pin_map for limits.
@@ -3604,7 +3610,7 @@ package MemNetRequirements {
           off. (2) Opt-in. A session opts in through the live-limits path
           (MN-REQ-05.6): CLI session set-limits --raise-rows (or
           --no-raise-rows), MCP session_set_limits raise_rows true or false.
-          An opt-in while the ceiling is off SHALL refuse bad_limit and change
+          An opt-in while the ceiling is off SHALL refuse limit_out_of_range and change
           nothing. (3) Cap. The cap in force is min(override, ceiling) for an
           opted-in session (the ceiling when no override is set) and
           min(override, MEMNET_MAX_ROWS) for every other session. (4) One

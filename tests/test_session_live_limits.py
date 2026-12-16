@@ -258,12 +258,15 @@ def test_byte_cap_lower_enforce_and_below_usage(memnet_temp, schema_file):
         (("--ttl", "0"), "@ERR: bad_ttl|ttl must be 1..1440"),
         (("--ttl", "1441"), "@ERR: bad_ttl|ttl must be 1..1440"),
         (("--ttl", "x"), "@ERR: bad_ttl|ttl must be 1..1440"),
-        (("--max-rows", "0"), "@ERR: bad_limit|max_rows must be 1..5000"),
-        (("--max-rows", "5001"), "@ERR: bad_limit|max_rows must be 1..5000"),
-        (("--max-rows", "lots"), "@ERR: bad_limit|max_rows must be 1..5000"),
-        (("--max-bytes", "163840001"), "@ERR: bad_limit|max_session_bytes must be 1..163840000"),
+        (("--max-rows", "0"), "@ERR: limit_out_of_range|max_rows must be 1..5000"),
+        (("--max-rows", "5001"), "@ERR: limit_out_of_range|max_rows must be 1..5000"),
+        (("--max-rows", "lots"), "@ERR: limit_out_of_range|max_rows must be 1..5000"),
+        (
+            ("--max-bytes", "163840001"),
+            "@ERR: limit_out_of_range|max_session_bytes must be 1..163840000",
+        ),
         # Mixed valid + invalid: nothing changes (the TTL is not applied either).
-        (("--ttl", "9", "--max-rows", "-1"), "@ERR: bad_limit|max_rows must be 1..5000"),
+        (("--ttl", "9", "--max-rows", "-1"), "@ERR: limit_out_of_range|max_rows must be 1..5000"),
         (("--max-rows", "9", "--ttl", "0"), "@ERR: bad_ttl|ttl must be 1..1440"),
     ],
 )
