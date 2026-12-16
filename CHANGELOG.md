@@ -7,11 +7,17 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.22.4] - 2026-12-16
+
+Upgrading from 0.22.3: no snapshot or persist format change. New: `memnet session load-report` and capacity-aware gateway placement. The `mcp` extra now declares `anyio`.
+
+- **Added:** `memnet session load-report` (CLI, serve TCP and MCP `serve_load_report`): a read-only, session-less verb that answers one JSON line of counts and caps with derived headroom, and no session id or content (#385, MN-REQ-06.23). The product gateway now places a new unpinned session on the live pin-matching backend with the most free session slots, falls back to list order, and keeps known sessions with their owner (MN-REQ-06.24). Failed load reports are not cached, and cached headroom is decremented on each placement.
 - **Fixed:** `export pin-map --out PATH` refused `export_io` whenever the parent directory of PATH did not exist (#371). The export now creates the missing parent directories. A PATH that is a directory, or a parent that cannot be created, is still `export_io`.
 - **Added:** the gateway, `memnet-mcp` streamable-http and `memnet-mcp` stdio doors write one stderr line per call, `MEMNET_CALL door=... op|tool=... caller=...` (#373). The gateway names the command words, the product and the outcome code; the MCP doors name the tool and a caller class (`plain-mcp`, `open`, `stdio`). No arguments, payloads, bearers or session ids reach the line.
 - **Fixed:** `memnet-mcp --transport gateway` crash-looped on `ModuleNotFoundError: anyio` (#372). `memnet_mcp` imports `anyio` directly but the `mcp` extra did not declare it; it now does, and the entry check names `anyio` with the other extra modules (one `@ERR: mcp_extra_missing` line, exit 2).
 - **Docs:** model-only. Plain MCP goes through the product gateway on the product deployment (MN-REQ-06.12, 06.22; `serve_status` bypass #383 stays open). The Pi deployment row cap (100000, raised 50000) is a deployment attribute; the code default stays 5000. Model elements added for 27 `MEMNET_*` variables (`EnvSurface`) and the 14.1, 14.5 and 14.9 satisfy links; five retired or SysMLEdge-allocated requirements are marked doc-only.
 - **Fixed:** `session copy --from ""` (or blank) now answers `@ERR: usage|...` exit 2 like the other id arguments (#374), not a session lookup.
+
 ## [0.22.3] - 2026-12-16
 
 Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.
