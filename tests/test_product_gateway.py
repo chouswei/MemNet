@@ -637,3 +637,23 @@ def test_body_ceiling_is_the_only_gateway_size_gate(tmp_path: Path) -> None:
     )
     assert result.http_status == 413
     assert result.stderr.startswith("@ERR: gateway_body_too_large|")
+
+
+def test_gateway_logs_op_and_caller_class_without_payload(tmp_path, capsys):
+    """#373: one MEMNET_CALL line per call: door, op words, product; no args, stdin or bearer."""
+    cfg = tmp_path / "gw.json"
+    _config(cfg, tmp_path / "owners.json", 1, 2)
+    gw = ProductGateway.load(str(cfg))
+    secret_arg = "TSK_secret_payload_token"
+    result = gw.handle(
+        method="POST",
+        path="/gateway",
+        authorization=f"Bearer {ENDLEAF}",
+        body=json.dumps({"args": ["serve", secret_arg], "stdin": secret_arg}).encode(),
+    )
+    assert result.http_status == 403
+    err = capsys.readouterr().err
+    assert err.splitlines() == [
+        "MEMNET_CALL door=gateway op=serve caller=endleaf outcome=gateway_forbidden"
+    ]
+    assert secret_arg not in err and ENDLEAF not in err

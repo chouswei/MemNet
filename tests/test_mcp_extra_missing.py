@@ -82,7 +82,7 @@ _ARGVS = [
 ]
 
 
-@pytest.mark.parametrize("blocked", ["mcp", "uvicorn"])
+@pytest.mark.parametrize("blocked", ["anyio", "mcp", "uvicorn"])
 @pytest.mark.parametrize("argv", _ARGVS)
 def test_missing_extra_one_line_exit_2(tmp_path, blocked, argv):
     proc = _run(tmp_path, blocked, argv)
@@ -120,3 +120,32 @@ def test_with_extra_help_still_works(tmp_path):
     assert proc.returncode == 0, proc.stderr[-2000:]
     assert "usage" in proc.stdout.lower()
     assert "mcp_extra_missing" not in proc.stderr
+
+
+def _imported_third_party(src: Path) -> set[str]:
+    import ast
+
+    own = {"memnet", "memnet_mcp"}
+    found: set[str] = set()
+    for path in src.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            found.update(n.split(".")[0] for n in names)
+    return {m for m in found if m not in sys.stdlib_module_names and m not in own}
+
+
+def test_mcp_extra_declares_every_module_memnet_mcp_imports():
+    """Issue #372: a venv built from [mcp] alone must hold every module the gateway imports."""
+    import re
+
+    data = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    declared = data["project"]["dependencies"] + data["project"]["optional-dependencies"]["mcp"]
+    names = {re.split(r"[<>=!~\[ ;]", d, maxsplit=1)[0].lower().replace("_", "-") for d in declared}
+    needed = _imported_third_party(REPO / "parts/memnet-mcp/software/memnet_mcp")
+    assert needed == {"anyio", "mcp", "uvicorn"}, needed
+    assert {m.replace("_", "-") for m in needed} <= names, (needed, names)
