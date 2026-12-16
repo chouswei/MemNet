@@ -198,6 +198,52 @@ def build_report(token: str) -> dict[str, Any]:
     return report
 
 
+def load_report() -> dict[str, Any]:
+    """Peek-only load of this process (MN-REQ-06.23): counts, caps, headroom, no ids.
+
+    Never purges or slides a TTL. The engine reports; placement policy is the
+    front desk's (MN-REQ-06.24). Headroom is the free session slots: at zero the
+    next new session evicts the least recently touched one (MN-REQ-05.5).
+    """
+    from memnet.session import SessionStore, session_bytes_used
+
+    caps = Caps()
+    unavailable: list[str] = []
+    rss = _rss_bytes()
+    if rss is None:
+        unavailable.append("rss_bytes")
+    rows = 0
+    used = 0
+    entries = list_entries()
+    for entry in entries:
+        try:
+            ss = SessionStore(entry.meta.session_id, caps)
+            with ss.lock(exclusive=False):
+                rows += entry.store.row_count_non_law()
+                used += session_bytes_used(ss)
+        except Exception:  # noqa: BLE001 — gone or unreadable: name the fields, do not fake zero
+            for name in ("rows", "bytes"):
+                if name not in unavailable:
+                    unavailable.append(name)
+    live = len(entries)
+    report = {
+        "ok": True,
+        "sessions": live,
+        "rows": rows,
+        "bytes": used,
+        "rss_bytes": rss,
+        "caps": {
+            "max_sessions": caps.max_sessions,
+            "max_rows": caps.max_rows,
+            "max_session_bytes": caps.max_session_bytes,
+        },
+        "headroom": {"sessions": max(0, caps.max_sessions - live)},
+        "unavailable": unavailable,
+    }
+    _assert_no_session_ids(report)
+    return report
+
+
 def usage_report_envelope(presented: str | None) -> dict[str, Any]:
     """Serve/CLI result: ``exit_code`` / ``stdout`` / ``stderr``."""
     from memnet.output import format_err

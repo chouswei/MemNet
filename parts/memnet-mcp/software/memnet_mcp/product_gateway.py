@@ -120,6 +120,7 @@ class ProductGateway:
     counts: dict[str, Counts] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _ver_cache: dict[str, tuple[float, str | None]] = field(default_factory=dict)
+    _load_cache: dict[str, tuple[float, int | None]] = field(default_factory=dict)
     _httpd: ThreadingHTTPServer | None = field(default=None, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
 
@@ -508,12 +509,15 @@ class ProductGateway:
             return named, None
         mismatch: HandleResult | None = None
         unreachable: HandleResult | None = None
+        live: list[Backend] = []
         last = len(product.backends) - 1
         for i, backend_id in enumerate(product.backends):
             backend = self.backends[backend_id]
             # A down candidate with another behind it fails over at once; only the
-            # last one pauses through a restart (MN-REQ-06.19).
-            version = self._version(backend, retry_s=0.0 if i < last else None)
+            # last one, and only while none is live yet, pauses through a restart
+            # (MN-REQ-06.19).
+            pause = i == last and not live
+            version = self._version(backend, retry_s=None if pause else 0.0)
             if version is None:
                 unreachable = _gateway("backend_unreachable", backend.id, http=502)
                 continue
@@ -524,10 +528,52 @@ class ProductGateway:
                     http=409,
                 )
                 continue
-            return backend, None
+            live.append(backend)
+        if live:
+            return self._roomiest(live), None
         if mismatch is not None:
             return None, mismatch
         return None, unreachable or _gateway("backend_unreachable", "none", http=502)
+
+    def _roomiest(self, live: list[Backend]) -> Backend:
+        """MN-REQ-06.24: most free session slots; list order on a tie or any unknown."""
+        if len(live) == 1:
+            return live[0]
+        room = [self._headroom(b) for b in live]
+        if any(r is None for r in room):
+            return live[0]
+        best = max(range(len(live)), key=lambda i: (room[i], -i))
+        return live[best]
+
+    def _headroom(self, backend: Backend) -> int | None:
+        """Free session slots from ``session load-report`` (cached like the version), else None."""
+        now = time.monotonic()
+        with self._lock:
+            hit = self._load_cache.get(backend.id)
+            if (
+                hit is not None
+                and self.version_cache_s > 0
+                and (now - hit[0]) < self.version_cache_s
+            ):
+                return hit[1]
+        room: int | None = None
+        try:
+            raw = send_command(
+                ["session", "load-report"],
+                host=backend.host,
+                port=backend.port,
+                timeout=self.timeout_s,
+                retry_s=0.0,
+            )
+            if isinstance(raw, dict) and raw.get("exit_code") == 0:
+                value = json.loads(raw.get("stdout") or "")["headroom"]["sessions"]
+                if isinstance(value, int) and not isinstance(value, bool):
+                    room = value
+        except (OSError, ValueError, KeyError, TypeError):
+            room = None
+        with self._lock:
+            self._load_cache[backend.id] = (now, room)
+        return room
 
     def _named_backend(
         self,
@@ -912,7 +958,7 @@ def _kind(argv: list[str]) -> str:
             return "list"
         if argv[1] == "load" and "--file" in argv and "--session" not in argv:
             return "place"
-        if argv[1] == "expire-status":
+        if argv[1] in ("expire-status", "load-report"):
             return "probe"
     return "owned"
 

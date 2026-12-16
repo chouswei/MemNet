@@ -2314,7 +2314,8 @@ package MemNetVerification {
       verb is missing or the report fails; owner stickiness.
       tests/test_gateway_placement.py::test_new_session_goes_to_most_headroom,
       ::test_fallback_to_list_order_when_verb_missing,
-      ::test_fallback_when_report_fails,
+      ::test_fallback_when_report_fails_on_every_backend,
+      ::test_down_backend_is_not_chosen_even_with_room, ::test_tie_keeps_list_order,
       ::test_known_session_stays_with_owner,
       ::test_load_report_allowed_session_less.
     */

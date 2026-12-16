@@ -261,6 +261,15 @@ async def session_list() -> str:
 
 
 @mcp.tool()
+async def serve_load_report() -> str:
+    """Load of the serve: sessions, rows, bytes, rss_bytes, caps and free session slots.
+
+    Counts only, no session ids. Read-only; does not touch any TTL (MN-REQ-06.23).
+    """
+    return await _run(["session", "load-report"])
+
+
+@mcp.tool()
 async def session_close(session: str, caller: str | None = None) -> str:
     """Close that session id (SessionLifecycle; does not dump S)."""
     argv = ["session", "close", session]

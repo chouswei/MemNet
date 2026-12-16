@@ -25,13 +25,14 @@ Plain MCP (bots, Claude Code) joins the desk when `MEMNET_MCP_TRANSPORT=gateway`
 ## 2. Routing: static map plus session owner
 
 - Product to serves: `products.<p>.backends` (ordered) and optional named `houses`. The ops owner edits it.
-- Session to serve: the first call that opens a session picks a backend (pinned by `house` or `backend`, else the first live backend at the pinned version). The gateway records sid to backend in `state_path`, and every later call goes to the owner only.
+- Session to serve: the first call that opens a session picks a backend (pinned by `house` or `backend`, else the live backend at the pinned version with the most headroom, see below). The gateway records sid to backend in `state_path`, and every later call goes to the owner only.
+- Placement (MN-REQ-06.24): for a new unpinned session the gateway asks each live, pin-matching backend for `session load-report` (MN-REQ-06.23, free session slots, cached `version_cache_s`) and takes the one with the most free slots. A tie keeps list order. If any candidate lacks the verb or its report fails, the gateway falls back to list order for that choice. The engine only reports; the choice is the gateway's. A known session never moves, and placement does not move existing ones. `session load-report` is also allowed session-less through the gateway (it answers from the backend placement would pick, or the one named by `house` or `backend`).
 - Rejected: a session-id prefix (sids are minted by the serve) and a discovery service (more parts than a few serves need).
 
 ## 3. Walls
 
 - **Between desks.** A product credential reaches only its own `backends`. Sessions are owned per product (`gateway_forbidden_session` for another product's or an unknown sid). Do not list a backend under two products unless sharing is intended. The cleanest wall is one serve per desk.
-- **Shared team serve.** The serve that holds walled team sessions must never be listed under a desk product (MN-REQ-06.22 item 3). Inside a serve, walls rely on session ids and, when enabled, session ACL (`memnet.acl`, off by default; [`multi-agent-sessions.md`](multi-agent-sessions.md)).
+- **Shared team serve.** The owner lifted the old ban (card t255s1553, t206s1265): plain MCP goes through the front desk, so the shared team serve may be a backend of `products.plain-mcp` (MN-REQ-06.22 item 3). The wall between desks stays: list it under another product only if sharing is intended. Inside a serve, walls rely on session ids and, when enabled, session ACL (`memnet.acl`, off by default; [`multi-agent-sessions.md`](multi-agent-sessions.md)).
 - **Hop to the serve.** The gateway to serve hop has no token. Serves bind a loopback or tailnet address only. `MEMNET_SERVE_ALLOW_REMOTE=1` allows any address, so firewall it. The three bind flags (`MEMNET_SERVE_ALLOW_REMOTE`, `MEMNET_MCP_ALLOW_REMOTE`, `MEMNET_GATEWAY_ALLOW_PUBLIC`) each guard one listener of the same wall and are kept separate on purpose.
 
 ## 4. Add or remove a serve
@@ -46,7 +47,7 @@ Add one `products.<p>` block (credential as a SHA-256 digest, `backends`, option
 
 ## 6. Health and failover
 
-Per call the gateway probes TCP and checks `memnet version` (cached `version_cache_s`). A new unpinned session takes the first live backend at the pin. A known session goes to its owner and waits through a serve restart (`MEMNET_SERVE_RETRY_S`, MN-REQ-06.19) before a 502. There is no automatic return to a recovered backend and no per-backend health route; `GET <path>/admin/counts` gives per-product counts only. Run an external check (TCP plus `memnet version`).
+Per call the gateway probes TCP and checks `memnet version` (cached `version_cache_s`). A new unpinned session takes the live backend at the pin with the most headroom (section 2), or the first in list order when no report is available. A known session goes to its owner and waits through a serve restart (`MEMNET_SERVE_RETRY_S`, MN-REQ-06.19) before a 502. There is no automatic return to a recovered backend and no per-backend health route; `GET <path>/admin/counts` gives per-product counts only. Run an external check (TCP plus `memnet version`).
 
 ## 7. Versions
 
