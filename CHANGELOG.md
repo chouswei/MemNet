@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Added:** the gateway, `memnet-mcp` streamable-http and `memnet-mcp` stdio doors write one stderr line per call, `MEMNET_CALL door=... op|tool=... caller=...` (#373). The gateway names the command words, the product and the outcome code; the MCP doors name the tool and a caller class (`plain-mcp`, `open`, `stdio`). No arguments, payloads, bearers or session ids reach the line.
 ## [0.22.3] - 2026-12-16
 
 Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.

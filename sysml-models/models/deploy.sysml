@@ -1703,6 +1703,8 @@ package MemNet {
     attribute requestLogNodesTouched : Boolean = true;
     attribute requestLogClientAddr : Boolean = true;
     attribute requestLogClientNonTcpMarkers : String = "unix|pipe";
+    attribute doorCallLine : String = "MEMNET_CALL door=<gateway|mcp-http|mcp-stdio> op|tool=<name> caller=<class> [outcome=<code>]";
+    attribute doorCallLineCarriesPayload : Boolean = false;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_21_PerVerbUsageCounters;
   }

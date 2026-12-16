@@ -285,6 +285,9 @@ class BearerASGI:
             for key, value in scope.get("headers") or ()
         }
         if self._allowed(headers.get("authorization", "")):
+            from memnet_mcp.door_log import caller_class
+
+            caller_class.set("plain-mcp")
             await self.app(scope, receive, send)
             return
         body = json.dumps(
