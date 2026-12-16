@@ -28,7 +28,7 @@ from memnet.config import (
 from memnet.exceptions import MemNetError
 from memnet.serve import probe, send_command
 from memnet.typed_walk import ID_MASK, is_handle
-from memnet_mcp.client import MemNetResponse, run_memnet
+from memnet_mcp.client import MemNetResponse, _gateway_call, _transport, run_memnet
 from memnet_mcp.http_transport import (
     DEFAULT_MCP_HTTP_HOST,
     DEFAULT_MCP_HTTP_PATH,
@@ -108,6 +108,39 @@ def _serve_verbs() -> dict[str, Any] | None:
     return verbs if isinstance(verbs, dict) else None
 
 
+def _gateway_status() -> dict[str, Any]:
+    """serve_status through the front desk: its session-less ``session expire-status``.
+
+    Verb usage and eviction counters are serve-wide and not reachable through the desk,
+    so they are null, never the local empty store (#383).
+    """
+    raw = _gateway_call(["session", "expire-status"], None)
+    stdout = raw.get("stdout") or ""
+    running = raw.get("exit_code") == 0
+    payload: dict[str, Any] = {
+        "transport": "gateway",
+        "running": running,
+        "host": None,
+        "port": None,
+        "verbs": None,
+        "sessions_evicted": None,
+        "sessions_unsaveable_held": None,
+        "last_evicted_product": None,
+    }
+    if not running:
+        errs = [ln for ln in (raw.get("stderr") or "").splitlines() if ln.startswith("@ERR")]
+        payload["error"] = errs[0] if errs else "@ERR: gateway_unreachable|no status"
+        return payload
+    flags = _expire_flags_from_stat(stdout)
+    payload["save_on_expire"] = flags["save_on_expire"]
+    payload["expire_snapshot_dir_set"] = flags["expire_snapshot_dir_set"]
+    payload["expire_snapshot_failed"] = int(flags.get("expire_snapshot_failed") or 0)
+    persist = _persist_from_stat(stdout)
+    if persist:
+        payload["persist"] = persist
+    return payload
+
+
 @mcp.tool()
 async def serve_status() -> str:
     """Transport probe for TCP ``memnet serve`` (optional under default in-process).
@@ -118,6 +151,10 @@ async def serve_status() -> str:
     """
     from memnet import verb_usage
     from memnet.session import eviction_status, expire_hold_count
+
+    if _transport() == "gateway":
+        # Never probe a serve or read the local store here (#383, MN-REQ-06.22).
+        return json.dumps(await anyio.to_thread.run_sync(_gateway_status))
 
     # Conflicting snapshot dirs refuse start; here the code is reported and no path is.
     config_error: str | None = None

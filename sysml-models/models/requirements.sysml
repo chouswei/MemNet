@@ -2205,10 +2205,19 @@ package MemNetRequirements {
           Open gap: the code default of MEMNET_MCP_TRANSPORT is
           still in-process (client.py), so the gateway path comes
           from deployment env, not from a code default.
-          Open gap (#383): serve_status reaches a serve directly
-          through MEMNET_SERVE_HOST and MEMNET_SERVE_PORT and
-          bypasses the gateway; the gateway _kind table has no
-          serve_status case. Not closed by this model change.
+          serve_status (#383): with MEMNET_MCP_TRANSPORT=gateway the
+          tool SHALL NOT probe or contact a serve directly and SHALL
+          NOT read MEMNET_SERVE_HOST or MEMNET_SERVE_PORT. It asks
+          the front desk for the session-less `session expire-status`
+          (already a probe verb of the gateway) and reports running,
+          the expire-save flags and persist counts from that reply,
+          with transport "gateway". Per-serve verb usage and the
+          local eviction counters are not reachable through the
+          desk and are reported as null, never as the local empty
+          store. When the desk is unreachable or refuses, it reports
+          running false with the gateway error code. The reply names
+          the one backend the desk chose; per-backend status is
+          LATER. Other transports behave as before.
           (3) The shared team serve MAY be listed as a backend of
           the plain-mcp product: the owner lifted the earlier
           prohibition on a shared-team serve under a desk product

@@ -2251,6 +2251,10 @@ package MemNetVerification {
       ::test_http_auth_other_product_token_refused,
       ::test_http_auth_legacy_env_token_warns,
       ::test_http_auth_gateway_config_without_plain_mcp_refuses_start.
+      (6) serve_status on the gateway transport (#383):
+      tests/test_mcp_gateway_transport.py::test_serve_status_goes_through_gateway,
+      ::test_serve_status_gateway_down_reports_not_running,
+      ::test_serve_status_gateway_never_contacts_serve_directly.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 

@@ -150,3 +150,63 @@ def test_missing_config_and_unreachable_gateway_fail_clearly(
     resp = run_memnet(["version"])
     assert resp.exit_code != 0 and "gateway_unreachable" in resp.stderr
     assert PLAIN not in resp.to_json()
+
+
+def _forbid_direct_serve(monkeypatch: pytest.MonkeyPatch) -> None:
+    """serve_status on the gateway transport must not touch a serve itself (#383)."""
+
+    def boom(*_a, **_k):
+        raise AssertionError("serve_status contacted a serve directly")
+
+    monkeypatch.setattr(server, "probe", boom)
+    monkeypatch.setattr(server, "send_command", boom)
+    monkeypatch.setattr(server, "serve_host", boom)
+    monkeypatch.setattr(server, "serve_port", boom)
+
+
+def test_serve_status_goes_through_gateway(desk) -> None:
+    gw, monkeypatch = desk
+    _forbid_direct_serve(monkeypatch)
+    # A dead direct target: the old code would report running false from here.
+    monkeypatch.setenv("MEMNET_SERVE_HOST", "127.0.0.1")
+    monkeypatch.setenv("MEMNET_SERVE_PORT", str(_free_port()))
+    before = gw.counts_public()["products"]["plain-mcp"]["requests"]
+    out = json.loads(asyncio.run(server.serve_status()))
+    assert out["transport"] == "gateway"
+    assert out["running"] is True
+    assert out["verbs"] is None and out["host"] is None and out["port"] is None
+    assert "save_on_expire" in out
+    assert gw.counts_public()["products"]["plain-mcp"]["requests"] == before + 1
+    assert PLAIN not in json.dumps(out)
+
+
+def test_serve_status_gateway_down_reports_not_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _forbid_direct_serve(monkeypatch)
+    monkeypatch.setenv("MEMNET_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("MEMNET_GATEWAY_URL", f"http://127.0.0.1:{_free_port()}/gateway")
+    monkeypatch.setenv("MEMNET_GATEWAY_TOKEN", "x")
+    out = json.loads(asyncio.run(server.serve_status()))
+    assert out["running"] is False
+    assert "gateway_unreachable" in out["error"]
+    monkeypatch.delenv("MEMNET_GATEWAY_URL")
+    out = json.loads(asyncio.run(server.serve_status()))
+    assert out["running"] is False and "gateway_unconfigured" in out["error"]
+
+
+def test_serve_status_gateway_never_contacts_serve_directly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _forbid_direct_serve(monkeypatch)
+    monkeypatch.setenv("MEMNET_MCP_TRANSPORT", "gateway")
+    monkeypatch.delenv("MEMNET_GATEWAY_URL", raising=False)
+    monkeypatch.delenv("MEMNET_GATEWAY_TOKEN", raising=False)
+    out = json.loads(asyncio.run(server.serve_status()))
+    assert out["transport"] == "gateway" and out["running"] is False
+
+
+def test_serve_status_non_gateway_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MEMNET_MCP_TRANSPORT", "inprocess")
+    out = json.loads(asyncio.run(server.serve_status()))
+    assert "transport" not in out and out["host"] is not None

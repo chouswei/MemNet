@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** with `MEMNET_MCP_TRANSPORT=gateway`, the MCP `serve_status` tool no longer probes `MEMNET_SERVE_HOST`/`MEMNET_SERVE_PORT` or reports the local in-process store. It asks the front desk for `session expire-status` and reports `running`, the expire-save flags and persist counts, with `transport: "gateway"`; `verbs`, `host`, `port` and the eviction counters are `null` (not reachable through the desk). A desk that is down or unconfigured gives `running: false` and the gateway error line. Other transports are unchanged (Refs #383, MN-REQ-06.22).
+
 ## [0.22.4] - 2026-12-16
 
 Upgrading from 0.22.3: no snapshot or persist format change. New: `memnet session load-report` and capacity-aware gateway placement. The `mcp` extra now declares `anyio`.
