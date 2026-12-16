@@ -2280,6 +2280,10 @@ package MemNetVerification {
       ::test_client_reconnects_after_gateway_hung_up,
       ::test_client_never_sends_a_write_twice,
       ::test_client_retries_a_read_once_on_a_new_connection.
+      (9) A missing expire stat line is null, never local (#392):
+      tests/test_serve_status_missing_stat.py::test_gateway_reply_without_stat_lines_reports_null,
+      ::test_tcp_running_serve_without_stat_lines_reports_null,
+      ::test_helper_reports_absent_lines_as_unknown.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 

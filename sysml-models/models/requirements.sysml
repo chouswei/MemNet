@@ -2229,7 +2229,12 @@ package MemNetRequirements {
           the front desk for the session-less `session expire-status`
           (already a probe verb of the gateway) and reports running,
           the expire-save flags and persist counts from that reply,
-          with transport "gateway". Per-serve verb usage and the
+          with transport "gateway". A flag whose @STAT line the reply
+          lacks (save_on_expire, expire_snapshot_dir_set,
+          expire_snapshot_failed) SHALL be reported as null, never
+          filled from the MCP process's own settings (#392); the tcp
+          transport reads a running serve's reply the same way.
+          Per-serve verb usage and the
           local eviction counters are not reachable through the
           desk and are reported as null, never as the local empty
           store. When the desk is unreachable or refuses, it reports

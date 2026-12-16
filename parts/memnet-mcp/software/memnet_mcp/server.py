@@ -77,11 +77,17 @@ async def _run(argv: list[str], *, stdin: str | None = None, session: str | None
     return _json(resp)
 
 
-def _expire_flags_from_stat(stdout: str) -> dict[str, bool | int]:
-    flags: dict[str, bool | int] = dict(expire_save_status())
-    from memnet.session import expire_hold_count
+def _expire_flags_from_stat(stdout: str) -> dict[str, bool | int | None]:
+    """Expire-save flags from a serve's ``session expire-status`` reply.
 
-    flags["expire_snapshot_failed"] = expire_hold_count()
+    A flag whose ``@STAT`` line the reply lacks is None (unknown). It is never
+    filled from this process's own settings, which are not the serve's (#392).
+    """
+    flags: dict[str, bool | int | None] = {
+        "save_on_expire": None,
+        "expire_snapshot_dir_set": None,
+        "expire_snapshot_failed": None,
+    }
     for line in stdout.splitlines():
         stripped = line.strip()
         if stripped.startswith("@STAT: save_on_expire|"):
@@ -134,7 +140,7 @@ def _gateway_status() -> dict[str, Any]:
     flags = _expire_flags_from_stat(stdout)
     payload["save_on_expire"] = flags["save_on_expire"]
     payload["expire_snapshot_dir_set"] = flags["expire_snapshot_dir_set"]
-    payload["expire_snapshot_failed"] = int(flags.get("expire_snapshot_failed") or 0)
+    payload["expire_snapshot_failed"] = flags["expire_snapshot_failed"]
     persist = _persist_from_stat(stdout)
     if persist:
         payload["persist"] = persist
@@ -159,13 +165,14 @@ async def serve_status() -> str:
     # Conflicting snapshot dirs refuse start; here the code is reported and no path is.
     config_error: str | None = None
     try:
-        flags: dict[str, bool | int] = dict(expire_save_status())
+        flags: dict[str, bool | int | None] = dict(expire_save_status())
     except MemNetError as exc:
         config_error = exc.code
         # Both names are set when they conflict, so the dir counts as set.
         flags = {"save_on_expire": save_on_expire(), "expire_snapshot_dir_set": True}
     flags["expire_snapshot_failed"] = expire_hold_count()
     running = probe()
+    # Not running: this process's own flags. Running: the serve's reply only (#392).
     verbs: dict[str, Any] | None = verb_usage.snapshot()
     persist: dict[str, dict[str, str]] = {}
     if running:
@@ -179,7 +186,7 @@ async def serve_status() -> str:
         "port": serve_port(),
         "save_on_expire": flags["save_on_expire"],
         "expire_snapshot_dir_set": flags["expire_snapshot_dir_set"],
-        "expire_snapshot_failed": int(flags.get("expire_snapshot_failed") or 0),
+        "expire_snapshot_failed": flags["expire_snapshot_failed"],
         # Admin only (MN-REQ-05.5): names and counts, never a session id.
         **eviction_status(),
         "verbs": verbs,
