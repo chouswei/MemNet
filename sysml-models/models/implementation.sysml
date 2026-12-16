@@ -69,7 +69,8 @@ package MemNetImplementation {
   part def McpServerMod {
     doc /*
       memnet-mcp console: memnet_mcp.entry:main, which checks the [mcp]
-      extra (mcp.server.fastmcp, then uvicorn) before it parses any
+      extra (anyio, then mcp.server.fastmcp, then uvicorn; the extra
+      declares each module memnet_mcp imports, issue #372) before it parses any
       argument and then runs memnet_mcp.server main (MN-REQ-06.18). A
       missing module gives one stderr line, @ERR: mcp_extra_missing|...;
       install with: pip install 'memnet-llm[mcp]', and exit 2, for every
