@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** `export pin-map --out PATH` refused `export_io` whenever the parent directory of PATH did not exist (#371). The export now creates the missing parent directories. A PATH that is a directory, or a parent that cannot be created, is still `export_io`.
 ## [0.22.3] - 2026-12-16
 
 Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.
