@@ -49,7 +49,7 @@
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
     MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines; opt-in durable ack mutate --durable (17, implemented, #314) (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
     MN-REQ-06.23       Serve load report: read-only session-less `session load-report`; counts and caps only, headroom derived; no session id or content (implemented)
-    MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; list-order fallback; known sessions stay with their owner (implemented)
+    MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
@@ -2281,21 +2281,39 @@ package MemNetRequirements {
           Status: implemented (product_gateway.py). A new session
           with no house and no backend pin SHALL go to the live,
           version-pin-matching backend of the product with the most
-          headroom (from MN-REQ-06.23, cached like version_cache_s).
-          Ties keep list order. A backend that lacks the verb, or
-          whose report fails, SHALL fall back to list order (it is
-          still placed, never skipped for that alone). A known
-          session SHALL still go only to its owner. The gateway
-          decides; the engine reports. `session load-report` is
-          allowed session-less through the gateway.
+          headroom (from MN-REQ-06.23). A successful report is
+          cached like version_cache_s. The gateway decides; the
+          engine reports. A known session SHALL still go only to
+          its owner. `session load-report` is allowed session-less
+          through the gateway.
           Headroom here is free session slots only (see 06.23).
-          Burst: when placement picks a backend from a cached
-          report, the gateway SHALL decrement that backend's cached
-          free slots, so new sessions in one cache window spread by
-          room instead of herding on one backend. A failed or
-          missing report SHALL NOT be cached: the next placement
-          asks again, so one bad report cannot pin every placement
-          to list order for the window.
+          Ranking: backends that reported room above zero rank
+          first, most room wins, ties keep list order; then
+          backends whose report is unknown (verb missing, report
+          failed or timed out), in list order; then backends that
+          reported zero room (placing there evicts, MN-REQ-05.5),
+          in list order. A backend is never skipped for its report
+          alone; one unknown report SHALL NOT drop the others to
+          list order.
+          Probe cost: a load-report probe SHALL use its own timeout,
+          load_probe_timeout_s (default min(1.0, backend_timeout_s)),
+          never the forward or version timeout. The gateway SHALL
+          probe the live backends' load reports in parallel, so a
+          cold cache costs about one probe timeout per placement,
+          not one per backend. Version probes stay serial: the
+          last-candidate pause through a restart (MN-REQ-06.19)
+          depends on list order. A single live backend is placed
+          without a load probe.
+          Negative cache: a failed or missing report SHALL be cached
+          as unknown for min(load_fail_cache_s, version_cache_s)
+          seconds (load_fail_cache_s default 5; 0 disables), so a
+          backend that answers version but fails load-report is not
+          probed again on every placement, and a recovered report
+          is used again within a few seconds.
+          Burst: whenever placement picks a backend that has a
+          cached reported room, the gateway SHALL decrement that
+          backend's cached free slots, so new sessions in one cache
+          window spread by room instead of herding on one backend.
           Verify: MN-VER-06-S28. Part: CapacityPlacement.
         */
         attribute requirementId : String = "MN-REQ-06.24";
