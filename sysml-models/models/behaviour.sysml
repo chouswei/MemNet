@@ -503,6 +503,10 @@ package MemNetBehaviour {
       picks a seen cue and pin_maps. Codebook miss → Peak_L last-resort
       then ShapeWalk (never default goldfish). leftover MutateWithNew is leftover
       0.9 only. leftover EvEmptySeedSkip is leftover 0.10 only.
+      Note (#378): goldfish is the caller assumption MN-ASM-01 (the caller
+      forgets between turns and drifts; MemNetRequirements), not an engine
+      rule. This loop describes how a goldfish caller uses the engine; the
+      engine does not require or enforce it.
     */
     entry;
     then awaitingCue;
