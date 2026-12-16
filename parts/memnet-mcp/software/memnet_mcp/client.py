@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
-import urllib.error
-import urllib.request
+import select
+import socket
+import threading
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from memnet.in_process_engine import run_argv
 from memnet.serve import send_command
+from memnet.serve_retry import RequestKind, argv_kind
 from memnet_mcp.parse import extract_errors, extract_session_id
 
 _SERVE_REQUIRED = "@ERR: serve_required|run memnet serve in another terminal first"
@@ -122,32 +126,101 @@ def _transport() -> str:
     return "inprocess"
 
 
+_GATEWAY_TIMEOUT_S = 60
+_GATEWAY_UNREACHABLE = "@ERR: gateway_unreachable|gateway did not answer"
+# One kept-alive HTTP connection to the front desk per thread and gateway address,
+# so each call does not pay a new TCP connect (MN-REQ-06.22).
+_gateway_conns = threading.local()
+
+
+def _gateway_conn(
+    scheme: str, host: str, port: int | None
+) -> tuple[http.client.HTTPConnection, bool]:
+    """Kept-alive connection for this thread, and whether it was already used."""
+    key = (scheme, host, port)
+    conns: dict = getattr(_gateway_conns, "conns", None) or {}
+    _gateway_conns.conns = conns
+    conn = conns.get(key)
+    if conn is not None and _peer_closed(conn.sock):
+        conn.close()
+        conn = None
+    if conn is not None:
+        return conn, conn.sock is not None
+    cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+    conn = cls(host, port, timeout=_GATEWAY_TIMEOUT_S)
+    conns[key] = conn
+    return conn, False
+
+
+def _peer_closed(sock: socket.socket | None) -> bool:
+    """True when the gateway has closed a kept-alive connection (for example a restart)."""
+    if sock is None:
+        return False
+    try:
+        ready, _, _ = select.select([sock], [], [], 0)
+        if not ready:
+            return False
+        return sock.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+
+def _drop_gateway_conn(scheme: str, host: str, port: int | None) -> None:
+    conns: dict = getattr(_gateway_conns, "conns", None) or {}
+    conn = conns.pop((scheme, host, port), None)
+    if conn is not None:
+        conn.close()
+
+
 def _gateway_call(argv: list[str], stdin: str | None) -> dict:
-    """POST one call to the product gateway (MN-REQ-06.22); return its serve envelope."""
+    """POST one call to the product gateway (MN-REQ-06.22); return its serve envelope.
+
+    The HTTP connection is kept alive and reused by later calls on the same thread.
+    A reused connection the gateway has since closed is retried once on a new one
+    when the request cannot have run (the send failed) or the call only reads, the
+    same rule as the serve pool (MN-REQ-06.19); a write is never sent twice.
+    """
     url = os.environ.get("MEMNET_GATEWAY_URL", "").strip()
     token = os.environ.get("MEMNET_GATEWAY_TOKEN", "").strip()
     if not url or not token:
         err = "@ERR: gateway_unconfigured|set MEMNET_GATEWAY_URL and MEMNET_GATEWAY_TOKEN"
         return {"exit_code": 2, "stdout": "", "stderr": err + "\n"}
-    payload = {"args": argv, "stdin": stdin}
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        method="POST",
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-    )
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
+        host = parts.hostname or ""
+        port = parts.port
+    except ValueError:
+        scheme, host, port = "", "", None
+    if scheme not in ("http", "https") or not host:
+        return {"exit_code": 2, "stdout": "", "stderr": _GATEWAY_UNREACHABLE + "\n"}
+    target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    body = json.dumps({"args": argv, "stdin": stdin}).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+    read_only = argv_kind(argv) is RequestKind.READ
+    for _attempt in range(2):
+        conn, reused = _gateway_conn(scheme, host, port)
+        sent = False
         try:
-            return json.loads(exc.read().decode("utf-8"))
-        except ValueError:
-            pass
-    except (OSError, ValueError):
-        pass
-    err = "@ERR: gateway_unreachable|gateway did not answer"
-    return {"exit_code": 2, "stdout": "", "stderr": err + "\n"}
+            conn.request("POST", target, body=body, headers=headers)
+            sent = True
+            resp = conn.getresponse()
+            data = resp.read()
+            if resp.will_close:
+                _drop_gateway_conn(scheme, host, port)
+        except (OSError, http.client.HTTPException):
+            _drop_gateway_conn(scheme, host, port)
+            if reused and (not sent or read_only):
+                continue
+            break
+        try:
+            reply = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            break
+        if isinstance(reply, dict):
+            return reply
+        break
+    return {"exit_code": 2, "stdout": "", "stderr": _GATEWAY_UNREACHABLE + "\n"}
 
 
 def run_memnet(

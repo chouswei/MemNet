@@ -47,7 +47,7 @@ Add one `products.<p>` block (credential as a SHA-256 digest, `backends`, option
 
 ## 6. Health and failover
 
-Per call the gateway probes TCP and checks `memnet version` (cached `version_cache_s`). A new unpinned session takes the live backend at the pin with the most headroom (section 2), or the first in list order when no report is available. A known session goes to its owner and waits through a serve restart (`MEMNET_SERVE_RETRY_S`, MN-REQ-06.19) before a 502. There is no automatic return to a recovered backend and no per-backend health route; `GET <path>/admin/counts` gives per-product counts only. Run an external check (TCP plus `memnet version`).
+Per call the gateway probes TCP and checks `memnet version` (cached `version_cache_s`). A new unpinned session takes the live backend at the pin with the most headroom (section 2), or the first in list order when no report is available. A known session goes to its owner and waits through a serve restart (`MEMNET_SERVE_RETRY_S`, MN-REQ-06.19) before a 502. There is no automatic return to a recovered backend and no per-backend health route; `GET <path>/admin/counts` gives per-product counts only. Run an external check (TCP plus `memnet version`). Keep `version_cache_s` above `0` (default 15): at `0` every call also sends `version` to the serve first. Run the gateway on the host of the products that call it, so a call crosses the network once (gateway to serve).
 
 ## 7. Versions
 

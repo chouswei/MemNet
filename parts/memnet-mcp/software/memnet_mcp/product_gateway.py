@@ -18,6 +18,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -123,6 +124,10 @@ class ProductGateway:
     _load_cache: dict[str, tuple[float, int | None]] = field(default_factory=dict)
     _httpd: ThreadingHTTPServer | None = field(default=None, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
+    # Open client connections. A kept-alive connection outlives ``shutdown()``, so
+    # ``stop()`` closes them; otherwise a stopped gateway still answers on them.
+    _conns: set[socket.socket] = field(default_factory=set, repr=False)
+    _conns_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
     def load(
@@ -225,6 +230,14 @@ class ProductGateway:
             self._httpd.shutdown()
             self._httpd.server_close()
             self._httpd = None
+        with self._conns_lock:
+            conns = list(self._conns)
+            self._conns.clear()
+        for conn in conns:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         if self._thread is not None:
             self._thread.join(timeout=2)
             self._thread = None
@@ -1044,6 +1057,20 @@ def _filter_sessions(stdout: str, owned: set[str]) -> tuple[list[str], str | Non
 def _handler_factory(gateway: ProductGateway) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        # TCP_NODELAY: the headers and the body go out as two writes. With Nagle on, a
+        # client that keeps its connection alive waits for its own delayed ACK (about
+        # 40 ms) before the body arrives, on every call after the first.
+        disable_nagle_algorithm = True
+
+        def setup(self) -> None:
+            super().setup()
+            with gateway._conns_lock:
+                gateway._conns.add(self.connection)
+
+        def finish(self) -> None:
+            with gateway._conns_lock:
+                gateway._conns.discard(self.connection)
+            super().finish()
 
         def do_POST(self) -> None:  # noqa: N802
             self._respond()
