@@ -2266,7 +2266,13 @@ package MemNetVerification {
       tests/test_mcp_gateway_transport.py::test_serve_status_goes_through_gateway,
       ::test_serve_status_gateway_down_reports_not_running,
       ::test_serve_status_gateway_never_contacts_serve_directly.
-      (7) hop latency (#394, MN-REQ-06.22 (6)):
+      (7) the gateway client honours HTTP_PROXY, HTTPS_PROXY and
+      NO_PROXY (#398, MN-REQ-06.22 (2)):
+      tests/test_gateway_proxy.py::test_http_gateway_goes_through_http_proxy_with_absolute_url,
+      ::test_https_gateway_is_tunnelled_through_https_proxy,
+      ::test_no_proxy_host_is_reached_directly,
+      ::test_changed_proxy_opens_a_new_connection.
+      (8) hop latency (#394, MN-REQ-06.22 (6)):
       tests/test_gateway_hop_latency.py::test_gateway_handler_turns_nagle_off,
       ::test_kept_alive_calls_do_not_wait_for_delayed_ack,
       ::test_stop_closes_kept_alive_connections,
