@@ -2214,6 +2214,15 @@ package MemNetRequirements {
           Open gap: the code default of MEMNET_MCP_TRANSPORT is
           still in-process (client.py), so the gateway path comes
           from deployment env, not from a code default.
+          Proxies (#398): the gateway client SHALL honour the
+          standard proxy variables the way Python's urllib does:
+          an http MEMNET_GATEWAY_URL goes through HTTP_PROXY, an
+          https one is tunnelled with CONNECT through HTTPS_PROXY,
+          credentials in the proxy URL are sent as Basic
+          Proxy-Authorization, and a host matched by NO_PROXY is
+          reached directly. With no proxy set it connects directly.
+          The kept-alive connection (one per thread) is per gateway
+          address and proxy, so a changed proxy opens a new one.
           serve_status (#383): with MEMNET_MCP_TRANSPORT=gateway the
           tool SHALL NOT probe or contact a serve directly and SHALL
           NOT read MEMNET_SERVE_HOST or MEMNET_SERVE_PORT. It asks
