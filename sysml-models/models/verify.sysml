@@ -2328,11 +2328,13 @@ package MemNetVerification {
       ::test_burst_in_one_cache_window_spreads_by_room,
       ::test_burst_spreads_with_an_unknown_backend,
       ::test_failed_report_is_probed_once_per_negative_window,
+      ::test_negative_window_never_outlives_version_cache,
       ::test_negative_cache_off_probes_every_time,
       ::test_cold_cache_probes_in_parallel,
       ::test_load_probe_uses_its_own_timeout,
       ::test_load_probe_config_defaults,
-      ::test_load_probe_config_validation.
+      ::test_load_probe_config_validation,
+      ::test_single_live_backend_skips_the_load_probe.
     */
     attribute verificationId : String = "MN-VER-06-S28";
 
