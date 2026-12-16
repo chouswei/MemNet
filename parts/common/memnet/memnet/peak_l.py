@@ -99,7 +99,7 @@ def peak_l(
     if limit < 1:
         from memnet.exceptions import MemNetError
 
-        raise MemNetError("bad_limit", "Peak_L --limit must be >= 1")
+        raise MemNetError("limit_out_of_range", "Peak_L --limit must be >= 1")
     nodes = [r for r in store.list_records(active_only=active_only) if r.tag not in _SKIP_TAGS]
     rho: dict[str, int] = {
         r.hid: residual_degree(store, r.hid, active_only=active_only) for r in nodes

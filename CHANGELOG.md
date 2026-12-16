@@ -12,6 +12,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 - **Fixed:** the product gateway's HTTP listener now sets `TCP_NODELAY`. It writes the headers and the body separately, so a caller that kept its connection alive waited for a delayed ACK (about 40 ms) on every call after the first (MN-REQ-06.12). `ProductGateway.stop()` now also closes kept-alive client connections, which outlived `shutdown()` and kept answering with the stopped gateway.
 - **Changed:** with `MEMNET_MCP_TRANSPORT=gateway`, the plain-MCP client keeps one HTTP connection to the gateway per thread instead of opening one per call. A connection the gateway has closed is replaced; a write is never sent twice, and a read is retried once on a new connection (MN-REQ-06.22).
 - **Docs:** the contract's sample gateway config sets `version_cache_s` to 15 (was `0`, which sends `version` to the serve before every call), and the contract and the one front desk note say why and suggest running the gateway on the products' host.
+- **Changed:** every verb now refuses a limit value outside its range with `limit_out_of_range`, the code `gql_read` and `typed_walk` already used. `find --limit` below 1, Peak_L, `session set-limits` out of range and `--raise-rows` with no ceiling set used to refuse `bad_limit`, which is retired, not aliased; callers matching `bad_limit` must match `limit_out_of_range`. A missing limit still refuses `no_limit` (#350, MN-REQ-04.6).
 
 ## [0.22.4] - 2026-12-16
 

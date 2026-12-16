@@ -597,7 +597,14 @@ package MemNetVerification {
       pinMap remains default goldfish after a cue/pattern seed; nickname
       id as --anchor is leftover 0.9 (MN-REQ-02.8). MUST NOT treat
       find as pin_map k-hop. Pin-map Multitask verify MN-VER-12-S03 is
-      unchanged.
+      unchanged. Limit refusals (#350): a limit value outside its range
+      refuses limit_out_of_range on find, Peak_L and session set-limits,
+      a missing limit refuses no_limit, and no verb raises bad_limit:
+      tests/test_limit_error_codes.py::test_find_limit_below_one_refuses_limit_out_of_range,
+      tests/test_limit_error_codes.py::test_find_without_limit_still_refuses_no_limit,
+      tests/test_limit_error_codes.py::test_peak_l_limit_below_one_refuses_limit_out_of_range,
+      tests/test_limit_error_codes.py::test_set_limits_out_of_range_refuses_limit_out_of_range,
+      tests/test_limit_error_codes.py::test_no_verb_still_raises_bad_limit.
     */
     attribute verificationId : String = "MN-VER-04-S01";
 

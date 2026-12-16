@@ -162,6 +162,8 @@ LIMIT 20
 
 Without `ORDER BY` rows come in the base order: the start variable's candidates in observable rank order, then each relationship's first-insert order; never by id value or hid. A relationship's properties are its `attrs` pairs plus `note` (the bare part of `attrs`) and its own fields; one edge is never matched twice in one pattern.
 
+The limit codes are the same on every verb (#350): a missing limit refuses `no_limit` and a limit outside its range refuses `limit_out_of_range`, on `find`, Peak_L, `typed_walk`, this read and `session set-limits`. `bad_limit` is retired.
+
 **Bounds.** At most 20,000 candidate reads per call (nodes scanned, edges read from the adjacency index, join probes). Over that the read is refused `read_budget`: never a partial count or a partial order. A lookup without `ORDER BY`, `DISTINCT` or a count stops as soon as its page is full. An equality between two unrelated node sets is a hash join, not a cross product. Reply bytes are capped at 1,048,576 (`truncated=bytes`).
 
 **Reply.** CLI: `@READ: columns=[…]|limit=n`, one `@ROW: <n>|<json object>` per row (a missing property is `null`), then `@STAT: read_rows|k|n`, `@STAT: read_truncated|none\|limit\|bytes|-` and `@STAT: read_cursor|<token or ->|-`. MCP `gql_read`: `ok`, `columns`, `rows` (objects), `stats`, plus `next_cursor` when paging was asked. Nothing is written; reads do not bump `change_count`.
