@@ -2250,6 +2250,12 @@ package MemNetRequirements {
           compute SHALL be listed under unavailable, never zero
           (as MN-REQ-06.11). It SHALL NOT slide any TTL or purge.
           The engine only reports; it holds no placement policy.
+          Headroom counts free session slots only (max_sessions
+          minus live). Rows, bytes and rss are reported but not
+          counted in headroom; weighted headroom is LATER.
+          On a shared serve the report shows whole-serve counts to
+          any authenticated product bearer. It carries no session
+          id and no owner data.
           Verify: MN-VER-06-S27. Part: ServeLoadReport.
         */
         attribute requirementId : String = "MN-REQ-06.23";
@@ -2267,6 +2273,14 @@ package MemNetRequirements {
           session SHALL still go only to its owner. The gateway
           decides; the engine reports. `session load-report` is
           allowed session-less through the gateway.
+          Headroom here is free session slots only (see 06.23).
+          Burst: when placement picks a backend from a cached
+          report, the gateway SHALL decrement that backend's cached
+          free slots, so new sessions in one cache window spread by
+          room instead of herding on one backend. A failed or
+          missing report SHALL NOT be cached: the next placement
+          asks again, so one bad report cannot pin every placement
+          to list order for the window.
           Verify: MN-VER-06-S28. Part: CapacityPlacement.
         */
         attribute requirementId : String = "MN-REQ-06.24";

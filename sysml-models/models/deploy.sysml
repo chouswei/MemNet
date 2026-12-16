@@ -4047,6 +4047,9 @@ package MemNet {
       MN-REQ-06.23. One JSON line from `session load-report`: sessions,
       rows, bytes, rssBytes, the caps and the headroom derived from
       them. Counts only. The engine reports; it decides nothing.
+      Headroom is free session slots only (rows, bytes, rss ignored;
+      weighted headroom LATER). On a shared serve it shows whole-serve
+      counts to any authenticated product bearer: no sids, no owner data.
     */
     attribute sessionsLive : Integer;
     attribute sessionsMax : Integer;
@@ -4068,11 +4071,15 @@ package MemNet {
       MN-REQ-06.24. Gateway policy for a new unpinned session: the live
       pin-matching backend with the most headroom, report cached like
       version_cache_s, list order when the verb or report is missing.
-      Moves nothing (relocation is MN-REQ-06.25, LATER).
+      Headroom is free session slots only. A placement decrements the
+      chosen backend's cached free slots (burst spread); a failed
+      report is never cached. Moves nothing (relocation is MN-REQ-06.25, LATER).
     */
     attribute placementPolicy : String = "most_headroom";
     attribute loadCacheS : Integer = 15;
     attribute fallbackListOrder : Boolean = true;
+    attribute decrementsCachedRoomOnPlace : Boolean = true;
+    attribute cachesFailedReport : Boolean = false;
     attribute movesExistingSessions : Boolean = false;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;

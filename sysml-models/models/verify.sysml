@@ -2317,7 +2317,9 @@ package MemNetVerification {
       ::test_fallback_when_report_fails_on_every_backend,
       ::test_down_backend_is_not_chosen_even_with_room, ::test_tie_keeps_list_order,
       ::test_known_session_stays_with_owner,
-      ::test_load_report_allowed_session_less.
+      ::test_load_report_allowed_session_less,
+      ::test_burst_in_one_cache_window_spreads_by_room,
+      ::test_failed_report_is_not_cached.
     */
     attribute verificationId : String = "MN-VER-06-S28";
 
