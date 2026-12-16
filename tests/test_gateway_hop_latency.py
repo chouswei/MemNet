@@ -25,10 +25,10 @@ from memnet_mcp.product_gateway import ProductGateway
 TOKEN = "hop-secret"
 
 
-def _gateway(tmp_path: Path) -> ProductGateway:
+def _gateway(tmp_path: Path, port: int = 0) -> ProductGateway:
     cfg = {
         "bind": "127.0.0.1",
-        "port": 0,
+        "port": port,
         "path": "/gateway",
         "state_path": str(tmp_path / "owners.json"),
         "version_cache_s": 15,
@@ -86,6 +86,39 @@ def test_kept_alive_calls_do_not_wait_for_delayed_ack(tmp_path: Path) -> None:
         assert statistics.median(took[1:]) < 0.030, took
     finally:
         gw.stop()
+
+
+# An unknown session: refused by the gateway itself (no backend call), but counted.
+UNKNOWN = ["session", "close", "--session", "mn_unknown"]
+
+
+def test_stop_closes_kept_alive_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gateway stopped and started again on the same port answers the next call.
+
+    Without closing kept-alive connections on stop, the old handler thread kept
+    answering the client's reused connection with the stopped gateway's state.
+    """
+    first = _gateway(tmp_path)
+    port = first.bound_port
+    monkeypatch.setenv("MEMNET_GATEWAY_URL", f"http://127.0.0.1:{port}/gateway")
+    monkeypatch.setenv("MEMNET_GATEWAY_TOKEN", TOKEN)
+    client._gateway_conns.conns = {}
+    second = None
+    try:
+        client._gateway_call(UNKNOWN, None)
+        assert first.counts_public()["products"]["p"]["requests"] == 1
+        first.stop()
+        second = _gateway(tmp_path, port)
+        client._gateway_call(UNKNOWN, None)
+        assert second.counts_public()["products"]["p"]["requests"] == 1
+    finally:
+        for conn in (getattr(client._gateway_conns, "conns", None) or {}).values():
+            conn.close()
+        client._gateway_conns.conns = {}
+        if second is not None:
+            second.stop()
 
 
 class _Desk:
