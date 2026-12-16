@@ -2258,6 +2258,20 @@ package MemNetRequirements {
           products.plain-mcp; it is removed next release. No request
           refused before SHALL be accepted now, except a valid
           plain-mcp product token.
+          (6) Hop latency (#394). The front desk's HTTP listener
+          SHALL set TCP_NODELAY on each caller connection, so a
+          caller that reuses its connection does not wait for a
+          delayed ACK between the headers and the body. The
+          plain-MCP gateway client SHALL keep one HTTP connection
+          per thread and gateway address and reuse it. When the
+          gateway has closed a reused connection, a write SHALL be
+          sent again only if its send failed (it cannot have
+          reached the gateway); a read MAY be retried once on a new
+          connection; nothing else is retried (the rule of
+          MN-REQ-06.19). ProductGateway stop SHALL close the
+          kept-alive caller connections it holds, so a stop never
+          waits on an idle caller. These are how (2) is met, not a
+          change to routing, walls or pins.
           Verify: MN-VER-06-S26. Part: MemNetProductGateway
           (productGateway). Routing, walls and pins stay in
           MN-REQ-06.12.

@@ -78,7 +78,7 @@ def _part_block(text: str, name: str) -> str:
 
 
 def test_serve_status_through_desk_on_gateway_part():
-    """#383 fixed by #390: the gateway part itself says serve_status goes through the desk."""
+    """#390 changed the code path: the gateway part says serve_status goes through the desk."""
     block = _part_block(DEPLOY.read_text(encoding="utf-8"), "MemNetProductGateway")
     assert "attribute serveStatusBypassesGateway : Boolean = false;" in block
     assert "bypasses the gateway via MEMNET_SERVE_HOST" not in block
@@ -94,3 +94,34 @@ def test_ops_docs_agree_gateway_is_deployed_beside_lan_front():
     contract = CONTRACT.read_text(encoding="utf-8")
     assert "nested on `MemNetLanMcpFront`" not in contract
     assert "not nested under it" in contract
+
+
+def test_model_leaves_383_open_until_the_drop_in_is_changed():
+    """#395: #390 changed the code path; #383 stays open for the live drop-in."""
+    deploy = DEPLOY.read_text(encoding="utf-8")
+    assert "#383 fixed" not in deploy and "#383, fixed" not in deploy
+    assert "#383 stays open" in deploy
+
+
+def test_s26_doc_matches_its_constraint():
+    """#396: the S26 doc no longer says plain MCP through the desk is not implemented."""
+    verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
+    s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
+    assert "NOT YET IMPLEMENTED" not in s26
+    assert "desk.plainMcpRoutedThroughDesk == true" in s26
+    assert "desk.gatewayClientTransportImplemented == true" in s26
+    assert "Plain MCP through the desk is NOT YET IMPLEMENTED" not in VERIFY.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_one_front_desk_records_the_hop_rules():
+    """#397: the #394 hop behaviour is in MN-REQ-06.22 and cited by S26."""
+    req = (DEPLOY.parent / "requirements.sysml").read_text(encoding="utf-8")
+    start = req.index("requirement def MN_REQ_06_22_OneFrontDesk")
+    block = req[start : req.index('attribute requirementId : String = "MN-REQ-06.22";', start)]
+    for phrase in ("TCP_NODELAY", "one HTTP connection", "sent again only if its send failed"):
+        assert phrase in block
+    verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
+    s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
+    assert "tests/test_gateway_hop_latency.py::" in s26
