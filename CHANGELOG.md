@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** model and ops docs only. `MemNetProductGateway.serveStatusBypassesGateway` is now `false` and the deploy notes no longer call #383 open (fixed by #390); MN-VER-06-S26 checks it. `memnet-lan-mcp-front.md` no longer says the gateway is not deployed, and `product-gateway-contract.md` no longer says the gateway part is nested under `MemNetLanMcpFront`.
 - **Fixed:** with `MEMNET_MCP_TRANSPORT=gateway`, the MCP `serve_status` tool no longer probes `MEMNET_SERVE_HOST`/`MEMNET_SERVE_PORT` or reports the local in-process store. It asks the front desk for `session expire-status` and reports `running`, the expire-save flags and persist counts, with `transport: "gateway"`; `verbs`, `host`, `port` and the eviction counters are `null` (not reachable through the desk). A desk that is down or unconfigured gives `running: false` and the gateway error line. Other transports are unchanged (Refs #383, MN-REQ-06.22).
 
 ## [0.22.4] - 2026-12-16
