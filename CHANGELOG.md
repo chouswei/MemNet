@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** `session copy --from ""` (or blank) now answers `@ERR: usage|...` exit 2 like the other id arguments (#374), not a session lookup.
 ## [0.22.3] - 2026-12-16
 
 Upgrading from 0.22.2: no snapshot or persist format change. A null, empty or non-string id is now a usage error (exit 2) instead of `internal|TypeError`.

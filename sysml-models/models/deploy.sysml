@@ -2099,6 +2099,7 @@ package MemNet {
       non-string (JSON null) argv word, such as a session or node id, is a
       usage error on every path; an unknown well-formed id stays
       session_not_found (issue #366; tests/test_bad_id_usage_error.py).
+      The same holds for the option value of session copy --from (issue #374).
       Python rewrite out of scope.
     */
     port apiOut : InProcessOutPort;
