@@ -2266,10 +2266,6 @@ package MemNetVerification {
       tests/test_mcp_gateway_transport.py::test_serve_status_goes_through_gateway,
       ::test_serve_status_gateway_down_reports_not_running,
       ::test_serve_status_gateway_never_contacts_serve_directly.
-      A missing expire stat line is null, never local (#392):
-      tests/test_serve_status_missing_stat.py::test_gateway_reply_without_stat_lines_reports_null,
-      ::test_tcp_running_serve_without_stat_lines_reports_null,
-      ::test_helper_reports_absent_lines_as_unknown.
       (7) the gateway client honours HTTP_PROXY, HTTPS_PROXY and
       NO_PROXY (#398, MN-REQ-06.22 (2)):
       tests/test_gateway_proxy.py::test_http_gateway_goes_through_http_proxy_with_absolute_url,
@@ -2284,6 +2280,10 @@ package MemNetVerification {
       ::test_client_reconnects_after_gateway_hung_up,
       ::test_client_never_sends_a_write_twice,
       ::test_client_retries_a_read_once_on_a_new_connection.
+      (9) A missing expire stat line is null, never local (#392):
+      tests/test_serve_status_missing_stat.py::test_gateway_reply_without_stat_lines_reports_null,
+      ::test_tcp_running_serve_without_stat_lines_reports_null,
+      ::test_helper_reports_absent_lines_as_unknown.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 
