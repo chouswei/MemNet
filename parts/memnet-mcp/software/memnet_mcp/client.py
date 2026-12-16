@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import os
@@ -9,7 +10,8 @@ import select
 import socket
 import threading
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+from urllib.request import getproxies, proxy_bypass
 
 from memnet.in_process_engine import run_argv
 from memnet.serve import send_command
@@ -133,11 +135,54 @@ _GATEWAY_UNREACHABLE = "@ERR: gateway_unreachable|gateway did not answer"
 _gateway_conns = threading.local()
 
 
+@dataclass(frozen=True)
+class _Proxy:
+    """The proxy a gateway call goes through (#398): its scheme, address and auth header."""
+
+    scheme: str
+    host: str
+    port: int | None
+    auth: str | None
+
+
+def _gateway_proxy(scheme: str, host: str, port: int | None) -> _Proxy | None:
+    """The proxy for this gateway address, by urllib's rule (MN-REQ-06.22 (2), #398).
+
+    HTTP_PROXY for an http URL, HTTPS_PROXY for an https one, none when NO_PROXY
+    matches the host. Credentials in the proxy URL become Basic Proxy-Authorization.
+    """
+    raw = getproxies().get(scheme)
+    if not raw:
+        return None
+    if proxy_bypass(f"{host}:{port}" if port else host):
+        return None
+    if "://" not in raw:
+        raw = "http://" + raw
+    try:
+        parts = urlsplit(raw)
+        p_scheme = parts.scheme.lower()
+        p_host = parts.hostname or ""
+        p_port = parts.port
+    except ValueError:
+        return None
+    if p_scheme not in ("http", "https") or not p_host:
+        return None
+    auth = None
+    if parts.username is not None:
+        user_pass = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
+        auth = "Basic " + base64.b64encode(user_pass.encode("utf-8")).decode("ascii")
+    return _Proxy(p_scheme, p_host, p_port, auth)
+
+
 def _gateway_conn(
-    scheme: str, host: str, port: int | None
+    scheme: str, host: str, port: int | None, proxy: _Proxy | None = None
 ) -> tuple[http.client.HTTPConnection, bool]:
-    """Kept-alive connection for this thread, and whether it was already used."""
-    key = (scheme, host, port)
+    """Kept-alive connection for this thread, and whether it was already used.
+
+    Through a proxy an https gateway is tunnelled with CONNECT; an http gateway is
+    asked of the proxy itself (absolute URL, see ``_gateway_call``), as urllib does.
+    """
+    key = (scheme, host, port, proxy)
     conns: dict = getattr(_gateway_conns, "conns", None) or {}
     _gateway_conns.conns = conns
     conn = conns.get(key)
@@ -146,8 +191,16 @@ def _gateway_conn(
         conn = None
     if conn is not None:
         return conn, conn.sock is not None
-    cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-    conn = cls(host, port, timeout=_GATEWAY_TIMEOUT_S)
+    if proxy is None:
+        cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        conn = cls(host, port, timeout=_GATEWAY_TIMEOUT_S)
+    elif scheme == "https":
+        conn = http.client.HTTPSConnection(proxy.host, proxy.port, timeout=_GATEWAY_TIMEOUT_S)
+        tunnel_headers = {"Proxy-Authorization": proxy.auth} if proxy.auth else None
+        conn.set_tunnel(host, port, headers=tunnel_headers)
+    else:
+        cls = http.client.HTTPSConnection if proxy.scheme == "https" else http.client.HTTPConnection
+        conn = cls(proxy.host, proxy.port, timeout=_GATEWAY_TIMEOUT_S)
     conns[key] = conn
     return conn, False
 
@@ -165,9 +218,11 @@ def _peer_closed(sock: socket.socket | None) -> bool:
         return True
 
 
-def _drop_gateway_conn(scheme: str, host: str, port: int | None) -> None:
+def _drop_gateway_conn(
+    scheme: str, host: str, port: int | None, proxy: _Proxy | None = None
+) -> None:
     conns: dict = getattr(_gateway_conns, "conns", None) or {}
-    conn = conns.pop((scheme, host, port), None)
+    conn = conns.pop((scheme, host, port, proxy), None)
     if conn is not None:
         conn.close()
 
@@ -179,6 +234,7 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
     A reused connection the gateway has since closed is retried once on a new one
     when the request cannot have run (the send failed) or the call only reads, the
     same rule as the serve pool (MN-REQ-06.19); a write is never sent twice.
+    HTTP_PROXY, HTTPS_PROXY and NO_PROXY apply as in urllib (#398).
     """
     url = os.environ.get("MEMNET_GATEWAY_URL", "").strip()
     token = os.environ.get("MEMNET_GATEWAY_TOKEN", "").strip()
@@ -197,9 +253,16 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     body = json.dumps({"args": argv, "stdin": stdin}).encode("utf-8")
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+    proxy = _gateway_proxy(scheme, host, port)
+    if proxy is not None and scheme == "http":
+        # A plain-HTTP proxy is asked for the absolute URL (no tunnel), as urllib does.
+        netloc = f"[{host}]" if ":" in host else host
+        target = f"http://{netloc}{f':{port}' if port else ''}{target}"
+        if proxy.auth:
+            headers["Proxy-Authorization"] = proxy.auth
     read_only = argv_kind(argv) is RequestKind.READ
     for _attempt in range(2):
-        conn, reused = _gateway_conn(scheme, host, port)
+        conn, reused = _gateway_conn(scheme, host, port, proxy)
         sent = False
         try:
             conn.request("POST", target, body=body, headers=headers)
@@ -207,9 +270,9 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
             resp = conn.getresponse()
             data = resp.read()
             if resp.will_close:
-                _drop_gateway_conn(scheme, host, port)
+                _drop_gateway_conn(scheme, host, port, proxy)
         except (OSError, http.client.HTTPException):
-            _drop_gateway_conn(scheme, host, port)
+            _drop_gateway_conn(scheme, host, port, proxy)
             if reused and (not sent or read_only):
                 continue
             break

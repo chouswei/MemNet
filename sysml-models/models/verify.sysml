@@ -2266,6 +2266,12 @@ package MemNetVerification {
       tests/test_serve_status_missing_stat.py::test_gateway_reply_without_stat_lines_reports_null,
       ::test_tcp_running_serve_without_stat_lines_reports_null,
       ::test_helper_reports_absent_lines_as_unknown.
+      (7) the gateway client honours HTTP_PROXY, HTTPS_PROXY and
+      NO_PROXY (#398, MN-REQ-06.22 (2)):
+      tests/test_gateway_proxy.py::test_http_gateway_goes_through_http_proxy_with_absolute_url,
+      ::test_https_gateway_is_tunnelled_through_https_proxy,
+      ::test_no_proxy_host_is_reached_directly,
+      ::test_changed_proxy_opens_a_new_connection.
     */
     attribute verificationId : String = "MN-VER-06-S26";
 

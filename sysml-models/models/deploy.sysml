@@ -3972,7 +3972,8 @@ package MemNet {
       product deployment (owner t255s1553, lifts t206s1265): client
       transport MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py
       posts the serve envelope to the gateway (MEMNET_GATEWAY_URL,
-      bearer MEMNET_GATEWAY_TOKEN). Backends: pi-serve, then
+      bearer MEMNET_GATEWAY_TOKEN), through HTTP_PROXY / HTTPS_PROXY
+      unless NO_PROXY matches (#398, MN-REQ-06.22 (2)). Backends: pi-serve, then
       pi-labour. In-process and tcp are dev modes. Open gaps: the
       code default is still in-process (set by deployment env).
       serve_status on the gateway transport asks the front desk for
