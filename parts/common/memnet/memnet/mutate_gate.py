@@ -156,6 +156,17 @@ class MutateResult:
     dialect: str = "gql"
 
 
+def _settled_warning(rec: Record, old: Record | None) -> list[str]:
+    """mission_settled when a write moves a TSK to settled (pipe add and mutate alike)."""
+    if (
+        rec.tag == "TSK"
+        and rec.fields.get("status") == "settled"
+        and (old is None or old.fields.get("status") != "settled")
+    ):
+        return [f"mission_settled|{rec.id or rec.tag}|next read use query pin-map from cue"]
+    return []
+
+
 class MutateGate:
     """Orchestrate mutate: GQL parse → mint → commit into GraphStore."""
 
@@ -182,6 +193,8 @@ class MutateGate:
         from memnet.acl import check_bind, check_permission, parse_write_scope
         from memnet.neighbourhood_reserve import check_commit_rid
 
+        if mode not in ("add", "mutate"):
+            raise ValueError(f"unknown MutateGate mode {mode!r}; use 'mutate' (or leftover 'add')")
         acl = getattr(self.ss, "acl", None)
         check_permission(acl, caller=caller, permission="mutate", agent=agent)
         check_bind(
@@ -199,7 +212,7 @@ class MutateGate:
         if dialect == "pipe" and mode == "mutate":
             raise MemNetError(
                 "leftover_pipe",
-                "product mutate is GQL Commit only; leftover add/update may import @TAG pipe",
+                "product mutate is GQL Commit only; leftover add may import @TAG pipe",
             )
         if dialect == "pipe":
             return self._apply_pipe(
@@ -340,12 +353,7 @@ class MutateGate:
             if mode == "add" and it.op in (Op.PATCH, Op.DROP) and not is_merge and not is_absorb:
                 raise MemNetError(
                     "op_mode_mismatch",
-                    f"{it.op.name} illegal on add; use update (or MERGE for upsert)",
-                )
-            if mode == "update" and it.op == Op.CREATE:
-                raise MemNetError(
-                    "op_mode_mismatch",
-                    "CREATE illegal on update; use add (or MERGE / SET)",
+                    f"{it.op.name} illegal on add; use mutate (or MERGE for upsert)",
                 )
 
         # leftover IdAllocator / AssignedIdMap / NEW mint: not product Commit.
@@ -703,13 +711,9 @@ class MutateGate:
                     apply = self.ss.store.replace_row
                 elif mode == "mutate":
                     apply = self.ss.store.add_row if old is None else self.ss.store.replace_row
-                elif mode == "add" or (mode == "update" and old is None and rec.tag):
-                    apply = self.ss.store.add_row if mode == "add" else self.ss.store.replace_row
                 else:
-                    apply = self.ss.store.replace_row if mode == "update" else self.ss.store.add_row
-                if (
-                    mode in ("update", "mutate") or rec.hid in merge_upsert_ids
-                ) and old is not None:
+                    apply = self.ss.store.add_row
+                if (mode == "mutate" or rec.hid in merge_upsert_ids) and old is not None:
                     merged = dict(old.fields)
                     merged.update({k: v for k, v in rec.fields.items() if v != "" or k == "id"})
                     rec = Record(
@@ -717,8 +721,6 @@ class MutateGate:
                         fields=merged,
                         hid=old.hid,
                     )
-                if rec.hid in added and mode == "update":
-                    apply = self.ss.store.add_row
                 warns = apply(
                     rec,
                     agent=agent,
@@ -726,12 +728,10 @@ class MutateGate:
                     relations=self.ss.relations,
                 )
                 warnings.extend(warns)
+                warnings.extend(_settled_warning(rec, old))
+            # An id rename is a mutate SET n.id (merge=true folds onto a taken
+            # id). add refuses SET before this point, so only mutate gets here.
             for old_id, new_id, merge_flag, patch_rec, explicit in renames:
-                if mode != "update":
-                    raise MemNetError(
-                        "op_mode_mismatch",
-                        "id= rename requires update mode",
-                    )
                 old = self.ss.store.get(old_id)
                 if old is None:
                     raise MemNetError("not_found", f"id {old_id}|use add")
@@ -1304,22 +1304,15 @@ class MutateGate:
                     added.append(rec.hid)
                 else:
                     replaced.append(old)
-                apply = self.ss.store.add_row if mode == "add" else self.ss.store.replace_row
-                warns = apply(
+                # Pipe rows only come through leftover add (mutate refuses pipe).
+                warns = self.ss.store.add_row(
                     rec,
                     agent=agent,
                     allow_new_relation=allow_new_relation,
                     relations=self.ss.relations,
                 )
                 warnings.extend(warns)
-                if (
-                    rec.tag == "TSK"
-                    and rec.fields.get("status") == "settled"
-                    and (old is None or old.fields.get("status") != "settled")
-                ):
-                    warnings.append(
-                        f"mission_settled|{rec.id or rec.tag}|next read use query pin-map from cue"
-                    )
+                warnings.extend(_settled_warning(rec, old))
             self._refuse_over_field_cap()
             self._refuse_over_line_cap({r.hid for r in records})
             self.ss.mark_written()

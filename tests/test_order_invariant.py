@@ -151,7 +151,7 @@ def test_refused_rename_of_dashed_id_rolls_back(memnet_temp):
     before = snapshot_text(ss)
     with pytest.raises(MemNetError, match="line_bytes") as ei:
         MutateGate(ss).apply(
-            ["MATCH (n {id: 'p-1'}) SET n.id = 'RR1'", _OVER_LINE_CAP], mode="update"
+            ["MATCH (n {id: 'p-1'}) SET n.id = 'RR1'", _OVER_LINE_CAP], mode="mutate"
         )
     assert ei.value.code == "limit_exceeded"
     # RR1 raised the RR high-water: burnt, so only the #@IDHW: line may differ.
@@ -171,7 +171,7 @@ def test_refused_rename_and_merge_keep_i1(memnet_temp):
                 "MATCH (n {id: 'M1'}) SET n.id = 'M2', n.merge = true",
                 _OVER_LINE_CAP,
             ],
-            mode="update",
+            mode="mutate",
         )
     assert ss.store.verify_indexes() == []
     assert _no_idhw(snapshot_text(ss)) == _no_idhw(before)
@@ -189,6 +189,6 @@ def test_refused_merge_onto_free_id_rolls_back(memnet_temp, pair):
             _OVER_LINE_CAP,
         ]
     with pytest.raises(MemNetError, match="line_bytes"):
-        MutateGate(ss).apply(lines, mode="update")
+        MutateGate(ss).apply(lines, mode="mutate")
     assert _no_idhw(snapshot_text(ss)) == _no_idhw(before)
     assert ss.store.verify_indexes() == []

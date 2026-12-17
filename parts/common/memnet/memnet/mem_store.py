@@ -723,7 +723,7 @@ class MemStore:
         if existing:
             raise MemNetError(
                 "id_exists",
-                f"element {record.hid} exists @{existing.tag}|use update",
+                f"element {record.hid} exists @{existing.tag}|use mutate MATCH ... SET",
             )
         return self.upsert(
             record,

@@ -15,8 +15,11 @@ def test_prune_stale_dry_run(memnet_temp, schema_file, workflow_file):
     runner.invoke(app, ["add", "--file", str(workflow_file), "--session", sid])
     runner.invoke(
         app,
-        ["update", "--stdin", "--session", sid],
-        input="@TSK: T01|Upgrade workshop|0|settled|delete_on_settle\n",
+        ["mutate", "--stdin", "--session", sid],
+        input=(
+            "MATCH (n:TSK {id: 'T01'}) "
+            "SET n.deadline = '0', n.status = 'settled', n.recycle = 'delete_on_settle'\n"
+        ),
     )
     dry = runner.invoke(app, ["housekeep", "prune", "stale", "--session", sid])
     assert dry.exit_code == 0

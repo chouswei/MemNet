@@ -214,7 +214,7 @@ def test_adj_after_detach_delete(star):
 def test_adj_after_rename_and_rename_merge(star):
     store = star.store
     x = _hid(store, "X")
-    _apply(star, "MATCH (n {id: 'X'}) SET n.id = 'X_renamed'", mode="update")
+    _apply(star, "MATCH (n {id: 'X'}) SET n.id = 'X_renamed'", mode="mutate")
     assert _nicks(store.typed_edges(x, "partOf", "out")) == ["E_A", "E_B", "E_C", "E_A2"]
     _assert_adj(store)
     # merge C into A: C's in edge E_C is retargeted onto A in place
@@ -232,7 +232,7 @@ def test_adj_after_same_thing_absorb(star):
     _apply(
         star,
         "MATCH (a:PRT {name: 'nD'}), (b:PRT {name: 'nA'})\nSET a += b",
-        mode="update",
+        mode="mutate",
     )
     assert drop not in store._by_hid
     assert keep in store._by_hid
@@ -537,7 +537,7 @@ def test_seeded_random_op_sequence_keeps_adjacency(memnet_temp):
         _apply(ss, f"MATCH (n {{id: '{nick()}'}}) DETACH DELETE n")
 
     def op_rename() -> None:
-        _apply(ss, f"MATCH (n {{id: '{nick()}'}}) SET n.id = '{new_nick()}'", mode="update")
+        _apply(ss, f"MATCH (n {{id: '{nick()}'}}) SET n.id = '{new_nick()}'", mode="mutate")
 
     def op_rename_merge() -> None:
         store.rename_id(nick(), nick(), merge=True)
@@ -547,7 +547,7 @@ def test_seeded_random_op_sequence_keeps_adjacency(memnet_temp):
         _apply(
             ss,
             f"MATCH (a:PRT {{name: 'g{a}'}}), (b:PRT {{name: 'g{b}'}})\nSET a += b",
-            mode="update",
+            mode="mutate",
         )
 
     def op_refused() -> None:

@@ -16,8 +16,11 @@ def test_mission_warm_hides_settled(memnet_temp, schema_file, workflow_file):
 
     r2 = runner.invoke(
         app,
-        ["update", "--stdin", "--session", sid],
-        input="@TSK: T01|Upgrade workshop|0|settled|delete_on_settle\n",
+        ["mutate", "--stdin", "--session", sid],
+        input=(
+            "MATCH (n:TSK {id: 'T01'}) "
+            "SET n.deadline = '0', n.status = 'settled', n.recycle = 'delete_on_settle'\n"
+        ),
     )
     assert r2.exit_code == 0
     assert "mission_settled" in r2.stderr

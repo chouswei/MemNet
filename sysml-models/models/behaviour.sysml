@@ -1609,7 +1609,7 @@ package MemNetBehaviour {
     doc /*
       Implemented (MN-REQ-15; verify MN-VER-15-S01; tests/test_proxy_nodes.py).
       Entry: any write of a PROXY row: mutate GQL (CREATE, SET, MERGE,
-      absorb, rename), leftover add / update pipe, import-slice, snapshot load
+      absorb, rename), leftover add pipe, import-slice, snapshot load
       or restore. Steps: (1) the tag map always holds the fixed PROXY tag
       (fields id, target_session, target, target_backend); a SCHEMA PROXY in
       a user map or a 0.20.8 snapshot is refused user_proxy_tag (nothing

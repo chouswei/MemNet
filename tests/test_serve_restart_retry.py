@@ -260,7 +260,6 @@ def test_read_verbs(argv):
     [
         ["mutate", "--stdin"],
         ["add", "TSK"],
-        ["update", "TSK_a"],
         ["delete", "TSK_a"],
         ["import-slice"],
         ["session", "open", "--map-file", "m"],

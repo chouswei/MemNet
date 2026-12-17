@@ -102,8 +102,8 @@ def test_send_command_stdin_update(memnet_serve, schema_file):
         port=port,
     )
     upd_resp = send_command(
-        ["update", "--stdin", "--session", sid],
-        stdin="@PLR: PLR98|Test|2|0|0|0|bag",
+        ["mutate", "--stdin", "--session", sid],
+        stdin="MATCH (n:PLR {id: 'PLR98'}) SET n.wealth = 2",
         host=host,
         port=port,
     )

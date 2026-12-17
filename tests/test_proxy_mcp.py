@@ -25,7 +25,6 @@ BASE_TOOLS = frozenset(
         "typed_walk",
         "mutate",
         "add",
-        "update",
         "import_slice",
         "session_acl_grant",
         "session_acl_bind",
@@ -50,7 +49,7 @@ def test_follow_proxy_is_the_one_new_tool(monkeypatch):
 
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert len(BASE_TOOLS) == 29
+    assert len(BASE_TOOLS) == 28
     assert names == BASE_TOOLS | {
         "follow_proxy",
         "serve_load_report",

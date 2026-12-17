@@ -120,7 +120,7 @@ def test_rename_making_edge_line_oversized_refused(ss):
     before = _state(ss)
     with pytest.raises(MemNetError) as ei:
         MutateGate(ss).apply(
-            ["MATCH (n:PLR {id:'A'}) SET n.id = '" + "N" * 40 + "'"], mode="update"
+            ["MATCH (n:PLR {id:'A'}) SET n.id = '" + "N" * 40 + "'"], mode="mutate"
         )
     assert ei.value.code == "limit_exceeded"
     assert ei.value.message == f"line_bytes|{LINE_CAP - 10 + 39}/{LINE_CAP}"
@@ -130,7 +130,7 @@ def test_rename_making_edge_line_oversized_refused(ss):
 def test_oversized_schema_line_refused_state_unchanged(ss):
     before = _state(ss)
     with pytest.raises(MemNetError) as ei:
-        MutateGate(ss).apply([_schema_set(58, 2400)], mode="update")
+        MutateGate(ss).apply([_schema_set(58, 2400)], mode="mutate")
     assert ei.value.code == "limit_exceeded"
     n, cap = ei.value.message.removeprefix("line_bytes|").split("/")
     assert int(n) > LINE_CAP == int(cap)
@@ -148,7 +148,7 @@ def test_just_fitting_edge_line_saves_and_reloads(ss, tmp_path: Path):
 
 
 def test_just_fitting_schema_line_saves_and_reloads(ss, tmp_path: Path):
-    MutateGate(ss).apply([_schema_set(50, 2400)], mode="update")
+    MutateGate(ss).apply([_schema_set(50, 2400)], mode="mutate")
     schema = next(ln for ln in snapshot_text(ss).split("\n") if ln.startswith("SCHEMA TSK ;"))
     assert len(schema.encode()) <= LINE_CAP
     path = tmp_path / "schema.snap"

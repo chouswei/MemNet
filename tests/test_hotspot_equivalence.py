@@ -444,8 +444,8 @@ def test_recall_order_matches_cold_rebuild(memnet_temp, monkeypatch, seed):
     def w_rename():
         n = rng.choice(nodes[4:])
         try:
-            _apply(ss, f"MATCH (n {{id: '{n}'}}) SET n.id = '{n}r'", mode="update")
-            _apply(ss, f"MATCH (n {{id: '{n}r'}}) SET n.id = '{n}'", mode="update")
+            _apply(ss, f"MATCH (n {{id: '{n}'}}) SET n.id = '{n}r'", mode="mutate")
+            _apply(ss, f"MATCH (n {{id: '{n}r'}}) SET n.id = '{n}'", mode="mutate")
         except MemNetError:
             pass
 

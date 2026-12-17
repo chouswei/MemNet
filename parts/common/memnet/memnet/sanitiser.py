@@ -1,4 +1,4 @@
-"""Input sanitiser for add/update batches (GQL + legacy @TAG pipe)."""
+"""Input sanitiser for mutate and add batches (GQL + legacy @TAG pipe)."""
 
 from __future__ import annotations
 

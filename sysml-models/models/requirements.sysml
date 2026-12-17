@@ -3553,7 +3553,7 @@ package MemNetRequirements {
           back order-exact: deletes are journalled (mutate_gate.py:675) and
           restored under their first-insert seq and write_order index
           (MutateGate._roll_back mutate_gate.py:813-856; mem_store.py:745-783
-          and RecordTable.restore :268-288; the legacy add / update path
+          and RecordTable.restore :268-288; the legacy add pipe path
           restores live rows in place, mutate_gate.py:1320-1326), so write_order,
           RecordTable order, walk output and snapshot text equal the state
           before the batch. Undo SHALL NOT go through a validating write
@@ -4043,7 +4043,7 @@ package MemNetRequirements {
         never need an mn_ prefix. target_backend is optional, a label only
         (the gateway backend id when known); nothing routes by it.
         Write: every write path (mutate GQL, including SET / MERGE merges,
-        leftover add / update, import-slice, snapshot load and restore)
+        leftover add, import-slice, snapshot load and restore)
         refuses proxy_shape and writes nothing when target_session or
         target is blank. A write does not require the target to exist and
         does not look it up. A PROXY is a normal node for edges inside its

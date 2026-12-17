@@ -109,7 +109,7 @@ def test_rename_free_retargets_edges(memnet_temp, schema_file):
     )
     result = gate.apply(
         ["MATCH (n {id: 'PLR_BAD'}) SET n.id = 'PLR01'"],
-        mode="update",
+        mode="mutate",
     )
     assert ss.store.get("PLR_BAD") is None
     assert ss.store.get("PLR01") is not None
@@ -139,7 +139,7 @@ def test_rename_occupied_rejects(memnet_temp, schema_file):
     with pytest.raises(MemNetError) as ei:
         gate.apply(
             ["MATCH (n {id: 'PLR_BAD'}) SET n.id = 'PLR01'"],
-            mode="update",
+            mode="mutate",
         )
     assert ei.value.code == "id_occupied"
     assert ss.store.get("PLR_BAD") is not None
@@ -177,7 +177,7 @@ def test_batch_rollback_undoes_rename_id(memnet_temp, schema_file):
                 # Occupied target without merge → id_occupied after rename applied.
                 "MATCH (n {id: 'PLR_BAD'}) SET n.id = 'PLR01'",
             ],
-            mode="update",
+            mode="mutate",
         )
     assert ei.value.code == "id_occupied"
     assert ss.store.get("PLR_RENAMED") is None
@@ -217,7 +217,7 @@ def test_batch_rollback_undoes_merge_rename(memnet_temp, schema_file):
                 "MATCH (n {id: 'PLR_BAD'}) SET n.id = 'PLR01', n.merge = true",
                 "MATCH (n {id: 'MISSING'}) SET n.wealth = 9",
             ],
-            mode="update",
+            mode="mutate",
         )
     assert ei.value.code == "not_found"
     assert ss.store.get("PLR_BAD") is not None
@@ -246,7 +246,7 @@ def test_rename_occupied_merge_retargets(memnet_temp, schema_file):
     )
     result = gate.apply(
         ["MATCH (n {id: 'PLR_BAD'}) SET n.id = 'PLR01', n.merge = true"],
-        mode="update",
+        mode="mutate",
     )
     assert ss.store.get("PLR_BAD") is None
     assert ss.store.get("PLR01").fields["identity"] == "Hero"
@@ -261,7 +261,7 @@ def test_rename_self_noop(memnet_temp, schema_file):
     gate.apply([_PLR], mode="add")
     gate.apply(
         ["MATCH (n {id: 'PLR01'}) SET n.id = 'PLR01', n.wealth = 9"],
-        mode="update",
+        mode="mutate",
     )
     assert ss.store.get("PLR01").fields["wealth"] == "9"
 
@@ -278,7 +278,7 @@ def test_set_absolute_on_update(memnet_temp, schema_file):
     )
     gate.apply(
         ["MATCH (n {id: 'PLR01'}) SET n.wealth = 3, n.cashflow = 75"],
-        mode="update",
+        mode="mutate",
     )
     row = ss.store.get("PLR01")
     assert row.fields["wealth"] == "3"
@@ -297,33 +297,34 @@ def test_set_status_on_update(memnet_temp, schema_file):
     )
     gate.apply(
         ["MATCH (n {id: 'T01'}) SET n.status = 'settled'"],
-        mode="update",
+        mode="mutate",
     )
     assert ss.store.get("T01").fields["status"] == "settled"
 
 
-def test_create_rejects_on_update(memnet_temp, schema_file):
+def test_gate_has_no_update_mode(memnet_temp, schema_file):
+    """#369: the leftover update mode is gone; mutate (or leftover add) only."""
     import pytest
 
-    from memnet.exceptions import MemNetError
+    ss = open_session(map_file=str(schema_file))
+    with pytest.raises(ValueError, match="unknown MutateGate mode 'update'"):
+        MutateGate(ss).apply(["MATCH (n {id: 'X'}) SET n.a = 1"], mode="update")
 
+
+def test_mutate_settling_a_task_warns_mission_settled(memnet_temp, schema_file):
     ss = open_session(map_file=str(schema_file))
     gate = MutateGate(ss)
-    with pytest.raises(MemNetError) as ei:
-        gate.apply(
-            [
-                "CREATE (:PLR {id: 'NEW', identity: 'Hero', wealth: 1, cashflow: 0, "
-                "monopoly: 0, reputation: 0, inventory: 'bag'})",
-            ],
-            mode="update",
-        )
-    assert ei.value.code == "op_mode_mismatch"
+    gate.apply(["CREATE (:TSK {id: 'T01', goal: 'g', status: 'urgent'})"], mode="mutate")
+    r = gate.apply(["MATCH (n {id: 'T01'}) SET n.status = 'settled'"], mode="mutate")
+    assert any(w.startswith("mission_settled|T01|") for w in r.warnings)
+    again = gate.apply(["MATCH (n {id: 'T01'}) SET n.goal = 'h'"], mode="mutate")
+    assert not any(w.startswith("mission_settled") for w in again.warnings)
 
 
 def test_pin_map_shows_absolute_after_set(memnet_temp, schema_file):
     ss = open_session(map_file=str(schema_file))
     gate = MutateGate(ss)
     gate.apply([_PLR], mode="add")
-    gate.apply(["MATCH (n {id: 'PLR01'}) SET n.wealth = 5"], mode="update")
+    gate.apply(["MATCH (n {id: 'PLR01'}) SET n.wealth = 5"], mode="mutate")
     text = PinMapComposer(ss).compose(anchor="PLR01", depth=1)[1]
     assert "wealth: 5" in text or "wealth: '5'" in text

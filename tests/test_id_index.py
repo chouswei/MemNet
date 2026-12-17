@@ -108,12 +108,12 @@ def test_index_after_create(seeded):
 
 
 def test_index_after_gql_rename(seeded):
-    _apply(seeded, "MATCH (n {id: 'Y'}) SET n.id = 'Y_renamed'", mode="update")
+    _apply(seeded, "MATCH (n {id: 'Y'}) SET n.id = 'Y_renamed'", mode="mutate")
     assert seeded.store.match_nickname("Y") == []
     assert len(seeded.store.match_nickname("Y_renamed")) == 1
     _assert_index(seeded.store, "Y", "Y_renamed")
     # and back again
-    _apply(seeded, "MATCH (n {id: 'Y_renamed'}) SET n.id = 'Y'", mode="update")
+    _apply(seeded, "MATCH (n {id: 'Y_renamed'}) SET n.id = 'Y'", mode="mutate")
     _assert_index(seeded.store, "Y", "Y_renamed")
 
 
@@ -160,7 +160,7 @@ def test_index_after_refused_update_batch_with_rename(seeded):
             seeded,
             "MATCH (n {id: 'Y'}) SET n.id = 'Y2'",
             "MATCH (n:CST {id: 'W'}) SET n.zz_over = 'nope'",
-            mode="update",
+            mode="mutate",
         )
     assert ei.value.code == "limit_exceeded"
     assert _state(seeded.store) == before
@@ -204,7 +204,7 @@ def test_index_after_same_thing_absorb(seeded):
     _apply(
         seeded,
         "MATCH (a:TSK {goal: 'alpha'}), (b:TSK {goal: 'beta'})\nSET a += b",
-        mode="update",
+        mode="mutate",
     )
     assert drop_hid not in store._by_hid
     # the survivor took the absorbed nickname in place
@@ -290,7 +290,7 @@ def test_seeded_random_op_sequence_keeps_index(memnet_temp):
         _apply(ss, f"CREATE (:TSK {{goal: 'g{rng.randrange(4)}'}})", mode="add")
 
     def op_rename() -> None:
-        _apply(ss, f"MATCH (n {{id: '{nick()}'}}) SET n.id = '{nick()}'", mode="update")
+        _apply(ss, f"MATCH (n {{id: '{nick()}'}}) SET n.id = '{nick()}'", mode="mutate")
 
     def op_set() -> None:
         _apply(ss, f"MATCH (n:TSK {{id: '{nick()}'}}) SET n.status = 's{rng.randrange(3)}'")
@@ -322,7 +322,7 @@ def test_seeded_random_op_sequence_keeps_index(memnet_temp):
         _apply(
             ss,
             f"MATCH (a:TSK {{goal: 'g{a}'}}), (b:TSK {{goal: 'g{b}'}})\nSET a += b",
-            mode="update",
+            mode="mutate",
         )
 
     ops = [

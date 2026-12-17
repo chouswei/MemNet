@@ -55,7 +55,8 @@ def guide_text(*, loose: bool = False) -> str:
             "Goldfish caller: pin_map(q) only when the turn needs memory, "
             "with a real cue; drop prior maps.",
             "Product Commit: memnet mutate --stdin (GQL CREATE/MERGE/SET/DELETE; no NEW mint).",
-            "leftover add/update names remain leftover façades (do not teach as TARGET).",
+            "Rename an id: MATCH (n {id: 'A'}) SET n.id = 'B' (n.merge = true folds onto B).",
+            "leftover add remains a leftover façade (do not teach as TARGET).",
             "Pin-map ingest: locators (path=, qname=, refdes=, skill_id=); no client NEW.",
             "Pin-map export: memnet export pin-map (cue GQL write-out; empty cue = outline).",
             "Catalog Snap: memnet snap model --root … ; look = pin_map; join = import-slice.",

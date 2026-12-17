@@ -135,7 +135,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### Do not use (legacy)
 
-`add`, `update`, `read_list`, `read_get`, `query_walk`, `query context`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate`, `find`, `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.)
+`add`, `read_list`, `query_walk`, `query context`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate`, `find`, `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update` and `read get` are gone; rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
 
 ### MCP quick reference (core loop tools)
 

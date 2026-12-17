@@ -136,7 +136,7 @@ def test_hid_off_cli_pin_map_and_merge_ack(memnet_temp):
 
     merge = runner.invoke(
         app,
-        ["update", "--stdin", "--session", sid],
+        ["mutate", "--stdin", "--session", sid],
         input="MERGE (n:TSK {id: 'TSK_wire'}) SET n.status = 'settled'\n",
     )
     assert merge.exit_code == 0, merge.stderr

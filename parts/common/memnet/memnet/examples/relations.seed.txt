@@ -1,5 +1,5 @@
 # Default relationship types loaded on every session_open (_seed_relations).
-# Add further verbs with leftover add/update --allow-new-relation, or mutate CREATE of a new type when allowed.
+# Add further verbs with leftover add --allow-new-relation, or mutate CREATE of a new type when allowed.
 # Agent wire is GQL relationship types — not Layer ASCII, not @EDG pipe teach.
 
 # Demo world (workflow.example.txt)

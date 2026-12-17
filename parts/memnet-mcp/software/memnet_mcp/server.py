@@ -449,7 +449,7 @@ async def session_load(
     Works in-process (default) or via TCP ``memnet serve`` when configured.
     Returns session id in stdout/stderr. Does not require an existing session.
     Use before pin_map / mutate when resuming mid-task.
-    leftover ``add`` / ``update`` names remain leftover façades.
+    leftover ``add`` remains a leftover façade.
     """
     argv = ["session", "load"]
     if file:
@@ -888,8 +888,9 @@ async def mutate(
 ) -> str:
     """Product GQL Commit: CREATE / MERGE / SET / DELETE (gated).
 
-    Writes accept GQL only. Does not mint leftover NEW. leftover ``add`` /
-    ``update`` names remain as leftover façades. When session ACL is enabled:
+    Writes accept GQL only. Does not mint leftover NEW. ``SET n.id = 'X'``
+    renames an element's id (``n.merge = true`` folds it onto a taken id).
+    leftover ``add`` remains a leftover façade. When session ACL is enabled:
     pass ``caller``; optional ``mission_id``+``lease``; optional ``write_scope``.
     Pass ``llm_id`` when mutating under RSV. Pass ``rid`` (the reserve you hold)
     so a commit whose reserve was dropped is refused lease_lost, nothing written.
@@ -933,37 +934,6 @@ async def add(
     """
     return await _commit(
         "add",
-        wire_lines,
-        allow_new_relation=allow_new_relation,
-        agent=agent,
-        session=session,
-        caller=caller,
-        mission_id=mission_id,
-        lease=lease,
-        write_scope=write_scope,
-        llm_id=llm_id,
-    )
-
-
-@mcp.tool()
-async def update(
-    wire_lines: list[str],
-    allow_new_relation: bool = False,
-    agent: str | None = None,
-    session: str | None = None,
-    caller: str | None = None,
-    mission_id: str | None = None,
-    lease: str | None = None,
-    write_scope: str | None = None,
-    llm_id: str | None = None,
-) -> str:
-    """leftover patch-only façade (not product Commit). Prefer ``mutate``.
-
-    GQL MATCH…SET / DELETE. Does not mint NEW. Prefer ``mutate`` for mixed
-    CREATE/SET batches.
-    """
-    return await _commit(
-        "update",
         wire_lines,
         allow_new_relation=allow_new_relation,
         agent=agent,
