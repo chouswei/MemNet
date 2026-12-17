@@ -83,7 +83,7 @@ MCP arg is `session`. In-process for a single agent; Multitask needs TCP / IPC /
 5. **Edit the model host.** repo-based: narrow Read at `SYM.line`, write the nest in `.sysml`. SysMLEdge-based: `propose` (the desk Save is human; do not wait for it). Optional: one code or doc window at the same locator.
 6. **Validate.** Run the repo's SysML check if the project names one; otherwise state "validate: none available" and continue.
 7. **Re-Snap this subtree.** If it no longer fits M, cut the child. If that `qname=` already has a `session=`, reuse it. The parent keeps name + `typedBy` / `session=`, not the child's interior.
-8. **Mission delta.** Sparse `mutate`: refresh `SYM.line`; optional `:about`. Do not `CREATE` the nest into the mission. Drop the prior `pin_map`. Settle transients; after heavy settlement run `housekeep prune recyclable --apply`.
+8. **Mission delta.** Sparse `mutate`: refresh `SYM.line`; optional `:about`. Do not `CREATE` the nest into the mission. Drop the prior `pin_map`. Settle transients (`pin_map` hides recyclable rows; `mutate` a `DETACH DELETE` to remove one for good).
 9. **End.** Reply with changed paths and session ids.
 
 ### Errors

@@ -381,6 +381,7 @@ package MemNetImplementation {
     attribute pyName : String = "memnet.snapshot";
   }
   part def HousekeepSettleMod {
+    doc /* stats, stale_counts, dangling_rows, prune_rows; policy verbs removed in 1.0 (#375). */
     attribute path : String = "parts/common/memnet/memnet/housekeep.py";
     attribute pyName : String = "memnet.housekeep";
   }
@@ -916,8 +917,8 @@ package MemNetImplementation {
       Implemented (MN-REQ-15; behaviour WriteProxy; verify MN-VER-15-S01;
       tests/test_proxy_nodes.py). Fixed node tag PROXY in fixed_tags.py
       (PROXY_FIELDS: id, target_session, target, target_backend; not in
-      config.RESERVED_TAGS; in ORPHAN_EXEMPT_TAGS so prune orphans and
-      prune stale skip it). A user SCHEMA PROXY (map file or 0.20.8
+      config.RESERVED_TAGS; in ORPHAN_EXEMPT_TAGS so the housekeep orphans
+      count skips it). A user SCHEMA PROXY (map file or 0.20.8
       snapshot) is refused user_proxy_tag in tag_map._register_user_tag
       before any row is parsed; a failed restore drops the session
       (upgrade._drop_restored). Write shape check
@@ -944,7 +945,7 @@ package MemNetImplementation {
       CLI cli.py query follow (--id, --resolved-id), housekeep dangling and
       housekeep stats (dangling_proxies; target pin_map ACL, ACL miss is
       not_reachable); follow checks the target ACL before TTL renew; prune
-      dangling, prune orphans and prune stale skip PROXY rows. MCP
+      dangling skips PROXY rows (prune orphans / stale removed, #375). MCP
       memnet_mcp.server follow_proxy (the one new tool; the 30 others
       unchanged). Gateway memnet_mcp.product_gateway _follow_hop: one second
       hop by the owners map only. serve_retry classes query follow a read.

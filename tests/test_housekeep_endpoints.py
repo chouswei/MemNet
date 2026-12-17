@@ -1,19 +1,19 @@
-"""MN-REQ-04.12 — edge endpoints are hid or nickname, not nickname alone."""
+"""MN-REQ-04.12 — edge endpoints are hid or nickname, not nickname alone.
+
+The orphan / stale prune verbs were removed in 1.0 (#375); the orphan count stays in
+``housekeep stats`` and ``prune_rows`` still refuses a node an edge names.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from typer.testing import CliRunner
-
-from memnet.cli import app
 from memnet.exceptions import MemNetError
-from memnet.housekeep import orphan_rows, prune_rows, prune_stale, stats
+from memnet.housekeep import _categorise, prune_rows, stats
 from memnet.mutate_gate import MutateGate
 from memnet.session import open_session
 from memnet.snapshot import load_snapshot, write_snapshot
 
-runner = CliRunner()
 _MAP = ["SCHEMA PRT ; fields=id name role"]
 
 
@@ -33,6 +33,10 @@ def _gql_chain(ss, n: int = 4) -> None:
     MutateGate(ss).apply(creates + edges, mode="mutate", allow_new_relation=True)
 
 
+def _orphan_ids(ss) -> list[str]:
+    return [rec.fields["id"] for rec in _categorise(ss).orphans]
+
+
 def _ids(ss) -> set[str]:
     return {rec.fields.get("id", "") for rec in ss.store._by_hid.values() if rec.tag == "PRT"}
 
@@ -44,7 +48,7 @@ def test_gql_graph_has_no_orphans_and_survives_reload(memnet_temp, tmp_path: Pat
     assert got["edges"] == 3
     assert got["dangling"] == 0
     assert got["orphans"] == 0
-    assert orphan_rows(ss) == []
+    assert _orphan_ids(ss) == []
     edge = next(rec for rec in ss.store._by_hid.values() if rec.tag == "EDG")
     assert edge.fields["src"].startswith("_el")
     assert edge.fields["dist"].startswith("_el")
@@ -73,14 +77,14 @@ def test_pipe_graph_keeps_nickname_endpoints_and_true_orphans(memnet_temp):
     assert got["edges"] == 1
     assert got["dangling"] == 0
     assert got["orphans"] == 1
-    assert [rec.fields["id"] for rec in orphan_rows(ss)] == ["P3"]
+    assert _orphan_ids(ss) == ["P3"]
     edge = next(rec for rec in ss.store._by_hid.values() if rec.tag == "EDG")
     edge.fields["src"] = "P1"
     edge.fields["dist"] = "P2"
     again = stats(ss)
     assert again["dangling"] == 0
     assert again["orphans"] == 1
-    assert [rec.fields["id"] for rec in orphan_rows(ss)] == ["P3"]
+    assert _orphan_ids(ss) == ["P3"]
 
 
 def test_half_missing_end_is_dangling_and_the_live_end_is_not_an_orphan(memnet_temp):
@@ -101,21 +105,9 @@ def test_half_missing_end_is_dangling_and_the_live_end_is_not_an_orphan(memnet_t
     assert got["orphans"] == 0
 
 
-def test_prune_apply_on_gql_graph_deletes_nothing_referenced(memnet_temp):
+def test_prune_rows_refuses_nodes_an_edge_still_names(memnet_temp):
     ss = open_session(map_lines=_MAP)
     _gql_chain(ss, 4)
-    sid = ss.session_id
-    dry = runner.invoke(app, ["housekeep", "prune", "orphans", "--session", sid])
-    assert dry.exit_code == 0, dry.stderr
-    assert "would-delete 0" in dry.stderr
-    assert "prune orphans --apply" not in dry.stderr
-    applied = runner.invoke(
-        app,
-        ["housekeep", "prune", "orphans", "--apply", "--session", sid],
-    )
-    assert applied.exit_code == 0, applied.stderr
-    assert "deleted 0" in applied.stderr
-    assert _ids(ss) == {"P0", "P1", "P2", "P3"}
     nodes = [rec for rec in ss.store._by_hid.values() if rec.tag == "PRT"]
     try:
         prune_rows(ss, nodes)
@@ -123,25 +115,9 @@ def test_prune_apply_on_gql_graph_deletes_nothing_referenced(memnet_temp):
     except MemNetError as exc:
         assert exc.code == "prune_referenced"
     assert _ids(ss) == {"P0", "P1", "P2", "P3"}
-    p0 = ss.store.get("P0")
-    assert p0 is not None
-    p0.fields["recycle"] = "delete_on_settle"
-    refused = runner.invoke(
-        app,
-        ["housekeep", "prune", "stale", "--apply", "--session", sid],
-    )
-    assert refused.exit_code != 0
-    assert "prune_referenced" in refused.stderr
-    assert ss.store.get("P0") is not None
-    try:
-        prune_stale(ss)
-        raise AssertionError("expected prune_stale to refuse")
-    except MemNetError as exc:
-        assert exc.code == "prune_referenced"
-    assert _ids(ss) == {"P0", "P1", "P2", "P3"}
 
 
-def test_true_orphan_still_prunes_and_unreferenced_only(memnet_temp):
+def test_prune_rows_deletes_an_unreferenced_node(memnet_temp):
     ss = open_session(map_lines=_MAP)
     MutateGate(ss).apply(
         [
@@ -156,8 +132,8 @@ def test_true_orphan_still_prunes_and_unreferenced_only(memnet_temp):
         mode="mutate",
         allow_new_relation=True,
     )
-    assert [rec.fields["id"] for rec in orphan_rows(ss)] == ["LONE"]
-    deleted = prune_rows(ss, orphan_rows(ss))
+    assert _orphan_ids(ss) == ["LONE"]
+    deleted = prune_rows(ss, list(_categorise(ss).orphans))
     assert [rec.fields["id"] for rec in deleted] == ["LONE"]
     assert ss.store.get("P1") is not None
     assert ss.store.get("LONE") is None

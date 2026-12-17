@@ -90,11 +90,14 @@ def _cli_session(monkeypatch=None):
 
 def test_cli_prune_never_refused_by_session_budget(memnet_temp, monkeypatch):
     sid, ss = _cli_session()
-    MutateGate(ss).apply(["CREATE (:SYM {id: 'LONE', kind: 'k', refdes: 'r'})"], mode="add")
+    MutateGate(ss).apply(
+        ["@EDG: EDX|A1|mentions|NOPE|||persistent"], mode="add", allow_new_relation=True
+    )
+    assert ss.store.get("EDX") is not None
     monkeypatch.setenv("MEMNET_MAX_SESSION_BYTES", "1")
-    r = runner.invoke(app, ["housekeep", "prune", "orphans", "--apply", "--session", sid])
-    assert r.exit_code == 0
-    assert ss.store.get("LONE") is None
+    r = runner.invoke(app, ["housekeep", "prune", "dangling", "--apply", "--session", sid])
+    assert r.exit_code == 0, r.output
+    assert ss.store.get("EDX") is None
 
 
 def test_prune_rows_refusal_rolls_back_whole_batch(memnet_temp, monkeypatch):
@@ -138,16 +141,19 @@ def test_prune_skips_the_budget_check(memnet_temp, monkeypatch):
     import memnet.snapshot as snap
 
     sid, ss = _cli_session()
-    MutateGate(ss).apply(["CREATE (:SYM {id: 'LONE', kind: 'k', refdes: 'r'})"], mode="add")
+    MutateGate(ss).apply(
+        ["@EDG: EDX|A1|mentions|NOPE|||persistent"], mode="add", allow_new_relation=True
+    )
+    assert ss.store.get("EDX") is not None
     monkeypatch.setenv("MEMNET_MAX_SESSION_BYTES", "1")  # the session is over budget
     calls: list[int] = []
     real = snap._refuse_session_bytes
     monkeypatch.setattr(
         snap, "_refuse_session_bytes", lambda *a, **k: calls.append(1) or real(*a, **k)
     )
-    r = runner.invoke(app, ["housekeep", "prune", "orphans", "--apply", "--session", sid])
-    assert r.exit_code == 0
-    assert ss.store.get("LONE") is None
+    r = runner.invoke(app, ["housekeep", "prune", "dangling", "--apply", "--session", sid])
+    assert r.exit_code == 0, r.output
+    assert ss.store.get("EDX") is None
     assert calls == []
 
 

@@ -1093,26 +1093,32 @@ package MemNet {
 
   part def HousekeepSettle {
     doc /*
-      Stats, stale/orphan/dangling/recyclable classification, settle/prune.
+      Stats, stale/orphan/dangling/recyclable counts, dangling list and
+      prune dangling. Removed in 1.0 (#375): housekeep stale, orphans and
+      recyclable and prune stale, orphans and recyclable (unused in the
+      2026-12-16 usage audit; a data service engine carries no
+      memory-policy prune). The warnings name no removed verb: stale_in_store
+      says pin-map hides recyclable rows, stale_orphans gives the count,
+      stale_graph points at housekeep stats.
       The stale warnings after a command take their recyclable / dangling /
       orphan counts from an incremental index kept by the row table
       (stale_counts, housekeep.py; stale_index.py; warnings.py). A write
       costs the rows it touches, not the session size; load and restore
       build it once while they load (StaleIndex._build, one pass), so the
       first command after a load does not. The full categorising pass (_categorise) stays as the
-      reference and as the source for housekeep stats and prune. Warning
-      text is unchanged
+      reference and as the source for housekeep stats and prune dangling.
+      Index and scan give the same warning text
       (tests/test_stale_index_random.py, tests/test_stale_scan_cache.py,
       tests/test_command_cost.py::test_stale_warnings_one_pass_same_lines).
       Recycle policy feeds PinMapShapedRead hide rules.
-      This part deletes classified rows. recycle=delete_on_settle and
+      This part deletes dangling edges only. recycle=delete_on_settle and
       recycle=delete_on_expire hide a row from pin_map. That mark is
       not TTL expire-save and not a second store.
       usageLookOut is a read-only stats snapshot for MemNetUsageDashboard
       — not a manage/prune command from the page.
-      Orphan / dangling / stale resolve edge ends by hid and nickname
-      (MN-REQ-04.12). prune --apply recomputes and refuses a node an
-      edge still names.
+      Orphan / dangling / stale counts resolve edge ends by hid and nickname
+      (MN-REQ-04.12). prune dangling --apply recomputes and refuses a node
+      an edge still names.
     */
     port statsOut : GqlWireOutPort;
     port usageLookOut : ServeUsageLookOutPort;
@@ -2098,6 +2104,7 @@ package MemNet {
     attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverImportSliceNested : Boolean = false;
     attribute leftoverReserveNested : Boolean = false;
+    attribute leftoverHousekeepPolicyNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2213,6 +2220,7 @@ package MemNet {
     attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverImportSliceNested : Boolean = false;
     attribute leftoverReserveNested : Boolean = false;
+    attribute leftoverHousekeepPolicyNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;

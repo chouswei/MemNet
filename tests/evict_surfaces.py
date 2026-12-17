@@ -33,10 +33,7 @@ READ_SURFACES = (
     "session_current",
     "tagmap_show",
     "relations_list",
-    "housekeep_stale",
-    "housekeep_orphans",
     "housekeep_dangling",
-    "housekeep_recyclable",
     "follow_proxy",
     "query_follow",
 )
@@ -63,10 +60,7 @@ ENGINE_SAVES = frozenset({"expire_save", "evict_save"})
 CLI_READ_ARGV = {
     "tagmap_show": ("tagmap", "show", "--session", "{sid}"),
     "relations_list": ("relations", "list", "--session", "{sid}"),
-    "housekeep_stale": ("housekeep", "stale", "--session", "{sid}"),
-    "housekeep_orphans": ("housekeep", "orphans", "--session", "{sid}"),
     "housekeep_dangling": ("housekeep", "dangling", "--session", "{sid}"),
-    "housekeep_recyclable": ("housekeep", "recyclable", "--session", "{sid}"),
     # The seed has no PROXY: the --resolved-id form reads PLR01 in this session.
     "query_follow": ("query", "follow", "--resolved-id", "PLR01", "--session", "{sid}"),
 }
@@ -97,13 +91,10 @@ CLI_SURFACE_ALIAS = {
     "export_pin_map_cmd": "export_pin_map",
     "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
-    "prune_stale_cmd": "prune_stale",
     "query_pin_map": "pin_map",
 }
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
-CLI_ONLY_NON_READ = frozenset(
-    {"prune_dangling", "prune_orphans", "prune_recyclable", "prune_stale"}
-)
+CLI_ONLY_NON_READ = frozenset({"prune_dangling"})
 
 # Arguments beyond the session for the MCP caller reads that need them.
 _READ_ARGS = {

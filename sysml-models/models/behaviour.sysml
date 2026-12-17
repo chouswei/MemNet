@@ -126,7 +126,7 @@ package MemNetBehaviour {
     doc /* session_close or TTL purge after optional expire save. */
   }
   attribute def EvSettleRecycle {
-    doc /* housekeep settle / mark recyclable / prune. */
+    doc /* mark recyclable (mutate) / prune dangling; recycle prune verbs removed in 1.0 (#375). */
   }
   attribute def EvPersistTick {
     doc /*
@@ -649,7 +649,7 @@ package MemNetBehaviour {
       then awaitingCue;
 
     state settling {
-      doc /* HousekeepSettle recycle/prune; recyclable hidden on next ShapeWalk. */
+      doc /* HousekeepSettle counts; recyclable hidden on next ShapeWalk (no recycle prune, #375). */
     }
     transition settle_done
       first settling
@@ -1553,8 +1553,8 @@ package MemNetBehaviour {
       (7) housekeep dangling / stats list and count the PROXY rows whose
       follow would be dangling or not_reachable (no touch of other
       sessions); an ACL-protected target is not_reachable, never
-      target_missing; prune dangling, prune orphans and prune stale never
-      delete them.
+      target_missing; prune dangling never deletes them (prune orphans and
+      prune stale were removed in 1.0, #375).
     */
     in item proxyId : String;
     out item result : String;

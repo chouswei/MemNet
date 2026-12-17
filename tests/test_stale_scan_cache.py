@@ -24,6 +24,26 @@ from memnet.warnings import emit_stale_warnings
 _MAP = ["SCHEMA PRT ; fields=id name role recycle"]
 
 
+def _recyclable(ss) -> list:
+    return [r for r in ss.store._by_hid.values() if r.is_recyclable()]
+
+
+def _prune_all_stale(ss) -> None:
+    """Delete recyclable, dangling and orphan rows (never a PROXY) through prune_rows.
+
+    The housekeep prune stale verb was removed in 1.0 (#375); these tests only need a
+    large delete to exercise the incremental index.
+    """
+    buckets = housekeep._categorise(ss)
+    seen: set[str] = set()
+    rows = []
+    for rec in (*buckets.recyclable, *buckets.dangling, *buckets.orphans):
+        if rec.hid not in seen and rec.tag != "PROXY":
+            seen.add(rec.hid)
+            rows.append(rec)
+    housekeep.prune_rows(ss, rows)
+
+
 def _wrn(ss, *, use_cache: bool, monkeypatch) -> list[str]:
     """The @WRN lines ``emit_stale_warnings`` writes, cached or forced rescan."""
     from memnet import warnings as warnings_mod
@@ -102,9 +122,9 @@ def test_warnings_identical_across_writes_deletes_edges_recycle(memnet_temp, mon
     _assert_same(ss, monkeypatch, "endpoint edit")
 
     # expiry/recycle: prune recyclable rows, then everything stale
-    housekeep.prune_rows(ss, [r for r in housekeep.recyclable_rows(ss)])
+    housekeep.prune_rows(ss, _recyclable(ss))
     _assert_same(ss, monkeypatch, "pruned recyclable")
-    housekeep.prune_stale(ss)
+    _prune_all_stale(ss)
     _assert_same(ss, monkeypatch, "pruned stale")
 
     # whole-store reload
