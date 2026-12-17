@@ -148,10 +148,6 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     assert walk.extra["hop_count"] == "3"
     assert walk.bug
 
-    ctx = by_name["leftover_query_context"]
-    assert ctx.kind == "silent_clip"
-    assert ctx.bug
-
     outline = by_name["session_outline_max_rows"]
     assert "reason=max_rows" in outline.wire
 

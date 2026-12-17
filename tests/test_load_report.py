@@ -155,7 +155,11 @@ def test_report_counts_follow_creates_deletes_refusals_close(memnet_temp, schema
             mode="add",
         )
     assert _assert_matches_truth()["rows"] == 4
-    res = runner.invoke(app, ["delete", "--id", "B0", "--session", b.session_id])
+    res = runner.invoke(
+        app,
+        ["mutate", "--stdin", "--session", b.session_id],
+        input="MATCH (n {id: 'B0'}) DETACH DELETE n\n",
+    )
     assert res.exit_code == 0, res.output
     assert _assert_matches_truth()["rows"] == 3
     before = _truth()

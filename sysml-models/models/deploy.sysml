@@ -59,10 +59,6 @@
   not called Absorb.
   Hook shipped ≠ cheap LLM shipped. Module cite: memnet.import_absorb.
 
-  APPLICATION (not in MemNetSystem): HostSearchBridge — optional host
-  locators into existing MutateGate / ingest. No ImportGuard leaf copy.
-  MemNet ships no host-search hook (memnet.rag_host_hook removed); a host
-  brings its own search. Skip is valid.
   APPLICATION / OPS LOOK (not in MemNetSystem): MemNetUsageDashboard —
   human read-only usage look (serve_status, sessions n/max, housekeep,
   ImportGuard armed display). MUST NOT nest manage/mutate ports.
@@ -148,9 +144,10 @@ package MemNet {
       engine ACL cut; SessionHandoff carries the capability and scope.
       NeighbourhoodReserve (RSV, llm_id + TTL) is a lease nested under
       Commit / SessionLifecycle (MN-REQ-12.13) — not a third operator.
-      Path-B PinMapIngest_* domains shipped; full private/shared/open
+      Path-B PinMapIngest_Sysml shipped; full private/shared/open
       session_token modes WAIT. No EvidenceCentre / MissionDock /
-      CompanyMemory / HostSearchBridge nest under MemNetSystem.
+      CompanyMemory nest under MemNetSystem (HostSearchBridge removed in
+      1.0, #375).
       Expire session_save: Caps.save_on_expire from MEMNET_SAVE_ON_EXPIRE
       (default off). File dir MEMNET_EXPIRE_SNAPSHOT_DIR. Not Neo4j.
     */
@@ -507,10 +504,6 @@ package MemNet {
       (current session) — not ImportAbsorb. Owns leftover IdAllocator
       (implemented=false TARGET). Layer/Tier A accept retired (M2).
       0.9 leftover invented store: leftover_by_id / leftover_NEW_mint.
-      Extra 0.17: library / host locators MAY arrive on libraryLocatorIn
-      (properties, not leftover allocate_from_locator-as-PK). Host
-      search MUST NOT absorb. Skip the hop when the hook is unset or
-      the host misses.
     */
     port gqlIn : GqlWireInPort;
     port gqlOut : GqlWireOutPort;
@@ -518,8 +511,6 @@ package MemNet {
     port recordsIn : GraphRecordInPort;
     port idsOut : AssignedIdOutPort;
     port errOut : ErrorSignalOutPort;
-    port libraryLocatorIn : LibraryLocatorInPort;
-    attribute libraryIngestThisCut : Boolean = true;
     attribute statementSplitLfOnly : Boolean = true;
     attribute labelMatchCaseFold : Boolean = true;
     part allocator : IdAllocator;
@@ -658,7 +649,7 @@ package MemNet {
       Browser / db.labels / AGE ag_label + LIMIT exemplars).
       SHALL NOT MATCH a seed node (no leftover id, no --anchor).
       SHALL NOT skip empty seed as TARGET. SHALL NOT dump edges,
-      dump S, absorb, MATCH-all, RAG/HostSearch, getAllPages,
+      dump S, absorb, MATCH-all, RAG search, getAllPages,
       Pattern C tour, or Pattern D seeded RAG. view=shell is grain
       on an already-seeded walk — not this census. Leftover ids
       are not the next law; after outline the agent picks one seen
@@ -688,7 +679,6 @@ package MemNet {
     attribute viewShellIsOutline : Boolean = false;
     attribute matchAll : Boolean = false;
     attribute ragSearch : Boolean = false;
-    attribute hostSearch : Boolean = false;
     attribute getAllPages : Boolean = false;
     attribute patternCPrecomputedTour : Boolean = false;
     attribute patternDSeededRag : Boolean = false;
@@ -997,8 +987,7 @@ package MemNet {
       Grammar SSOT: docs/grammar/math-skeleton.md. Extra 0.18 engine cut:
       Peak_L last-resort residual cue is implemented (memnet.peak_l);
       empty q stays SessionOutline; Peak_L is not a third operator and
-      not default goldfish. HostSearch locators remain extra 0.17 outside
-      MemNetSystem (not this Peak cut). Do not claim 1.0.
+      not default goldfish. Do not claim 1.0.
       Cousin pointing contrast lives outside MemNetSystem
       (CousinPointingContrast); this nest is not thickened.
       SHALL NOT absorb / MERGE-by-name / LLM-collapse Q. Same name is a
@@ -1104,13 +1093,13 @@ package MemNet {
       nest under Commit. PinMapIngest_* and ImportAbsorb remain in PinMapRoadmap /
       SessionImportReceive as Commit rules, not extra operators (ImportAbsorb
       is Path-B only; SameThingAbsorb is the in-session collapse).
-      HostSearchBridge MUST NOT nest here. Two compressions: Snap (host
-      corpus, outside; host-side locators) vs Shape (Recall X̃).
+      Two compressions: Snap (host corpus, outside MemNet) vs Shape
+      (Recall X̃).
       Goldfish I/O: slice in (Recall), Δ out (Commit); pin topics then
       fetch slices. Extra 0.18: Peak_L last-resort residual cue is
       implemented under RelativeSeed (not a third operator; empty q stays
-      outline; never default goldfish). operatorCount stays 2. HostSearch
-      stays outside MemNetSystem. Do not claim 1.0. Docs:
+      outline; never default goldfish). operatorCount stays 2. Do not
+      claim 1.0. Docs:
       docs/grammar/math-skeleton.md.
     */
     port shapedOut : ShapedSubgraphOutPort;
@@ -1120,7 +1109,6 @@ package MemNet {
     port recordsIn : GraphRecordInPort;
     port errOut : ErrorSignalOutPort;
     attribute operatorCount : Integer = 2;
-    attribute hostSearchInsideSystem : Boolean = false;
     part recall : Recall;
     part commit : Commit;
 
@@ -2012,7 +2000,11 @@ package MemNet {
     doc /*
       TARGET Path-B ingest: locators are properties, not PK. No client
       NEW. leftover_allocate_from_locator is leftover engine, not a
-      TARGET command.
+      TARGET command. One domain ships: ingest sysml (catalog Snap uses
+      PinMapIngest_Sysml). ingest codebase / pcba / skills were removed
+      in 1.0 (#375): unused in the 2026-12-16 usage audit; MemNet is a
+      data service engine, and parsing code, boards or skill files is
+      product work, not engine work.
     */
     attribute requiresStoreKeyId : Boolean = false;
     attribute locatorsAreProperties : Boolean = true;
@@ -2108,6 +2100,12 @@ package MemNet {
       usage error on every path; an unknown well-formed id stays
       session_not_found (issue #366; tests/test_bad_id_usage_error.py).
       The same holds for the option value of session copy --from (issue #374).
+      Removed in 1.0 (#375; unused in the 2026-12-16 usage audit; MemNet is
+      a data service engine with no product or memory-policy logic):
+      ingest codebase / pcba / skills, query path / context / neighbors
+      (query walk and query follow stay), delete (mutate MATCH ...
+      DETACH DELETE covers it) and session resume (session current
+      re-reads a session).
       Python rewrite out of scope.
     */
     port apiOut : InProcessOutPort;
@@ -2138,6 +2136,14 @@ package MemNet {
     attribute leftoverFindNested : Boolean = false;
     attribute leftoverGqlReadNested : Boolean = false;
     attribute leftoverTypedWalkNested : Boolean = false;
+    attribute leftoverIngestCodebaseNested : Boolean = false;
+    attribute leftoverIngestPcbaNested : Boolean = false;
+    attribute leftoverIngestSkillsNested : Boolean = false;
+    attribute leftoverQueryPathNested : Boolean = false;
+    attribute leftoverQueryContextNested : Boolean = false;
+    attribute leftoverQueryNeighborsNested : Boolean = false;
+    attribute leftoverDeleteNested : Boolean = false;
+    attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2217,6 +2223,9 @@ package MemNet {
       Structured JSON envelopes. No domain-product tools. LLM agents
       connect here to MemNet, never to a store. Python rewrite
       out of scope. Streamable-http is stateless (MN-REQ-06.19).
+      Removed in 1.0 (#375; unused in the 2026-12-16 usage audit): the
+      ingest_codebase, ingest_pcba and ingest_skills tools (ingest_sysml
+      stays).
     */
     port apiOut : InProcessOutPort;
     port hostOut : JsonEnvelopeOutPort;
@@ -2240,6 +2249,14 @@ package MemNet {
     attribute leftoverFindNested : Boolean = false;
     attribute leftoverGqlReadNested : Boolean = false;
     attribute leftoverTypedWalkNested : Boolean = false;
+    attribute leftoverIngestCodebaseNested : Boolean = false;
+    attribute leftoverIngestPcbaNested : Boolean = false;
+    attribute leftoverIngestSkillsNested : Boolean = false;
+    attribute leftoverQueryPathNested : Boolean = false;
+    attribute leftoverQueryContextNested : Boolean = false;
+    attribute leftoverQueryNeighborsNested : Boolean = false;
+    attribute leftoverDeleteNested : Boolean = false;
+    attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2324,7 +2341,8 @@ package MemNet {
 
   // =====================================================================
   // MN-REQ-11 Path-B PinMapIngest (selective external artefact → pins)
-  // Domains shipped: Sysml, Codebase, PcbaAto, SkillsRules (#31 / #64).
+  // Domain shipped: Sysml (#31). Codebase, PcbaAto and SkillsRules were
+  // removed in 1.0 (#375; unused in the 2026-12-16 usage audit).
   // PinMapExport (0.19 / #66) is the cue pin_map GQL write-out — not ingest.
   // Module: memnet.pin_map_ingest. Distinct from SnapshotStore + live
   // PinMapShapedRead. MUST NOT invent N-server federation.
@@ -2333,8 +2351,7 @@ package MemNet {
   part def PinMapIngestBase {
     doc /*
       Shared Path-B ingest interface: project a bounded NODE|EDGE pin map from
-      an external artefact using locator properties (path=, qname=, refdes=,
-      …). TARGET: Commit create of GraphElement; CREATE () legal; no
+      an external artefact using locator properties (path=, qname=, …). TARGET: Commit create of GraphElement; CREATE () legal; no
       required id; locators are properties, not a mint law or store key.
       Leftover 0.9: leftover_allocate_from_locator / leftover_by_id
       (leftoverLocatorMint) and leftover_ingestIsIdRule. leftover_NEW_mint
@@ -2402,93 +2419,6 @@ package MemNet {
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_4_DistinctFromSessionSnapshot;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
-  }
-
-  part def PinMapIngest_Codebase {
-    doc /*
-      Path-B codebase pin map (MOD / SYM; path=, line=, signature=).
-      As-is: implemented (MN-REQ-11.6–11.8, 11.13, 11.16; issue #64).
-      Module: memnet.pin_map_ingest.PinMapIngest_Codebase.
-      CLI: memnet ingest codebase; MCP: ingest_codebase.
-    */
-    attribute domainVariant : String = "codebase";
-    attribute implemented : Boolean = true;
-    attribute roadmapOnly : Boolean = false;
-    attribute rejectsClientNew : Boolean = true;
-    attribute wireDialect : String = "gql";
-    attribute nodeKinds : String = "MOD,SYM";
-    attribute edgeRelations : String = "defines,calls,includes,owns,uses";
-    attribute leftoverLocatorMint : Boolean = true;
-    attribute leftoverIssue : String = "locator-as-PK";
-    attribute leftoverAllocateIsProductCommand : Boolean = false;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute locatorsAreProperties : Boolean = true;
-    port pinOut : PinMapOutPort;
-    port recordsOut : GraphRecordOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_6_SnapshotCodebaseIntoGraph;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_7_CodebaseNodesAreModulesSymbols;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_8_CodebaseEdgesAreRelations;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
-  }
-
-  part def PinMapIngest_PcbaAto {
-    doc /*
-      Path-B PCBA Atopile .ato pin map (CMP / NET / PIN; refdes=, net=, pin=,
-      path=). As-is: implemented (MN-REQ-11.9, 11.14–11.15, 11.13, 11.16;
-      issue #64). Module: memnet.pin_map_ingest.PinMapIngest_PcbaAto.
-      CLI: memnet ingest pcba; MCP: ingest_pcba.
-    */
-    attribute domainVariant : String = "pcbaAto";
-    attribute implemented : Boolean = true;
-    attribute roadmapOnly : Boolean = false;
-    attribute rejectsClientNew : Boolean = true;
-    attribute wireDialect : String = "gql";
-    attribute nodeKinds : String = "CMP,NET,PIN";
-    attribute edgeRelations : String = "owns,on_net,uses";
-    attribute leftoverLocatorMint : Boolean = true;
-    attribute leftoverIssue : String = "locator-as-PK";
-    attribute leftoverAllocateIsProductCommand : Boolean = false;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute locatorsAreProperties : Boolean = true;
-    port pinOut : PinMapOutPort;
-    port recordsOut : GraphRecordOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_9_SnapshotAtoIntoGraph;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_14_PcbaAtoNodesAreNetsComponentsPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_15_PcbaAtoEdgesAreConnectivity;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
-  }
-
-  part def PinMapIngest_SkillsRules {
-    doc /*
-      Path-B agent skills/rules pin map (SKL / RUL; skill_id=, phrase=).
-      As-is: implemented (MN-REQ-11.10–11.12, 11.13, 11.16; issue #64).
-      Module: memnet.pin_map_ingest.PinMapIngest_SkillsRules.
-      CLI: memnet ingest skills; MCP: ingest_skills.
-    */
-    attribute domainVariant : String = "skillsRules";
-    attribute implemented : Boolean = true;
-    attribute roadmapOnly : Boolean = false;
-    attribute rejectsClientNew : Boolean = true;
-    attribute wireDialect : String = "gql";
-    attribute nodeKinds : String = "SKL,RUL";
-    attribute edgeRelations : String = "paired_with,triggers,governs,uses";
-    attribute leftoverLocatorMint : Boolean = true;
-    attribute leftoverIssue : String = "locator-as-PK";
-    attribute leftoverAllocateIsProductCommand : Boolean = false;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute locatorsAreProperties : Boolean = true;
-    port pinOut : PinMapOutPort;
-    port recordsOut : GraphRecordOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_10_SnapshotSkillsAndRulesIntoGraph;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_11_SkillsAndRulesAreNodes;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_12_SkillsRulesEdgesAreRelations;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
   }
 
@@ -2599,7 +2529,8 @@ package MemNet {
   part def PinMapRoadmap {
     doc /*
       Path-B PinMapIngest nest plus 0.19 PinMapExport and 0.15 CatalogSnap.
-      Ingest domains: Sysml, Codebase, PcbaAto, SkillsRules (all implemented).
+      Ingest domain: Sysml (implemented). The Codebase, PcbaAto and
+      SkillsRules domains were removed in 1.0 (#375).
       Commit create of elements (locators as properties, not a store key) —
       not a second product operator. 0.9 leftover may still mint by_id from
       locator strings. Not N-server federation. Export is cue pin_map GQL
@@ -2611,11 +2542,9 @@ package MemNet {
     attribute firstDomain : String = "sysml";
     attribute roadmapOnly : Boolean = false;
     attribute allDomainsImplemented : Boolean = true;
+    attribute leftoverCodebasePcbaSkillsDomains : Boolean = false;
     part 'interface' : PinMapIngestBase;
     part sysml : PinMapIngest_Sysml;
-    part codebase : PinMapIngest_Codebase;
-    part pcbaAto : PinMapIngest_PcbaAto;
-    part skillsRules : PinMapIngest_SkillsRules;
     part export : PinMapExport;
     part catalog : CatalogSnap;
   }
@@ -3143,7 +3072,7 @@ package MemNet {
       ImportAbsorb. MUST NOT settle parent TSK_* unless delegated; chat
       is not SSOT. CapsPolicy ACL: out-of-scope mutate hard-rejects when
       session ACL is enabled. NeighbourhoodReserve shipped; Path-B
-      PinMapIngest_* domains shipped (Sysml/Codebase/PcbaAto/SkillsRules).
+      PinMapIngest_Sysml shipped (the other domains were removed in 1.0, #375).
       Full private/shared/open + session_token modes not claimed.
     */
     attribute doctrineAsIs : Boolean = true;
@@ -3175,7 +3104,7 @@ package MemNet {
       path B lead import.
       CapsPolicy WorkerWriteScope hard reject is shipped when session ACL is
       enabled. NeighbourhoodReserve (RSV, MN-REQ-12.13) and Path-B
-      PinMapIngest_* domains are shipped. Whether pool members take a
+      PinMapIngest_Sysml are shipped. Whether pool members take a
       reserve on overlap stays doctrineAsIs (optional use).
     */
     attribute doctrineAsIs : Boolean = true;
@@ -3242,7 +3171,7 @@ package MemNet {
       leftover_* / TierACodec / LegacyPipeImport (live, deprecated, kept) live on MemNetArchive
       (models/archive.sysml; off ProjectMemNet load). MUST NOT nest
       here.
-      HostSearchBridge / EvidenceCentre / CousinPointingContrast /
+      EvidenceCentre / CousinPointingContrast /
       MemNetUsageDashboard / MemNetOpsFleet MUST NOT nest here.
       TipMemNetAccessPortal MUST NOT nest here.
       MemNetLanMcpFront MUST NOT nest here.
@@ -3313,44 +3242,6 @@ package MemNet {
   }
 
   part memNetSystem : MemNetSystem;
-
-  // =====================================================================
-  // APPLICATION NEST — HostSearchBridge (MUST NOT instantiate under
-  // MemNetSystem). Optional locators into existing MutateGate / ingest.
-  // MemNet ships no hook code; the host brings its own search.
-  // =====================================================================
-
-  part def HostSearchBridgePart {
-    doc /*
-      APPLICATION NEST root (item HostSearchBridge in connections).
-      MUST NOT be a part of MemNetSystem. Snap = host-side locators;
-      Shape stays PinMapShapedRead. Hard commit is existing MutateGate /
-      PinMapIngest — no LocatorCommit wrapper. MUST NOT Snap-on-session.
-      Neo4j library locators are retired (#187). MemNet ships no hook
-      code (memnet.rag_host_hook removed, hookShipped=false): the host
-      runs its own search and sends locators only (generate stays off
-      the emit).
-    */
-    attribute designOnly : Boolean = false;
-    attribute hookShipped : Boolean = false;
-    port locatorIn : LibraryLocatorInPort;
-    port locatorOut : LibraryLocatorOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_1_TwoOperators;
-  }
-
-  part hostSearch : HostSearchBridgePart;
-
-  connection hostSearchToMutate : LibraryLocatorFlow {
-    doc /*
-      Host locators into existing MutateGate. MUST NOT absorb
-      (ImportAbsorb is Path-B only). Skip is valid when the host
-      search emits nothing.
-    */
-    end port source ::> hostSearch.locatorOut;
-    end port sink ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.mutate.libraryLocatorIn;
-  }
 
   // =====================================================================
   // OPS LOOK — MemNetUsageDashboard (MUST NOT instantiate under

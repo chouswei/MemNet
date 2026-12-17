@@ -1344,47 +1344,6 @@ class MemStore:
 
         return sorted(hops, key=_hop_key)
 
-    def find_path(self, source_id: str, target_id: str) -> list[Record]:
-        src_rec = self.resolve_one(source_id)
-        dst_rec = self.resolve_one(target_id)
-        if src_rec is None or dst_rec is None:
-            return []
-        source_id, target_id = src_rec.hid, dst_rec.hid
-        if source_id not in self._by_hid or target_id not in self._by_hid:
-            return []
-        if source_id == target_id:
-            return [self._by_hid[source_id]]
-        depth = self.caps.max_depth
-        queue: deque[tuple[str, list[str]]] = deque([(source_id, [source_id])])
-        visited: set[str] = {source_id}
-        while queue:
-            current, path = queue.popleft()
-            if len(path) > depth + 1:
-                continue
-            for edge in self._edges_from(current):
-                nxt = edge.fields.get("dist", "")
-                if not nxt or nxt not in self._by_hid:
-                    continue
-                new_path = path + [nxt]
-                if nxt == target_id:
-                    return self._path_to_records(new_path)
-                if nxt not in visited:
-                    visited.add(nxt)
-                    queue.append((nxt, new_path))
-        return []
-
-    def _path_to_records(self, node_path: list[str]) -> list[Record]:
-        records: list[Record] = []
-        for nid in node_path:
-            records.append(self._by_hid[nid])
-        for i in range(len(node_path) - 1):
-            src, dst = node_path[i], node_path[i + 1]
-            for edge in self._edges_from(src):
-                if edge.fields.get("dist") == dst:
-                    records.append(edge)
-                    break
-        return records
-
     def default_anchor(self) -> str | None:
         for rid in reversed(self.write_order):
             rec = self._by_hid.get(rid)

@@ -39,7 +39,7 @@ If the task is only **using** MemNet, stop and load [memnet-use](../memnet-use/S
 
 - Invent a `sysmledge` / SysMLEdge product-face path in this repo.
 - Duplicate a second code-map table in skills that drifts from the ledger.
-- Treat `ingest_codebase` / `:MOD` snap as SoftwareAllocate SSOT.
+- Treat a `:MOD` snap as SoftwareAllocate SSOT.
 - Load pack-only `sysml-allocate-generator` — that folder is not vendored here.
 - Invent N-server federation (#47).
 - Bump Hatch or SemVer `b` for allocate honesty.

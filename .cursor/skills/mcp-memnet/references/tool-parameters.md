@@ -34,7 +34,6 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `rid`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |
 | `ingest_sysml` | `path` | `max_nodes`, `max_edges`, `max_files`, `root`, `dry_run`, `session` | 1 path → this session |
-| `ingest_codebase` / `ingest_pcba` / `ingest_skills` | `path` | same family | Locator pins |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
 | `import_slice` | `from_session`, leftover nick `anchors` | `depth`, `max_rows`, `view`, `session`, leftover `id_policy` | Slice Absorb |
 | `reserve` | leftover nick `anchor`, `llm_id` | `depth`, `ttl_s`, `session` | RSV |

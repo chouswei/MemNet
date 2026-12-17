@@ -262,24 +262,6 @@ package MemNetBehaviour {
       pin_map only — no WorkingMemorySlice, no ImportGuard, no ImportAbsorb.
     */
   }
-  attribute def EvHostSearchCue {
-    doc /*
-      Cue the host's own search (corpus Snap, outside MemNetSystem; MemNet
-      ships no hook). SHALL NOT pass session S. SHALL NOT ANN-index S.
-    */
-  }
-  attribute def EvHostSearchSkip {
-    doc /*
-      No host search, host miss, timeout, or parse — skip is
-      valid. Goldfish continues with pin_map / grep / existing pins.
-    */
-  }
-  attribute def EvHostSearchLocators {
-    doc /*
-      Locators only. Commit via existing MutateGate /
-      PinMapIngest. MUST NOT absorb. MUST NOT emit chunk bodies.
-    */
-  }
   attribute def EvMintParentTask {
     doc /*
       Parent creates MissionTaskPin (TSK_*) / USR_* in the shared session
@@ -750,9 +732,9 @@ package MemNetBehaviour {
 
   state def PinMapIngestCycle {
     doc /*
-      Path-B MN-REQ-11 selective pin ingest. As-is: Sysml / Codebase /
-      Path-B MN-REQ-11 selective pin ingest. As-is: Sysml / Codebase /
-      PcbaAto / SkillsRules (#31 / #64). Catalog Snap (0.15) is a sibling
+      Path-B MN-REQ-11 selective pin ingest. As-is: Sysml (#31); the
+      Codebase / PcbaAto / SkillsRules domains were removed in 1.0 (#375).
+      Catalog Snap (0.15) is a sibling
       transition from pinIdle (EvCatalogSnap → projecting); it SHALL NOT
       replace EvPinMapSelect → selectingPins. Not SnapshotStore. Pin-map
       export (0.19 / #66) is a separate cue GQL write-out — not this ingest
@@ -1018,7 +1000,7 @@ package MemNetBehaviour {
       ParentTaskLifecycle + WorkerScopedTurn + AsyncTaskDispatch.
       Hosted by MultitaskOperatingModel. The shipped CapsPolicy ACL enforces
       who/permission/scope/bind when session ACL is enabled; RSV and
-      all Path-B PinMapIngest_* domains shipped. Full ACL modes deferred.
+      the Path-B PinMapIngest_Sysml domain shipped. Full ACL modes deferred.
       Trivial one-shots take
       EvTrivialSingleAgent and stay on GoldfishLoop.
     */
@@ -1477,55 +1459,6 @@ package MemNetBehaviour {
   }
 
   // Neo4jLibraryLocatorRoadmap: models/archive.sysml (#187).
-
-  // --- Host Snap locators (outside MemNetSystem) ---
-
-  state def HostSearchLocatorRoadmap {
-    doc /*
-      Host-side search outside MemNetSystem (MemNet ships no hook).
-      Cue → locators or skip.
-      Commit via existing MutateGate / ingest. MUST NOT absorb.
-      MUST NOT rag_query. MUST NOT Snap-on-session.
-    */
-    entry;
-    then hostIdle;
-
-    state hostIdle {
-      doc /* Host search waiting; skip is the default when unset. */
-    }
-    transition idle_skip
-      first hostIdle
-      accept EvHostSearchSkip
-      then hostIdle;
-    transition idle_to_cue
-      first hostIdle
-      accept EvHostSearchCue
-      then proposingLocators;
-
-    state proposingLocators {
-      doc /* Locator-only Snap of the library. Not pin_map. */
-    }
-    transition propose_skip
-      first proposingLocators
-      accept EvHostSearchSkip
-      then hostIdle;
-    transition propose_locators
-      first proposingLocators
-      accept EvHostSearchLocators
-      then committingLocators;
-
-    state committingLocators {
-      doc /* Existing MutateGate / PinMapIngest. Not ImportAbsorb. */
-    }
-    transition commit_ok
-      first committingLocators
-      accept EvCommitOk
-      then hostIdle;
-    transition commit_fail
-      first committingLocators
-      accept EvError
-      then hostIdle;
-  }
 
   // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.15 implemented; 14.3 and 14.14 removed in 1.0, #376; 14.2 PARKED; others PROPOSAL) -----
 

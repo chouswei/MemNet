@@ -4,16 +4,16 @@ Shipped engine gates (CapsPolicy.engineAclShipped). Session id is a secret
 capability: MUST NOT appear in error ``example`` fields or casual dumps.
 
 Privilege grain (analogy only — steal grain, do not become the product):
-Neo4j / AgensGraph-class RBAC maps onto MemNet CapsPolicy ACL as:
+graph-database RBAC maps onto MemNet CapsPolicy ACL as:
 
   TRAVERSE / MATCH  ≈  pin_map   (read walk / shaped ego)
   WRITE (CREATE/SET/DELETE)  ≈  mutate
   label / id GRANT  ≈  WorkerWriteScope hard reject (cumulative OR)
   role / user  ≈  caller (who)
-  optional bind  =  missionId + lease  (MemNet-only; not a Neo4j concept)
+  optional bind  =  missionId + lease  (MemNet-only; no RBAC equivalent)
 
-Agent wire remains gated GQL only. MUST NOT: Bolt as agent wire,
-LLM↔Neo4j/AgensGraph teach, or MemNet-as-Cypher-proxy.
+Agent wire remains gated GQL only. MUST NOT: a graph-database driver
+protocol as agent wire, or MemNet as a query proxy to another store.
 Canonical table: ``sysml-models/outputs/system-design-notes.md``
 (CapsPolicy ACL — privilege grain).
 
@@ -80,10 +80,10 @@ def skip_bind_allowed() -> bool:
 class WorkerWriteScope:
     """Label / id / relation GRANT allowlist for mutate hard reject.
 
-    Non-empty dimensions are cumulative OR grants (Neo4j-style additive GRANT
-    grain): a node is in scope if it matches any configured id, label, or
-    ego(anchor) grant. ``relations`` grants edge types the same way.
-    ``anchors`` is MemNet ego extent (pin_map neighbourhood), not a Neo4j
+    Non-empty dimensions are cumulative OR grants (additive GRANT grain): a
+    node is in scope if it matches any configured id, label, or ego(anchor)
+    grant. ``relations`` grants edge types the same way.
+    ``anchors`` is MemNet ego extent (pin_map neighbourhood), not an RBAC
     privilege name.
     """
 
@@ -113,8 +113,8 @@ class SessionBind:
     """Optional missionId + lease bind; when set, mutate must match.
 
     Holds ``lease_digest(lease)``, not the lease. The caller re-presents the
-    lease on each mutate and it is hashed before comparison. MemNet-only (not a
-    Neo4j/AgensGraph privilege).
+    lease on each mutate and it is hashed before comparison. MemNet-only (no
+    RBAC equivalent).
     """
 
     mission_id: str

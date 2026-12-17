@@ -39,10 +39,4 @@ def test_mission_warm_hides_settled(memnet_temp, schema_file, workflow_file):
     )
     assert still.exit_code == 0
     assert "settled" in still.stdout
-
-    cold = runner.invoke(
-        app,
-        ["query", "context", "--anchor", "PLR01", "--session", sid],
-    )
-    assert cold.exit_code == 0
-    assert "stale_in_store" in cold.stderr
+    assert "stale_in_store" in still.stderr

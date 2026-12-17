@@ -21,8 +21,8 @@
   SameThingAbsorb is a Commit rule (MN-VER-13-S02); Recall SHALL NOT absorb.
   Durable cabinet honesty (MN-VER-06-S01): no cabinet ships
   (durableCabinetShipped=false); Neo4j cabinet archived (#187);
-  MEMNET_NEO4J_* ignored; no host-search hook ships
-  (hostSearch.hookShipped=false; hostSearchInsideSystem stays false).
+  MEMNET_NEO4J_* ignored. The HostSearchBridge nest was removed in 1.0
+  (#375).
   Human usage look (MN-VER-06-S02): MemNetUsageDashboard look-only
   outside MemNetSystem; HTTP/UI parked; no manage/mutate ports.
   Device fleet (MN-VER-06-S03): MemNetOpsFleet outside MemNetSystem;
@@ -97,7 +97,7 @@
     14.8 developer surface real ids (S08)
     14.9 value cap 32,768 bytes + line cap 135,168 (S09)
     14.10 per-session total-bytes cap (S10)
-    14.11 bypass-path caps: import; CLI delete/prune line cap only (S11)
+    14.11 bypass-path caps: import; housekeep prune line cap only (S11)
     14.12 incremental byte-budget check, total equal to a full recount (S12)
     14.13 opaque paging cursor for pin-map cue lists, opt-in (S13)
     14.14 bounded GQL read (query gql-read), removed in 1.0, #376 (S14)
@@ -162,7 +162,7 @@ package MemNetVerification {
       WorkerScopedTurn, MultitaskMissionCycle, AsyncTaskDispatch.
       Step-level leaf coverage: MN-VER-12-S01…S14.
       CapsPolicy ACL is shipped when session ACL is enabled; RSV and
-      all Path-B PinMapIngest_* domains shipped (12.7; see S09). Full
+      the Path-B PinMapIngest_Sysml domain shipped (12.7; see S09). Full
       private/shared/open + session_token modes deferred. ImportGuardHook
       shipped (S12); CheapLlmImportGuard adapter shipped (S14 / #63) —
       env-gated; hook alone was never 12.11 done.
@@ -348,8 +348,8 @@ package MemNetVerification {
   verification def MN_VER_12_S09_NoAssumeReserveIngest {
     doc /*
       MN-REQ-12.7 gate — CapsPolicy ACL, NeighbourhoodReserve (RSV), and
-      all Path-B PinMapIngest_* domains (Sysml/Codebase/PcbaAto/SkillsRules)
-      are shipped. Agents must not assume full private/shared/open
+      the Path-B PinMapIngest_Sysml domain are shipped (the codebase, PCBA
+      and skills domains were removed in 1.0, #375). Agents must not assume full private/shared/open
       session_token modes, nor treat ingest as export/round-trip (#66).
       Inspection: RSV implemented == true; PinMapRoadmap domain engines
       implemented == true / roadmapOnly == false. Counter-example: treating
@@ -530,7 +530,7 @@ package MemNetVerification {
       after parse (WITH / UNWIND / CALL / unbounded RETURN / Layer). No TCK
       claim. Product gate still after parse. Neo4j cabinet stays
       archived (#187); this cut does not restore it. Recall/Commit still
-      two operators. HostSearch stays outside MemNetSystem. Peak_L stays
+      two operators. Peak_L stays
       last-resort under RelativeSeed only. Hid / elementId /
       _memnet_hid stay off CLI/MCP/GQL emit.
     */
@@ -558,8 +558,6 @@ package MemNetVerification {
           and system.retiredNeo4jEnvIgnored == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .operatorCount == 2
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .hostSearchInsideSystem == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.seed.peak.lastResort == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -728,7 +726,7 @@ package MemNetVerification {
       Join session id; ask the session, not a node. kinds + LIMIT
       exemplars; Browser-shaped. leftover skip is leftover
       (productCommand=false). MUST NOT: MATCH seed node; dump edges;
-      absorb; view=shell as outline; MATCH-all; RAG/HostSearch;
+      absorb; view=shell as outline; MATCH-all; RAG search;
       getAllPages; Pattern C/D; required property id; elementId on
       wire; third operator; SameThingAbsorb this cut; Layer.
       Outline SHALL NOT own the live Neo4j claim (0.14 product flag
@@ -776,8 +774,6 @@ package MemNetVerification {
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.outline.ragSearch == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
-            .recall.outline.hostSearch == false
-          and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.outline.getAllPages == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.outline.patternCPrecomputedTour == false
@@ -822,8 +818,7 @@ package MemNetVerification {
       defaultGoldfish=false. Codebook miss only; empty q stays outline.
       ρ* not raw contains degree. Two peaks CueConflict. Not a third
       operator. operatorCount stays 2. Neo4j cabinet stays archived
-      (#187; not this Peak cut). Peak_L is this verification's subject,
-      not HostSearch. hostSearchInsideSystem=false.
+      (#187; not this Peak cut). Peak_L is this verification's subject.
     */
     attribute verificationId : String = "MN-VER-04-S04";
 
@@ -834,8 +829,6 @@ package MemNetVerification {
       require constraint {
         system.core.transport.inProcess.memory.sessions.recallCommit
           .operatorCount == 2
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .hostSearchInsideSystem == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.seed.peak.implemented == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -1145,6 +1138,16 @@ package MemNetVerification {
       one read; leftoverFindNested, leftoverGqlReadNested and
       leftoverTypedWalkNested are false on both lists). Runtime:
       tests/test_bounded_match_find.py::test_find_verbs_are_gone.
+      Removed in 1.0 (#375; unused in the 2026-12-16 usage audit): ingest
+      codebase / pcba / skills (CLI and MCP), query path / context /
+      neighbors, delete (mutate MATCH ... DETACH DELETE covers it) and
+      session resume MUST NOT nest. ingest sysml, query walk and query
+      follow stay. Runtime (#375):
+      tests/test_cut_unused_verbs.py::test_ingest_domain_verbs_are_gone,
+      ::test_ingest_domain_mcp_tools_are_gone, ::test_ingest_sysml_stays,
+      ::test_query_debug_verbs_are_gone, ::test_query_walk_and_follow_stay,
+      ::test_delete_verb_is_gone, ::test_mutate_detach_delete_covers_delete,
+      ::test_session_resume_verb_is_gone.
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1185,6 +1188,14 @@ package MemNetVerification {
           and system.mcp.tools.leftoverFindNested == false
           and system.mcp.tools.leftoverGqlReadNested == false
           and system.mcp.tools.leftoverTypedWalkNested == false
+          and system.mcp.tools.leftoverIngestCodebaseNested == false
+          and system.mcp.tools.leftoverIngestPcbaNested == false
+          and system.mcp.tools.leftoverIngestSkillsNested == false
+          and system.mcp.tools.leftoverQueryPathNested == false
+          and system.mcp.tools.leftoverQueryContextNested == false
+          and system.mcp.tools.leftoverQueryNeighborsNested == false
+          and system.mcp.tools.leftoverDeleteNested == false
+          and system.mcp.tools.leftoverSessionResumeNested == false
           and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
@@ -1203,6 +1214,14 @@ package MemNetVerification {
           and system.core.cli.leftoverFindNested == false
           and system.core.cli.leftoverGqlReadNested == false
           and system.core.cli.leftoverTypedWalkNested == false
+          and system.core.cli.leftoverIngestCodebaseNested == false
+          and system.core.cli.leftoverIngestPcbaNested == false
+          and system.core.cli.leftoverIngestSkillsNested == false
+          and system.core.cli.leftoverQueryPathNested == false
+          and system.core.cli.leftoverQueryContextNested == false
+          and system.core.cli.leftoverQueryNeighborsNested == false
+          and system.core.cli.leftoverDeleteNested == false
+          and system.core.cli.leftoverSessionResumeNested == false
           and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
@@ -1266,25 +1285,18 @@ package MemNetVerification {
       binds a sync owner at startup and no store sits beside the session.
       Neo4jAdapter / Neo4jLibraryPort / liveNeo4jClaimed are on
       MemNetArchive (#187). MEMNET_NEO4J_* is ignored
-      (retiredNeo4jEnvIgnored). HostSearchBridge stays outside
-      MemNetSystem and MemNet ships no hook for it (hookShipped=false);
-      hostSearchInsideSystem stays false.
+      (retiredNeo4jEnvIgnored). The HostSearchBridge nest and its library
+      locator port were removed in 1.0 (#375).
     */
     attribute verificationId : String = "MN-VER-06-S01";
 
     subject system : MemNetSystem;
-    subject hostSearchNest : HostSearchBridgePart;
 
     objective cabinetHonesty {
       verify durableStoreBehindMemNetReq;
       require constraint {
         system.durableCabinetShipped == false
           and system.retiredNeo4jEnvIgnored == true
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .commit.mutate.libraryIngestThisCut == true
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .hostSearchInsideSystem == false
-          and hostSearchNest.hookShipped == false
       }
     }
   }
@@ -2587,7 +2599,7 @@ package MemNetVerification {
   verification def MN_VER_13_S01_RecallCommitTwoOperators {
     doc /*
       MN-REQ-13.1 — two-operator cut (math skeleton; leftover goldfish).
-      Honesty: operatorCount == 2; hostSearchInsideSystem == false;
+      Honesty: operatorCount == 2;
       Commit.oneGate == true; RSV nested under Commit (implemented);
       PinMapShapedRead true / BoundedMatchFind true (#73; the pin-map cue
       list since #376);
@@ -2605,8 +2617,6 @@ package MemNetVerification {
       require constraint {
         system.core.transport.inProcess.memory.sessions.recallCommit
           .operatorCount == 2
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .hostSearchInsideSystem == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .commit.oneGate == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -3879,16 +3889,16 @@ package MemNetVerification {
     doc /*
       MN-REQ-14.11, run by tests/test_bypass_paths_caps.py. Scope: (a)
       value cap and (c) byte budget apply to snapshot import only; (b)
-      line cap applies to snapshot import and CLI delete/prune. Cases: (a) a record over the value cap is
+      line cap applies to snapshot import and housekeep prune (the CLI
+      delete verb was removed in 1.0, #375). Cases: (a) a record over the value cap is
       refused value_bytes|{n}/{max}; (b) a record, edge
       or SCHEMA line over the line cap is refused line_bytes|{n}/{max};
       (c) a result over the byte budget is refused session_bytes|{n}/{max};
       in every case the session (lines, relations, write order) is
       unchanged and a batch is all-or-nothing; (d) the same input at exactly
       the cap is accepted; (e) removed with the durable cabinet (no
-      hydrate path); (f) CLI delete and prune are never refused by the
-      byte budget (spy) but are refused, and remove nothing, when a
-      rewritten edge line would pass the line cap; (g) snapshot load refuses
+      hydrate path); (f) housekeep prune is never refused by the byte
+      budget (spy), and a refused prune batch removes nothing; (g) snapshot load refuses
       an over-budget snapshot and registers nothing; save refuses an
       over-budget session and writes no file; (h) ingest commit over budget
       is refused and leaves the session unchanged. Behaviour:

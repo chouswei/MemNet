@@ -1,7 +1,7 @@
 /*
   Cousin pointing / identity contrast — not a product switch.
 
-  APPLICATION nest (like HostSearchBridge): MUST NOT instantiate under
+  APPLICATION nest: MUST NOT instantiate under
   MemNetSystem. Chosen design stays TARGET: cue q → RelativeSeed →
   ShapeWalk → pin_map emit. Cousins are alternative pointing, cabinet,
   or understander designs. Reviewed via GitHub remote files only

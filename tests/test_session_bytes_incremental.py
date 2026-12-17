@@ -228,11 +228,11 @@ class _World:
         self.nodes += [f"IM_{suffix}", f"IS_{suffix}"]
         self.edges.append(f"IE_{suffix}")
 
-    def op_cli_delete(self):
-        nid = self.pick_node()
-        if nid:
-            runner.invoke(app, ["delete", "--id", nid, "--session", self.ss.session_id])
-            self._refresh()
+    def op_cli_prune(self):
+        runner.invoke(
+            app, ["housekeep", "prune", "orphans", "--apply", "--session", self.ss.session_id]
+        )
+        self._refresh()
 
     OPS = (
         "op_create_node",
@@ -249,7 +249,7 @@ class _World:
         "op_remove_last_extra_row",
         "op_save_load",
         "op_import_slice",
-        "op_cli_delete",
+        "op_cli_prune",
     )
 
 
@@ -434,29 +434,6 @@ def test_c_prune_line_cap_refusal_rolls_back(memnet_temp, monkeypatch):
     _assert_refused_unchanged_then_writes(ss, before_bytes, before_content)
 
 
-def test_c_cli_delete_line_cap_refusal_rolls_back(memnet_temp, monkeypatch):
-    ss = _new_session()
-    eid = "E1_" + "e" * 40
-    _gate(ss).apply(
-        [
-            "CREATE (:SYM {id: 'A1', kind: 'k', refdes: 'r'})",
-            "CREATE (:SYM {id: 'B1', kind: 'k', refdes: 'r'})",
-            _edge_stmt("A1", "B1", eid),
-        ],
-        mode="add",
-        allow_new_relation=True,
-    )
-    fit = max(len(ln.encode()) for ln in _body_lines(ss))
-    before_bytes, before_content = _assert_equal(ss), _content(ss)
-    monkeypatch.setenv("MEMNET_MAX_LINE_BYTES", str(fit))
-    # The CLI reads caps from the registered session; set it on the live caps too.
-    ss.caps.max_line_bytes = fit
-    r = runner.invoke(app, ["delete", "--id", "A1", "--session", ss.session_id])
-    assert r.exit_code != 0 and "line_bytes" in r.stderr
-    ss.caps.max_line_bytes = Caps().max_line_bytes
-    _assert_refused_unchanged_then_writes(ss, before_bytes, before_content)
-
-
 def test_c_plain_raise_inside_bypass_guard(memnet_temp):
     ss = _new_session()
     _seed_two(ss)
@@ -623,28 +600,6 @@ def test_d_delete_and_prune_not_refused_by_budget(memnet_temp):
     assert ss.store.get("SYM_b") is None
     prune_rows(ss, [ss.store.get("LONE")])
     assert ss.store.get("LONE") is None
-
-
-def test_d_delete_still_refused_by_line_cap(memnet_temp, monkeypatch):
-    ss = _new_session()
-    eid = "E1_" + "e" * 40
-    _gate(ss).apply(
-        [
-            "CREATE (:SYM {id: 'A1', kind: 'k', refdes: 'r'})",
-            "CREATE (:SYM {id: 'B1', kind: 'k', refdes: 'r'})",
-            _edge_stmt("A1", "B1", eid),
-        ],
-        mode="add",
-        allow_new_relation=True,
-    )
-    fit = max(len(ln.encode()) for ln in _body_lines(ss))
-    monkeypatch.setenv("MEMNET_MAX_LINE_BYTES", str(fit))
-    monkeypatch.setenv("MEMNET_MAX_SESSION_BYTES", "1")
-    before = _body_lines(ss)
-    r = runner.invoke(app, ["delete", "--id", "A1", "--session", ss.session_id])
-    assert r.exit_code != 0
-    assert "line_bytes" in r.stderr and "session_bytes" not in r.stderr
-    assert _body_lines(ss) == before
 
 
 # --- E: cost guard

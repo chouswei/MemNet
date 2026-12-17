@@ -32,13 +32,11 @@ def test_dangling_edge_allowed():
     assert store.get("E99") is not None
 
 
-def test_neighbors_and_path():
+def test_neighbors():
     store, _ = _store_with_plr()
     n = store.neighbors("PLR01", depth=2)
     ids = {r.id for r in n}
     assert "N01" in ids
-    path = store.find_path("N01", "PLR01")
-    assert path
 
 
 def test_active_only_filters_recyclable():

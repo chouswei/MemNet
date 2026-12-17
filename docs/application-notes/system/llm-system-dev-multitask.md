@@ -119,15 +119,12 @@ Do **not** add `import MemNetRequirements::*` from the MemNet repo into the syst
 
 ## 7. Path-B pin ingest
 
-Path-B `PinMapIngest_*` domains are shipped (MN-REQ-11).
+Path-B `PinMapIngest_Sysml` is shipped (MN-REQ-11). The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375).
 
 | CLI | MCP | Locators |
 |-----|-----|----------|
 | `memnet ingest sysml --path …` | `ingest_sysml` | `path=`, `qname=`; one path into the current session (not a model Snap) |
 | `memnet snap model --root …` | `snap_model` | catalog `session=` + `qname=`; one model into a session stack |
-| `memnet ingest codebase --path …` | `ingest_codebase` | `path=`, `line=`, `signature=` |
-| `memnet ingest pcba --path …` | `ingest_pcba` | `refdes=`, `net=`, `pin=`, `path=` |
-| `memnet ingest skills --path …` | `ingest_skills` | `skill_id=`, `phrase=` |
 
 SysML load trees: use a **model Snap**. Never one `ingest_sysml` per file, and never a truncated `pin_map` of a fat `:contains` nest ([`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md)).
 

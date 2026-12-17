@@ -474,7 +474,7 @@ async def session_save(
     """Write the current session graph to a snapshot file.
 
     After TTL, only if ``MEMNET_SAVE_ON_EXPIRE`` (then the id is dropped).
-    Auto-dir: ``MEMNET_EXPIRE_SNAPSHOT_DIR``. Not Neo4j.
+    Auto-dir: ``MEMNET_EXPIRE_SNAPSHOT_DIR``.
     """
     argv = ["session", "save", "--file", file]
     if caller:
@@ -1020,110 +1020,6 @@ async def ingest_sysml(
     if dry_run:
         argv.append("--dry-run")
     return await _run(argv, session=session)
-
-
-def _ingest_argv(
-    domain: str,
-    path: str,
-    *,
-    max_nodes: int,
-    max_edges: int,
-    max_files: int,
-    root: str | None,
-    dry_run: bool,
-) -> list[str]:
-    argv = [
-        "ingest",
-        domain,
-        "--path",
-        path,
-        "--max-nodes",
-        str(max_nodes),
-        "--max-edges",
-        str(max_edges),
-        "--max-files",
-        str(max_files),
-    ]
-    if root:
-        argv.extend(["--root", root])
-    if dry_run:
-        argv.append("--dry-run")
-    return argv
-
-
-@mcp.tool()
-async def ingest_codebase(
-    path: str,
-    max_nodes: int = DEFAULT_INGEST_MAX_NODES,
-    max_edges: int = DEFAULT_INGEST_MAX_EDGES,
-    max_files: int = 64,
-    root: str | None = None,
-    dry_run: bool = False,
-    session: str | None = None,
-) -> str:
-    """Path-B codebase ingest (MN-REQ-11.6–11.8). MOD/SYM; path=/line=/signature=."""
-    return await _run(
-        _ingest_argv(
-            "codebase",
-            path,
-            max_nodes=max_nodes,
-            max_edges=max_edges,
-            max_files=max_files,
-            root=root,
-            dry_run=dry_run,
-        ),
-        session=session,
-    )
-
-
-@mcp.tool()
-async def ingest_pcba(
-    path: str,
-    max_nodes: int = DEFAULT_INGEST_MAX_NODES,
-    max_edges: int = DEFAULT_INGEST_MAX_EDGES,
-    max_files: int = 64,
-    root: str | None = None,
-    dry_run: bool = False,
-    session: str | None = None,
-) -> str:
-    """Path-B PCBA .ato ingest (MN-REQ-11.9, 11.14–11.15). CMP/NET/PIN locators."""
-    return await _run(
-        _ingest_argv(
-            "pcba",
-            path,
-            max_nodes=max_nodes,
-            max_edges=max_edges,
-            max_files=max_files,
-            root=root,
-            dry_run=dry_run,
-        ),
-        session=session,
-    )
-
-
-@mcp.tool()
-async def ingest_skills(
-    path: str,
-    max_nodes: int = DEFAULT_INGEST_MAX_NODES,
-    max_edges: int = DEFAULT_INGEST_MAX_EDGES,
-    max_files: int = 64,
-    root: str | None = None,
-    dry_run: bool = False,
-    session: str | None = None,
-) -> str:
-    """Path-B skills/rules ingest (MN-REQ-11.10–11.12). SKL/RUL; skill_id=/phrase=."""
-    return await _run(
-        _ingest_argv(
-            "skills",
-            path,
-            max_nodes=max_nodes,
-            max_edges=max_edges,
-            max_files=max_files,
-            root=root,
-            dry_run=dry_run,
-        ),
-        session=session,
-    )
 
 
 @mcp.tool()

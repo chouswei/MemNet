@@ -642,21 +642,6 @@ def case_query_walk_silent() -> Case:
     )
 
 
-def case_leftover_context_silent() -> Case:
-    _clean()
-    ss = _star_session(leaves=8)
-    rows = ss.store.context_pack(anchor_id="N00", depth=1, max_rows=4)
-    return Case(
-        name="leftover_query_context",
-        kind="silent_clip",
-        default="50",
-        knob="leftover query context (context_pack without clip_notes)",
-        wire=f"rows_returned={len(rows)} (no Truncation; leftover path)",
-        extra={"clip_notes_arg": "None"},
-        bug="leftover query context / context_pack(clip_notes=None) slices max_rows silently",
-    )
-
-
 def case_outline_clip() -> Case:
     _clean()
     ss = _open()
@@ -1240,7 +1225,6 @@ def collect_all(tmp_path: Path) -> list[Case]:
         case_pin_map_fanout(),
         case_pin_map_shell(),
         case_query_walk_silent(),
-        case_leftover_context_silent(),
         case_outline_clip(),
         case_cue_list_conflict(),
         case_session_count(),

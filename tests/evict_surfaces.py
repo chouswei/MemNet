@@ -31,12 +31,8 @@ READ_SURFACES = (
     "housekeep_stats",
     "session_limits",
     "session_current",
-    "session_resume",
     "tagmap_show",
     "relations_list",
-    "query_neighbors",
-    "query_path",
-    "query_context",
     "housekeep_stale",
     "housekeep_orphans",
     "housekeep_dangling",
@@ -63,14 +59,10 @@ MAINTENANCE_SAVES = (
 # Maintenance saves with no MCP tool or admin command of their own; the engine runs them.
 ENGINE_SAVES = frozenset({"expire_save", "evict_save"})
 # CLI-only caller reads (no MCP tool). "{sid}" is the session id; each argv
-# names ids that workflow.example.txt seeds (PLR01, TEC01, E02).
+# names ids that workflow.example.txt seeds (PLR01).
 CLI_READ_ARGV = {
-    "session_resume": ("session", "resume", "{sid}"),
     "tagmap_show": ("tagmap", "show", "--session", "{sid}"),
     "relations_list": ("relations", "list", "--session", "{sid}"),
-    "query_neighbors": ("query", "neighbors", "PLR01", "--session", "{sid}"),
-    "query_path": ("query", "path", "PLR01", "TEC01", "--session", "{sid}"),
-    "query_context": ("query", "context", "--session", "{sid}"),
     "housekeep_stale": ("housekeep", "stale", "--session", "{sid}"),
     "housekeep_orphans": ("housekeep", "orphans", "--session", "{sid}"),
     "housekeep_dangling": ("housekeep", "dangling", "--session", "{sid}"),
@@ -86,9 +78,6 @@ MCP_NON_READ_TOOLS = frozenset(
         "add",
         "extend",
         "import_slice",
-        "ingest_codebase",
-        "ingest_pcba",
-        "ingest_skills",
         "ingest_sysml",
         "mutate",
         "release",
@@ -109,13 +98,9 @@ MCP_NON_READ_TOOLS = frozenset(
 # from its MCP tool or classification entry. Other session-scoped commands match by name.
 CLI_SURFACE_ALIAS = {
     "add_cmd": "add",
-    "delete_cmd": "delete",
     "export_pin_map_cmd": "export_pin_map",
     "extend_cmd": "extend",
     "import_slice_cmd": "import_slice",
-    "ingest_codebase_cmd": "ingest_codebase",
-    "ingest_pcba_cmd": "ingest_pcba",
-    "ingest_skills_cmd": "ingest_skills",
     "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
     "prune_stale_cmd": "prune_stale",
@@ -125,7 +110,7 @@ CLI_SURFACE_ALIAS = {
 }
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
 CLI_ONLY_NON_READ = frozenset(
-    {"delete", "prune_dangling", "prune_orphans", "prune_recyclable", "prune_stale"}
+    {"prune_dangling", "prune_orphans", "prune_recyclable", "prune_stale"}
 )
 
 # Arguments beyond the session for the MCP caller reads that need them.
