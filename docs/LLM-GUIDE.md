@@ -193,7 +193,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
 - If the target is itself a PROXY you get that PROXY back. Call again to take the next hop.
 - ACL: you need `pin_map` on both sessions.
 - This is not a cross-session join: `pin_map` stays inside one session.
-- `housekeep dangling` lists dangling PROXY rows. `prune dangling|orphans|stale` never delete a PROXY. Delete one yourself with `mutate`.
+- `housekeep dangling` lists dangling PROXY rows. `prune dangling` never deletes a PROXY. Delete one yourself with `mutate`.
 
 ### Session copy
 
