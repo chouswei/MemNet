@@ -1572,57 +1572,6 @@ def add_cmd(
     )
 
 
-@app.command("update")
-def update_cmd(
-    line: Annotated[str | None, typer.Argument()] = None,
-    file: Annotated[Path | None, typer.Option("--file")] = None,
-    stdin: Annotated[bool, typer.Option("--stdin")] = False,
-    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    allow_new_relation: Annotated[bool, typer.Option("--allow-new-relation")] = False,
-    agent: Annotated[str | None, typer.Option("--agent")] = None,
-    caller: Annotated[
-        str | None,
-        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
-    ] = None,
-    mission_id: Annotated[
-        str | None,
-        typer.Option("--mission-id", help="Optional SessionBind mission id"),
-    ] = None,
-    lease: Annotated[
-        str | None,
-        typer.Option("--lease", help="Optional SessionBind lease"),
-    ] = None,
-    write_scope: Annotated[
-        str | None,
-        typer.Option(
-            "--write-scope",
-            help="WorkerWriteScope: anchors=a,b;ids=x;labels=TSK;relations=about",
-        ),
-    ] = None,
-    llm_id: Annotated[
-        str | None,
-        typer.Option("--llm-id", help="Neighbourhood reserve holder (MN-REQ-12.13)"),
-    ] = None,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """leftover patch-only façade (not product Commit). Prefer mutate. Does not mint NEW."""
-    _ingest_cmd(
-        "update",
-        line,
-        file,
-        stdin,
-        dry_run,
-        allow_new_relation,
-        agent,
-        session,
-        caller=caller,
-        mission_id=mission_id,
-        lease=lease,
-        write_scope=write_scope,
-        llm_id=llm_id,
-    )
-
-
 @app.command("import-slice")
 def import_slice_cmd(
     from_session: Annotated[

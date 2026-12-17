@@ -324,7 +324,7 @@ def parse_line(
     values = split_payload(payload)
     fields = validate_values(tag_def, values, caps)
     if tag == "PROXY":
-        # Pipe add/update, snapshot load and restore all parse rows here.
+        # Pipe add, snapshot load and restore all parse rows here.
         from memnet.proxy import check_proxy_fields
 
         check_proxy_fields(fields)

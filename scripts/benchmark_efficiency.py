@@ -242,10 +242,10 @@ def bench_cli() -> list[str]:
     loop_times = []
     for _ in range(10):
         t0 = time.perf_counter()
-        run_cli(["update", "@NPC: N0000|name0|t|1|c|0|active|persistent", "--session", sid])
+        run_cli(["mutate", "MATCH (n:NPC {id: 'N0000'}) SET n.corruption = '1'", "--session", sid])
         run_cli(["query", "pin-map", "--anchor", "PLR01", "--session", sid])
         loop_times.append((time.perf_counter() - t0) * 1000)
-    rows.append(stat("CLI goldfish loop (1 update + pin-map)", loop_times))
+    rows.append(stat("CLI goldfish loop (1 mutate + pin-map)", loop_times))
 
     return rows
 

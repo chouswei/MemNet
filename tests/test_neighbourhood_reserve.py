@@ -64,7 +64,7 @@ def test_reserve_expire_auto_release(memnet_temp, schema_file):
     assert "R1" not in ss.reserves.leases
 
     # Other writer may mutate after expiry without llm_id
-    MutateGate(ss).apply([_PATCH], mode="update")
+    MutateGate(ss).apply([_PATCH], mode="mutate")
     assert ss.store.get("PLR01").fields["wealth"] == "9"
 
 
@@ -83,17 +83,17 @@ def test_reserve_blocks_foreign_mutate(memnet_temp, schema_file):
         now=t0,
     )
     with pytest.raises(MemNetError) as ei:
-        MutateGate(ss).apply([_PATCH], mode="update", llm_id="coder_b")
+        MutateGate(ss).apply([_PATCH], mode="mutate", llm_id="coder_b")
     assert ei.value.code == "reserved"
     assert "_el" not in ei.value.message
     assert "_memnet_hid" not in ei.value.message
 
     with pytest.raises(MemNetError) as ei2:
-        MutateGate(ss).apply([_PATCH], mode="update")
+        MutateGate(ss).apply([_PATCH], mode="mutate")
     assert ei2.value.code == "no_llm_id"
     assert "_el" not in ei2.value.message
 
-    MutateGate(ss).apply([_PATCH], mode="update", llm_id="coder_a")
+    MutateGate(ss).apply([_PATCH], mode="mutate", llm_id="coder_a")
     assert ss.store.get("PLR01").fields["wealth"] == "9"
 
 

@@ -137,7 +137,7 @@ def test_refused_update_batch_restores_pre_batch_state(memnet_temp, tmp_path, ca
     order = list(ss.store.write_order)
     nicks = {h: r.fields.get("id") for h, r in ss.store._by_hid.items()}
     with pytest.raises(MemNetError) as ei:
-        MutateGate(ss).apply([*CASES[case], OVER], mode="update")
+        MutateGate(ss).apply([*CASES[case], OVER], mode="mutate")
     if case in REAL_CAUSE:
         assert ei.value.code == REAL_CAUSE[case]
     else:
@@ -165,7 +165,7 @@ def test_refused_update_batch_restores_pre_batch_state(memnet_temp, tmp_path, ca
     ]
     acks = []
     for s in (ss, twin):
-        MutateGate(s).apply(later, mode="update")
+        MutateGate(s).apply(later, mode="mutate")
         res = MutateGate(s).apply(
             ["MATCH (a {id: 'A'}), (b {id: 'Later'}) CREATE (a)-[:links]->(b)"], mode="mutate"
         )
@@ -180,7 +180,7 @@ def test_numeric_suffix_target_burns_only_the_high_water(memnet_temp):
     """Gate ruling M1 stays: RR7 is burnt (``#@IDHW:``), nothing else differs."""
     ss = _session()
     with pytest.raises(MemNetError, match="line_bytes"):
-        MutateGate(ss).apply([*CASES["numeric_suffix_target"], OVER], mode="update")
+        MutateGate(ss).apply([*CASES["numeric_suffix_target"], OVER], mode="mutate")
     assert ss.store.id_high_water().get("RR") == 7
     assert '"RR":7' in snapshot_text(ss)
 
@@ -190,7 +190,7 @@ def test_change_count_moves_forward_on_rollback(memnet_temp):
     ss = _session()
     c0 = ss.store.change_count
     with pytest.raises(MemNetError):
-        MutateGate(ss).apply([*CASES["merge_onto_free_after_rename"], OVER], mode="update")
+        MutateGate(ss).apply([*CASES["merge_onto_free_after_rename"], OVER], mode="mutate")
     assert ss.store.change_count > c0
 
 
@@ -205,7 +205,7 @@ def test_cli_update_refused_batch_rolls_back(memnet_temp):
             OVER,
         ]
     )
-    out = run_argv(["update", "--stdin", "--session", ss.session_id], stdin=stdin + "\n")
+    out = run_argv(["mutate", "--stdin", "--session", ss.session_id], stdin=stdin + "\n")
     assert out["exit_code"] == 1, out
     assert "@ERR: limit_exceeded|line_bytes" in out["stderr"], out["stderr"]
     assert "invalid_id" not in out["stderr"] and "id_occupied" not in out["stderr"]
@@ -229,7 +229,7 @@ def test_undo_failure_is_loud_and_leaves_indexes_consistent(memnet_temp, monkeyp
 
     monkeypatch.setattr(store, "restore_row", flaky)
     with pytest.raises(MemNetError) as ei:
-        MutateGate(ss).apply([*CASES["deletes_relations_renames"], OVER], mode="update")
+        MutateGate(ss).apply([*CASES["deletes_relations_renames"], OVER], mode="mutate")
     assert ei.value.code == "internal"
     assert ei.value.message.startswith("rollback_incomplete|limit_exceeded")
     assert isinstance(ei.value.__cause__, RuntimeError)
@@ -356,7 +356,7 @@ def test_refused_update_batch_rollback_fuzz(memnet_temp, seed):
             at = fz.rng.randint(0, len(lines))
             batch = [*lines[:at], OVER, *lines[at:]] if fz.rng.random() < 0.2 else [*lines, OVER]
             try:
-                MutateGate(fz.ss).apply(batch, mode="update")
+                MutateGate(fz.ss).apply(batch, mode="mutate")
             except MemNetError:
                 pass
             else:  # pragma: no cover - OVER always refuses
@@ -371,7 +371,7 @@ def test_refused_update_batch_rollback_fuzz(memnet_temp, seed):
             commit = fz.batch()
             pre = _state(fz.ss)
             try:
-                MutateGate(fz.ss).apply(commit, mode="update")
+                MutateGate(fz.ss).apply(commit, mode="mutate")
             except MemNetError:
                 assert _state(fz.ss) == pre, (seed, it, commit)
             assert store.verify_indexes() == [], (seed, it, commit)

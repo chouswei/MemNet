@@ -1118,11 +1118,17 @@ package MemNetVerification {
       MN-REQ-07.5 / 07.1 — TARGET CLI/MCP command list is cue/pattern
       only. Session handle is not a store key. find / pin_map / mutate /
       Path-B ingest / Path-B import SHALL NOT require a store-key id.
-      leftover_read_get, NEW, AssignedIdMap, by_id, MERGE-by-id,
+      mutate renames ids (SET n.id; n.merge = true folds onto a taken id).
+      leftover_read_get, leftover update (#369), NEW, AssignedIdMap,
+      by_id, MERGE-by-id,
       require_anchor, allocate_from_locator, and id_policy keyed on
       store-key MUST NOT nest as product commands (leftover_* engine
       honesty; TARGET implemented=false). Neo4j cabinet stays archived
       (#187; not this command-list cut). No Layer revival.
+      Runtime (#369): tests/test_add_mutate.py::test_update_verb_is_gone,
+      ::test_mutate_renames_id, ::test_mutate_rename_merge_onto_taken_id;
+      tests/test_mutate_gate.py::test_gate_has_no_update_mode,
+      ::test_mutate_settling_a_task_warns_mission_settled.
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1160,6 +1166,8 @@ package MemNetVerification {
           and system.mcp.tools.sessionList.annRankSessions == false
           and system.core.cli.sessionList.annRankSessions == false
           and system.mcp.tools.leftoverReadGetNested == false
+          and system.mcp.tools.leftoverUpdateNested == false
+          and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
           and system.mcp.tools.leftoverByIdNested == false
@@ -1173,6 +1181,8 @@ package MemNetVerification {
           and system.mcp.tools.leftoverElementIdOnWire == false
           and system.mcp.tools.leftoverEmptySeedSkipCommandNested == false
           and system.core.cli.leftoverReadGetNested == false
+          and system.core.cli.leftoverUpdateNested == false
+          and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
           and system.core.cli.leftoverByIdNested == false

@@ -38,7 +38,7 @@ def test_modified_at_updates_on_mutate(memnet_temp, schema_file, workflow_file):
     set_now_override(t0 + timedelta(minutes=5))
     runner.invoke(
         app,
-        ["update", "@SYS: SYS01|1|Later|0|0|0|1:1", "--session", ss.session_id],
+        ["mutate", "MATCH (n:SYS {id: 'SYS01'}) SET n.time = 'Later'", "--session", ss.session_id],
     )
     ss = get_session(ss.session_id)
     assert ss.meta.modified_at == "2026-06-10T12:05:00Z"

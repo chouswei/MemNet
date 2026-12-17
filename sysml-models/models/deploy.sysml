@@ -1996,13 +1996,18 @@ package MemNet {
       TARGET Commit of GQL: CREATE () legal; MERGE/SET/DELETE by
       labels+properties; edge = type + two end elements. No NEW.
       No AssignedIdMap. SHALL NOT fail for missing store-key id.
-      leftover add/update-by-id remains engine honesty.
+      SET n.id = 'B' renames an element's id (edges follow); with
+      n.merge = true it folds onto a taken id (#369: renames moved here
+      from the removed leftover update verb). A write that moves a TSK
+      to settled warns mission_settled. leftover add remains engine
+      honesty for Path-B pipe seeds.
     */
     attribute requiresStoreKeyId : Boolean = false;
     attribute createRequiresId : Boolean = false;
     attribute mergeByLabelsAndProps : Boolean = true;
     attribute noNewVerb : Boolean = true;
     attribute noAssignedIdMapRequired : Boolean = true;
+    attribute renamesId : Boolean = true;
     attribute implemented : Boolean = true;
     attribute productCommand : Boolean = true;
   }
@@ -2134,6 +2139,7 @@ package MemNet {
     part checkpoint : CmdAdminCheckpoint;
     part checkpointVerify : CmdAdminCheckpointVerify;
     attribute leftoverReadGetNested : Boolean = false;
+    attribute leftoverUpdateNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2233,6 +2239,7 @@ package MemNet {
     part importSlice : CmdPathBImport;
     part catalogSnap : CmdCatalogSnap;
     attribute leftoverReadGetNested : Boolean = false;
+    attribute leftoverUpdateNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;

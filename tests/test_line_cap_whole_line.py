@@ -94,7 +94,7 @@ def test_set_pushing_whole_line_over_cap_refused(memnet_temp, schema_file, defau
     with pytest.raises(MemNetError) as ei:
         MutateGate(ss).apply(
             ["MATCH (n:PLR {id: 'PLR_V'}) SET n.inventory = '" + added + "'"],
-            mode="update",
+            mode="mutate",
         )
     _assert_line_refused(ei, n)
     assert dict(ss.store.get("PLR_V").fields) == before

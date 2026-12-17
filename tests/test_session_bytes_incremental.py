@@ -194,7 +194,7 @@ class _World:
         nid = self.pick_node()
         if nid:
             new = self.fresh("R") + "x" * self.rng.randint(0, 12)
-            if _try(self.ss, [f"MATCH (n {{id: '{nid}'}}) SET n.id = '{new}'"], mode="update"):
+            if _try(self.ss, [f"MATCH (n {{id: '{nid}'}}) SET n.id = '{new}'"], mode="mutate"):
                 self.nodes[self.nodes.index(nid)] = new
 
     def op_set_undeclared(self):
@@ -330,7 +330,7 @@ def test_b_rename_changes_incident_edge_lines_by_nick_delta(memnet_temp):
     )
     before = _assert_equal(ss)
     new = "A_much_longer_name"
-    _gate(ss).apply([f"MATCH (n {{id: 'A'}}) SET n.id = '{new}'"], mode="update")
+    _gate(ss).apply([f"MATCH (n {{id: 'A'}}) SET n.id = '{new}'"], mode="mutate")
     after = _assert_equal(ss)
     delta = len(new) - len("A")
     assert after - before == delta * 3  # the node line and its two incident edge lines
@@ -377,7 +377,7 @@ def test_b_idless_legacy_edge_row(memnet_temp):
     )
     ss.mark_written()
     _assert_equal(ss)
-    _gate(ss).apply(["MATCH (n {id: 'A'}) SET n.id = 'A_renamed'"], mode="update")
+    _gate(ss).apply(["MATCH (n {id: 'A'}) SET n.id = 'A_renamed'"], mode="mutate")
     _assert_equal(ss)
 
 

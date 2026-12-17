@@ -483,8 +483,8 @@ def test_order_follows_edge_insert_not_node_insert(memnet_temp):
 def test_order_survives_rename(memnet_temp):
     ss = open_session(map_lines=list(_MAP))
     _fan(ss)
-    _apply(ss, "MATCH (n {id: 'mm'}) SET n.id = 'a0'", mode="update")
-    _apply(ss, "MATCH (n {id: 'zz'}) SET n.id = 'zzz'", mode="update")
+    _apply(ss, "MATCH (n {id: 'mm'}) SET n.id = 'a0'", mode="mutate")
+    _apply(ss, "MATCH (n {id: 'zz'}) SET n.id = 'zzz'", mode="mutate")
     assert _end_ids(_ok(ss, "--from", "S", "--type", "LINKS")) == ["zzz", "a0", "aa"]
 
 
@@ -519,7 +519,7 @@ def test_save_load_keeps_output(memnet_temp, tmp_path: Path):
     _nodes(ss, "deep")
     _edge(ss, "aa", "LINKS", "deep", "e0")
     _edge(ss, "zz", "LINKS", "S", "back")
-    _apply(ss, "MATCH (n {id: 'mm'}) SET n.id = 'm2'", mode="update")
+    _apply(ss, "MATCH (n {id: 'mm'}) SET n.id = 'm2'", mode="mutate")
     want = tw.emit_walk(
         tw.typed_walk(ss.store, start="S", relation="LINKS", direction="both", max_hops=3)
     )

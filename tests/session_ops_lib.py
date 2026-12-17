@@ -121,11 +121,11 @@ class Script:
 
     def _op_rename(self) -> None:
         self.n += 1
-        self._apply([f"MATCH (n {{id: '{self._pick()}'}}) SET n.id = 'R{self.n}'"], mode="update")
+        self._apply([f"MATCH (n {{id: '{self._pick()}'}}) SET n.id = 'R{self.n}'"], mode="mutate")
 
     def _op_merge(self) -> None:
         a, b = self._pick(), self._pick()
-        self._apply([f"MATCH (n {{id: '{a}'}}) SET n.id = '{b}', n.merge = true"], mode="update")
+        self._apply([f"MATCH (n {{id: '{a}'}}) SET n.id = '{b}', n.merge = true"], mode="mutate")
 
     def _op_absorb(self) -> None:
         g1, g2 = self.rng.sample(range(5), 2)
@@ -179,7 +179,7 @@ class Script:
             f"MATCH (n {{id: '{self._pick()}'}}) SET n.name = '{big}', n.role = '{big}', "
             f"n.a = '{big}', n.b = '{big}', n.c = '{big}'",
         ]
-        self._apply(lines, mode="update")
+        self._apply(lines, mode="mutate")
 
     def _op_law(self) -> None:
         self.n += 1

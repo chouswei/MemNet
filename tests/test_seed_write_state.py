@@ -332,7 +332,7 @@ def _run_batch(sid: str, check) -> list[tuple]:
         r = run_argv(["mutate", "--stdin", "--session", sid], stdin=stmt + "\n")
         out.append((r["exit_code"], _norm(r["stdout"], sid), _norm(r["stderr"], sid)))
         check()
-    for argv in (["update", "--stdin", "--session", sid],):
+    for argv in (["mutate", "--stdin", "--session", sid],):
         r = run_argv(argv, stdin="MATCH (n {id:'D11'}) SET n.id = 'D11y'\n")
         out.append((r["exit_code"], _norm(r["stdout"], sid), _norm(r["stderr"], sid)))
         check()

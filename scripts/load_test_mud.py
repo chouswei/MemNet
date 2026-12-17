@@ -183,10 +183,10 @@ def op_update_serve(session_id: str, plr_id: str, tick: int) -> OpResult:
     from memnet.serve import send_command
 
     status = "idle" if tick % 2 == 0 else "busy"
-    line = f"@CHR: {plr_id}|player|plr|Cur:2|{status}|persistent"
+    line = f"MATCH (n:CHR {{id: '{plr_id}'}}) SET n.status = '{status}'"
     t0 = time.perf_counter()
     try:
-        resp = send_command(["update", line, "--session", session_id])
+        resp = send_command(["mutate", line, "--session", session_id])
         ok = resp.get("exit_code") == 0
         return OpResult(ok, (time.perf_counter() - t0) * 1000, "update")
     except Exception:

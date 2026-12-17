@@ -102,7 +102,7 @@ def test_cue_conflict_before_absorb_then_one_pattern(memnet_temp):
     assert "beta" in before.stdout
     absorb = runner.invoke(
         app,
-        ["update", "--stdin", "--session", sid],
+        ["mutate", "--stdin", "--session", sid],
         input="MATCH (a:TSK {goal: 'alpha'}), (b:TSK {goal: 'beta'})\nSET a += b\n",
     )
     assert absorb.exit_code == 0, absorb.stderr
@@ -150,7 +150,7 @@ def test_merge_same_name_does_not_absorb(memnet_temp):
     assert runner.invoke(app, ["add", "--stdin", "--session", sid], input=line).exit_code == 0
     merged = runner.invoke(
         app,
-        ["update", "--stdin", "--session", sid],
+        ["mutate", "--stdin", "--session", sid],
         input="MERGE (:TSK {id: 'trump'})\n",
     )
     assert merged.exit_code != 0
@@ -175,7 +175,7 @@ def test_same_name_name_only_patterns_stay_two(memnet_temp):
     with pytest.raises(MemNetError) as ei:
         gate.apply(
             ["MATCH (a:TSK {id: 'trump'}), (b:TSK {id: 'trump'})\nSET a += b"],
-            mode="update",
+            mode="mutate",
         )
     assert ei.value.code == "cue_conflict"
     assert len(ss.store.match_nickname("trump")) == 2

@@ -142,7 +142,7 @@ class _World:
         elif op < 0.95:
             old = rng.choice(self.nodes)
             new = self._id("r")
-            self._apply([f"MATCH (n {{id: '{old}'}}) SET n.id = '{new}'"], mode="update")
+            self._apply([f"MATCH (n {{id: '{old}'}}) SET n.id = '{new}'"], mode="mutate")
             if self.ss.store.resolve_one(new) is not None:
                 self.nodes[self.nodes.index(old)] = new
         else:

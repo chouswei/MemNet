@@ -117,7 +117,6 @@ MCP_NON_READ_TOOLS = frozenset(
         "session_save",
         "session_set_limits",
         "snap_model",
-        "update",
     }
 )
 # CLI function name -> surface name, where the CLI function is named differently
@@ -139,7 +138,6 @@ CLI_SURFACE_ALIAS = {
     "query_pin_map": "pin_map",
     "release_cmd": "release",
     "reserve_cmd": "reserve",
-    "update_cmd": "update",
 }
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
 CLI_ONLY_NON_READ = frozenset(
