@@ -342,8 +342,7 @@ package MemNetRequirements {
           (bind included). Reads on the copy (pin_map, walk)
           SHALL equal the source, order included; the build SHALL NOT
           go through snapshot text. The copy gets a fresh TTL clock from
-          the source's ttl_minutes, no eviction mark and empty
-          neighbourhood reserves, and is independent of the source
+          the source's ttl_minutes and no eviction mark, and is independent of the source
           afterwards. The source SHALL NOT be touched: no TTL slide, no
           modified_at or eviction-mark change, no expire drop; a missing
           or overdue source refuses session_not_found / session_expired.
@@ -941,9 +940,8 @@ package MemNetRequirements {
           registry until its slot is reserved under the cap lock, so the pick
           never sees it. A load of an evicted id is excluded from its own pick
           the same way. Only an open bind or live writes (its session lock held
-          by an in-flight mutate or commit) exempt any other session. A reserve
-          (RSV) lease alone does NOT exempt its session. Exempt sessions are
-          never auto-dropped.
+          by an in-flight mutate or commit) exempt any other session. Exempt
+          sessions are never auto-dropped.
 
           Save first. The victim's session lock SHALL be held from pick
           through save, RAM drop and registry removal, then released. The
@@ -1018,29 +1016,11 @@ package MemNetRequirements {
           Nothing SHALL be dropped and no snapshot written.
 
           Restore. session_load of an evicted id from its snapshot SHALL give
-          the same ACL, no lease carried over: reserve leases do not survive
-          and the restored session has no bind. A load is a touch and starts
-          a fresh TTL. The reopened session returns restored=true and emits
-          no alerts.
+          the same ACL. A load is a touch and starts a fresh TTL. The reopened
+          session returns restored=true and emits no alerts.
 
-          Lost lease. A commit naming a lease the caller no longer holds SHALL
-          be refused with code lease_lost; nothing is written; the refused
-          commit is not a touch. The commit names the held reserve with the
-          new wire arg rid (MCP mutate rid=, CLI mutate --rid), and llm_id
-          names the holder. lease= is not this arg: it stays the SessionBind
-          lease (MN-REQ-06.16). The arg is new and shipped
-          (deploy commitRefusesLostLease=true).
-
-          A rid naming a live lease held by a different llm_id SHALL be refused
-          with the existing code reserved (MutateGate reserve check,
-          check_mutate_ids). reserve_conflict is the acquire-side overlap code
-          and is not used on commit. Not lease_lost: the lease is still live.
-
-          A commit that names no rid SHALL behave exactly as today: the
-          MN-REQ-12.13 reserve check is unchanged (no_llm_id or reserved on a
-          leased row). lease_lost fires only when a rid is named, so a no-rid
-          commit after eviction and reload succeeds and changes the field.
-          Regression, not xfail: tests/test_mutate_no_rid_regression.py.
+          Lost lease: removed in 1.0 (#375). Neighbourhood reserves are gone,
+          so mutate takes no rid or llm_id and there is no lease_lost refusal.
 
           Caller. The caller result carries no cap and no eviction field: the
           caller is not told that a cap or an eviction exists. The open and
@@ -1051,8 +1031,7 @@ package MemNetRequirements {
           itself reveals that a cap exists. That refusal is the one
           caller-visible signal and is not hidden.
 
-          Settled (not open): a lease does not survive eviction; a load is a
-          touch with a fresh TTL; non-touch reads and saves are not
+          Settled (not open): a load is a touch with a fresh TTL; non-touch reads and saves are not
           touches; no default snapshot dir (no dir means the cap refuses;
           MEMNET_EXPIRE_SNAPSHOT_DIR is reused, with MEMNET_SNAPSHOT_DIR as an
           alias that must agree); one cap lock for count, pick and slot
@@ -1065,30 +1044,25 @@ package MemNetRequirements {
           tests/test_session_evict.py to strict=True or drop the xfail, and drop
           the get_session and test_open_stamps_first_touch xfail marks in
           tests/test_read_touch_regression.py; (2) set
-          deploy CapsPolicy evictShipped=true and commitRefusesLostLease=true;
+          deploy CapsPolicy evictShipped=true;
           (3) add the deploy satisfy link
           MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_5_SessionCapEvictLru;
           (4) flip the status guards caps.evictShipped == true in
-          MN-VER-05-S03..S09 and caps.commitRefusesLostLease == true in
-          MN-VER-05-S09. tests/test_sysml_session_evict.py::test_ship_flags_flip_together
-          enforces (1) to (4): it fails unless evictShipped, commitRefusesLostLease,
-          the satisfy link and the xfail marks all agree, and every guard matches.
+          MN-VER-05-S03..S09. tests/test_sysml_session_evict.py::test_ship_flags_flip_together
+          enforces (1) to (4): it fails unless evictShipped, the satisfy link
+          and the xfail marks all agree, and every guard matches.
 
           LATER (not dropped, not modelled): a "touched within the last N
           minutes" exemption. Do not add it until a measured run shows
           reload-thrash at cap=3: cycle opens over 4 or more live sessions and
           count evict-then-reload inside a short interval.
 
-          LATER (not dropped, not modelled): "require rid on leased rows" (a
-          no-rid commit on a leased row refused). Not a rule; add only if a
-          measured run shows a lost-holder write slipping past the reserve check.
-
           Open items (doc only, not rules yet): (a) a distinct session_evicted
           refusal for a caller who holds an evicted id; (b) whether
           session_load of an evicted id returns the same id.
 
           Verify: runtime tests in tests/test_session_evict.py, cited by
-          MN-VER-05-S03 to MN-VER-05-S09. Regression for the no-rid rule: tests/test_mutate_no_rid_regression.py.
+          MN-VER-05-S03 to MN-VER-05-S09.
         */
         attribute requirementId : String = "MN-REQ-05.5";
       }
@@ -1459,7 +1433,7 @@ package MemNetRequirements {
           Cap pressure since serve start: counts of hard
           refusals by @ERR code (limit_exceeded by kind;
           ingest_budget; frame_too_large; acl_*;
-          reserve_conflict; session_expired) and counts of
+          session_expired) and counts of
           signalled pin_map Truncation by reason. leftover
           silent clips SHALL NOT increment Truncation.
           Surface: CLI `memnet admin usage-report` proxied by
@@ -3085,7 +3059,7 @@ package MemNetRequirements {
     // ----- Multitask Mode (as-is 0.4.x agent operating model) -----
     // Enforceable parent/worker doctrine over a shared session.
     // CapsPolicy ACL is shipped when enabled per session. Neighbourhood
-    // reserve is shipped. Path-B PinMapIngest_Sysml is shipped (the other
+    // reserve is removed in 1.0 (#375). Path-B PinMapIngest_Sysml is shipped (the other
     // domains were removed in 1.0, #375). Full private/shared/open +
     // session_token modes remain design-only. Pin-map export (#66) is 0.19
     // cue GQL write-out; re-ingest not claimed.
@@ -3096,7 +3070,8 @@ package MemNetRequirements {
         SHALL be operated as a shared mission store with a parent coordinator
         and scoped workers. Chat is never mission SSOT. As-is product
         constraints for 0.4.x include the shipped, per-session CapsPolicy ACL
-        cut; RSV and Path-B PinMapIngest_Sysml shipped; full
+        cut; Path-B PinMapIngest_Sysml shipped (RSV removed in 1.0,
+        #375); full
         private/shared/open + session_token modes deferred.
       */
       attribute requirementId : String = "MN-REQ-12";
@@ -3154,9 +3129,8 @@ package MemNetRequirements {
           Two writers SHALL NOT mutate the same anchor slice without explicit
           serialisation (MUST NOT dual-write in parallel). CapsPolicy
           hard-rejects mutate outside WorkerWriteScope when session ACL is
-          enabled; NeighbourhoodReserve (MN-REQ-12.13) leases ego scopes so
-          overlapping writers fail with reserve_conflict rather than
-          last-write-wins.
+          enabled. NeighbourhoodReserve (MN-REQ-12.13) is removed in 1.0
+          (#375); there is no engine lease on overlap.
         */
         attribute requirementId : String = "MN-REQ-12.5";
       }
@@ -3176,9 +3150,9 @@ package MemNetRequirements {
       requirement def MN_REQ_12_7_NoAssumeAclReserveIngest {
         doc /*
           As-is NOW: the CapsPolicy ACL cut IS shipped (engineAclShipped=true)
-          when session ACL is enabled. Neighbourhood reserve (RSV, llm_id +
-          TTL) IS shipped as NeighbourhoodReserve / MN-REQ-12.13. Path-B
-          PinMapIngest_Sysml IS shipped (MN-REQ-11.13, 11.16; issue #31; CLI/MCP
+          when session ACL is enabled. Neighbourhood reserve (RSV,
+          MN-REQ-12.13) is removed in 1.0 (#375); agents MUST NOT expect it.
+          Path-B PinMapIngest_Sysml IS shipped (MN-REQ-11.13, 11.16; issue #31; CLI/MCP
           ingest sysml); the codebase, PCBA and skills domains were removed in
           1.0 (#375). Agents MUST NOT assume the full
           private/shared/open + session_token modes until those ship. Agents
@@ -3202,14 +3176,14 @@ package MemNetRequirements {
 
       requirement def MN_REQ_12_13_NeighbourhoodReserve {
         doc /*
-          SHALL provide neighbourhood reserve (RSV) so parallel agents on one
-          shared session_id can hold disjoint pin-map ego scopes: required
-          llm_id holder, required ttl_s lease, scope = anchor + depth matching
-          pin_map. Mutate that touches reserved ids SHALL require matching
-          llm_id (else reserved / no_llm_id). Overlap with another holder
-          SHALL fail with reserve_conflict. Expired leases SHALL auto-release.
-          Pin map MAY surface RSV present lines. Lifecycle via reserve /
-          extend / release (MCP/CLI) — not + RSV graph mutate.
+          Removed in 1.0 (#375). Neighbourhood reserves (RSV: reserve /
+          extend / release, mutate llm_id / rid, the pin-map ## Reserves
+          section) were unused in the 2026-12-16 usage audit; MemNet is a
+          data service engine and carries no product coordination logic.
+          Overlapping writers are kept apart by the host (MN-REQ-12.5:
+          one worker, disjoint anchors or separate sessions) and by
+          WorkerWriteScope. Snapshots written by 0.22.x still load (they
+          never held leases; tests/test_reserve_removed.py).
         */
         attribute requirementId : String = "MN-REQ-12.13";
       }
@@ -3299,8 +3273,8 @@ package MemNetRequirements {
           spawn turn. Parallel waves SHALL obey MN-REQ-12.5 (disjoint
           anchors or separate sessions; MUST NOT overlapping dual-write).
           When session ACL is enabled, the shipped CapsPolicy ACL
-          hard-rejects mutate outside WorkerWriteScope. RSV lease
-          (MN-REQ-12.13) sits under Commit — not a third operator.
+          hard-rejects mutate outside WorkerWriteScope. RSV leases
+          (MN-REQ-12.13) are removed in 1.0 (#375).
         */
         attribute requirementId : String = "MN-REQ-12.12";
       }
@@ -3323,8 +3297,8 @@ package MemNetRequirements {
           bounded k-hop reconstruct; empty q ⇒ session outline census of
           S — leftover empty-seed skip is leftover, not TARGET) and Commit(Δ)
           (one gate; mutate / ingest / SameThingAbsorb are
-          Commit rules — absorb is a rule family, not extra operators). RSV SHALL
-          be a lease under Commit / SessionLifecycle, not a third API.
+          Commit rules — absorb is a rule family, not extra operators). RSV is
+          removed in 1.0 (#375).
           Host search SHALL remain outside MemNetSystem. Layer / Tier A
           remain REJECTED on accept (retire-from-wheel leftover; hierarchical
           reconstruct is not Layer dialect). PinMapShapedRead implemented

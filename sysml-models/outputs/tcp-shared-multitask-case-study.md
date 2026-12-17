@@ -108,7 +108,7 @@ sequenceDiagram
 | Parent on TCP, worker on default in-process stdio | Worker writes a **private** graph; parent never sees pins | MN-REQ-12.1, **12.2** |
 | Both in-process in **separate** agent processes | Two isolated stores | MN-REQ-12.2 |
 | Pass graph dump in chat instead of session id | Chat becomes false SSOT | MN-REQ-12.1 / 10.1; `SessionHandoffById` |
-| Assume RSV without a shared store | LocalIpc was removed 2026-12-14; RSV is **shipped**; neither replaces TCP/HTTP shared serve for Multitask |
+| Assume RSV without a shared store | LocalIpc was removed 2026-12-14; RSV is removed in 1.0 (#375); neither replaces TCP/HTTP shared serve for Multitask |
 
 **Single-agent exception:** trivial goldfish MAY use in-process (**MN-REQ-06.1**) when Multitask is off (`EvTrivialSingleAgent`).
 

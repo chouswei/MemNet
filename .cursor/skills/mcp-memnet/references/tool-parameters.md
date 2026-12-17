@@ -10,7 +10,7 @@ Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 2. `session_open` — `map_file` or `map_lines`
 3. Ego unknown: `pin_map(kind=..., depth=0, max_rows=N)` lists the seed nodes only
 4. `pin_map` from a **cue**, only when the turn needs memory
-5. `mutate` (`wire_lines`; `llm_id` under RSV)
+5. `mutate` (`wire_lines`)
 6. Optional: `session_save` / `export_pin_map` / `housekeep_stats`
 
 Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Envelope: [mcp-policy.md](mcp-policy.md). Map: [tool-grammar.md](tool-grammar.md).
@@ -31,12 +31,10 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Envelop
 | `session_current` | — | `session` | |
 | `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `paged`, `cursor`, `session`, `caller`, leftover `anchor`/`anchors` | The one read. `depth=0` = seed node(s) only. `paged=true` / `cursor=` pages a cue's seed list (page = `max_rows`): reply ends `@STAT: pin_map_cursor|<token>|-` (`-` = no more); same cue with the token; `bad_cursor` / `cursor_mismatch` / `stale_cursor` |
 | `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
-| `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `rid`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
+| `mutate` | `wire_lines` | `allow_new_relation`, `session`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |
 | `ingest_sysml` | `path` | `max_nodes`, `max_edges`, `max_files`, `root`, `dry_run`, `session` | 1 path → this session |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
-| `reserve` | leftover nick `anchor`, `llm_id` | `depth`, `ttl_s`, `session` | RSV |
-| `extend` / `release` | `llm_id` | `rid` or leftover nick, `session` | |
 | `read_list` | — | `tag`, `active_only`, `where`, `session` | Enumerate |
 | `housekeep_stats` | — | `session` | Caps |
 | `session_acl_enable` | — | `session` | CapsPolicy opt-in |

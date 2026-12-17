@@ -117,7 +117,6 @@ A refuse MUST NOT look like a complete empty report (`ok` JSON). If a measured f
       "acl_bad_bind": 0,
       "acl_bad_scope": 0
     },
-    "reserve_conflict": 0,
     "session_expired": 0,
     "truncation": {
       "max_rows": 2,

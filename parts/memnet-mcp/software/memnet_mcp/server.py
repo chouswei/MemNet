@@ -674,8 +674,6 @@ async def _commit(
     mission_id: str | None = None,
     lease: str | None = None,
     write_scope: str | None = None,
-    llm_id: str | None = None,
-    rid: str | None = None,
     durable: bool = False,
 ) -> str:
     argv = [mode, "--stdin"]
@@ -693,10 +691,6 @@ async def _commit(
         argv.extend(["--lease", lease])
     if write_scope:
         argv.extend(["--write-scope", write_scope])
-    if llm_id:
-        argv.extend(["--llm-id", llm_id])
-    if rid:
-        argv.extend(["--rid", rid])
     stdin = "\n".join(wire_lines)
     return await _run(argv, stdin=stdin, session=session)
 
@@ -711,8 +705,6 @@ async def mutate(
     mission_id: str | None = None,
     lease: str | None = None,
     write_scope: str | None = None,
-    llm_id: str | None = None,
-    rid: str | None = None,
     durable: bool = False,
 ) -> str:
     """Product GQL Commit: CREATE / MERGE / SET / DELETE (gated).
@@ -721,8 +713,6 @@ async def mutate(
     renames an element's id (``n.merge = true`` folds it onto a taken id).
     leftover ``add`` remains a leftover façade. When session ACL is enabled:
     pass ``caller``; optional ``mission_id``+``lease``; optional ``write_scope``.
-    Pass ``llm_id`` when mutating under RSV. Pass ``rid`` (the reserve you hold)
-    so a commit whose reserve was dropped is refused lease_lost, nothing written.
     Pass ``durable=true`` to get the reply only once the write is on disk (serve
     with ``MEMNET_PERSIST=full``); else ``durable_unavailable``, nothing written.
     ``durable_failed`` means applied in RAM but not confirmed on disk.
@@ -737,8 +727,6 @@ async def mutate(
         mission_id=mission_id,
         lease=lease,
         write_scope=write_scope,
-        llm_id=llm_id,
-        rid=rid,
         durable=durable,
     )
 
@@ -753,7 +741,6 @@ async def add(
     mission_id: str | None = None,
     lease: str | None = None,
     write_scope: str | None = None,
-    llm_id: str | None = None,
 ) -> str:
     """leftover create-only façade (not product Commit). Prefer ``mutate``.
 
@@ -771,7 +758,6 @@ async def add(
         mission_id=mission_id,
         lease=lease,
         write_scope=write_scope,
-        llm_id=llm_id,
     )
 
 
@@ -823,62 +809,6 @@ async def session_acl_bind(
 async def session_acl_enable(session: str | None = None) -> str:
     """Enable CapsPolicy ACL gates on the session."""
     return await _run(["session", "acl-enable"], session=session)
-
-
-@mcp.tool()
-async def reserve(
-    anchor: str,
-    llm_id: str,
-    depth: int = 2,
-    ttl_s: int = 120,
-    session: str | None = None,
-) -> str:
-    """Reserve pin-map ego neighbourhood for ``llm_id`` (MN-REQ-12.13 RSV)."""
-    argv = [
-        "reserve",
-        "--anchor",
-        anchor,
-        "--llm-id",
-        llm_id,
-        "--depth",
-        str(depth),
-        "--ttl",
-        str(ttl_s),
-    ]
-    return await _run(argv, session=session)
-
-
-@mcp.tool()
-async def extend(
-    llm_id: str,
-    rid: str | None = None,
-    anchor: str | None = None,
-    ttl_s: int = 120,
-    session: str | None = None,
-) -> str:
-    """Extend neighbourhood reserve TTL (holder ``llm_id`` must match)."""
-    argv = ["extend", "--llm-id", llm_id, "--ttl", str(ttl_s)]
-    if rid:
-        argv.extend(["--rid", rid])
-    if anchor:
-        argv.extend(["--anchor", anchor])
-    return await _run(argv, session=session)
-
-
-@mcp.tool()
-async def release(
-    llm_id: str,
-    rid: str | None = None,
-    anchor: str | None = None,
-    session: str | None = None,
-) -> str:
-    """Release neighbourhood reserve (holder ``llm_id`` must match)."""
-    argv = ["release", "--llm-id", llm_id]
-    if rid:
-        argv.extend(["--rid", rid])
-    if anchor:
-        argv.extend(["--anchor", anchor])
-    return await _run(argv, session=session)
 
 
 @mcp.tool()

@@ -24,7 +24,6 @@ Only two product parts (novel-writer is out of scope; see root `DROP-NOVEL-WRITE
 | SnapshotStore | `snapshot.py` | Session file; not MN-REQ-11 |
 | SessionLifecycle | `session.py` + `registry.py` | Named sessions |
 | InProcessEngine | `in_process_engine.py` | Primary binding |
-| NeighbourhoodReserve | `neighbourhood_reserve.py` | RSV leases (`llm_id` + TTL); MN-REQ-12.13 |
 | TcpServeBridge | `serve.py` | TCP migration |
 | CliFacade | `cli.py` | Thin entry; console script `memnet` |
 | PinMapIngest_* | `pin_map_ingest.py` | Path-B ingest (Sysml/Codebase/PcbaAto/SkillsRules; MN-REQ-11; #31/#64) |

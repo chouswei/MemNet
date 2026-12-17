@@ -55,7 +55,6 @@ Shipped extras and remaining design notes. Index: [`extras/README.md`](extras/RE
 
 | Doc | Role |
 |-----|------|
-| [`extras/memnet-neighbourhood-reserve.md`](extras/memnet-neighbourhood-reserve.md) | Neighbourhood reserve (RSV shipped; this file is still the design note) |
 | [`extras/memnet-host-search-nest.md`](extras/memnet-host-search-nest.md) | Retired: host locators go through MutateGate; no MemNet hook ships |
 | [`extras/memnet-session-strata.md`](extras/memnet-session-strata.md) | Sessions as strata (not Layer); 0.15 catalog Snap |
 | [`extras/memnet-security-multi-agent.md`](extras/memnet-security-multi-agent.md) | Session ACL / multi-agent (design) |
@@ -66,7 +65,7 @@ Multitask rules (MUST) for this product. Index: [`operations/README.md`](operati
 
 | Doc | Role |
 |-----|------|
-| [`operations/multi-agent-sessions.md`](operations/multi-agent-sessions.md) | Multitask operating model (as-is 0.8; RSV + Path-B ingest shipped; full ACL modes to-be) |
+| [`operations/multi-agent-sessions.md`](operations/multi-agent-sessions.md) | Multitask operating model (as-is 0.8; Path-B ingest shipped; full ACL modes to-be) |
 | [`operations/honesty-c-wire-audit.md`](operations/honesty-c-wire-audit.md) | 0.19.10 CueMiss/Peak_L vs CueConflict; snapshot locator SCHEMA warn; Path-B SysML CON; Truncation; hid emit audit |
 | [`operations/tip-memnet-access-portal.md`](operations/tip-memnet-access-portal.md) | Sidecar: keyed tip MemNet MCP access (invite, Google, Bearer; tip≠face; not sysmledge) |
 | [`operations/memnet-lan-mcp-front.md`](operations/memnet-lan-mcp-front.md) | #191 (closed): ClusterRoute over N LAN serves; shipped cut is the product gateway, rest inventOnly (tip≠face) |

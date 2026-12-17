@@ -200,17 +200,12 @@ def test_ship_flags_flip_together():
         assert len(open_marks) == 1 and open_marks[0].kwargs.get("strict") is True, (
             "test_open_stamps_first_touch must stay xfail(strict=True) until the touch rule ships"
         )
-    assert _deploy_flag("commitRefusesLostLease") == shipped, (
-        "commitRefusesLostLease must flip with evictShipped (both false now, both true at ship)"
-    )
     guards = _status_guards()
     assert set(guards) == set(VER_IDS), "every MN-VER-05-S03..S09 def must carry a status guard"
     for ver_id, values in guards.items():
         assert values == [shipped], f"{ver_id} evictShipped guard must match the deploy value"
-    lost_lease = _status_guards("commitRefusesLostLease")
-    assert lost_lease == {"MN-VER-05-S09": [shipped]}, (
-        "MN-VER-05-S09 must guard commitRefusesLostLease against the deploy value"
-    )
+    # The lost-lease flag went with neighbourhood reserves (#375).
+    assert "commitRefusesLostLease" not in _read(DEPLOY) + _read(VERIFY)
 
 
 def test_evict_saving_closes_only_on_evict_saved():
@@ -399,14 +394,14 @@ def test_engine_saves_map_to_real_functions():
 
 
 def _rule_flag_names() -> set[str]:
-    """Spec flags of MN-REQ-05.5 in deploy.sysml: evict*, touchSeq*, commitRefusesLostLease."""
+    """Spec flags of MN-REQ-05.5 in deploy.sysml: evict*, touchSeq*."""
     names = set(re.findall(r"attribute (\w+) : Boolean", _read(DEPLOY)))
-    return {n for n in names if n.startswith(("evict", "touchSeq", "commitRefuses"))}
+    return {n for n in names if n.startswith(("evict", "touchSeq"))}
 
 
 def test_engine_code_reads_no_rule_flag():
     flags = _rule_flag_names()
-    assert "evictShipped" in flags and "commitRefusesLostLease" in flags
+    assert "evictShipped" in flags
     hits = []
     for path in sorted((ROOT / "parts").rglob("*.py")):
         text = _read(path)

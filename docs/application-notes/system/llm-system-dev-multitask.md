@@ -9,7 +9,7 @@
 
 Read next:
 
-- [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine (RSV and Path-B ingest are shipped)
+- [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine (Path-B ingest is shipped)
 - [`sysml-models/outputs/multitask-case-study.md`](../../../sysml-models/outputs/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
 - [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) — SysML loop; parallel interiors need TCP / IPC / HTTP
 - [`llm-software-development.md`](llm-software-development.md) — single-agent coding memory
@@ -71,7 +71,7 @@ MUST:
 MUST NOT:
 
 - Settle a parent `TSK_*` from worker chat; only from shared-session `pin_map` facts.
-- Assume full session ACL modes (`private` / `shared` / `open` + `session_token`) or pin-map export round-trip (MN-REQ-12.7; MN-VER-12-S09). RSV and Path-B ingest are shipped.
+- Assume full session ACL modes (`private` / `shared` / `open` + `session_token`) or pin-map export round-trip (MN-REQ-12.7; MN-VER-12-S09). Path-B ingest is shipped; neighbourhood reserves (RSV) were removed in 1.0 (#375).
 
 ## 4. Worker agent
 
@@ -101,7 +101,7 @@ When work touches both the model host and implementation files:
 
 Use one worker if the mission is small and files do not overlap.
 
-MUST NOT run two workers on the **same** anchor slice without serialising or holding an **RSV** lease (without either, last write wins).
+MUST NOT run two workers on the **same** anchor slice without serialising them (otherwise last write wins).
 
 When the SysML parent shell is already clear (children named, `session=` assigned), sibling interiors are disjoint: one `TSK_*` per interior session; workers `pin_map` only that interior. If the parent nest is still being invented, stay serial: write the shell first. Detail: [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md).
 
@@ -158,7 +158,7 @@ Edges: `owns`, `about`, `constrained_by`, `led_to_success` (parent settle), plus
 | Chat as SSOT | Duplicate ids, stale paths | `pin_map` when a turn needs memory; parent reconciles from the session |
 | Parent polls or re-investigates | Wasted tokens; gate violation | End the turn after spawn; next turn `pin_map` only |
 | Parallel writers on one anchor | Silent clobber | Serial worker or disjoint scopes |
-| Assuming full ACL modes / `session_token` | False isolation | Use CapsPolicy when enabled. RSV and Path-B ingest are shipped; full modes are not |
+| Assuming full ACL modes / `session_token` | False isolation | Use CapsPolicy when enabled. Path-B ingest is shipped; full modes are not |
 | SysML vs MemNet drift | Model and campaign pins disagree | Model host wins for structure (git when repo-based; bound SysMLEdge graph when SysMLEdge-based). MemNet holds locators and mission state |
 | MemNet `pin_map` used as the model graph | Agent edits `.sysml` or settles structure from campaign pins while a bound desk is SSOT | Use product `pin_map` / `ask` / `propose` for the model; MemNet `pin_map` for the campaign |
 | Worker settles a parent `TSK_*` | Lifecycle violation | Parent-only settle unless delegated |
@@ -171,4 +171,4 @@ Edges: `owns`, `about`, `constrained_by`, `led_to_success` (parent settle), plus
 - Single worker, or SysML-then-code split, per mission class.
 - Full ACL modes / `session_token` are not shipped; `WorkerWriteScope` **hard-rejects** when session ACL is enabled.
 
-References: [`sysml-models/models/requirements.sysml`](../../../sysml-models/models/requirements.sysml), [`sysml-models/models/verify.sysml`](../../../sysml-models/models/verify.sysml), [`docs/extras/memnet-security-multi-agent.md`](../../extras/memnet-security-multi-agent.md), [`docs/extras/memnet-neighbourhood-reserve.md`](../../extras/memnet-neighbourhood-reserve.md).
+References: [`sysml-models/models/requirements.sysml`](../../../sysml-models/models/requirements.sysml), [`sysml-models/models/verify.sysml`](../../../sysml-models/models/verify.sysml), [`docs/extras/memnet-security-multi-agent.md`](../../extras/memnet-security-multi-agent.md).

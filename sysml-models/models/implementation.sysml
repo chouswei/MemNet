@@ -354,10 +354,6 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/peak_l.py";
     attribute pyName : String = "memnet.peak_l";
   }
-  part def NeighbourhoodReserveMod {
-    attribute path : String = "parts/common/memnet/memnet/neighbourhood_reserve.py";
-    attribute pyName : String = "memnet.neighbourhood_reserve";
-  }
   part def SameThingAbsorbMod {
     attribute path : String = "parts/common/memnet/memnet/same_thing_absorb.py";
     attribute pyName : String = "memnet.same_thing_absorb";
@@ -460,7 +456,6 @@ package MemNetImplementation {
   part mutateMod : MutateGateMod;
   part pinMapMod : PinMapComposerMod;
   part peakLMod : PeakLMod;
-  part rsvMod : NeighbourhoodReserveMod;
   part sameThingMod : SameThingAbsorbMod;
   part ingestMod : PinMapIngestMod;
   part exportMod : PinMapExportMod;
@@ -613,10 +608,6 @@ package MemNetImplementation {
   allocation mutateToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.mutate;
     end code ::> mutateMod;
-  }
-  allocation rsvToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.reserve;
-    end code ::> rsvMod;
   }
   allocation sameThingToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.sameThing;

@@ -10,7 +10,7 @@ During the restart, the serve answers `@ERR: serve_draining|retry_after_s=<secon
 
 - **Connection refused, or reset before the request was fully sent**: the serve never read it, so any request is retried.
 - **`serve_draining`**: the serve refused before doing any work, so any request is retried after at least `retry_after_s`.
-- **Reset after the request was sent**: the serve may have run it. A read (`pin_map`, `query_walk`, `follow_proxy`, `session_list`, …) is retried. A write (`mutate`, `session_open`, `session_save`, ingest, snap, ACL, reserve, admin, …) is not: the caller gets the error, and the write is never replayed. Unknown commands count as writes.
+- **Reset after the request was sent**: the serve may have run it. A read (`pin_map`, `query_walk`, `follow_proxy`, `session_list`, …) is retried. A write (`mutate`, `session_open`, `session_save`, ingest, snap, ACL, admin, …) is not: the caller gets the error, and the write is never replayed. Unknown commands count as writes.
 
 Waits use exponential backoff with jitter (0.1 s doubling, capped at 2 s). The total pause is capped by `MEMNET_SERVE_RETRY_S` (default 30 s, comfortably longer than a restart; `0` turns the pause off). When the budget runs out, the last error or the draining reply is returned.
 

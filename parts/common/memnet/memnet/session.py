@@ -36,7 +36,6 @@ from memnet.config import (
 from memnet.exceptions import MemNetError
 from memnet.mem_store import MemStore
 from memnet.models import SessionMeta
-from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
 from memnet.output import emit_wrn
 from memnet.registry import (
     LoadCounters,
@@ -138,10 +137,6 @@ class SessionStore:
         if self._entry.acl is None:
             self._entry.acl = SessionAcl()
         return self._entry.acl
-
-    @property
-    def reserves(self) -> NeighbourhoodReserveTable:
-        return self._entry.ensure_reserves()
 
     def touch(self) -> None:
         """Record a touch: last activity time and a fresh touch_seq (MN-REQ-05.5)."""
@@ -659,7 +654,7 @@ def _victim_key(entry: SessionEntry) -> tuple[datetime, int]:
 
 
 def _exempt_from_eviction(entry: SessionEntry) -> bool:
-    """An open bind exempts its session. A reserve lease alone does not."""
+    """An open bind exempts its session."""
     return entry.evicting or (entry.acl is not None and entry.acl.bind is not None)
 
 
@@ -841,7 +836,6 @@ def open_session(
         store=MemStore(tag_map, caps),
         relations=set(_seed_relations()),
         acl=acl,
-        reserves=NeighbourhoodReserveTable(),
         touch_seq=_next_touch_seq(),
     )
     claim_slot(caps)

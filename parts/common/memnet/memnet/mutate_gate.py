@@ -187,11 +187,8 @@ class MutateGate:
         lease: str | None = None,
         write_scope: str | None = None,
         require_bind: bool = True,
-        llm_id: str | None = None,
-        rid: str | None = None,
     ) -> MutateResult:
         from memnet.acl import check_bind, check_permission, parse_write_scope
-        from memnet.neighbourhood_reserve import check_commit_rid
 
         if mode not in ("add", "mutate"):
             raise ValueError(f"unknown MutateGate mode {mode!r}; use 'mutate' (or leftover 'add')")
@@ -203,8 +200,6 @@ class MutateGate:
             lease=lease,
             require=require_bind,
         )
-        if rid:
-            check_commit_rid(self.ss.reserves, rid=rid.strip(), llm_id=llm_id)
         override = parse_write_scope(write_scope)
         dialect = classify_batch(lines)
         if dialect == "empty":
@@ -223,7 +218,6 @@ class MutateGate:
                 agent=agent,
                 caller=caller,
                 write_scope_override=override,
-                llm_id=llm_id,
             )
         return self._apply_gql(
             lines,
@@ -233,7 +227,6 @@ class MutateGate:
             agent=agent,
             caller=caller,
             write_scope_override=override,
-            llm_id=llm_id,
         )
 
     def _apply_pipe(
@@ -246,10 +239,8 @@ class MutateGate:
         agent: str | None,
         caller: str | None = None,
         write_scope_override=None,
-        llm_id: str | None = None,
     ) -> MutateResult:
         from memnet.acl import check_write_scope
-        from memnet.neighbourhood_reserve import check_mutate_ids, touched_ids_from_records
 
         records = import_pipe_lines(lines, self.ss.tag_map, self.ss.caps)
         norm_warns = self._pipe_norm_warnings(lines, records)
@@ -261,12 +252,6 @@ class MutateGate:
             store=self.ss.store,
             agent=agent,
             override_scope=write_scope_override,
-        )
-        check_mutate_ids(
-            self.ss.reserves,
-            touched_ids=touched_ids_from_records(records),
-            llm_id=llm_id,
-            store=self.ss.store,
         )
         result = self._commit_records(
             records,
@@ -311,7 +296,6 @@ class MutateGate:
         agent: str | None,
         caller: str | None = None,
         write_scope_override=None,
-        llm_id: str | None = None,
     ) -> MutateResult:
         text = "\n".join(lines)
         try:
@@ -590,7 +574,6 @@ class MutateGate:
             ack_items.append(it)
 
         from memnet.acl import check_write_scope
-        from memnet.neighbourhood_reserve import check_mutate_ids, touched_ids_from_records
 
         # Include rename targets in scope check
         scope_records = list(records)
@@ -603,24 +586,6 @@ class MutateGate:
             store=self.ss.store,
             agent=agent,
             override_scope=write_scope_override,
-        )
-        touched = touched_ids_from_records(scope_records)
-        touched.update(drops)
-        for keep_rec, drop_rec, _extra in absorbs:
-            touched.add(keep_rec.hid)
-            touched.add(drop_rec.hid)
-        for old_id, new_id, _merge, _patch_rec, _explicit in renames:
-            o = self.ss.store.resolve_one(old_id)
-            n = self.ss.store.resolve_one(new_id)
-            if o:
-                touched.add(o.hid)
-            if n:
-                touched.add(n.hid)
-        check_mutate_ids(
-            self.ss.reserves,
-            touched_ids=touched,
-            llm_id=llm_id,
-            store=self.ss.store,
         )
         proxy.check_records(records)
 

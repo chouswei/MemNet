@@ -191,9 +191,7 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     scope = by_name["acl_scope"]
     assert scope.wire == ("@ERR: acl_scope|id/label outside WorkerWriteScope (GRANT)")
 
-    rsv = by_name["reserve_conflict"]
-    assert rsv.library_code == "reserve_conflict"
-    assert rsv.wire.startswith("@ERR: reserve_conflict|")
+    assert "reserve_conflict" not in by_name  # neighbourhood reserves removed in 1.0 (#375)
 
     frame = by_name["serve_frame_cap"]
     assert "frame_too_large" in frame.wire

@@ -26,7 +26,6 @@
     │       │   └── Commit          // ONE gate; TARGET GraphElement identity
     │       │       ├── MutateGate
     │       │       ├── IdAllocator // leftover mint honesty flags; leftover_* parts off this nest
-    │       │       ├── NeighbourhoodReserve // RSV lease — not a third API
     │       │       └── SameThingAbsorb // in-session collapse; not ImportAbsorb
     │       └── Schema / Caps (size + shipped ACL) / …
     // leftover_* / TierACodec : models/archive.sysml (off ProjectMemNet load); LegacyPipe* there is live, deprecated, kept 2026-12-14
@@ -137,8 +136,7 @@ package MemNet {
       configured. sessionId is a secret capability and never waives mutate.
       engineAclShipped=true. MutateGate and PinMapShapedRead apply the
       engine ACL cut; SessionHandoff carries the capability and scope.
-      NeighbourhoodReserve (RSV, llm_id + TTL) is a lease nested under
-      Commit / SessionLifecycle (MN-REQ-12.13) — not a third operator.
+      NeighbourhoodReserve (RSV leases) is removed in 1.0 (#375).
       Path-B PinMapIngest_Sysml shipped; full private/shared/open
       session_token modes WAIT. No EvidenceCentre / MissionDock /
       CompanyMemory nest under MemNetSystem (HostSearchBridge removed in
@@ -199,13 +197,8 @@ package MemNet {
     attribute evictLoadRestores : Boolean = true;               // test_restore_keeps_rows_edges_and_acl
     attribute evictReopenRestoredTrue : Boolean = true;         // test_reopen_restored_true_no_alerts
     attribute evictLoadFreshTtl : Boolean = true;               // test_load_is_touch_with_fresh_ttl
-    attribute evictKeepsAclNoLease : Boolean = true;            // test_restore_carries_no_lease
-    // MN-REQ-05.5 lost lease: a commit naming a rid the caller no longer holds
-    // is refused lease_lost, nothing written, not a touch. Shipped (new mutate
-    // wire arg rid=). Flips with evictShipped; test_ship_flags_flip_together
-    // enforces it. Runtime check is
-    // tests/test_session_evict.py::test_restore_lease_commit_fails_cleanly.
-    attribute commitRefusesLostLease : Boolean = true;
+    // MN-REQ-05.5 lost lease (mutate rid= refused lease_lost) is removed in
+    // 1.0 with neighbourhood reserves (#375): mutate takes no rid or llm_id.
     attribute maxDepth : Integer = 4;
     attribute defaultQueryMaxRows : Integer = 50;
     attribute defaultQueryDepth : Integer = 2;
@@ -879,27 +872,6 @@ package MemNet {
     }
   }
 
-  part def NeighbourhoodReserve {
-    doc /*
-      Control-plane ego lease inside an authorised session (after ACL).
-      Nested under Commit / SessionLifecycle — a lease, not a third
-      operator beside Recall and Commit. Holder = llm_id; lease = ttl_s
-      (wall-clock until); scope = pin_map neighbourhood (anchor + depth).
-      Pin map may surface RSV present lines. Mutate on reserved ids
-      requires matching llm_id. Expired leases auto-release. Module:
-      memnet.neighbourhood_reserve. Design:
-      docs/extras/memnet-neighbourhood-reserve.md.
-      As-is: implemented (MN-REQ-12.13).
-    */
-    attribute implemented : Boolean = true;
-    attribute holderField : String = "llm_id";
-    attribute ttlField : String = "ttl_s";
-    attribute displayKind : String = "RSV";
-    attribute doctrineAsIs : Boolean = false;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_13_NeighbourhoodReserve;
-  }
-
   part def CueConflict {
     doc /*
       Emit mark on the existing pin_map shaped subgraph when a
@@ -1067,7 +1039,6 @@ package MemNet {
     attribute noReplacementStoreKey : Boolean = true;
     attribute sameThingAbsorbIsCommitRule : Boolean = true;
     part mutate : MutateGate;
-    part reserve : NeighbourhoodReserve;
     part sameThing : SameThingAbsorb;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire;
@@ -1075,7 +1046,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_3_NoSilentUpsert;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_9_LeadOwnsSessionImport;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_13_NeighbourhoodReserve;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_1_TwoOperators;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_2_SameThingAbsorb;
   }
@@ -1084,8 +1054,7 @@ package MemNet {
     doc /*
       0.5 mechanism parent under SessionLifecycle: TWO operators only —
       Recall(q) and Commit(Δ). Existing PinMapShapedRead / BoundedMatchFind
-      nest under Recall; MutateGate / NeighbourhoodReserve / SameThingAbsorb
-      nest under Commit. PinMapIngest_* and ImportAbsorb remain in PinMapRoadmap /
+      nest under Recall; MutateGate / SameThingAbsorb nest under Commit. PinMapIngest_* and ImportAbsorb remain in PinMapRoadmap /
       SessionImportReceive as Commit rules, not extra operators (ImportAbsorb
       is Path-B only; SameThingAbsorb is the in-session collapse).
       Two compressions: Snap (host corpus, outside MemNet) vs Shape
@@ -1269,7 +1238,7 @@ package MemNet {
       GraphStore + SchemaRegistry + RecallCommit (Recall + Commit) facades.
       Each session id is the pass-by-reference handle for a MissionWorkingSet
       (SOMETHING). Nested under AgentMemory (SharedLlmMemory). As-is:
-      memnet.registry + session. RSV lease lives under Commit.
+      memnet.registry + session.
       Sliding TTL; expire save via nested SnapshotStore (configurable).
       The session id is the mission working-set handle, not the model
       SSOT and not a second graph.
@@ -1314,7 +1283,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_1_NoChatAsDurableStore;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_9_LeadOwnsSessionImport;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_10_NoChatOrWholeStoreImport;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_13_NeighbourhoodReserve;
   }
 
   part def AgentMemory {
@@ -1323,7 +1291,7 @@ package MemNet {
       memory with GQL wire. Nested SessionLifecycle holds GraphStore,
       GqlCodec (GraphGlotParseFront + ProductGqlGate), RecallCommit (Recall /
       AgentShapedRead / PinMapShapedRead + BoundedMatchFind; Commit /
-      MutateGate + NeighbourhoodReserve).
+      MutateGate).
       Brand = MemNet. TierACodec not nested (retire-from-wheel leftover).
     */
     part sessions : SessionLifecycle;
@@ -1979,7 +1947,8 @@ package MemNet {
       n.merge = true it folds onto a taken id (#369: renames moved here
       from the removed leftover update verb). A write that moves a TSK
       to settled warns mission_settled. leftover add remains engine
-      honesty for Path-B pipe seeds.
+      honesty for Path-B pipe seeds. No llm_id / rid args: neighbourhood
+      reserves are removed in 1.0 (#375).
     */
     attribute requiresStoreKeyId : Boolean = false;
     attribute createRequiresId : Boolean = false;
@@ -2128,6 +2097,7 @@ package MemNet {
     attribute leftoverDeleteNested : Boolean = false;
     attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverImportSliceNested : Boolean = false;
+    attribute leftoverReserveNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2242,6 +2212,7 @@ package MemNet {
     attribute leftoverDeleteNested : Boolean = false;
     attribute leftoverSessionResumeNested : Boolean = false;
     attribute leftoverImportSliceNested : Boolean = false;
+    attribute leftoverReserveNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2973,7 +2944,8 @@ package MemNet {
       queue, MissionDock, or HTTP body (EvDumpGraphInChat forbidden).
       As-is NOW: the CapsPolicy ACL cut is shipped for the downstream
       pin_map/mutate and WorkerWriteScope hard-reject gates when session ACL
-      is enabled; reserve/lease remains doctrine. engineAclShipped=true.
+      is enabled. Neighbourhood reserves are removed in 1.0 (#375).
+      engineAclShipped=true.
     */
     attribute doctrineAsIs : Boolean = true;
     port handoffOut : SessionHandoffOutPort;
@@ -2994,9 +2966,9 @@ package MemNet {
       ids (MN-REQ-12.5 / 12.12). Overlapping shared-session scopes →
       serial / single writer (MUST NOT dual-write).
       As-is NOW: CapsPolicy.aclWorkerWriteScopeHardReject is shipped and
-      hard-rejects out-of-scope mutate when session ACL is enabled. The
-      neighbourhood reserve and overlap-coordination doctrine remain
-      host-controlled; no RSV engine is claimed.
+      hard-rejects out-of-scope mutate when session ACL is enabled.
+      Overlap coordination stays host-controlled; neighbourhood reserves
+      (RSV) are removed in 1.0 (#375).
       EvWorkerReturn is host-driven async completion on a later turn.
     */
     attribute doctrineAsIs : Boolean = true;
@@ -3061,8 +3033,8 @@ package MemNet {
       (nested WorkingMemorySliceExport for lead ImportAbsorb) is removed in
       1.0 (#375); wmExport is kept as the record. MUST NOT settle parent TSK_* unless delegated; chat
       is not SSOT. CapsPolicy ACL: out-of-scope mutate hard-rejects when
-      session ACL is enabled. NeighbourhoodReserve shipped; Path-B
-      PinMapIngest_Sysml shipped (the other domains were removed in 1.0, #375).
+      session ACL is enabled. NeighbourhoodReserve is removed in 1.0
+      (#375); Path-B PinMapIngest_Sysml shipped (the other domains were removed in 1.0, #375).
       Full private/shared/open + session_token modes not claimed.
     */
     attribute doctrineAsIs : Boolean = true;
@@ -3093,9 +3065,9 @@ package MemNet {
       single writer (MN-REQ-12.5 / 12.12). Fan-in WorkingMemorySlice for
       path B lead import was removed with import-slice (#375).
       CapsPolicy WorkerWriteScope hard reject is shipped when session ACL is
-      enabled. NeighbourhoodReserve (RSV, MN-REQ-12.13) and Path-B
-      PinMapIngest_Sysml are shipped. Whether pool members take a
-      reserve on overlap stays doctrineAsIs (optional use).
+      enabled. Path-B PinMapIngest_Sysml is shipped.
+      NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed in 1.0 (#375):
+      overlap coordination stays with the host (doctrineAsIs).
     */
     attribute doctrineAsIs : Boolean = true;
     port handoffIn : SessionHandoffInPort;
@@ -3809,10 +3781,9 @@ package MemNet {
     */
     attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py:148; acl.py:55; MN-REQ-06.16; session ACL enabled for new sessions
     attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py:74; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
-    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py:151,211; proxy.py:140; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
-    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py:347; cli.py:214; MN-REQ-06.16; session bind lease
-    attribute envLlmId : String = "MEMNET_LLM_ID";   // default unset; cli.py:215; MN-REQ-06.16; caller llm id; product-flavoured, REMOVAL CANDIDATE
-    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py:346; cli.py:213; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
+    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py:151,209; proxy.py:140; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py:347; cli.py:212; MN-REQ-06.16; session bind lease
+    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py:346; cli.py:211; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
     attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py:140; MN-REQ-05.1; store lock wait in ms
     attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py:136; MN-REQ-05.1; mutate batch line cap
     attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py:138; MN-REQ-05.2; query depth cap

@@ -31,7 +31,7 @@ Package **0.22.4**. Chat is never SSOT. Novel-writer is out of scope. **GQL only
 
 | Need | Skill |
 |------|--------|
-| MCP tools, ingest, RSV, export | [mcp-memnet](../mcp-memnet/SKILL.md) |
+| MCP tools, ingest, export | [mcp-memnet](../mcp-memnet/SKILL.md) |
 | GQL / shaped `pin_map` | [memnet-format](../memnet-format/SKILL.md) |
 | Nested sessions / look loop | [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md) |
 | Multitask / shared session | [memnet-multitask](../memnet-multitask/SKILL.md) |

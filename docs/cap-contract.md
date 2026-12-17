@@ -14,7 +14,7 @@ Never log a session id. MCP JSON may include one; redact it at the gate.
 | CLI / serve | stderr `@ERR: {code}\|{message}` (pipes inside *message* become spaces). Exit `1` or `2`. Mutate also prints `ok=0 fail=1` |
 | MCP | JSON text: `exit_code`, `stdout`, `stderr`, `session_id`, `errors` (each `@ERR: …` line). Not a Python exception to the host |
 | Product read (`pin_map`) | stdout may carry `## Truncation truncated=true M=… omitted=… reason=…` |
-| Honesty (not a resource cap) | `## CueConflict`, `## CueMiss`, `## Peak_L`, `## outline`, `## Reserves` |
+| Honesty (not a resource cap) | `## CueConflict`, `## CueMiss`, `## Peak_L`, `## outline` |
 | Advisory | `@WRN:` (max **12** per call, then dropped) and `@STAT: key\|value\|cap` |
 
 `format_err` lives in `memnet/output.py`. MCP wraps CLI via `memnet_mcp.client.MemNetResponse`.
@@ -370,18 +370,6 @@ Bind is **skipped** when `require_bind=False` and the trusted path is on (`MEMNE
 
 In-scope writes from earlier batches stay; a later out-of-scope batch is refused (not a partial of that batch).
 
-## Neighbourhood reserve (RSV)
-
-| Code | Wire / meaning |
-|------|----------------|
-| `reserve_conflict` | `@ERR: reserve_conflict\|neighbourhood already held by llm_id=… anchor=…` |
-| `reserved` | Mutate touching another holder's ids |
-| `no_llm_id` | Reserve/extend/release/mutate-under-lease without `llm_id` |
-| `reserve_mismatch` | extend/release holder mismatch |
-| `reserve_expired` | Lease gone; treat as free |
-| `bad_ttl` | RSV `ttl_s` must be `1..86400` (default 120) |
-
-Pin-map may add `## Reserves` (not a clip). Gate should wait or use the holder `llm_id`. Do not retry a `reserve_conflict` unchanged.
 
 ## Serve / IPC frame
 

@@ -50,18 +50,18 @@ Set `MEMNET_MCP_TRANSPORT=tcp` on the shared HTTP MCP (or use TCP CLI). Probe wi
 
 - `session_open` / `session_load` **one** mission `session` id; pass it in every worker prompt.
 - Mint and own **`TSK_*`** / **`USR_*`**: `status=active` -> `status=settled`; optional `led_to_success` edges. Prefer **one live `TSK`** (0.5 V5).
-- Self-contained worker prompts: session id, cue locators (`kind` / `goal=` / `path=` / `qname=`), write scope (subgraph or relation types), return shape, **`llm_id`**. leftover nickname `id` is leftover.
-- **`reserve`** overlapping neighbourhoods before parallel mutate (shipped RSV); pass matching `llm_id` on worker **`mutate`**.
+- Self-contained worker prompts: session id, cue locators (`kind` / `goal=` / `path=` / `qname=`), write scope (subgraph or relation types), return shape. leftover nickname `id` is leftover.
+- Serialise writers whose neighbourhoods overlap (neighbourhood reserves were removed in 1.0, #375).
 - **End the turn** after background spawn -- no poll, no await.
 - Next coordinator turn: **`pin_map` first** (cue; `pin_map(..., depth=0)` for seeds if ego lost); act from refreshed slice -- do not redo worker investigation from chat.
-- Prefer **one worker** per coherent workstream; parallel only when the **parent shell is already clear** and interiors are **disjoint** (or RSV) — [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md).
+- Prefer **one worker** per coherent workstream; parallel only when the **parent shell is already clear** and interiors are **disjoint** — [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md).
 
 ### MUST NOT
 
 - Treat chat, tool transcripts, or sub-agent prose as durable mission state.
 - Settle `TSK_*` / `USR_*` from worker chat -- only from shared-session pin-map facts.
 - Use in-process MCP for a shared mission.
-- Run parallel writers on the **same** reserved slice with different `llm_id`s.
+- Run parallel writers on the **same** anchor slice.
 
 ## Worker agent
 
@@ -70,7 +70,6 @@ Set `MEMNET_MCP_TRANSPORT=tcp` on the shared HTTP MCP (or use TCP CLI). Probe wi
 - Use the parent's **session id**; **`pin_map`** with a real cue when a turn needs memory (or `pin_map(..., depth=0)` for the seeds first).
 - Cue locators from the pin map -- **MUST NOT** invent a store key. leftover nickname `id` is leftover.
 - Mutate only under the **assigned subgraph** (anchors + relations in the prompt).
-- Pass the assigned **`llm_id`** on mutate when RSV is held.
 - Return a concise result; durable facts live in MemNet rows.
 
 ### MUST NOT
@@ -107,7 +106,7 @@ Path-B: **`ingest_*`** into the current session (locator ids; **no** leftover NE
 
 | Capability | Status |
 |------------|--------|
-| Neighbourhood RSV | **Shipped** |
+| Neighbourhood RSV | **Removed in 1.0** (#375) |
 | Path-B ingest | **Shipped** |
 | CapsPolicy ACL | **Shipped opt-in** (`session_acl_enable`) |
 | AgensGraph cabinet | **Removed** (0.7 client had no runtime caller); `session_save` is the durable copy |
@@ -117,7 +116,7 @@ Path-B: **`ingest_*`** into the current session (locator ids; **no** leftover NE
 | Pin-map export / catalog Snap | Extra **0.19** / **0.15** |
 | Session ACL modes / `session_token` | **Design** — `docs/extras/memnet-security-multi-agent.md` |
 | N-server | **Research** #47 |
-| Write without RSV | Last-write-wins |
+| Overlapping writes | Last-write-wins; serialise them |
 
 ## Anti-patterns
 
@@ -128,7 +127,7 @@ Path-B: **`ingest_*`** into the current session (locator ids; **no** leftover NE
 | Parent polls or re-runs worker work | Token waste; violates turn boundary |
 | Worker mints duplicate `TSK_*` | Parent owns task lifecycle |
 | Teaching full ACL modes / `rag_query` as available | Full ACL modes still design; HostSearch is locators only (**0.17**) |
-| Skipping RSV on overlapping parallel mutate | Last-write-wins |
+| Parallel mutate on overlapping anchors | Last-write-wins |
 
 ## Related (this vendor)
 

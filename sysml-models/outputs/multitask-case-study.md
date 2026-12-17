@@ -35,9 +35,9 @@ MemNet SysML models the **target** software system: in-memory NODE|EDGE working-
 | Transport | MN-REQ-06 (in-process primary); MN-REQ-12.2 elevates TCP/HTTP for Multitask | As-is TCP wired; LocalIpc removed 2026-12-14 |
 | Parent / worker roles | `MultitaskCoordinator`, `MultitaskWorker` (`doctrineAsIs = true`) | As-is **doctrine**; not engine-enforced |
 | Task (TSK_*) lifecycle | `MissionTaskPin` + `ParentTaskLifecycle` + MN-REQ-12.3 | Doctrine + graph rows; CapsPolicy ACL applies when session ACL enabled |
-| Worker write scope | `WorkerWriteScope` + MN-REQ-12.4 / 12.5 | **Hard reject** via shipped CapsPolicy ACL when enabled; reserve/overlap still doctrine |
+| Worker write scope | `WorkerWriteScope` + MN-REQ-12.4 / 12.5 | **Hard reject** via shipped CapsPolicy ACL when enabled; overlap still doctrine (RSV removed in 1.0, #375) |
 | Relevance gate | MN-REQ-12.8; `EvTrivialSingleAgent` | Modelled; trivial → `GoldfishLoop` only |
-| ACL / reserve / Path-B ingest | MN-REQ-12.7: ACL + RSV + all PinMapIngest_* domains shipped; full ACL modes deferred | ACL/RSV/ingest **as-is**; full ACL modes **to-be** |
+| ACL / reserve / Path-B ingest | MN-REQ-12.7: ACL + all PinMapIngest_* domains shipped (RSV removed in 1.0, #375); full ACL modes deferred | ACL/ingest **as-is**; full ACL modes **to-be** |
 
 ### Verdict
 
@@ -125,7 +125,7 @@ flowchart LR
 | Topic | Status in model |
 |-------|-----------------|
 | Engine rejects worker writes outside `WorkerWriteScope` | **Shipped** via CapsPolicy ACL hard reject when session ACL is enabled (`engineAclShipped=true`; MN-REQ-12.5 / 12.7) |
-| Neighbourhood reserve (`RSV`) | **Shipped** (MN-REQ-12.13) |
+| Neighbourhood reserve (`RSV`) | **Removed in 1.0** (MN-REQ-12.13, #375) |
 | Path-B `PinMapIngest_*` (Sysml/Codebase/PcbaAto/SkillsRules) | **Shipped** (MN-REQ-11 / #31 / #64) |
 | Formal SysML `verify` cases for MN-REQ-12 | **Present** — `MemNetVerification` MN-VER-12-G00 (group) + S01…S09 (see §7) |
 | Streamable-http as a first-class part | **Doc-only** on 12.2 / `MultitaskSharedStoreBinding`; TCP parts are the wired stand-in |
@@ -172,4 +172,4 @@ Model locus: `models/verify.sysml` (`MemNetVerification`). Method: inspection / 
 
 1. Explicit item fields on `MissionTaskPin` / `WorkerWriteScope` (e.g. `status`, `anchorIds`) if the project wants typed attributes beyond doc.  
 2. LocalIpc removed 2026-12-14 (owner decision); 12.2 is satisfied by TCP serve / streamable-HTTP.  
-3. The CapsPolicy ACL cut and NeighbourhoodReserve (RSV, MN-REQ-12.13) are shipped and modelled as-is. Keep only the full `private`/`shared`/`open` + `session_token` modes in a future to-be package.
+3. The CapsPolicy ACL cut is shipped and modelled as-is; NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed in 1.0 (#375). Keep only the full `private`/`shared`/`open` + `session_token` modes in a future to-be package.

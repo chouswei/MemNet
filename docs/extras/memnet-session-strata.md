@@ -29,7 +29,7 @@ That *is* “sessions as layers”: each stratum has a **session id**, a schema 
 
 Cabinet hydrate/flush is **not** a stratum. It is persistence of **one** named \(S\). An external corpus library is **not** a session; Snap may emit locators into \(S_{\mathrm{lib}}\). (The 0.16 two-Neo4j-namespaces extra is retired, #187.)
 
-`view=shell` / `interior` is **grain inside one \(S\)**, not a second session. RSV is a **lease inside one \(S\)**, not a stratum. Env blobs stay in the outer harness.
+`view=shell` / `interior` is **grain inside one \(S\)**, not a second session. Env blobs stay in the outer harness.
 
 ---
 

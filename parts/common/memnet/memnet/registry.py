@@ -12,7 +12,6 @@ from memnet.models import SessionMeta, TagMap
 
 if TYPE_CHECKING:
     from memnet.acl import SessionAcl
-    from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
     from memnet.session_bytes import SessionBytes
 
 _registry_lock = threading.RLock()
@@ -46,7 +45,6 @@ class SessionEntry:
     relations: set[str]
     lock: threading.RLock = field(default_factory=threading.RLock)
     acl: SessionAcl | None = None
-    reserves: NeighbourhoodReserveTable | None = None
     # Last expire-save failure code while RAM is held past TTL; None if not held.
     expire_save_failed: str | None = None
     # MN-REQ-05.5: process-wide touch counter value of the last touch (tie order).
@@ -61,13 +59,6 @@ class SessionEntry:
     load_counters: LoadCounters | None = None
     # Depth of SessionStore.lock holds (changed only under ``lock``): publish at the outermost.
     lock_depth: int = 0
-
-    def ensure_reserves(self) -> NeighbourhoodReserveTable:
-        from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
-
-        if self.reserves is None:
-            self.reserves = NeighbourhoodReserveTable()
-        return self.reserves
 
 
 def register(session_id: str, entry: SessionEntry) -> None:

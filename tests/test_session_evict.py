@@ -26,7 +26,6 @@ import memnet.registry as registry_mod
 import memnet.session as session_mod
 import memnet.snapshot as snapshot_mod
 from evict_surfaces import BASE, NON_TOUCH_READS, READ_SURFACES, caller_read, runner
-from memnet.acl import acl_to_dict
 from memnet.admin_usage import build_report  # noqa: F401  (admin read surface)
 from memnet.atomic_file import atomic_write_bytes
 from memnet.checkpoint import checkpoint_dir, run_checkpoint, verify_checkpoint
@@ -34,7 +33,6 @@ from memnet.cli import app
 from memnet.config import Caps
 from memnet.exceptions import MemNetError
 from memnet.mutate_gate import MutateGate
-from memnet.neighbourhood_reserve import reserve
 from memnet.registry import contains, count, get_entry
 from memnet.session import (
     SessionStore,
@@ -696,26 +694,6 @@ def test_open_bind_exempt(evict, schema_file):
     assert not contains(b.session_id)
 
 
-def test_reserve_lease_is_not_an_exemption(evict, schema_file, workflow_file):
-    # Only open bind and live writes are exempt. A reserve lease does not protect
-    # its session, and the lease does not survive the eviction.
-    a = _open(schema_file, 0)
-    _seed(a.session_id, workflow_file)
-    b = _open(schema_file, 1)
-    _open(schema_file, 2)
-    live = SessionStore(a.session_id)  # a handle, not a read: a stays at its minute-0 touch
-    lease = reserve(
-        live.reserves, live.store, anchor="PLR01", llm_id="llm-1", ttl_s=600, now=_at(3)
-    )
-    assert lease.rid in live.reserves.leases, "the lease must be held before eviction"
-    _open(schema_file, 4)
-    assert not contains(a.session_id), "a reserve lease alone does not exempt a session"
-    assert contains(b.session_id)
-    loaded = load_snapshot(_snapshot_of(evict, a.session_id))
-    assert lease.rid not in loaded.reserves.leases, "the lease must be absent after load"
-    assert loaded.reserves.leases == {}, "reserve leases do not survive eviction"
-
-
 # --- S08: caller silence, admin naming ---------------------------------------
 
 
@@ -771,7 +749,7 @@ def test_admin_report_names_victim_never_mn_id(evict, schema_file):
     assert not contains(a.session_id)
 
 
-# --- S09: restore fidelity, no lease, restored flag, fresh TTL ---------------
+# --- S09: restore fidelity, restored flag, fresh TTL -------------------------
 
 
 def test_restore_keeps_rows_edges_and_acl(evict, schema_file, workflow_file):
@@ -793,138 +771,6 @@ def test_restore_keeps_rows_edges_and_acl(evict, schema_file, workflow_file):
     assert loaded.store.get("E02") is not None, "edges must survive"
     assert loaded.acl.enabled and "worker-1" in loaded.acl.callers
     assert loaded.acl.callers["worker-1"].can_mutate is False
-
-
-def test_restore_carries_no_lease(evict, schema_file, workflow_file):
-    a = _open(schema_file, 0)
-    _seed(a.session_id, workflow_file)
-    victim = a.session_id
-    SessionStore(victim).grant_caller("worker-1")
-    live = get_session(victim)
-    lease = reserve(
-        live.reserves, live.store, anchor="PLR01", llm_id="llm-1", ttl_s=600, now=_at(0.5)
-    )
-    assert lease.rid in live.reserves.leases, "the lease must be held before eviction"
-    _open(schema_file, 1)
-    _open(schema_file, 2)
-    _open(schema_file, 4)  # evicts a; a reserve lease alone does not exempt it
-    snap = _snapshot_of(evict, victim)
-    set_now_override(_at(5))
-    loaded = load_snapshot(snap)
-    assert lease.rid not in loaded.reserves.leases, "the lease must be absent after load"
-    assert loaded.reserves.leases == {}, "restored session must carry no reserve leases"
-    assert not (acl_to_dict(loaded.acl) or {}).get("bind"), "no bind may survive the restore"
-    assert "worker-1" in loaded.acl.callers, "the ACL itself is kept"
-
-
-def test_restore_lease_commit_fails_cleanly(evict, schema_file, workflow_file):
-    # Real write path: MCP mutate (in-process), the same call an agent makes.
-    # The wire names the dropped reserve as rid= and its holder as llm_id=.
-    from memnet_mcp.server import mutate
-
-    a = _open(schema_file, 0)
-    _seed(a.session_id, workflow_file)
-    victim = a.session_id
-    live = get_session(victim)
-    lease = reserve(
-        live.reserves, live.store, anchor="PLR01", llm_id="llm-1", ttl_s=600, now=_at(0.5)
-    )
-    assert lease.rid in live.reserves.leases, "the lease must be held before eviction"
-    _open(schema_file, 1)
-    _open(schema_file, 2)
-    _open(schema_file, 4)  # evicts a while llm-1 holds a lease on PLR01
-    snap = _snapshot_of(evict, victim)
-    set_now_override(_at(5))
-    loaded = load_snapshot(snap, keep_id=True)  # same id back, live, no lease
-    assert lease.rid not in loaded.reserves.leases, "the lease must be absent after load"
-    snap_bytes = snap.read_bytes()
-    snap_mtime = snap.stat().st_mtime_ns
-    rows_before = loaded.store.row_count_non_law()
-    fields_before = dict(loaded.store.get("PLR01").fields)
-    touch_before = _last_touch(victim)
-
-    set_now_override(_at(6))
-    res = json.loads(
-        asyncio.run(
-            mutate(
-                wire_lines=["MATCH (n {id: 'PLR01'}) SET n.wealth = 999"],
-                session=victim,
-                llm_id="llm-1",
-                rid=lease.rid,
-            )
-        )
-    )
-    assert res["exit_code"] != 0, "a commit naming a dropped lease must be refused"
-    assert "@ERR: lease_lost|" in res["stderr"], "the refusal must carry code lease_lost"
-    assert loaded.store.row_count_non_law() == rows_before, "no row may be added or dropped"
-    assert dict(loaded.store.get("PLR01").fields) == fields_before, "PLR01 must be unchanged"
-    assert snap.read_bytes() == snap_bytes, "the snapshot file must not be rewritten"
-    assert snap.stat().st_mtime_ns == snap_mtime, "the snapshot mtime must not move"
-    assert _last_touch(victim) == touch_before, "a refused commit is not a touch"
-
-
-def test_no_rid_commit_after_evict_and_reload_succeeds(evict, schema_file, workflow_file):
-    # lease_lost fires only when a rid is named. The reload drops the lease, so a
-    # commit with no rid and no live lease is a plain commit and must succeed.
-    from memnet_mcp.server import mutate
-
-    a = _open(schema_file, 0)
-    _seed(a.session_id, workflow_file)
-    victim = a.session_id
-    live = get_session(victim)
-    reserve(live.reserves, live.store, anchor="PLR01", llm_id="llm-1", ttl_s=600, now=_at(0.5))
-    _open(schema_file, 1)
-    _open(schema_file, 2)
-    _open(schema_file, 4)  # evicts a while llm-1 holds a lease on PLR01
-    snap = _snapshot_of(evict, victim)
-    set_now_override(_at(5))
-    loaded = load_snapshot(snap, keep_id=True)
-    assert loaded.reserves.leases == {}, "the reload must carry no lease"
-
-    set_now_override(_at(6))
-    res = json.loads(
-        asyncio.run(
-            mutate(
-                wire_lines=["MATCH (n {id: 'PLR01'}) SET n.wealth = 999"],
-                session=victim,
-                llm_id="llm-1",
-            )
-        )
-    )
-    assert res["exit_code"] == 0, "a commit with no rid must succeed after eviction and reload"
-    assert get_session(victim).store.get("PLR01").fields["wealth"] == "999", "the field must change"
-
-
-def test_rid_held_by_other_llm_refused_reserved(evict, schema_file, workflow_file):
-    # A rid naming a live lease held by another llm_id hits the existing reserve
-    # refusal (code reserved, MutateGate check_mutate_ids), not lease_lost.
-    from memnet_mcp.server import mutate
-
-    a = _open(schema_file, 0)
-    _seed(a.session_id, workflow_file)
-    victim = a.session_id
-    live = get_session(victim)
-    lease = reserve(
-        live.reserves, live.store, anchor="PLR01", llm_id="llm-1", ttl_s=600, now=_at(0.5)
-    )
-    fields_before = dict(live.store.get("PLR01").fields)
-    touch_before = _last_touch(victim)
-
-    set_now_override(_at(1))
-    res = json.loads(
-        asyncio.run(
-            mutate(
-                wire_lines=["MATCH (n {id: 'PLR01'}) SET n.wealth = 999"],
-                session=victim,
-                llm_id="llm-2",
-                rid=lease.rid,
-            )
-        )
-    )
-    assert res["exit_code"] != 0, "llm-2 must not commit under llm-1's live lease"
-    assert "@ERR: reserved|" in res["stderr"], "the refusal must carry code reserved"
-    assert dict(live.store.get("PLR01").fields) == fields_before, "PLR01 must be unchanged"
-    assert _last_touch(victim) == touch_before, "a refused commit is not a touch"
 
 
 def test_reopen_restored_true_no_alerts(evict, schema_file, capsys):

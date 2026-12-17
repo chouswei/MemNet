@@ -10,10 +10,9 @@ sub-agents. The CapsPolicy ACL cut (who / `pin_map`-vs-mutate /
 is enabled** via `memnet.acl`; ACL remains off by default. Privilege grain
 (TRAVERSE≈`pin_map`, WRITE≈mutate, label/id GRANT≈scope) is named once in
 [`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md)
-— steal grain, not Neo4j/AgensGraph as product; GQL only. Full ACL modes,
-neighbourhood reserve is shipped; Path-B ingest domains are shipped —
-see `docs/extras/memnet-security-multi-agent.md` and
-`docs/extras/memnet-neighbourhood-reserve.md`. Full ACL modes remain deferred.
+— steal grain, not Neo4j/AgensGraph as product; GQL only. Path-B ingest
+domains are shipped. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
+Full ACL modes remain deferred — see `docs/extras/memnet-security-multi-agent.md`.
 
 **SysML trail (doctrine ↔ model):** group **MN-REQ-12** (`sysml-models/models/requirements.sysml`) → verify **MN-VER-12-G00** + step cases **S01…S14** (`sysml-models/models/verify.sysml`) → worked scenario [`sysml-models/outputs/multitask-case-study.md`](../../sysml-models/outputs/multitask-case-study.md). Downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** adoption: [`application-notes/llm-system-dev-multitask.md`](../application-notes/system/llm-system-dev-multitask.md).
 
@@ -61,15 +60,15 @@ use `require_bind=true` and enforce the bind.
 - Give workers **self-contained** prompts: session id, cue ids (leftover `anchor=` named leftover), write scope (subgraph or relation types), return shape, map kinds they may mint.
 - **End the turn** after spawning background workers — Multitask gate; do not poll or await worker completion in the same turn.
 - On the **next** coordinator turn: cue then **`pin_map(q)` first** (or skip); **drop** the previous map from the pack; act from the refreshed slice — do not redo worker investigation from chat.
-- Prefer **one** worker per coherent workstream; parallel workers only for **disjoint** anchors, **RSV** leases, or **separate** session ids.
+- Prefer **one** worker per coherent workstream; parallel workers only for **disjoint** anchors or **separate** session ids.
 
 ### MUST NOT
 
 - Treat chat, tool transcripts, or sub-agent prose as durable mission state.
 - Dump \(S\) into a worker prompt; dump a graph in chat.
 - Settle `TSK_*` / `USR_*` from worker chat — settle from shared-session `pin_map` facts only.
-- Spawn parallel workers on the **same** anchor slice without serialisation or an **RSV** lease.
-- Assume full `private`/`shared`/`open` + `session_token` modes. CapsPolicy ACL applies **only when enabled**. RSV and Path-B ingest **are** shipped — do not treat them as design-only.
+- Spawn parallel workers on the **same** anchor slice without serialisation.
+- Assume full `private`/`shared`/`open` + `session_token` modes. CapsPolicy ACL applies **only when enabled**. Path-B ingest **is** shipped — do not treat it as design-only.
 - `rag_query` / ANN the session; nest HostSearch under `MemNetSystem`.
 
 ## Worker agent (background)
@@ -90,9 +89,9 @@ use `require_bind=true` and enforce the bind.
 
 ## Parallel workers (0.8)
 
-**RSV** is shipped (`reserve` / `extend` / `release`). The shipped CapsPolicy ACL rejects
-unauthorised or out-of-scope calls when session ACL is enabled. Prefer an RSV lease
-when scopes may overlap:
+The shipped CapsPolicy ACL rejects unauthorised or out-of-scope calls when session
+ACL is enabled. There is no engine lease (neighbourhood reserves were removed in 1.0,
+#375), so keep writers apart:
 
 | Pattern | When |
 |---------|------|
@@ -111,7 +110,7 @@ when scopes may overlap:
 | In-process MCP under Multitask | Each process gets its own graph |
 | Parent polls or re-runs worker investigation | Wastes tokens; violates Multitask turn boundary |
 | Worker mints duplicate `TSK_*` | Parent owns task lifecycle |
-| Teaching full ACL modes/token as available | Full private/shared/open + session_token modes are not enforced; CapsPolicy ACL ships when enabled; RSV + Path-B ingest domains are shipped |
+| Teaching full ACL modes/token as available | Full private/shared/open + session_token modes are not enforced; CapsPolicy ACL ships when enabled; Path-B ingest domains are shipped |
 | Parallel workers on same anchor | Last-write-wins; silent clobber |
 
 ## Honesty (do not assume the to-be row)
@@ -122,7 +121,7 @@ Shipped vs to-be. Full ACL modes stay design-only:
 |------------|---------------------|--------|
 | CapsPolicy ACL (`who` / `pin_map`-vs-mutate / `WorkerWriteScope` hard reject / optional bind) | MN-REQ-12.7; MN-VER-12-S09; `memnet.acl` | **Shipped when session ACL is enabled** |
 | Full session ACL (`private` / `shared` / `open`), roles, `session_token` | MN-REQ-12.7; design `docs/extras/memnet-security-multi-agent.md` | **To-be** |
-| Neighbourhood reserve (`RSV` rows, `llm_id` + TTL) | MN-REQ-12.13; design `docs/extras/memnet-neighbourhood-reserve.md` | **Shipped** — `reserve` / `extend` / `release`; pin-map `## Reserves` |
+| Neighbourhood reserve (`RSV` leases) | MN-REQ-12.13 | **Removed in 1.0** (#375) |
 | Path-B `PinMapIngest_Sysml` | MN-REQ-11.16; MN-REQ-12.7; MN-VER-12-S09; `memnet.pin_map_ingest` | **Shipped** — CLI `ingest sysml` / MCP `ingest_sysml` |
 | Path-B codebase, PCBA and skills/rules ingests | MN-REQ-11.6–11.12, 11.14–11.15 | **Removed in 1.0** (#375) — read the files and `mutate` checked pins |
 | Pin-map export | MN-REQ-11.4, 11.13 | **Shipped (0.19)** — CLI `export pin-map` / MCP `export_pin_map` (cue GQL; empty q = outline). Re-ingest later. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's, not MemNet's (#66). |
@@ -133,7 +132,6 @@ Also see gaps in [`sysml-models/outputs/system-design-notes.md`](../../sysml-mod
 
 - [`docs/README.md`](../README.md) — docs index (developers vs applications)
 - `docs/extras/memnet-security-multi-agent.md` — target ACL model
-- `docs/extras/memnet-neighbourhood-reserve.md` — target reserve model
 - `sysml-models/models/requirements.sysml` — **MN-REQ-12** group + leaves 12.1–12.8
 - `sysml-models/models/verify.sysml` — **MN-VER-12-G00** (group) + **S01…S14**
 - `sysml-models/outputs/multitask-case-study.md` — worked scenario + verify table
