@@ -16,7 +16,7 @@ Never paste the load tree, a fat `.sysml` or a whole architecture file. Per turn
 | # | Law | Do |
 |---|-----|----|
 | 1 | **Relatives of one cue** | `pin_map` the complete Shape of **this** parent: direct children, `typedBy`, incident edges. Then do **one** narrow Read at `SYM.line` (model first, then optional code or doc) |
-| 2 | **Sub-unit in a separate session** | A nested part / package / requirement group that exceeds **M** (defined in §3), or already has its own session, stays in that session. The parent shell holds its **name** + `session=`. Look: `pin_map` that session. Join: `import_slice` of a neighbourhood |
+| 2 | **Sub-unit in a separate session** | A nested part / package / requirement group that exceeds **M** (defined in §3), or already has its own session, stays in that session. The parent shell holds its **name** + `session=`. Look: `pin_map` that session. Join: `export_pin_map` of a neighbourhood, then `mutate` |
 
 Budget: one `pin_map` of one interior plus one brace Read per turn. If one `pin_map` emit exceeds about 8k tokens, tighten the cue ([`docs/grammar/math-skeleton.md`](../../grammar/math-skeleton.md)).
 
@@ -57,7 +57,7 @@ Relations: `:declaredIn`, `:typedBy`, `:inFile`, `:owns`, `:contains`, `:satisfi
 | Interior | Relatives of **one** subtree that fits whole |
 | Mission | `TSK` / `USR` / `SYM`; never the nest |
 
-- One session per generate. Cross-cut `satisfy` / `allocate`: take a second look, or `import_slice` a neighbourhood.
+- One session per generate. Cross-cut `satisfy` / `allocate`: take a second look, or `export_pin_map` a neighbourhood and `mutate` it into this session.
 - **Fit test, not slicer.** A subtree fits whole or you cut it into its own session. The parent shell lists **all direct** children (name + `session=` if cut away or already built). Never a clipped depth-2 walk.
 - **Already built.** If a nested type already has a session, do not Snap it again. Shell = usage **name** + `:typedBy` + that `session=`. Keep configuration deltas (`subsets`, extra nested parts) on the usage pin.
 - **Look loop.** Catalog → interior → child interior, one `pin_map` per generate:
@@ -70,7 +70,7 @@ edit .sysml of THAT cut → re-Snap THAT interior
 ```
 
 - **Parallel sub-units.** Only when the parent shell is already clear in `.sysml` (children named, ports typed, `session=` assigned): the parent mints one `TSK_*` per sub-unit, passes that interior session id and ends the turn. Workers `pin_map` only their interior (TCP, IPC or streamable-http: [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)). If the parent nest is still being invented, stay serial: write the shell first. Cross-cut `satisfy` / `allocate` waits until both interiors exist. MUST NOT put two workers on the same interior, brace or overlapping `MOD_*` without an RSV lease.
-- **Known ingest gaps.** `ingest_sysml` misses `interface` usages, `subsets` / `redefines`, multiplicity and attributes; named `connection` / `link` project as `CON`. Do not treat clipped output as complete. `import_slice` anchors are nickname (`id`) cues; ingested pins carry none, so an anchor by name or `qname=` ends `@ERR: empty_slice`. Join only rows that have an `id`; otherwise `pin_map` the child session.
+- **Known ingest gaps.** `ingest_sysml` misses `interface` usages, `subsets` / `redefines`, multiplicity and attributes; named `connection` / `link` project as `CON`. Do not treat clipped output as complete. Join only rows that have an `id`; otherwise `pin_map` the child session.
 
 ## 4. One turn
 

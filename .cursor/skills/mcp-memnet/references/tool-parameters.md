@@ -13,7 +13,7 @@ Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 5. `mutate` (`wire_lines`; `llm_id` under RSV)
 6. Optional: `session_save` / `export_pin_map` / `housekeep_stats`
 
-Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a slice: `import_slice`. Envelope: [mcp-policy.md](mcp-policy.md). Map: [tool-grammar.md](tool-grammar.md).
+Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Envelope: [mcp-policy.md](mcp-policy.md). Map: [tool-grammar.md](tool-grammar.md).
 
 ## Tools
 
@@ -35,7 +35,6 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |
 | `ingest_sysml` | `path` | `max_nodes`, `max_edges`, `max_files`, `root`, `dry_run`, `session` | 1 path → this session |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
-| `import_slice` | `from_session`, leftover nick `anchors` | `depth`, `max_rows`, `view`, `session`, leftover `id_policy` | Slice Absorb |
 | `reserve` | leftover nick `anchor`, `llm_id` | `depth`, `ttl_s`, `session` | RSV |
 | `extend` / `release` | `llm_id` | `rid` or leftover nick, `session` | |
 | `read_list` | — | `tag`, `active_only`, `where`, `session` | Enumerate |
@@ -44,7 +43,7 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `session_acl_grant` | `caller` | `pin_map`, `mutate`, `write_scope`, `session` | |
 | `session_acl_bind` | `mission_id`, `lease` | `session` | `lease` is `read` or `write`. No `caller` on bind |
 
-leftover façades (registered, not TARGET): `add`, `update`, `query_walk`. **No** `read_get`. leftover `id_policy` on import is leftover.
+leftover façades (registered, not TARGET): `add`, `update`, `query_walk`. **No** `read_get`.
 
 ## Envelope (all except `serve_status`)
 

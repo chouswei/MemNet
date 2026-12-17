@@ -308,37 +308,6 @@ def test_adj_after_checkpoint_restore(star, monkeypatch, tmp_path: Path):
         _assert_adj(store)
 
 
-def test_adj_after_bypass_import_over_line_cap(star):
-    from memnet.import_absorb import (
-        absorb_working_memory_slice,
-        export_working_memory_slice,
-        reset_import_guard_for_tests,
-    )
-
-    reset_import_guard_for_tests()
-    member = open_session(map_lines=list(_MAP))
-    _apply(
-        member,
-        f"CREATE (:MOD {{id: 'MOD_a', path: '{'p' * 60}', note: '{'n' * 60}'}})",
-        "CREATE (:SYM {id: 'SYM_b', kind: 'k', refdes: 'r'})",
-        "MATCH (a {id: 'MOD_a'}), (b {id: 'SYM_b'}) CREATE (a)-[:partOf {id: 'E_ab'}]->(b)",
-    )
-    store = star.store
-    before = (list(store.write_order), list(store._by_hid), _body(star))
-    star.caps.max_line_bytes = 100
-    with pytest.raises(MemNetError) as ei:
-        absorb_working_memory_slice(
-            star,
-            export_working_memory_slice(member, anchors=["MOD_a"], depth=2),
-            enable_guard=False,
-        )
-    reset_import_guard_for_tests()
-    assert ei.value.code == "limit_exceeded"
-    assert (list(store.write_order), list(store._by_hid), _body(star)) == before
-    assert store.match_nickname("E_ab") == []
-    _assert_adj(store)
-
-
 def test_adj_after_bypass_guard_rollback(star):
     from memnet.bypass_caps import bypass_guard
     from memnet.models import Record

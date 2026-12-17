@@ -23,11 +23,6 @@ from memnet.cli import app
 from memnet.config import Caps
 from memnet.exceptions import MemNetError
 from memnet.housekeep import prune_rows
-from memnet.import_absorb import (
-    absorb_working_memory_slice,
-    export_working_memory_slice,
-    reset_import_guard_for_tests,
-)
 from memnet.models import Record
 from memnet.mutate_gate import MutateGate
 from memnet.session import open_session
@@ -39,13 +34,6 @@ _MAP = [
     "SCHEMA MOD ; fields=id path note",
     "SCHEMA SYM ; fields=id kind refdes",
 ]
-
-
-@pytest.fixture(autouse=True)
-def _reset_guard():
-    reset_import_guard_for_tests()
-    yield
-    reset_import_guard_for_tests()
 
 
 # --- helpers
@@ -105,20 +93,6 @@ def _edge_stmt(a: str, b: str, eid: str) -> str:
     return (
         f"MATCH (a {{id: '{a}'}}), (b {{id: '{b}'}})\nCREATE (a)-[:mentions {{id: '{eid}'}}]->(b)"
     )
-
-
-def _member(tag_suffix: str):
-    member = _new_session()
-    _gate(member).apply(
-        [
-            f"CREATE (:MOD {{id: 'IM_{tag_suffix}', path: 'p', note: 'imp'}})",
-            f"CREATE (:SYM {{id: 'IS_{tag_suffix}', kind: 'k', refdes: 'r'}})",
-            _edge_stmt(f"IM_{tag_suffix}", f"IS_{tag_suffix}", f"IE_{tag_suffix}"),
-        ],
-        mode="add",
-        allow_new_relation=True,
-    )
-    return member
 
 
 _WEIRD = ["a|b", "back\\slash", "line1\nline2", "caf\u00e9 \u2603 \U0001f600", "p|\\|\n|\u00e9"]
@@ -217,17 +191,6 @@ class _World:
     def op_save_load(self):
         self.ss = load_snapshot_text(snapshot_text(self.ss))
 
-    def op_import_slice(self):
-        suffix = self.fresh("i")
-        member = _member(suffix)
-        sl = export_working_memory_slice(member, anchors=[f"IM_{suffix}"], depth=2)
-        try:
-            absorb_working_memory_slice(self.ss, sl, enable_guard=False)
-        except MemNetError:
-            return
-        self.nodes += [f"IM_{suffix}", f"IS_{suffix}"]
-        self.edges.append(f"IE_{suffix}")
-
     def op_cli_prune(self):
         runner.invoke(
             app, ["housekeep", "prune", "orphans", "--apply", "--session", self.ss.session_id]
@@ -248,7 +211,6 @@ class _World:
         "op_set_undeclared",
         "op_remove_last_extra_row",
         "op_save_load",
-        "op_import_slice",
         "op_cli_prune",
     )
 
@@ -401,20 +363,6 @@ def _assert_refused_unchanged_then_writes(ss, before_bytes, before_content):
     assert _content(ss) == before_content
     _gate(ss).apply(["CREATE (:SYM {id: 'NEXT', kind: 'k', refdes: 'r'})"], mode="add")
     _assert_equal(ss)
-
-
-def test_c_import_over_budget_rolls_back(memnet_temp):
-    ss = _new_session()
-    _seed_two(ss)
-    member = _member("z")
-    sl = export_working_memory_slice(member, anchors=["IM_z"], depth=2)
-    before_bytes, before_content = _assert_equal(ss), _content(ss)
-    ss.caps.max_session_bytes = before_bytes + 5
-    with pytest.raises(MemNetError) as ei:
-        absorb_working_memory_slice(ss, sl, enable_guard=False)
-    assert ei.value.message.startswith("session_bytes|")
-    ss.caps.max_session_bytes = Caps().max_session_bytes
-    _assert_refused_unchanged_then_writes(ss, before_bytes, before_content)
 
 
 def test_c_prune_line_cap_refusal_rolls_back(memnet_temp, monkeypatch):

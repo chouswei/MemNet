@@ -877,7 +877,7 @@ package MemNetRequirements {
           read SHALL set SessionMeta.modified_at through SessionStore.touch().
           The caller read surfaces are the READ-SURFACES block below; the
           reads that are NOT touches are the NON-TOUCH-READS block below.
-          Writes (mutate, add, import_slice, ingest_sysml) are touches.
+          Writes (mutate, add, ingest_sysml) are touches.
           Load (session_load) is a touch with a fresh TTL. Saves SHALL NOT
           touch: session_save, expire-save, admin checkpoint and evict-save
           (the MAINTENANCE-SAVES block below) SHALL leave modified_at and
@@ -1215,14 +1215,14 @@ package MemNetRequirements {
           SHALL provide a read-only human look at live serve usage:
           serve_status (up / host / port), session census
           (@STAT sessions|n/max plus listed ids), housekeep_stats
-          (caps / row counts), and optional ImportGuard armed display
-          from env presence only. The look SHALL observe the serve
+          (caps / row counts). (The optional ImportGuard armed display
+          went with import-slice in 1.0, #375.) The look SHALL observe the serve
           registry / MultitaskSharedStoreBinding and SHALL NOT own
           SessionLifecycle. SHALL NOT expose session_close, mutate,
-          import_slice, ImportGuard key entry, enable toggles that
-          write, or reproject. SHALL NOT be agent wire, a second GQL
+          ImportGuard key entry, enable toggles that write, or
+          reproject. SHALL NOT be agent wire, a second GQL
           API, or a Foam product MCP face (tip is not face). Manage of
-          serve / MCP / roll / housekeep / ImportGuard env remains
+          serve / MCP / roll / housekeep remains
           Memnetor + Devicor (CLI/MCP). HTTP/UI MAY stay parked
           (implemented=false) until Core GO. SemVer c only if later
           shipped without teaching agents the page as wire.
@@ -1254,8 +1254,8 @@ package MemNetRequirements {
           handles). This SHALL NOT be N-server federation (#47): no
           Cypher MERGE of live servers, no requirement that hosts
           share a cabinet, no mashed session ids. Handoff remains
-          session id; optional Path-B import into a mission session
-          stays ImportAbsorb, not a new pipe. Shared Multitask on
+          session id (Path-B import, ImportAbsorb, was removed in 1.0,
+          #375; there is no new pipe). Shared Multitask on
           one host still uses one serve (TCP / streamable-http)
           per MN-REQ-12.2.
         */
@@ -1395,14 +1395,14 @@ package MemNetRequirements {
           session on another serve (or into a different session
           on the same serve). This is an explicit copy, not
           ClusterRoute, not a live hop, and not import_slice
-          across hosts. Engine/tip topology (tip≠face). SHALL
+          (removed in 1.0, #375). Engine/tip topology (tip≠face). SHALL
           NOT be the SysMLEdge product face, an AccountFace UI,
           or InvenTree. SHALL NOT nest under MemNetSystem.
           Path SHALL be export_pin_map or session_save, then
-          operator file copy on the LAN, then import or
-          session_load on the destination. import_slice SHALL
-          be allowed only when both sessions already live on
-          the SAME serve. SHALL NOT invent shipped
+          operator file copy on the LAN, then mutate of the
+          exported GQL or session_load on the destination. The
+          SAME-serve import_slice path is removed in 1.0 (#375).
+          SHALL NOT invent shipped
           import_slice(from_url). SHALL NOT teach dest-side
           absorb of a remote URL as import_slice.
           Source session SHALL stay on its owning serve. Dest
@@ -2399,12 +2399,11 @@ package MemNetRequirements {
           labels+properties; edge = type + two end elements; no NEW; no
           AssignedIdMap); Path-B ingest (locators qname/path/refdes/… are
           properties, not PK; no client NEW; no allocate_from_locator as
-          identity); Path-B import (match by labels+properties, not
-          MERGE-by-id remint). SHALL NOT nest leftover 0.9 read_get(id),
+          identity). Path-B import (import_slice) is removed in 1.0
+          (#375). SHALL NOT nest leftover 0.9 read_get(id),
           NEW / [NEW], AssignedIdMap, add/update that fail without a
           ground store-key, pin_map(anchor=<required id>) as the only pin
-          form, allocate_from_locator, import_slice id_policy
-          keep|reject|remint keyed on store-key, or elementId/handle on
+          form, allocate_from_locator, or elementId/handle on
           the wire as product commands (those remain leftover_* engine
           honesty). Optional engine/status probe and housekeep stats MAY
           remain. In-process by default (MN-REQ-06.1).
@@ -2445,8 +2444,7 @@ package MemNetRequirements {
           Leftover 0.9 read_get(id), NEW / IdAllocator as a product verb,
           AssignedIdMap as required emit, add/update that fail without a
           ground store-key, pin_map require_anchor as the only pin form,
-          ingest allocate_from_locator / MERGE-by-id, and import_slice
-          id_policy keep|reject|remint keyed on store-key SHALL remain
+          and ingest allocate_from_locator / MERGE-by-id SHALL remain
           leftover_* engine honesty (implemented leftover) — MUST NOT
           nest under McpFacade / CliFacade as product commands. TARGET
           implemented=false for those leftover commands. Path-B TARGET
@@ -2982,8 +2980,8 @@ package MemNetRequirements {
           (optional kind band or child package when an interior exceeds
           about 2M). Catalog pins SHALL carry session= and qname=
           locators (properties, not a store key). List = those session=
-          ids. Look = pin_map of one named session. Join = Path-B Absorb
-          of a WorkingMemorySlice. SHALL NOT: rank sessions with ANN;
+          ids. Look = pin_map of one named session. (Join by Path-B
+          Absorb of a WorkingMemorySlice was removed in 1.0, #375.) SHALL NOT: rank sessions with ANN;
           Absorb a whole S; dump one model into one session or the
           mission; revive Layer / layer=; mint one session per TSK or
           per requirement def; invent a store key; put HiddenStoreHandle
@@ -3170,8 +3168,7 @@ package MemNetRequirements {
           (Multitask gate). The parent SHALL NOT poll or await worker
           completion in the same turn, and SHALL NOT redo worker investigation
           from chat memory. On the next coordinator turn the parent SHALL
-          pin_map first and act from the refreshed shared-session slice
-          (or SessionImportReceive when sessions were separate).
+          pin_map first and act from the refreshed shared-session slice.
         */
         attribute requirementId : String = "MN-REQ-12.6";
       }
@@ -3219,7 +3216,11 @@ package MemNetRequirements {
 
       requirement def MN_REQ_12_9_LeadOwnsSessionImport {
         doc /*
-          When a team lead imports a member's working memory
+          Removed in 1.0 (#375): import-slice is gone (unused in the
+          2026-12-16 usage audit; MemNet is a data service engine with no
+          product or memory-policy logic). Kept as the record; no
+          code implements it. Was:
+          when a team lead imports a member's working memory
           (SessionImportReceive), the lead / parent SHALL own the import into
           the mission session. Path A (prefer shared mission sessionId):
           import is re-pin_map only — no WorkingMemorySlice, no ImportGuard,
@@ -3248,7 +3249,8 @@ package MemNetRequirements {
 
       requirement def MN_REQ_12_10_NoChatOrWholeStoreImport {
         doc /*
-          Session import (SessionImportReceive) SHALL NOT use chat or tool
+          Removed in 1.0 (#375) with import-slice; kept as the record. Was:
+          session import (SessionImportReceive) SHALL NOT use chat or tool
           transcripts as the import payload (EvImportFromChat forbidden).
           Engine SHALL require anchors on WorkingMemorySliceExport, enforce
           slice budget, and SHALL NOT import a whole-store dump. Dual-writer
@@ -3260,7 +3262,11 @@ package MemNetRequirements {
 
       requirement def MN_REQ_12_11_CheapLlmImportGuardSoft {
         doc /*
-          OPTIONAL soft policy (never mandatory LLM): Path B
+          Removed in 1.0 (#375): CheapLlmImportGuard and the ImportGuard
+          hook went with import-slice (unused in the 2026-12-16 usage
+          audit; MemNet is a data service engine with no product or
+          memory-policy logic). Kept as the record. Was: OPTIONAL soft
+          policy (never mandatory LLM): Path B
           WorkingMemorySlice import SHOULD pass ImportGuard soft review
           before ImportAbsorb (allow / trim / reject + short reason; trim
           subtractive via keep_ids) when the host enables the guard.
@@ -3316,7 +3322,7 @@ package MemNetRequirements {
           SHALL model exactly two product operators: Recall(q) (seed then
           bounded k-hop reconstruct; empty q ⇒ session outline census of
           S — leftover empty-seed skip is leftover, not TARGET) and Commit(Δ)
-          (one gate; mutate / ingest / ImportAbsorb / SameThingAbsorb are
+          (one gate; mutate / ingest / SameThingAbsorb are
           Commit rules — absorb is a rule family, not extra operators). RSV SHALL
           be a lease under Commit / SessionLifecycle, not a third API.
           Host search SHALL remain outside MemNetSystem. Layer / Tier A
@@ -3333,8 +3339,8 @@ package MemNetRequirements {
           SHALL emit a sparse Δ (CREATE/SET; leftover NEW sugar allowed
           on 0.9; SHALL NOT echo the fetched slice); the session SHALL take
           it via Commit. SHALL NOT call that
-          writeback Absorb (ImportAbsorb remains Path-B WorkingMemorySlice +
-          leftover id_policy only — not entity resolution). SameThingAbsorb
+          writeback Absorb (ImportAbsorb, removed in 1.0 with import-slice,
+          #375, was never entity resolution). SameThingAbsorb
           is a distinct in-session Commit rule, not goldfish-writeback naming
           and not ImportAbsorb. Host Snap (corpus locators from host-side search) SHALL
           stay outside MemNetSystem and SHALL NOT ANN-index the session.
@@ -3367,8 +3373,8 @@ package MemNetRequirements {
           mint a second thing-node; optional aka (or name tokens pointing
           at one element) is enough; name-token history is optional.
           CHANGED between two thing-nodes only if the world actually split.
-          ImportAbsorb SHALL remain Path-B WorkingMemorySlice + leftover
-          id_policy and SHALL NOT do this entity resolution. Goldfish
+          (ImportAbsorb, removed in 1.0 with import-slice, #375, never did
+          this entity resolution.) Goldfish
           writeback SHALL still not be called Absorb (MN-REQ-13.1).
           operatorCount stays 2.
         */
@@ -3650,7 +3656,7 @@ package MemNetRequirements {
           surface agents get handles only; the engine maps each handle back
           to the real id. No reply of any MCP tool SHALL carry a real id:
           read, walk, error text, and also pin_map, export_pin_map,
-          snap_model, import_slice, session_save and session_load. Handle
+          snap_model, session_save and session_load. Handle
           lifetime: a handle is process-unique (never reused within the
           process) or carries its session, and is persisted in its session's
           snapshot; it stays valid across evict, restore, save and load. A
@@ -3750,7 +3756,7 @@ package MemNetRequirements {
           SCHEMA, record and edge line. A write that
           would go over it is refused with a named code, limit_exceeded|
           session_bytes {n}/{max}, and writes nothing. The same check runs
-          on snapshot load, snapshot save, snapshot import and ingest (via
+          on snapshot load, snapshot save and ingest (via
           the mutate gate); a delete never trips it. The
           setting is the env var MEMNET_MAX_SESSION_BYTES. Its default is
           163,840,000 bytes (5,000 x 32,768 = 163,840,000; 156.25 MiB; owner-set; one
@@ -3776,12 +3782,12 @@ package MemNetRequirements {
           same caps as mutate, with the same limit_exceeded codes
           (value_bytes|{n}/{max}, line_bytes|{n}/{max},
           session_bytes|{n}/{max}) and SHALL be atomic: a refused call
-          leaves the session exactly as it was. Paths: snapshot import
-          (import_absorb) and housekeep prune. A prune shrinks the session, so
-          the byte budget never refuses it, but the SCHEMA lines it rewrites
-          must still pass the line cap, else the prune is refused and
-          nothing is removed. The CLI delete verb was removed in 1.0 (#375):
-          mutate MATCH ... DETACH DELETE goes through the mutate gate. Snapshot load keeps its loader refusal of an
+          leaves the session exactly as it was. Path: housekeep prune
+          (CLI delete and snapshot import were removed in 1.0, #375; mutate
+          MATCH ... DETACH DELETE goes through the mutate gate). A prune
+          shrinks the session, so the byte budget never refuses it, but the
+          SCHEMA lines it rewrites must still pass the line cap, else the
+          prune is refused and nothing is removed. Snapshot load keeps its loader refusal of an
           over-cap value or line and also refuses a session over budget;
           save refuses an over-budget session and writes no file. The
           field cap (MN-REQ-05.4) also applies on these paths: the bypass
@@ -3953,7 +3959,7 @@ package MemNetRequirements {
         never need an mn_ prefix. target_backend is optional, a label only
         (the gateway backend id when known); nothing routes by it.
         Write: every write path (mutate GQL, including SET / MERGE merges,
-        leftover add, import-slice, snapshot load and restore)
+        leftover add, snapshot load and restore)
         refuses proxy_shape and writes nothing when target_session or
         target is blank. A write does not require the target to exist and
         does not look it up. A PROXY is a normal node for edges inside its

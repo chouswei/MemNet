@@ -3,7 +3,7 @@
 **Shelf:** product canon — ops invent (two named moves; not shipped)
 
 One nest so a reader can pin `MemNetTwoMoves` and see **two** children: **ClusterRoute** (where the session lives) and **SliceHandCarry** (explicit copy into another session).  
-Companions: [lan-mcp-front-case-study.md](lan-mcp-front-case-study.md) (move A detail), [session-import-case-study.md](session-import-case-study.md) (same-serve Path-B `import_slice`), [snapshot-passport-case-study.md](snapshot-passport-case-study.md) (`session_save` / `session_load`).  
+Companions: [lan-mcp-front-case-study.md](lan-mcp-front-case-study.md) (move A detail), [session-import-case-study.md](session-import-case-study.md) (Path-B `import_slice`, removed in 1.0, #375), [snapshot-passport-case-study.md](snapshot-passport-case-study.md) (`session_save` / `session_load`).  
 Lock: **tip≠face**; invent-only (`inventOnly=true`; `implemented=false`; `codeApproved=false`). No SemVer. Public operator: InkMirage. Wire: [`docs/operations/cluster-route-vs-slice-hand-carry.md`](../../docs/operations/cluster-route-vs-slice-hand-carry.md).
 
 **Wire:** cluster forwards `pin_map` / `mutate` to the **owning** serve. Slice copies a file, then dest absorbs. Chat is never SSOT.
@@ -32,7 +32,7 @@ MemNetTwoMoves                               // OUTSIDE — inventOnly; one diag
 └── SliceHandCarry                           // B: explicit copy into another session
     ├── SliceExportCarry                     // export_pin_map | session_save
     ├── LanFileCopy                          // operator file copy on the LAN
-    └── DestSessionAbsorb                    // import_slice SAME serve | session_load dest
+    └── DestSessionAbsorb                    // session_load dest (import_slice removed, #375)
 ```
 
 ## 3. Scenario
@@ -46,7 +46,7 @@ MemNetTwoMoves                               // OUTSIDE — inventOnly; one diag
 | Step | ClusterRoute | SliceHandCarry |
 |------|----------------|----------------|
 | **1. Intent** | Bind / route to the session’s owner | Copy a bounded slice into a **different** session |
-| **2. Same host** | One owner on that serve | `import_slice` only if **both** sessions are on that serve |
+| **2. Same host** | One owner on that serve | `session_save` / `session_load`, or `export_pin_map` then `mutate` (`import_slice` removed, #375) |
 | **3. Other host** | Optional same-sid save+load + registry update | `export_pin_map` or `session_save` → LAN file copy → dest load/absorb |
 | **4. Recall** | `pin_map` / `find` MUST NOT span backends | After absorb, dest session only |
 | **5. Caps** | Truncation survives routing; loud if a backend is down or clipped | Truncation rides the file; MUST NOT look complete if clipped |
@@ -58,7 +58,7 @@ MemNetTwoMoves                               // OUTSIDE — inventOnly; one diag
 |----------|-----|
 | Same invent as each other | `clusterIsWhereSessionLives=true`; `sliceIsExplicitCopy=true` |
 | Live hop / spanning `pin_map` | `liveHop=false`; `pinMapSpansBackends=false` |
-| `import_slice` across hosts | `importSliceAcrossHosts=false`; `importSliceSameServeOnly=true` |
+| `import_slice` across hosts | `importSliceAcrossHosts=false`; `importSliceSameServeOnly=false` (verb removed, #375) |
 | `import_slice(from_url)` | `importSliceFromUrl=false` |
 | Shared graph DB | `sharedGraphDb=false`; Neo4j retired #189 |
 | Complete-looking clipped extract | `clippedMustNotLookComplete=true`; `truncationFlagsSurviveBothMoves=true` |

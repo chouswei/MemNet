@@ -84,7 +84,6 @@ Leftover tools are **token / teach noise** on the goldfish turn if the model lis
 | Same RAM graph | `session.py` `get_session` returns `SessionStore` over the registry entry; **no copy-on-pin** |
 | Cap / TTL | `Caps.max_sessions` 1024; sliding TTL on access; `purge_expired` on get/open/list |
 | Whole-\(S\) file | `snapshot.py` `snapshot_text` dumps map + relations + `write_order` records (MN-REQ-01.4), not goldfish |
-| Deepcopy | `import_absorb.py` copies records on absorb — Path-B join, not every `pin_map` |
 
 ### 2.7 What is already measured
 

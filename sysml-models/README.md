@@ -11,7 +11,7 @@ Design authority: rebuilt requirements + ADR-001 (GQL agent wire) + `docs/gramma
 1. **MemNet = mission working memory** — session-scoped NODE|EDGE buffer (brand SharedLlmMemory); **not** the search corpus, **not** GraphRAG. In-session recall = serial cue then `pin_map`; host RAG may propose locators only.
 2. **Session as SSOT handle** — pass a mission SOMETHING by **session id only** (`SessionHandoff` / `SessionHandoffById`); module A→B pipe; peers re-`pin_map`; chat / MissionDock / HTTP never carry the graph. **sessionId = secret capability** (MUST NOT dump in chat/queue).
 3. **Durable copy = file snapshot** (`session save` / `session load`). The **M2.5 / 0.7** cabinet (`DurableBuffer` / AgensGraphAdapter) is removed from the model and the code (`durableCabinetShipped=false`). Neo4j cabinet is on the archive shelf (#187). LLM↔store direct (Bolt) out of teach.
-4. **Lead imports member working memory** — **happy path A** shared session → re-`pin_map` (no second store; **no ImportGuard**). Path B → `WorkingMemorySlice` through **optional** nested `ImportGuard` (`ImportGuardHook` shipped; `CheapLlmImportGuard` shipped #63) then `ImportAbsorb` (engine hard). Product verb = **import**. Colloquial "session merge" means this import only (no SessionMerge* types). Distinct from Cypher `MERGE` and micro id re-id `merge=true`.
+4. **Lead imports member working memory** — **happy path A** shared session → re-`pin_map` (no second store; **no ImportGuard**). Path B (`WorkingMemorySlice` → optional `ImportGuard` → `ImportAbsorb`, verb `import-slice`) was **removed in 1.0 (#375)**; the model keeps those parts as a record (`implemented=false`). To move records between sessions use `session save` / `session load`, or `export pin-map` then `mutate`. Colloquial "session merge" means this import only (no SessionMerge* types). Distinct from Cypher `MERGE` and micro id re-id `merge=true`.
 5. **CapsPolicy ACL cut** — **as-is shipped** when session ACL is enabled: who, pin_map-vs-mutate, WorkerWriteScope hard reject, and optional SessionBind. `engineAclShipped=true`; ACL remains off by default.
 
 **Sequence:** M1 (done) → M2 (done) → **M2.5** (0.7 adapter + operator round trip, no runtime caller; later removed) → **M3** (0.8 in-repo playbook/app-note GQL rewrite, done). **1.0** = claim of 0.5–0.8. Design: **Snap this product model** (`ProjectMemNet`) into **multiple sessions** (catalog + package interiors); goldfish one interior. Not one ingest of the tree, not one session per file. [`docs/extras/memnet-session-strata.md`](../docs/extras/memnet-session-strata.md).
@@ -44,7 +44,7 @@ MemNetSystem                                 // SharedLlmMemory product
 │       └── Commit                           // mutate
 ├── Multitask
 │   ├── Path A                               // shared session → re-pin
-│   └── Path B                               // ImportGuard optional → ImportAbsorb
+│   └── Path B                               // removed in 1.0 (#375); record only
 └── (no durable cabinet; file snapshot is the durable copy)
 
 APPLICATION LOOK   CousinPointingContrast (outside)
@@ -58,18 +58,18 @@ OPS TWO MOVES      MemNetTwoMoves — ClusterRoute vs SliceHandCarry (inventOnly
 IMPLEMENTATION     MemNetImplementation — SoftwareAllocate SSOT → live modules; tracker ledger; one wheel many hosts
 ```
 
-**Happy path Multitask:** Path A shared session → re-`pin_map` (ImportGuard unused). Path B uses optional ImportGuard nest then ImportAbsorb. Hook shipped ≠ cheap LLM shipped.
+**Happy path Multitask:** Path A shared session → re-`pin_map` (ImportGuard unused). Path B (ImportGuard → ImportAbsorb) was removed in 1.0 (#375).
 
-**Story:** `SessionHandoffById` → `AsyncTaskDispatch` (end turn) → workers async → host `EvWorkerReturn` → (happy path A: shared re-`pin_map` | path B: `SessionImportReceive` → optional Guard → Absorb → Settle).
+**Story:** `SessionHandoffById` → `AsyncTaskDispatch` (end turn) → workers async → host `EvWorkerReturn` → shared re-`pin_map` → Settle. (Path B `SessionImportReceive` was removed in 1.0, #375.)
 
 ## Target subsystems
 
 - **AgentMemory (SharedLlmMemory):** GraphStore, GqlCodec, **RecallCommit** (Recall: SessionOutline empty-q census + AgentShapedRead / PinMapShapedRead + BoundedMatchFind; Commit: MutateGate + RSV lease), SessionLifecycle
 - **MCP / CLI:** LLM ↔ MemNet only
 - **Durable:** file snapshot only; the AgensGraph cabinet client is removed (`durableCabinetShipped=false`); Neo4j retired to archive (#187)
-- **Multitask:** nested lead handoff + AsyncTaskDispatch + WorkerPool + import spine; MN-REQ-12
+- **Multitask:** nested lead handoff + AsyncTaskDispatch + WorkerPool; MN-REQ-12 (Path-B import spine removed, #375)
 - **Path-B PinMapIngest:** all domains shipped (`memnet.pin_map_ingest`; CLI/MCP `ingest sysml|codebase|pcba|skills`). **CatalogSnap** 0.15: `memnet snap model` / MCP `snap_model` + `session_list` (`sessions|n/max`) + `session_close`. **PinMapExport** 0.19: cue `pin_map` GQL write-out (`memnet export pin-map`). Re-ingest / `.sysml` reverse (#66) not claimed.
-- **Optional soft policy:** `ImportGuard` nest (path B): `ImportGuardHook` shipped; `CheapLlmImportGuard` shipped (#63; env-gated); happy path A = re-pin without guard
+- **Optional soft policy:** the `ImportGuard` nest (path B, `ImportGuardHook`, `CheapLlmImportGuard`) was removed in 1.0 (#375); happy path A = re-pin without guard
 - **WorkerWriteScope:** CapsPolicy / MutateGate hard-rejects out-of-scope mutate when session ACL is enabled; overlap: serialise or **RSV** lease
 - **CapsPolicy ACL (as-is):** who / pin_map-vs-mutate / WorkerWriteScope hard reject / optional bind are shipped (`engineAclShipped=true`); MutateGate, PinMapShapedRead, and SessionHandoffEmit consult; ACL is off by default
 - **Out of scope:** novel-writer; EvidenceCentre / MissionDock / CompanyMemory / **HostSearchBridge** / **CousinPointingContrast** / **MemNetUsageDashboard** / **MemNetOpsFleet** / **TipMemNetAccessPortal** / **MemNetLanMcpFront** / **MemNetTwoMoves** MUST NOT nest under MemNetSystem (optional host locators 0.17 / cousin pointing contrast / human usage look / device fleet with one droplet MemNet MCP tip/ops; product face is sysmledge / tip access portal is ops key gating, not that product / LAN MCP front is invent-only #191 / SliceHandCarry is invent-only #47 cousin)
@@ -100,7 +100,7 @@ Two shelves (detail + principles: [outputs/README.md](outputs/README.md)). **Pro
 | Multitask Mode (GQL pins + optional import) | [outputs/multitask-case-study.md](outputs/multitask-case-study.md) |
 | Async parallel (canon companion) | [outputs/async-parallel-conflict-case-study.md](outputs/async-parallel-conflict-case-study.md) |
 | TCP / streamable-http shared Multitask (transport) | [outputs/tcp-shared-multitask-case-study.md](outputs/tcp-shared-multitask-case-study.md) |
-| Session import + optional ImportGuard (path B) | [outputs/session-import-case-study.md](outputs/session-import-case-study.md) |
+| Session import + optional ImportGuard (path B; removed in 1.0, #375) | [outputs/session-import-case-study.md](outputs/session-import-case-study.md) |
 | Snapshot passport | [outputs/snapshot-passport-case-study.md](outputs/snapshot-passport-case-study.md) |
 | Empty-cue session outline | [outputs/session-outline-case-study.md](outputs/session-outline-case-study.md) |
 | Human usage look (read-only dashboard; HTTP parked) | [outputs/usage-dashboard-case-study.md](outputs/usage-dashboard-case-study.md) |

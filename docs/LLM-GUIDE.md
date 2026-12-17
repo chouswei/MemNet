@@ -140,7 +140,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### MCP quick reference (core loop tools)
 
-Other tools (`import_slice`, `export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `session_acl_*`, reserves): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
+Other tools (`export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `session_acl_*`, reserves): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
 
 | Tool | Use |
 |------|-----|
@@ -170,7 +170,7 @@ Other tools (`import_slice`, `export_pin_map`, `ingest_*`, `snap_model`, `sessio
 - `session_list` shows `@STAT: sessions|n/max`, then ids. `session_close` frees a slot (default cap 1024; operator sets `MEMNET_MAX_SESSIONS`). Close sessions you no longer need.
 - Default TTL 60 minutes; override with `ttl` on open / load.
 - After `session_load`, change existing rows with `MATCH ... SET` via `mutate`; `CREATE` would add a duplicate.
-- Handoff: give the receiver the session id (+ write scope). It reads with `pin_map`. To absorb a member's working-memory slice use `import_slice`.
+- Handoff: give the receiver the session id (+ write scope). It reads with `pin_map`. To bring a member's neighbourhood into another session, `export_pin_map` it and `mutate` the GQL into that session.
 
 ### PROXY nodes (one-hop pointer to another session)
 
@@ -217,18 +217,6 @@ Selective external artefact → pins with deterministic locator ids (MN-REQ-11.1
 - The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375). To pin those, read the files yourself and `mutate` the nodes and edges you checked.
 - Client `NEW` is refused for source pins. Ingest is bounded (`--max-nodes` / `--max-files`).
 - Export: `memnet export pin-map` / `export_pin_map` writes a cue `pin_map` (or the empty-cue outline) as shaped GQL.
-
-### ImportGuard (optional soft LLM review)
-
-`import_slice` (CLI `memnet import-slice`) works without an LLM key. Hard gates always run.
-
-| State | Behaviour |
-|-------|-----------|
-| `MEMNET_IMPORT_GUARD_API_KEY` unset | Guard off |
-| Key set on the process that runs the import (serve, or in-process MCP / CLI) | Soft review (`allow` / `trim` / `reject`); hard gates still run after |
-| `--no-guard` (MCP `enable_guard=false`) | Skip the soft guard for that call |
-
-Never paste the key into chat, docs or logs. It is not the MCP HTTP bearer, CapsPolicy `session_token` or RSV `llm_id`. On a transport or parse failure the guard is skipped and a `@WRN` is printed.
 
 ### Multi-agent / Multitask
 
@@ -298,7 +286,7 @@ TCP `memnet serve` (`127.0.0.1:18765`) is the Multitask / LAN fallback.
 | Ignoring stderr `@WRN:` | Read warnings (caps, staleness, TTL) |
 | Layer / `@TAG` pipe / Tier A | GQL only: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md) |
 | Unbounded tabular `MATCH` / `RETURN` as memory read | Shaped `pin_map` only |
-| Chat or graph dump as handoff | Session id + cue; receiver runs `pin_map` (`import_slice` for Path B) |
+| Chat or graph dump as handoff | Session id + cue; receiver runs `pin_map` |
 | Every `pin_map` pasted into `messages` | Drop earlier maps; test logs stay outside |
 | Truncated map treated as complete | Check for `## Truncation`; tighten the cue or raise `max_rows` |
 

@@ -14,7 +14,6 @@ Envelope JSON is transport. **`stdout` / `wire_lines`** carry GQL. `serve_status
 | `snap_model` | Catalog + interiors | locators `session=` + `qname=` |
 | `ingest_*` | Path-B into **this** \(S\) | locators; no leftover NEW |
 | `export_pin_map` | Cue map write-out | shaped GQL; not Absorb |
-| `import_slice` | Slice Absorb | pattern match |
 | `reserve` / `extend` / `release` | RSV | `:RSV` present |
 | `read_list` | Enumerate | rows |
 

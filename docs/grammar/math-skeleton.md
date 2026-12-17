@@ -35,7 +35,7 @@ Goldfish APIs are **two**: \(\mathrm{Recall}(q)\) and \(\mathrm{Commit}(\Delta)\
 |------|--------|------|-----------|
 | **Recall** | One \(S\) | \(q \mapsto \tilde{X}\) (`pin_map`; `depth=0` is seed-only, then Shape) | **Yes** (read) |
 | **Commit** | One \(S\) | \(\Delta \mapsto S'\) (`mutate` / ingest into current session; leftover `add` named leftover; `update` removed, #369) | **Yes** (write) |
-| **Absorb** | Member **slice** \(\to\) lead | Path-B `import_slice` + `id_policy` keep / reject / remint | **Join**, not goldfish writeback |
+| **Absorb** | Member **slice** \(\to\) lead | Removed in 1.0 (#375): Path-B `import_slice` + `id_policy` is gone; export the slice (`export_pin_map`) and Commit it with `mutate` | **Join**, not goldfish writeback |
 | **Host Snap** | Corpus / library | Retrieve \(\to\) locators; Commit locators into some \(S\) | **Outside** engine |
 | **hydrate / flush** | Cabinet \(\leftrightarrow\) one named \(S\) | Persist / restore | **Zero** LLM tokens; not Recall |
 
@@ -47,7 +47,7 @@ Colloquial “the session absorbed that note” = **Commit**. Product **Absorb**
 |------|----|
 | Default mutate | Client `NEW` \(\rightarrow\) engine id |
 | Ingest | Deterministic locator id from the artefact (`PinMapIngest_*`) |
-| Absorb | Member `WorkingMemorySlice` + `id_policy` |
+| Absorb | Removed in 1.0 (#375); was member `WorkingMemorySlice` + `id_policy` |
 
 ---
 
@@ -126,7 +126,7 @@ Over \(M\) after narrowing ego and `view=shell`: **mint** \(S_{i+1}\), do not ra
 | **In** | One neighbourhood \(\tilde{X}\) | \(\mathrm{Recall}(Q)\) / `pin_map` | Caps + hide recycled; **one** \(M\) |
 | **Out** | Sparse shaped \(\Delta\) | \(\mathrm{Commit}(\Delta)\) | NEW/SET only; do not echo \(\tilde{X}\) |
 
-**Writeback is Commit, not Absorb.** Goldfish \(\Delta\) MUST NOT travel `WorkingMemorySliceExport` / ImportGuard unless this turn *is* Path-B.
+**Writeback is Commit, not Absorb.** Goldfish \(\Delta\) goes through `mutate`.
 
 **Optimisation (note 28).** Serial \(N\) `pin_map` calls duplicate LAW (V5). Prefer one primary ego (unsettled `TSK_*`); at most one extra `view=shell` survey; seed set \(|Q|\le L\) under **one** \(M\); sparse \(\Delta\) only. Steal grain, not embeddings: LightRAG dual-level *as view=*; PyG NeighborLoader *as seed batch*; Graphiti incremental write; HiAgent **replace** = settle. Reject RRF, GraphSAGE random sample, Letta rewrite of the core block, Path-B \(M\times|\mathrm{anchors}|\) as goldfish.
 
@@ -157,9 +157,9 @@ Do **not** treat Hilbert IR / QQL / ZX-on-Cypher as GQL semantics.
 ## MUST NOT
 
 - `rag_query`, embeddings, PPR, RRF, GST/Steiner, ANN on the session (Snap-on-session).
-- Goldfish writeback via `ImportAbsorb` (that verb is Path-B join only).
+- Calling goldfish writeback Absorb.
 - Dump \(S\); fuse several topic slices or several sessions with RRF / cosine.
-- Goldfish budget \(M\times|Q|\) (Path-B import); echo \(\tilde{X}\) through mutate; raise \(M\) instead of minting \(S_{i+1}\).
+- Goldfish budget \(M\times|Q|\); echo \(\tilde{X}\) through mutate; raise \(M\) instead of minting \(S_{i+1}\).
 - Density-peak **cluster assignment**, Leiden from peaks, or global top-\(k\) degree as goldfish.
 - \(\mathrm{Peak}_L\) as default ego or as the SysML nest encoding.
 - New `HostSearchBridge` leaves, HIT rows, `RagDecision` envelopes.

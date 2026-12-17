@@ -23,7 +23,7 @@ package MemNetConnections {
       search corpus and not GraphRAG. Goldfish pins topic egos, Shapes
       slices (pin_map), Commits Δ; host Snap locators also via MutateGate.
       MUST NOT ANN-index the session. MUST NOT call goldfish writeback
-      Absorb (Path-B ImportAbsorb only). SameThingAbsorb is a distinct
+      Absorb. SameThingAbsorb is a distinct
       in-session Commit rule, not that writeback naming. Realised by AgentMemory +
       SessionLifecycle in deploy — not by chat and not by direct LLM
       access to the durable store.
@@ -93,9 +93,9 @@ package MemNetConnections {
       session ACL is enabled (who / pin_map-vs-mutate / WorkerWriteScope
       hard reject / optional bind) — a session id is not a mutate waiver.
       sessionId remains a secret capability and MUST NOT be dumped.
-      Shared session = same sessionId (path A pin_map only). Else worker
-      session → lead path B WorkingMemorySlice → SessionImportReceive /
-      import_slice. MissionDock / EvidenceCentre are application patterns —
+      Shared session = same sessionId (path A pin_map only). Else the lead
+      reads the worker session (path B import_slice was removed in 1.0,
+      #375). MissionDock / EvidenceCentre are application patterns —
       MUST NOT nest under MemNetSystem. GQL only.
       Required: sessionId, caller (CallerId). Optional: missionId, lease
       (NeighbourhoodReserve rid, shipped MN-REQ-12.13; not the ACL cut),
@@ -113,7 +113,8 @@ package MemNetConnections {
 
   item def WorkingMemorySlice {
     doc /*
-      Bounded member WM export for path B SessionImportReceive. Carries
+      Removed in 1.0 with import-slice (#375); record only. Was: bounded member WM export for path B
+      SessionImportReceive. Carries
       sourceSessionId, anchors, depth/view, and shaped pin records (nodes
       then edges). Engine WorkingMemorySliceExport SHALL require anchors,
       enforce slice budget, exclude LAW/vocab, and MUST NOT dump the whole
@@ -138,7 +139,8 @@ package MemNetConnections {
 
   item def SessionImportRequest {
     doc /*
-      Lead-owned path B request to ImportAbsorb a member WorkingMemorySlice
+      Removed in 1.0 with import-slice (#375); record only. Was: lead-owned path B
+      request to ImportAbsorb a member WorkingMemorySlice
       into the mission session. idPolicy: keep | reject | remint
       (keep = MERGE as a per-write lookup of labels+props / rel type+ends
       into lead SSOT — not append / not a second copy; not MERGE-by-id as
@@ -154,8 +156,9 @@ package MemNetConnections {
 
   item def ImportGuardDecision {
     doc /*
-      OPTIONAL soft outcome from ImportGuard nest on path B only
-      (ImportGuardHook when a host guard ran, or future CheapLlmImportGuard):
+      Removed in 1.0 with import-slice (#375); record only. Was: OPTIONAL soft
+      outcome from ImportGuard nest on path B only
+      (ImportGuardHook when a host guard ran, or CheapLlmImportGuard):
       allow | trim | reject + short reason. trim is subtractive: keepIds
       lists retained record ids (engine drops dangling edges). Happy path A
       = re-pin_map without this decision. Structured atoms only — MUST NOT
@@ -564,7 +567,8 @@ package MemNetConnections {
 
   item def ImportGuardArmedLook {
     doc /*
-      ImportGuard armed/disarmed from env presence only (display).
+      Removed in 1.0 with import-slice (#375); record only. Was: ImportGuard
+      armed/disarmed from env presence only (display).
       MUST NOT carry the key. MUST NOT enable, disable, or reproject.
     */
     attribute armed : Boolean;
@@ -1089,7 +1093,8 @@ package MemNetConnections {
 
   connection def WorkingMemorySliceFlow {
     doc /*
-      Macro import path B: member exports bounded WorkingMemorySlice; lead
+      Removed in 1.0 with import-slice (#375); record only. Was: macro import
+      path B: member exports bounded WorkingMemorySlice; lead
       imports into mission session (SessionImportReceive). ImportGuard soft
       review is OPTIONAL on path B; happy path A skips this flow (re-pin only).
       Not chat import.
@@ -1101,8 +1106,8 @@ package MemNetConnections {
   connection def CatalogSessionLocatorFlow {
     doc /*
       0.15 catalog Snap emits session= + qname= locator pins into the list
-      surface (CmdSessionList). Look = pin_map of that session. Join =
-      Absorb a slice. SHALL NOT convey PinMapProjection; SHALL NOT ANN-rank;
+      surface (CmdSessionList). Look = pin_map of that session. (Join by
+      Absorb of a slice went with import-slice, #375.) SHALL NOT convey PinMapProjection; SHALL NOT ANN-rank;
       SHALL NOT treat session= as a store key.
     */
     end port source : CatalogSessionLocatorOutPort;
@@ -1110,14 +1115,15 @@ package MemNetConnections {
   }
 
   connection def SessionImportRequestFlow {
-    doc /* Lead-owned SessionImportRequest into SessionLifecycle. */
+    doc /* Removed in 1.0 (#375); record only. Was: lead-owned SessionImportRequest. */
     end port source : SessionImportRequestOutPort;
     end port sink : SessionImportRequestInPort;
   }
 
   connection def ImportGuardDecisionFlow {
     doc /*
-      OPTIONAL soft-policy outcome into SessionImportReceive (path B).
+      Removed in 1.0 with import-slice (#375); record only. Was: OPTIONAL
+      soft-policy outcome into SessionImportReceive (path B).
       Happy path A has no this flow. MUST NOT replace schema / caps /
       id-policy / owner gates. Guard chat is not SSOT.
     */
@@ -1225,7 +1231,8 @@ package MemNetConnections {
 
   connection def ImportGuardArmedLookFlow {
     doc /*
-      ImportGuard armed display (env presence) toward the dashboard.
+      Removed in 1.0 with import-slice (#375); record only. Was: ImportGuard
+      armed display (env presence) toward the dashboard.
       MUST NOT convey the API key or a write toggle.
     */
     end port source : ImportGuardArmedLookOutPort;

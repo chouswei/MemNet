@@ -362,14 +362,6 @@ def run_serve(host: str | None = None, port: int | None = None) -> None:
         mark_serve_start()
     except Exception:  # noqa: BLE001 — serve must start even if tally origin fails
         pass
-    # Optional CheapLlmImportGuard when MEMNET_IMPORT_GUARD_API_KEY is set (#63).
-    try:
-        from memnet.cheap_llm_import_guard import maybe_install_cheap_llm_import_guard
-
-        if maybe_install_cheap_llm_import_guard():
-            _LOG.info("CheapLlmImportGuard installed (env key present)")
-    except Exception:  # noqa: BLE001 — serve must start even if guard install fails
-        _LOG.exception("CheapLlmImportGuard install skipped")
     with _Server((host, port), _Handler) as server:
         install_stop_handler(server, worker)
         server.serve_forever()

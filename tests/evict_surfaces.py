@@ -77,7 +77,6 @@ MCP_NON_READ_TOOLS = frozenset(
     {
         "add",
         "extend",
-        "import_slice",
         "ingest_sysml",
         "mutate",
         "release",
@@ -100,7 +99,6 @@ CLI_SURFACE_ALIAS = {
     "add_cmd": "add",
     "export_pin_map_cmd": "export_pin_map",
     "extend_cmd": "extend",
-    "import_slice_cmd": "import_slice",
     "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
     "prune_stale_cmd": "prune_stale",

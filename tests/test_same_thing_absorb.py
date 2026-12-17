@@ -9,7 +9,6 @@ from memnet.cli import app
 from memnet.config import examples_dir
 from memnet.exceptions import MemNetError
 from memnet.gql import parse
-from memnet.import_absorb import import_slice
 from memnet.mutate_gate import MutateGate
 from memnet.records import NodeRec
 from memnet.session import get_session, open_session
@@ -179,29 +178,3 @@ def test_same_name_name_only_patterns_stay_two(memnet_temp):
         )
     assert ei.value.code == "cue_conflict"
     assert len(ss.store.match_nickname("trump")) == 2
-
-
-def test_import_absorb_does_not_entity_resolve(memnet_temp):
-    del memnet_temp
-    member = open_session(map_lines=_MAP)
-    lead = open_session(map_lines=_MAP)
-    MutateGate(lead).apply(
-        ["CREATE (:MOD {id: 'MOD_amp', path: 'old.md', note: 'stale'})"],
-        mode="add",
-    )
-    MutateGate(member).apply(
-        ["CREATE (:MOD {id: 'MOD_amp', path: 'docs/note.md', note: 'amp'})"],
-        mode="add",
-    )
-    import_slice(
-        lead_session_id=lead.session_id,
-        source_session_id=member.session_id,
-        anchors=["MOD_amp"],
-        id_policy="keep",
-        enable_guard=False,
-    )
-    mods = lead.store.match_nickname("MOD_amp")
-    assert len(mods) == 2
-    paths = {r.fields.get("path") for r in mods}
-    assert "docs/note.md" in paths
-    assert "old.md" in paths

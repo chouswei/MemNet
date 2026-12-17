@@ -55,7 +55,7 @@ Run `serve_status` before delegating if the transport is uncertain.
 | Pattern | When |
 |---------|------|
 | **One mission session id** | Default: the parent passes `session` in every worker prompt |
-| **Separate session ids** | Independent missions only. At settle the parent may `import_slice` a member slice (prefer import over session merge) |
+| **Separate session ids** | Independent missions only. At settle the parent reads the member session with `pin_map`, or `export_pin_map` there and `mutate` the GQL into the mission session |
 
 ## 3. Parent coordinator
 

@@ -4,6 +4,7 @@
 
 Evidence walk of a **read-only** human look at live serve usage against `sysml-models/models/`.  
 Companions: [tcp-shared-multitask-case-study.md](tcp-shared-multitask-case-study.md) (shared store), [session-import-case-study.md](session-import-case-study.md) (ImportGuard nest).  
+Note: the ImportGuard nest and `CheapLlmImportGuard` were removed in 1.0 (#375); its armed look is record only.  
 Lock: dashboard = **LOOK**; manage serve / MCP / roll / housekeep / ImportGuard env = **Memnetor + Devicor**.
 
 **Wire:** agents still GQL / `pin_map` / `mutate` (CLI/MCP). The page is **not** a second agent API. tip is not face; not Foam product MCP.

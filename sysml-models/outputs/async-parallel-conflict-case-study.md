@@ -57,7 +57,7 @@ CREATE (t2)-[:SCOPED_TO]->(v)
 Worker A mutates only under `MOD_behaviour` / `TSK_async_behav`.  
 Worker B mutates only under `MOD_verify` / `TSK_async_verify`.
 
-**Separate-session variant:** parent assigns distinct session ids per worker; lead later uses `SessionImportReceive` -> `ImportGuard` -> `ImportAbsorb` (path B) instead of shared re-`pin_map`.
+**Separate-session variant:** parent assigns distinct session ids per worker; lead later uses `SessionImportReceive` -> `ImportGuard` -> `ImportAbsorb` (path B) instead of shared re-`pin_map`. (Path B was removed in 1.0, #375; use `session_save` / `session_load`, or `export_pin_map` then `mutate`.)
 
 ```mermaid
 sequenceDiagram
@@ -102,7 +102,7 @@ sequenceDiagram
 2. Mint `TSK_*`; assign `WorkerWriteScope`; emit `SessionHandoff`.
 3. Spawn via `AsyncTaskDispatch`; **end the turn**.
 4. Parallel only if disjoint anchors **or** separate session ids.
-5. Next lead turn: `pin_map` first; optional import + ImportGuard; settle from pins not chat.
+5. Next lead turn: `pin_map` first; (Path-B import removed, #375); settle from pins not chat.
 
 ## 5. Related studies
 

@@ -8,8 +8,10 @@
   Group parent MN-REQ-12: MN-VER-12-G00; leaves: S01–S14.
   Inspection / scenario verification against behaviour states and deploy
   doctrine parts; verifies the shipped CapsPolicy ACL cut while retaining
-  no-assume checks for full ACL modes. CheapLlmImportGuard shipped
-  (#63 / S14; env-gated). Path-B ingest domains + RSV are shipped.
+  no-assume checks for full ACL modes. Path-B import (import-slice,
+  ImportGuardHook, CheapLlmImportGuard) is removed in 1.0 (#375); S11, S12
+  and S14 now check that it is marked not implemented. Path-B ingest
+  domains + RSV are shipped.
   BoundedMatchFind shipped seed-only (MN-VER-04-S01 / #73).
   RelativeSeed codebook tokens then ShapeWalk (MN-VER-04-S02).
   Empty-q session outline is Recall census of S (MN-VER-04-S03).
@@ -44,7 +46,7 @@
   tip≠face.
   ClusterRoute vs SliceHandCarry (MN-VER-06-S08): MemNetTwoMoves
   outside MemNetSystem; two named moves; slice is explicit copy
-  not a live hop; import_slice same-serve only; inventOnly.
+  not a live hop; import_slice removed (#375); inventOnly.
   Admin serve usage report (MN-VER-06-S09): AdminUsageReport on
   TcpServeBridge; admin credential; opaque alias; not agent MCP.
   Product gateway (MN-VER-06-S10): MemNetProductGateway on
@@ -164,8 +166,9 @@ package MemNetVerification {
       CapsPolicy ACL is shipped when session ACL is enabled; RSV and
       the Path-B PinMapIngest_Sysml domain shipped (12.7; see S09). Full
       private/shared/open + session_token modes deferred. ImportGuardHook
-      shipped (S12); CheapLlmImportGuard adapter shipped (S14 / #63) —
-      env-gated; hook alone was never 12.11 done.
+      (S12), CheapLlmImportGuard (S14 / #63) and ImportAbsorb (S11) were
+      removed with import-slice in 1.0 (#375); those cases check
+      implemented=false.
     */
     attribute verificationId : String = "MN-VER-12-G00";
 
@@ -392,7 +395,13 @@ package MemNetVerification {
 
   verification def MN_VER_12_S11_SeparateSessionImport {
     doc /*
-      Path B — separate sessions → ImportAbsorb (MN-REQ-12.9 / 12.10).
+      Removed in 1.0 (#375): import-slice, memnet.import_absorb and
+      memnet.cheap_llm_import_guard are gone (unused in the 2026-12-16
+      usage audit; MemNet is a data service engine with no product or
+      memory-policy logic). This case now checks the parts are marked
+      not implemented; runtime: tests/test_import_slice_gone.py
+      ::test_import_slice_verb_is_gone, ::test_import_engine_modules_are_gone.
+      Was: Path B — separate sessions → ImportAbsorb (MN-REQ-12.9 / 12.10).
       Lead SessionImportRequest; WorkingMemorySliceExport; optional
       ImportGuard; ImportAbsorb IdPolicyApply keep|reject|remint; settle
       TSK_*. Forbidden EvImportFromChat / whole-store dump. Nested hard
@@ -412,7 +421,7 @@ package MemNetVerification {
         multitask.coordinator.doctrineAsIs == true
           and multitask.coordinator.importReceive.absorb.gateKind == "hard"
           and multitask.coordinator.importReceive.absorb.'actor' == "engine"
-          and multitask.coordinator.importReceive.absorb.implemented == true
+          and multitask.coordinator.importReceive.absorb.implemented == false
           and multitask.coordinator.importReceive.absorb.idPolicy.keep.idPolicy
             == "keep"
           and multitask.coordinator.importReceive.absorb.idPolicy.reject.idPolicy
@@ -425,8 +434,14 @@ package MemNetVerification {
 
   verification def MN_VER_12_S12_ImportGuardHook {
     doc /*
-      ImportGuardHook under SessionImportReceive / ImportGuard — shipped
-      host plug-in (#49): set_import_guard / --no-guard / enable_guard;
+      Removed in 1.0 (#375): import-slice, memnet.import_absorb and
+      memnet.cheap_llm_import_guard are gone (unused in the 2026-12-16
+      usage audit; MemNet is a data service engine with no product or
+      memory-policy logic). This case now checks the parts are marked
+      not implemented; runtime: tests/test_import_slice_gone.py
+      ::test_import_slice_verb_is_gone, ::test_import_engine_modules_are_gone.
+      Was: ImportGuardHook under SessionImportReceive /
+      ImportGuard — host plug-in (#49): set_import_guard / --no-guard / enable_guard;
       GuardPassthrough when skipped (skipping is valid); soft nest before
       ImportAbsorb hard. Soft vocabulary leaves present (subtractive trim).
       MUST NOT replace hard gates. This case PASSES the hook only.
@@ -445,22 +460,28 @@ package MemNetVerification {
         multitask.coordinator.importReceive.guard.costTier == "cheap"
           and multitask.coordinator.importReceive.guard.gateKind == "soft"
           and multitask.coordinator.importReceive.guard.hook.implemented
-            == true
+            == false
           and multitask.coordinator.importReceive.guard.hook.passthrough
             .skipped == true
           and multitask.coordinator.importReceive.guard.junkTrim.trimMode
             == "subtractive"
           and multitask.coordinator.importReceive.absorb.gateKind == "hard"
-          and multitask.coordinator.importReceive.absorb.implemented == true
+          and multitask.coordinator.importReceive.absorb.implemented == false
       }
     }
   }
 
   verification def MN_VER_12_S14_CheapLlmImportGuard {
     doc /*
-      MN-REQ-12.11 — CheapLlmImportGuard optional default adapter inside
-      memnet-llm (GitHub issue #63). Honesty gate: cheapLlm.implemented
-      == true after adapter ship. OPTIONAL / host MAY skip (--no-guard /
+      Removed in 1.0 (#375): import-slice, memnet.import_absorb and
+      memnet.cheap_llm_import_guard are gone (unused in the 2026-12-16
+      usage audit; MemNet is a data service engine with no product or
+      memory-policy logic). This case now checks the parts are marked
+      not implemented; runtime: tests/test_import_slice_gone.py
+      ::test_import_slice_verb_is_gone, ::test_import_engine_modules_are_gone.
+      Was: MN-REQ-12.11 — CheapLlmImportGuard optional default
+      adapter inside memnet-llm (GitHub issue #63). Honesty gate:
+      cheapLlm.implemented == false since its removal. OPTIONAL / host MAY skip (--no-guard /
       GuardPassthrough / no API key); does not vendor a model; returns
       ImportGuardDecision only; engine MUST still hard-gate. Hook shipped
       (#49 / S12) is separate from this adapter. Cite #63.
@@ -474,7 +495,7 @@ package MemNetVerification {
       verify cheapLlmImportGuardSoftReq;
       require constraint {
         multitask.coordinator.importReceive.guard.cheapLlm.implemented
-          == true
+          == false
           and multitask.coordinator.importReceive.guard.cheapLlm
             .optionalSoftPolicy == true
           and multitask.coordinator.importReceive.guard.cheapLlm
@@ -484,7 +505,7 @@ package MemNetVerification {
           and multitask.coordinator.importReceive.guard.cheapLlm.costTier
             == "cheap"
           and multitask.coordinator.importReceive.guard.hook.implemented
-            == true
+            == false
           and multitask.coordinator.importReceive.absorb.gateKind == "hard"
       }
     }
@@ -495,8 +516,7 @@ package MemNetVerification {
       Async-parallel case study — happy path + anti (MN-REQ-12.5 / 12.6 /
       12.12). Happy: two WorkerPool members with disjoint WorkerWriteScope
       (or separate sessions); EvDelegateWorker x2; EvEndCoordinatorTurn;
-      both EvWorkerReturn (host-driven); lead EvPinMapRead / optional
-      SessionImportReceive. Anti: overlapping anchors on one session —
+      both EvWorkerReturn (host-driven); lead EvPinMapRead. Anti: overlapping anchors on one session —
       EvOverlapScopeForbidden / MUST NOT dual-write. The shipped CapsPolicy
       ACL hard-rejects an individual out-of-scope mutate when session ACL is
       enabled. Overlapping writers MAY coordinate with the shipped
@@ -1121,7 +1141,9 @@ package MemNetVerification {
     doc /*
       MN-REQ-07.5 / 07.1 — TARGET CLI/MCP command list is cue/pattern
       only. Session handle is not a store key. pin_map / mutate /
-      Path-B ingest / Path-B import SHALL NOT require a store-key id.
+      Path-B ingest SHALL NOT require a store-key id. Path-B import
+      (import-slice) is removed in 1.0 (#375): leftoverImportSliceNested =
+      false on both lists and the ImportAbsorb nest is not implemented.
       mutate renames ids (SET n.id; n.merge = true folds onto a taken id).
       leftover_read_get, leftover update (#369), NEW, AssignedIdMap,
       by_id, MERGE-by-id,
@@ -1148,6 +1170,9 @@ package MemNetVerification {
       ::test_query_debug_verbs_are_gone, ::test_query_walk_and_follow_stay,
       ::test_delete_verb_is_gone, ::test_mutate_detach_delete_covers_delete,
       ::test_session_resume_verb_is_gone.
+      Runtime (#375): tests/test_import_slice_gone.py
+      ::test_import_slice_verb_is_gone, ::test_import_engine_modules_are_gone,
+      ::test_snapshot_with_import_decision_rows_still_loads.
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1171,10 +1196,6 @@ package MemNetVerification {
           and system.mcp.tools.ingest.requiresStoreKeyId == false
           and system.mcp.tools.ingest.matchByLabelsAndProps == true
           and system.mcp.tools.ingest.leftoverAllocateIsProductCommand == false
-          and system.mcp.tools.importSlice.requiresStoreKeyId == false
-          and system.mcp.tools.importSlice.matchByLabelsAndProps == true
-          and system.mcp.tools.importSlice.leftoverIdPolicyIsProductCommand
-            == false
           and system.mcp.tools.catalogSnap.requiresStoreKeyId == false
           and system.core.cli.catalogSnap.requiresStoreKeyId == false
           and system.mcp.tools.sessionList.requiresStoreKeyId == false
@@ -1196,6 +1217,7 @@ package MemNetVerification {
           and system.mcp.tools.leftoverQueryNeighborsNested == false
           and system.mcp.tools.leftoverDeleteNested == false
           and system.mcp.tools.leftoverSessionResumeNested == false
+          and system.mcp.tools.leftoverImportSliceNested == false
           and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
@@ -1222,6 +1244,7 @@ package MemNetVerification {
           and system.core.cli.leftoverQueryNeighborsNested == false
           and system.core.cli.leftoverDeleteNested == false
           and system.core.cli.leftoverSessionResumeNested == false
+          and system.core.cli.leftoverImportSliceNested == false
           and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
@@ -1273,6 +1296,8 @@ package MemNetVerification {
             .leftoverIdPolicyIsProductCommand == false
           and system.multitask.coordinator.importReceive.absorb.idPolicy
             .remint.productCommand == false
+          and system.multitask.coordinator.importReceive.absorb.implemented
+            == false
           and system.retiredNeo4jEnvIgnored == true
       }
     }
@@ -1307,8 +1332,8 @@ package MemNetVerification {
       Outside MemNetSystem (usageDashboardInsideSystem=false;
       insideMemNetSystem=false). lookOnly; httpImplemented=false (HTTP/UI
       parked). agentWire=false; foamProductMcp=false; tipIsFace=false.
-      No session_close / mutate / import_slice / key-entry / reproject
-      ports. Does not own SessionLifecycle. Manage owners remain
+      No session_close / mutate / import_slice (removed, #375) / key-entry /
+      reproject ports. Does not own SessionLifecycle. Manage owners remain
       Memnetor+Devicor; lookActor=human. Nested looks are display-only.
     */
     attribute verificationId : String = "MN-VER-06-S02";
@@ -1593,7 +1618,8 @@ package MemNetVerification {
       MN-REQ-06.9 + MN-REQ-06.10 — two named moves in one nest.
       ClusterRoute is where the session lives (not an explicit
       copy). SliceHandCarry is an explicit copy into another
-      session (not a live hop; import_slice same-serve only).
+      session (not a live hop; import_slice removed in 1.0, #375, so
+      importSliceSameServeOnly is false).
       Outside MemNetSystem. inventOnly; implemented=false.
       Caps / truncation survive both. No import_slice(from_url).
       No shared graph DB. Commit stays on the owning serve.
@@ -1638,7 +1664,7 @@ package MemNetVerification {
           and slice.isExplicitCopy == true
           and slice.isLiveHop == false
           and slice.isClusterRoute == false
-          and slice.importSliceSameServeOnly == true
+          and slice.importSliceSameServeOnly == false
           and slice.importSliceAcrossHosts == false
           and slice.importSliceFromUrl == false
           and slice.destIsDifferentSession == true
@@ -1652,7 +1678,7 @@ package MemNetVerification {
           and slice.lanCopy.isLiveHop == false
           and slice.lanCopy.importSliceFromUrl == false
           and slice.lanCopy.isClusterRoute == false
-          and slice.destAbsorb.importSliceSameServeOnly == true
+          and slice.destAbsorb.importSliceSameServeOnly == false
           and slice.destAbsorb.importSliceAcrossHosts == false
           and slice.exportCarry.clippedMustNotLookComplete == true
       }
@@ -2769,7 +2795,7 @@ package MemNetVerification {
         system.pinMaps.catalog.implemented == true
           and system.pinMaps.catalog.packageGrain == true
           and system.pinMaps.catalog.lookIsPinMap == true
-          and system.pinMaps.catalog.joinIsAbsorbSlice == true
+          and system.pinMaps.catalog.joinIsAbsorbSlice == false
           and system.pinMaps.catalog.absorbWholeS == false
           and system.pinMaps.catalog.dumpModelIntoOneSession == false
           and system.pinMaps.catalog.oneSessionPerReq == false
@@ -3621,7 +3647,6 @@ package MemNetVerification {
       ::test_adj_after_same_thing_absorb,
       ::test_verify_flags_in_place_endpoint_edit_and_reindex_repairs,
       ::test_adj_after_snapshot_save_load, ::test_adj_after_checkpoint_restore,
-      ::test_adj_after_bypass_import_over_line_cap,
       ::test_adj_after_bypass_guard_rollback,
       ::test_adj_survives_copy_deepcopy_pickle,
       ::test_index_is_never_written_to_a_snapshot,
@@ -3765,7 +3790,7 @@ package MemNetVerification {
       MN-REQ-14.7 (PROPOSAL; traced to 14.6), MCP surface only,
       model-level cases:
       (a) no reply of any MCP tool (find, read, walk, error text, pin_map,
-      export_pin_map, snap_model, import_slice, session_save, session_load)
+      export_pin_map, snap_model, session_save, session_load)
       contains a real id; existing MCP reply cases (for example
       MN-VER-07-S01) are re-read as the migration check; (b) a valid handle resolves to its record; (c) a bad or
       stale handle, or one of a deleted record, is refused with a clear
@@ -3871,8 +3896,8 @@ package MemNetVerification {
       byte-identical), through GQL and the pipe protocol; (b) a session
       under the cap is unaffected; (c) MEMNET_MAX_SESSION_BYTES sets the
       cap; (d) deletes skip the check (spy: the budget helper is not
-      called); (e) load, save, import and ingest apply the same
-      check. The default is a deliberate cap, not a floor of what loads.
+      called); (e) load, save and ingest apply the same
+      check (snapshot import went with import-slice, #375). The default is a deliberate cap, not a floor of what loads.
       Behaviour: ValueLineCapEnforce; state machine SessionByteBudgetStates.
     */
     attribute verificationId : String = "MN-VER-14-S10";
@@ -3887,16 +3912,13 @@ package MemNetVerification {
 
   verification def MN_VER_14_S11_BypassPathCaps {
     doc /*
-      MN-REQ-14.11, run by tests/test_bypass_paths_caps.py. Scope: (a)
-      value cap and (c) byte budget apply to snapshot import only; (b)
-      line cap applies to snapshot import and housekeep prune (the CLI
-      delete verb was removed in 1.0, #375). Cases: (a) a record over the value cap is
-      refused value_bytes|{n}/{max}; (b) a record, edge
-      or SCHEMA line over the line cap is refused line_bytes|{n}/{max};
-      (c) a result over the byte budget is refused session_bytes|{n}/{max};
-      in every case the session (lines, relations, write order) is
-      unchanged and a batch is all-or-nothing; (d) the same input at exactly
-      the cap is accepted; (e) removed with the durable cabinet (no
+      MN-REQ-14.11, run by tests/test_bypass_paths_caps.py. Cases (a)
+      value cap, (c) byte budget and (d) exactly-at-cap applied to snapshot
+      import only and went with import-slice in 1.0 (#375). (b) A rewritten
+      SCHEMA line over the line cap is refused line_bytes|{n}/{max} on
+      housekeep prune, the session (lines, relations, write order) is
+      unchanged and a batch is all-or-nothing (the CLI delete verb was
+      removed in 1.0, #375); (e) removed with the durable cabinet (no
       hydrate path); (f) housekeep prune is never refused by the byte
       budget (spy), and a refused prune batch removes nothing; (g) snapshot load refuses
       an over-budget snapshot and registers nothing; save refuses an

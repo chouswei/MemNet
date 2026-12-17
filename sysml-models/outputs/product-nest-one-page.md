@@ -12,8 +12,8 @@ MemNetSystem                          // SharedLlmMemory product
 │       └── Commit                    // mutate (+ RSV lease)
 ├── Multitask
 │   ├── Path A                        // shared session → re-pin (no import nest)
-│   └── Path B                        // slice → ImportGuard (optional soft)
-│                                     //        → ImportAbsorb (hard)
+│   └── Path B                        // slice → ImportGuard → ImportAbsorb
+│                                     //        removed in 1.0 (#375); record only
                                       // no durable cabinet (durableCabinetShipped=false);
                                       // file snapshot is the durable copy
 
