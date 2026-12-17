@@ -125,3 +125,14 @@ def test_one_front_desk_records_the_hop_rules():
     verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
     s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
     assert "tests/test_gateway_hop_latency.py::" in s26
+
+
+def test_ops_docs_never_suggest_a_gateway_per_product_host():
+    """#399: every product calls the one shared front desk (MN-REQ-06.22)."""
+    desk = (CONTRACT.parent / "one-front-desk.md").read_text(encoding="utf-8")
+    contract = CONTRACT.read_text(encoding="utf-8")
+    for text in (desk, contract):
+        for phrase in ("host of the products that call it", "same host as the products"):
+            assert phrase not in text
+        assert "do not run a gateway on each product's host" in text
+    assert "round trip" in desk and "round trip" in contract
