@@ -89,7 +89,7 @@ Budget: max 1 `pin_map` per generate. Exception: when blocked on a topic hub, 1 
 3. **Check truncation.** If the reply has a line starting `## Truncation truncated=true`, the map is incomplete: do not claim it is complete; tighten kind / locators / keyword or raise `max_rows`, then read once more.
 4. **Act** using only the live map and the current request. Drop earlier maps from the prompt (keeping them is the failure `stuffed_maps`).
 5. **Commit a sparse change.** `CREATE` / `SET` on changed elements only. Do not echo the fetched map. MCP: `mutate(wire_lines=[...], session=<id>)`. CLI: `memnet mutate --session <id> --stdin`. Keep test logs and screenshots outside MemNet.
-6. **Settle** finished work: `status='settled'`, `recycle='delete_on_settle'`. Optionally prune: `housekeep prune recyclable --apply` (refused with `prune_referenced` while an edge still names the node: settle the edge too, or skip the prune).
+6. **Settle** finished work: `status='settled'`, `recycle='delete_on_settle'`. `pin_map` hides recyclable rows. To remove a row for good, `mutate` a `MATCH (n:Label {…}) DETACH DELETE n` (the engine has no recycle prune verb since 1.0, #375).
 
 On a later turn that needs memory, repeat from step 1.
 
@@ -335,7 +335,7 @@ Multitask rules: [`multi-agent-sessions.md`](operations/multi-agent-sessions.md)
 - `memnet query pin-map --session <id> --kind TSK --depth 0 --max-rows 8` — seed nodes (add `--paged` to page the list).
 - `memnet query pin-map --session <id> --kind TSK` — live pin map from a cue.
 - `memnet mutate --session <id> --stdin` — GQL write.
-- `memnet housekeep stale` · `memnet housekeep prune recyclable --apply`
+- `memnet housekeep stats` · `memnet housekeep dangling` · `memnet housekeep prune dangling --apply`
 - `memnet query follow --id P1` — follow a PROXY one hop.
 - `memnet session copy --from <session id>` — see "Session copy".
 - The server reads `--map-file` / `--path` files, so use absolute paths (a relative path resolves against the server's cwd: `@ERR: internal|FileNotFoundError`).

@@ -194,7 +194,7 @@ A live SCHEMA that omits `id` is accepted at open (`id` need not be present or f
 
 **Labelled MATCH and edge create.** `MATCH (n:Label {…}) SET` is intended to match. The label is case-folded to the SCHEMA tag (`cst`, `Cst`, and `CST` are the same tag). A label that is a different known tag and matches nothing is `@ERR: not_found`, not a silent success. `MATCH (a) MATCH (b) CREATE (a)-[:rel]->(b)` is `@ERR: parse_error` (`unsupported MATCH continuation`). The comma form `MATCH (a), (b) CREATE (a)-[:rel]->(b)` with `--allow-new-relation` creates the edge. The MATCH-MATCH form is not implemented.
 
-**Housekeep orphans (MN-REQ-04.12).** GQL edges store endpoints as hidden element ids (`_elN`). Leftover pipe may store the nickname. Orphan, dangling, and stale counts resolve both. A node is an orphan only when no edge names it. `housekeep stats` on a fully linked GQL graph reports `orphans` 0. `prune orphans` and `prune stale` with `--apply` recompute and refuse `@ERR: prune_referenced` (nothing deleted) when a candidate node is still an endpoint. The `stale_orphans` warning suggests `prune orphans --apply` only for that true-orphan count. No sweep, expire job, or MCP tool runs `prune --apply`. The only caller is the CLI when a person passes `--apply`. `housekeep_stats` on MCP is read-only.
+**Housekeep orphans (MN-REQ-04.12).** GQL edges store endpoints as hidden element ids (`_elN`). Leftover pipe may store the nickname. Orphan, dangling, and stale counts resolve both. A node is an orphan only when no edge names it. `housekeep stats` on a fully linked GQL graph reports `orphans` 0. `housekeep prune dangling --apply` recomputes and refuses `@ERR: prune_referenced` (nothing deleted) when a candidate node is still an endpoint. `housekeep stale`, `orphans` and `recyclable` and `prune stale`, `orphans` and `recyclable` were removed in 1.0 (#375): the `stale_in_store` and `stale_orphans` warnings give counts only, and `stale_graph` points at `housekeep stats`. No sweep, expire job, or MCP tool runs `prune --apply`. The only caller is the CLI when a person passes `--apply`. `housekeep_stats` on MCP is read-only.
 
 Snapshot save verifies every emitted row can parse back to the same values. If any row cannot, save refuses `@ERR: snapshot_unsaveable|{tag} nick={nick} …` and writes no file. Expire-save in that case (or any other save failure, such as an unwritable disk or directory) emits `@WRN: expire_snapshot_failed|{code}` on every sweep or access that retries expiry, writes no file, and **keeps the session in RAM**. It still counts against `MEMNET_MAX_SESSIONS`. Access after TTL is `@ERR: session_expired|overdue`. An explicit `session save` that succeeds, or an explicit `session close`, ends that hold. When save-on-expire is off, TTL still drops RAM. Snapshots written by 0.19.18 (pipe and backslash escapes only) still load.
 
@@ -410,7 +410,7 @@ After many mutates, `row_count_non_law() == max_rows`:
 - Next **new** node or edge → `@ERR: limit_exceeded|rows {max+1}/{max}`
 - Existing rows remain; **nothing is evicted or recycled automatically**
 - `SET` / replace of an existing hid still works
-- Housekeep prune is an explicit operator action
+- Housekeep prune dangling and mutate `DELETE` are explicit actions
 
 ## Session expires unsaved
 

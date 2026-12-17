@@ -73,8 +73,9 @@ def test_15_states_acl_gateway_housekeep_and_upgrade():
     assert "no forbidden_session leak" in doc
     assert "dangling_proxies" in doc
     assert "ORPHAN_EXEMPT_TAGS" in doc
-    assert "prune orphans" in doc and "prune stale" in doc
-    assert "do not delete a PROXY" in doc
+    assert "does not count an edgeless PROXY" in doc
+    assert "removed in 1.0, #375" in doc
+    assert "does not delete a PROXY" in doc
     assert "byte-identical to 0.20.8" in doc and "unknown_tag" in doc
     assert "user_proxy_tag" in doc and "half-live" in doc
     assert "ACL-protected target is not_reachable" in doc

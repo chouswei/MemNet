@@ -399,36 +399,13 @@ def test_housekeep_does_not_touch_the_target_session(two):
     assert entry.meta.expires_at == expires
 
 
-def test_edgeless_proxy_survives_prune_orphans_non_proxy_orphan_is_pruned(two):
+def test_edgeless_proxy_is_not_counted_as_an_orphan(two):
+    """PROXY is orphan-exempt: housekeep stats counts only the non-PROXY orphan."""
     a, _b = two
     _proxy(a.session_id, "P1", "sess_target", "T1")
     _ok(_mutate(a.session_id, "CREATE (:TSK {id: 'LONE', goal: 'orphan tsk', status: 'open'})"))
-    listed = _ok(_run(["housekeep", "orphans", "--session", a.session_id]))["stdout"]
-    dry = _ok(_run(["housekeep", "prune", "orphans", "--session", a.session_id]))
-    assert "LONE" in listed and "P1" not in listed
-    assert "LONE" in dry["stdout"] and "P1" not in dry["stdout"]
-    assert "would-delete 1" in dry["stderr"]
     stats = _ok(_run(["housekeep", "stats", "--session", a.session_id]))["stdout"]
     assert "@STAT: orphans|1|-" in stats
-    _ok(_run(["housekeep", "prune", "orphans", "--apply", "--session", a.session_id]))
-    store = get_entry(a.session_id).store
-    assert [r.id for r in store.list_records("PROXY")] == ["P1"]
-    assert list(store.list_records("TSK")) == []
-
-
-def test_edgeless_proxy_survives_prune_stale_non_proxy_orphan_is_pruned(two):
-    a, _b = two
-    _proxy(a.session_id, "P1", "sess_target", "T1")
-    _ok(_mutate(a.session_id, "CREATE (:TSK {id: 'LONE', goal: 'orphan tsk', status: 'open'})"))
-    listed = _ok(_run(["housekeep", "stale", "--session", a.session_id]))["stdout"]
-    dry = _ok(_run(["housekeep", "prune", "stale", "--session", a.session_id]))
-    assert "LONE" in listed and "P1" not in listed
-    assert "LONE" in dry["stdout"] and "P1" not in dry["stdout"]
-    assert "would-delete 1" in dry["stderr"]
-    _ok(_run(["housekeep", "prune", "stale", "--apply", "--session", a.session_id]))
-    store = get_entry(a.session_id).store
-    assert [r.id for r in store.list_records("PROXY")] == ["P1"]
-    assert list(store.list_records("TSK")) == []
 
 
 def test_prune_dangling_with_a_dangling_edge_deletes_the_edge_not_the_proxy(two):

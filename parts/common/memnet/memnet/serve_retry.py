@@ -63,10 +63,7 @@ _READ_VERBS: frozenset[tuple[str, str | None]] = frozenset(
         ("query", "walk"),
         ("query", "follow"),
         ("housekeep", "stats"),
-        ("housekeep", "stale"),
-        ("housekeep", "orphans"),
         ("housekeep", "dangling"),
-        ("housekeep", "recyclable"),
         ("admin", "usage-report"),
     }
 )

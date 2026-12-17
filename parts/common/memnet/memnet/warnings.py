@@ -37,20 +37,18 @@ def emit_ttl_warning(store: SessionStore) -> None:
 
 
 def emit_stale_warnings(store: SessionStore) -> None:
+    # Plain counts. The 1.0 engine has no recycle / orphan prune verb (#375):
+    # recyclable rows are hidden from pin-map, and a caller deletes rows with mutate.
     r, d, o = stale_counts(store)
     if r:
-        emit_wrn(
-            "stale_in_store",
-            f"{r}|query pin-map or housekeep prune recyclable --apply",
-        )
+        emit_wrn("stale_in_store", f"{r}|query pin-map hides recyclable rows")
     if d:
         emit_wrn("stale_dangling", f"{d}|housekeep dangling or prune dangling --apply")
     if o:
         # Only true orphans (no edge endpoint, hid or nickname) reach here.
-        # Do not suggest prune while edges still name the nodes.
-        emit_wrn("stale_orphans", f"{o}|housekeep orphans or prune orphans --apply")
+        emit_wrn("stale_orphans", f"{o}|nodes no edge names")
     if r or d or o:
-        emit_wrn("stale_graph", f"{r}|{d}|{o}|housekeep stale")
+        emit_wrn("stale_graph", f"{r}|{d}|{o}|housekeep stats")
 
 
 def emit_session_warnings(store: SessionStore, caps: Caps | None = None) -> None:

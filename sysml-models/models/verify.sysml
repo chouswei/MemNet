@@ -1177,6 +1177,12 @@ package MemNetVerification {
       release verb or tool, no mutate llm_id / rid
       (tests/test_reserve_removed.py::test_reserve_verbs_are_gone,
       ::test_reserve_tools_are_gone, ::test_mutate_takes_no_llm_id_or_rid).
+      housekeep stale, orphans and recyclable and prune stale, orphans and
+      recyclable (memory policy) are removed in 1.0 (#375); housekeep
+      stats, dangling and prune dangling stay. Runtime (#375):
+      tests/test_housekeep.py::test_housekeep_policy_verbs_are_gone,
+      ::test_housekeep_policy_verbs_are_not_mcp_tools,
+      ::test_kept_housekeep_verbs_still_run.
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1223,6 +1229,7 @@ package MemNetVerification {
           and system.mcp.tools.leftoverSessionResumeNested == false
           and system.mcp.tools.leftoverImportSliceNested == false
           and system.mcp.tools.leftoverReserveNested == false
+          and system.mcp.tools.leftoverHousekeepPolicyNested == false
           and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
@@ -1251,6 +1258,7 @@ package MemNetVerification {
           and system.core.cli.leftoverSessionResumeNested == false
           and system.core.cli.leftoverImportSliceNested == false
           and system.core.cli.leftoverReserveNested == false
+          and system.core.cli.leftoverHousekeepPolicyNested == false
           and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
@@ -2590,8 +2598,10 @@ package MemNetVerification {
   verification def MN_VER_04_S06_HousekeepEndpointIdentity {
     doc /*
       MN-REQ-04.12 — housekeep resolves edge endpoints by hid and
-      nickname. prune orphans / prune stale --apply recomputes and
+      nickname. prune dangling --apply (prune_rows) recomputes and
       refuses a referenced node. Nothing runs prune --apply by itself.
+      prune orphans / prune stale were removed in 1.0 (#375). Runtime:
+      tests/test_housekeep_endpoints.py.
     */
     attribute verificationId : String = "MN-VER-04-S06";
 
@@ -4129,9 +4139,9 @@ package MemNetVerification {
       gateway_backend_unreachable. housekeep dangling lists the dangling
       PROXY rows with a reason line, housekeep stats counts
       dangling_proxies apart from dangling, prune dangling --apply deletes a
-      dangling edge and keeps every PROXY, prune orphans and prune stale
-      --apply (and their dry-runs) keep an edgeless PROXY and still prune a
-      non-PROXY orphan, housekeep dangling and stats treat an ACL-protected
+      dangling edge and keeps every PROXY, housekeep stats does not count an
+      edgeless PROXY as an orphan (prune orphans and prune stale removed in
+      1.0, #375), housekeep dangling and stats treat an ACL-protected
       target as not_reachable (never target_missing), follow ACL denial
       does not renew the target TTL, and housekeep does not touch the
       target session.

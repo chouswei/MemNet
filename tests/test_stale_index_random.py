@@ -26,6 +26,26 @@ _RECYCLE = ["persistent", "delete_on_settle", "delete_on_expire", ""]
 _NODE_TAGS = ["PRT", "PRT", "PRT", "CFG"]
 
 
+def _recyclable(ss) -> list:
+    return [r for r in ss.store._by_hid.values() if r.is_recyclable()]
+
+
+def _prune_all_stale(ss) -> None:
+    """Delete recyclable, dangling and orphan rows (never a PROXY) through prune_rows.
+
+    The housekeep prune stale verb was removed in 1.0 (#375); these tests only need a
+    large delete to exercise the incremental index.
+    """
+    buckets = housekeep._categorise(ss)
+    seen: set[str] = set()
+    rows = []
+    for rec in (*buckets.recyclable, *buckets.dangling, *buckets.orphans):
+        if rec.hid not in seen and rec.tag != "PROXY":
+            seen.add(rec.hid)
+            rows.append(rec)
+    housekeep.prune_rows(ss, rows)
+
+
 def _lines(ss, monkeypatch, *, use_cache: bool) -> list[str]:
     real = housekeep.stale_counts
     monkeypatch.setattr(
@@ -152,8 +172,8 @@ def test_expired_rows_pruned_then_equal(memnet_temp, monkeypatch):
     )
     trace = ["seed"]
     _check(ss, monkeypatch, trace)
-    housekeep.prune_rows(ss, housekeep.recyclable_rows(ss))
+    housekeep.prune_rows(ss, _recyclable(ss))
     _check(ss, monkeypatch, trace)
-    housekeep.prune_stale(ss)
+    _prune_all_stale(ss)
     _check(ss, monkeypatch, trace)
     assert stale_counts(ss) == (0, 0, 0)

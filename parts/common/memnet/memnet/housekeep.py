@@ -1,10 +1,10 @@
-"""Housekeeping — inspect and prune stale graph rows.
+"""Housekeeping — session counts, dangling edges and their prune.
 
-Public functions (``recyclable_rows``, ``dangling_rows``, ``orphan_rows``,
-``stale_rows``, ``stats``, ``prune_rows``, ``prune_stale``) are kept stable;
-internally the aggregate consumers (``stats``, ``stale_rows``, ``prune_stale``)
-share a single categorising pass via ``_categorise`` rather than walking the
-store three times.
+Public functions: ``stats``, ``stale_counts``, ``dangling_rows``, ``prune_rows``.
+``stats`` and the dangling list share one categorising pass (``_categorise``).
+The 0.22 policy verbs (housekeep stale / orphans / recyclable and their prunes)
+were removed in 1.0 (#375); the recyclable and orphan counts stay as plain
+numbers in ``stats`` and the stale warnings.
 """
 
 from __future__ import annotations
@@ -71,12 +71,7 @@ def _refuse_referenced(rows: list[Record], referenced: set[str]) -> None:
     )
 
 
-def _categorise(
-    store: SessionStore,
-    *,
-    orphan_tag: str | None = None,
-    orphan_include_tags: set[str] | None = None,
-) -> _Buckets:
+def _categorise(store: SessionStore) -> _Buckets:
     """Classify rows. Edges are resolved before orphan decisions.
 
     Endpoint tokens match a node by hidden element id (``_elN``) or by
@@ -95,8 +90,6 @@ def _categorise(
         if rec.tag != "EDG" and rec.kind == "node":
             for token in _node_tokens(rec, rid):
                 token_to_hid.setdefault(token, rec.hid)
-    exempt = ORPHAN_EXEMPT_TAGS - (orphan_include_tags or set())
-    tag_filter = orphan_tag.upper() if orphan_tag else None
     for rec in records:
         if rec.is_recyclable():
             buckets.recyclable.append(rec)
@@ -114,19 +107,13 @@ def _categorise(
     for rec in records:
         if rec.tag == "EDG" or rec.kind != "node":
             continue
-        if rec.tag in exempt:
-            continue
-        if tag_filter and rec.tag != tag_filter:
+        if rec.tag in ORPHAN_EXEMPT_TAGS:
             continue
         if rec.hid not in buckets.referenced:
             buckets.orphans.append(rec)
     buckets.dangling.sort(key=lambda r: r.id)
     buckets.orphans.sort(key=lambda r: r.id)
     return buckets
-
-
-def recyclable_rows(store: SessionStore) -> list[Record]:
-    return [r for r in store.store._by_hid.values() if r.is_recyclable()]
 
 
 def _scan_stale_counts(store: SessionStore) -> tuple[int, int, int]:
@@ -144,8 +131,8 @@ def _scan_stale_counts(store: SessionStore) -> tuple[int, int, int]:
 def stale_counts(store: SessionStore, *, use_cache: bool = True) -> tuple[int, int, int]:
     """(recyclable, dangling, orphans) counts from one categorising pass.
 
-    ``recyclable`` matches ``len(recyclable_rows(store))``: ``_categorise``
-    skips LAW rows, so recyclable LAW rows are added here.
+    ``recyclable`` counts every row whose ``Record.is_recyclable()`` is true:
+    ``_categorise`` skips LAW rows, so recyclable LAW rows are added here.
 
     The counts depend on store contents only. The default reads an index the
     row table keeps current per write (``memnet.stale_index``): the cost is the
@@ -158,38 +145,8 @@ def stale_counts(store: SessionStore, *, use_cache: bool = True) -> tuple[int, i
     return store.store._by_hid.stale_counts()
 
 
-def _stale_delete_rows(buckets: _Buckets) -> list[Record]:
-    """Recyclable + dangling + orphans, never a PROXY (MN-REQ-15).
-
-    PROXY is orphan-exempt, so it is not in ``orphans``. A recyclable PROXY
-    is still counted as recyclable; prune stale must not delete it either.
-    """
-    seen: set[str] = set()
-    rows: list[Record] = []
-    for group in (buckets.recyclable, buckets.dangling, buckets.orphans):
-        for rec in group:
-            if rec.hid in seen or rec.tag == "PROXY":
-                continue
-            seen.add(rec.hid)
-            rows.append(rec)
-    return rows
-
-
 def dangling_rows(store: SessionStore) -> list[Record]:
     return _categorise(store).dangling
-
-
-def orphan_rows(
-    store: SessionStore,
-    *,
-    tag: str | None = None,
-    include_tags: set[str] | None = None,
-) -> list[Record]:
-    return _categorise(store, orphan_tag=tag, orphan_include_tags=include_tags).orphans
-
-
-def stale_rows(store: SessionStore) -> list[Record]:
-    return _stale_delete_rows(_categorise(store))
 
 
 def stats(store: SessionStore) -> dict[str, int]:
@@ -227,18 +184,5 @@ def prune_rows(store: SessionStore, rows: list[Record]) -> list[Record]:
     Refuses, and deletes nothing, when a node is still an edge endpoint.
     """
     buckets = _categorise(store)
-    _refuse_referenced(rows, buckets.referenced)
-    return _delete_guarded(store, rows)
-
-
-def prune_stale(store: SessionStore) -> list[Record]:
-    """Recompute stale rows, then delete them.
-
-    Same refusal as ``prune_rows``: a node any edge still references is
-    not deleted, and neither is the rest of the batch. PROXY rows are
-    never in the candidate list (orphan-exempt; not deleted if recyclable).
-    """
-    buckets = _categorise(store)
-    rows = _stale_delete_rows(buckets)
     _refuse_referenced(rows, buckets.referenced)
     return _delete_guarded(store, rows)

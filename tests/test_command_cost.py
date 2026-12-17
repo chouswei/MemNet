@@ -153,23 +153,19 @@ def test_system_exit_codes_kept(memnet_temp, monkeypatch):
 
 # 4 — emit_stale_warnings: no categorising pass (incremental index), same @WRN lines.
 def test_stale_warnings_one_pass_same_lines(memnet_temp, monkeypatch):
-    from memnet.housekeep import dangling_rows, orphan_rows, recyclable_rows
+    from memnet.housekeep import _scan_stale_counts
     from memnet.warnings import emit_stale_warnings
 
     ss = _stale_session()
-    r = len(recyclable_rows(ss))
-    d = len(dangling_rows(ss))
-    o = len(orphan_rows(ss))
+    r, d, o = _scan_stale_counts(ss)
     assert r and d and o, (r, d, o)
     expected = [
-        format_wrn(
-            "stale_in_store", f"{r}|query pin-map or housekeep prune recyclable --apply", force=True
-        ),
+        format_wrn("stale_in_store", f"{r}|query pin-map hides recyclable rows", force=True),
         format_wrn(
             "stale_dangling", f"{d}|housekeep dangling or prune dangling --apply", force=True
         ),
-        format_wrn("stale_orphans", f"{o}|housekeep orphans or prune orphans --apply", force=True),
-        format_wrn("stale_graph", f"{r}|{d}|{o}|housekeep stale", force=True),
+        format_wrn("stale_orphans", f"{o}|nodes no edge names", force=True),
+        format_wrn("stale_graph", f"{r}|{d}|{o}|housekeep stats", force=True),
     ]
 
     calls = _spy_categorise(monkeypatch)

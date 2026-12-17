@@ -32,15 +32,7 @@ from memnet.help_text import (
     fields_text,
     guide_text,
 )
-from memnet.housekeep import (
-    dangling_rows,
-    orphan_rows,
-    prune_rows,
-    prune_stale,
-    recyclable_rows,
-    stale_rows,
-    stats,
-)
+from memnet.housekeep import dangling_rows, prune_rows, stats
 from memnet.mutate_gate import MutateGate
 from memnet.output import (
     emit_err,
@@ -103,7 +95,7 @@ read_app = typer.Typer(help="leftover row enumeration (product read is pin_map)"
 query_app = typer.Typer(
     help="Product: pin-map (the one read; pages a cue list with --paged). leftover debug: walk"
 )
-housekeep_app = typer.Typer(help="Inspect and prune stale graph")
+housekeep_app = typer.Typer(help="Session stats and dangling edges")
 relations_app = typer.Typer(help="EDG relation vocabulary")
 examples_app = typer.Typer(help="Bundled examples")
 ingest_app = typer.Typer(help="Path-B pin-map ingest (external artefact → pins)")
@@ -1625,29 +1617,6 @@ def housekeep_stats(
     emit_stdout(f"@STAT: modified|{modified}|-")
 
 
-@housekeep_app.command("stale")
-def housekeep_stale(
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    ss, lock = _load_session(session)
-    with lock:
-        for rec in stale_rows(ss):
-            emit_stdout(emit_record(rec, ss.tag_map))
-
-
-@housekeep_app.command("orphans")
-def housekeep_orphans(
-    tag: Annotated[str | None, typer.Option("--tag")] = None,
-    include_tags: Annotated[str | None, typer.Option("--include-tags")] = None,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    ss, lock = _load_session(session)
-    inc = set(include_tags.split(",")) if include_tags else None
-    with lock:
-        for rec in orphan_rows(ss, tag=tag, include_tags=inc):
-            emit_stdout(emit_record(rec, ss.tag_map))
-
-
 @housekeep_app.command("dangling")
 def housekeep_dangling(
     session: Annotated[str | None, typer.Option("--session")] = None,
@@ -1679,17 +1648,7 @@ def housekeep_dangling(
         emit_stdout(f"@STAT: dangling_proxy|reason={reason}")
 
 
-@housekeep_app.command("recyclable")
-def housekeep_recyclable(
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    ss, lock = _load_session(session)
-    with lock:
-        for rec in recyclable_rows(ss):
-            emit_stdout(emit_record(rec, ss.tag_map))
-
-
-prune_app = typer.Typer(help="Prune stale rows")
+prune_app = typer.Typer(help="Prune dangling edges")
 housekeep_app.add_typer(prune_app, name="prune")
 
 
@@ -1699,89 +1658,28 @@ def prune_help(ctx: typer.Context) -> None:
         raise typer.Exit(1)
 
 
-@prune_app.command("stale")
-def prune_stale_cmd(
-    apply: Annotated[bool, typer.Option("--apply")] = False,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    _prune_kind(session, "stale", apply)
-
-
-@prune_app.command("orphans")
-def prune_orphans(
-    apply: Annotated[bool, typer.Option("--apply")] = False,
-    tag: Annotated[str | None, typer.Option("--tag")] = None,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    ss, lock = _load_session(session, exclusive=apply)
-    with lock:
-        rows = orphan_rows(ss, tag=tag)
-        try:
-            _prune_rows(ss, rows, apply, "orphans")
-        except MemNetError as exc:
-            _handle_error(exc)
-
-
 @prune_app.command("dangling")
 def prune_dangling(
     apply: Annotated[bool, typer.Option("--apply")] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
-    _prune_kind(session, "dangling", apply)
-
-
-@prune_app.command("recyclable")
-def prune_recyclable(
-    apply: Annotated[bool, typer.Option("--apply")] = False,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    _prune_kind(session, "recyclable", apply)
-
-
-def _prune_kind(session: str | None, kind: str, apply: bool) -> None:
+    """Dangling edges only: a dangling PROXY is listed by housekeep dangling, never deleted."""
     ss, lock = _load_session(session, exclusive=apply)
     with lock:
         try:
-            if kind == "stale":
-                rows = stale_rows(ss)
-                if apply:
-                    deleted = prune_stale(ss)
-                else:
-                    deleted = []
-            elif kind == "recyclable":
-                rows = recyclable_rows(ss)
-                deleted = prune_rows(ss, rows) if apply else []
-            elif kind == "dangling":
-                # Dangling edges only: a dangling PROXY is listed by housekeep
-                # dangling and is never deleted here.
-                rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
-                deleted = prune_rows(ss, rows) if apply else []
-            else:
-                rows = []
-                deleted = []
-            _prune_rows(ss, rows, apply, kind, deleted=deleted)
+            rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
+            deleted = prune_rows(ss, rows) if apply else []
+            for rec in rows:
+                emit_stdout(emit_record(rec, ss.tag_map))
+            if not apply:
+                emit_stderr(f"would-delete {len(rows)} rows (dangling)")
+                return
+            ss.mark_written()
+            for rec in deleted:
+                emit_del(rec.id, rec.tag)
+            emit_stderr(f"deleted {len(deleted)} rows")
         except MemNetError as exc:
             _handle_error(exc)
-
-
-def _prune_rows(
-    ss,
-    rows: list,
-    apply: bool,
-    kind: str,
-    *,
-    deleted: list | None = None,
-) -> None:
-    for rec in rows:
-        emit_stdout(emit_record(rec, ss.tag_map))
-    if apply:
-        deleted = deleted if deleted is not None else prune_rows(ss, rows)
-        ss.mark_written()
-        for rec in deleted:
-            emit_del(rec.id, rec.tag)
-        emit_stderr(f"deleted {len(deleted)} rows")
-    else:
-        emit_stderr(f"would-delete {len(rows)} rows ({kind})")
 
 
 def main() -> None:

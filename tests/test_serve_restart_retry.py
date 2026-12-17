@@ -268,7 +268,7 @@ def test_read_verbs(argv):
         ["session", "acl-bind"],
         ["ingest", "sysml", "x.sysml"],
         ["snap", "model", "x"],
-        ["housekeep", "prune", "stale"],
+        ["housekeep", "prune", "dangling"],
         ["export", "pin-map", "--cue", "TSK_a", "--out", "f.gql"],
         ["export", "pin-map", "--out=f.gql"],
         ["admin", "checkpoint"],

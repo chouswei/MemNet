@@ -23,8 +23,9 @@
                        never default goldfish
     MN-REQ-04.11       pin_map order is a function of Shape observables,
                        not hid / nickname id / CREATE order (gauge)
-    MN-REQ-04.12       Housekeep orphan/dangling/stale resolve edge ends by
+    MN-REQ-04.12       Housekeep orphan/dangling counts resolve edge ends by
                        hid and nickname; prune --apply refuses a referenced node
+                       (stale/orphans/recyclable verbs removed in 1.0, #375)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -769,13 +770,17 @@ package MemNetRequirements {
           token only to the nickname SHALL NOT mark every node an
           orphan. A node is an orphan only when no edge names it.
           An edge is dangling only when an end does not resolve.
-          prune orphans and prune stale with --apply SHALL recompute
-          with that rule and SHALL refuse prune_referenced, deleting
-          nothing, when a candidate node is still an edge endpoint.
-          The stale_orphans warning SHALL NOT suggest prune while
-          edges still name those nodes. No sweep, housekeep job, or
-          MCP tool SHALL run prune --apply; only an explicit CLI
-          --apply does.
+          prune dangling with --apply SHALL recompute with that rule
+          and SHALL refuse prune_referenced, deleting nothing, when a
+          candidate node is still an edge endpoint (prune_rows).
+          Removed in 1.0 (#375): housekeep stale, orphans and
+          recyclable and prune stale, orphans and recyclable are gone
+          (unused in the 2026-12-16 usage audit; a data service engine
+          carries no memory-policy prune). The recyclable and orphan
+          counts stay plain numbers in housekeep stats and the stale
+          warnings, which name no removed verb. No sweep, housekeep
+          job, or MCP tool SHALL run prune --apply; only an explicit
+          CLI --apply does.
         */
         attribute requirementId : String = "MN-REQ-04.12";
       }
@@ -896,8 +901,9 @@ package MemNetRequirements {
           the MCP tools and the CLI-only surfaces. READ-SURFACES is MCP read
           tools, CLI-only reads
           (tagmap_show, relations_list,
-          housekeep_stale, housekeep_orphans,
-          housekeep_dangling, housekeep_recyclable, query_follow (15)) and the in-process
+          housekeep_dangling, query_follow (15); housekeep_stale,
+          housekeep_orphans and housekeep_recyclable were removed in 1.0,
+          #375) and the in-process
           get_session. find, typed walks and the bounded GQL read were removed
           in 1.0 (#376); pin_map is the one read. Every session-scoped CLI command in cli.py is a read,
           a non-touch read, a maintenance save, or a non-read; the sync test fails
@@ -914,10 +920,7 @@ package MemNetRequirements {
           session_current
           tagmap_show
           relations_list
-          housekeep_stale
-          housekeep_orphans
           housekeep_dangling
-          housekeep_recyclable
           follow_proxy
           query_follow
           READ-SURFACES-END
@@ -1899,10 +1902,10 @@ package MemNetRequirements {
           guide, examples, map show and fields, relations list,
           session current, list and expire-status, read
           list, query pin-map, warm, walk,
-          housekeep stats, stale,
-          orphans, dangling and recyclable, export pin-map without
-          --out, admin usage-report; session resume and query
-          neighbors, path and context were removed in 1.0, #375). Every other request is a
+          housekeep stats and dangling, export pin-map without
+          --out, admin usage-report; session resume, query neighbors,
+          path and context and housekeep stale, orphans and recyclable
+          were removed in 1.0, #375). Every other request is a
           WRITE, so an unknown verb is never replayed.
           (4) The product gateway and the memnet-mcp tcp client
           inherit (2) and (3) through send_command. Neither gates on
@@ -3959,9 +3962,10 @@ package MemNetRequirements {
         Housekeep: housekeep dangling lists dangling PROXY rows with a
         reason (target_missing or not_reachable) after the dangling edges;
         housekeep stats adds dangling_proxies; the dangling count and prune
-        dangling stay edges-only. PROXY is in ORPHAN_EXEMPT_TAGS, so prune
-        orphans and prune stale (dry-run and --apply) do not delete a PROXY;
-        a non-PROXY orphan is still pruned. The dangling-proxy scan uses the
+        dangling stay edges-only. PROXY is in ORPHAN_EXEMPT_TAGS, so the
+        orphans count in housekeep stats does not count an edgeless PROXY
+        (prune orphans and prune stale removed in 1.0, #375; prune dangling
+        does not delete a PROXY either). The dangling-proxy scan uses the
         same pin_map ACL as follow: an ACL-protected target is not_reachable
         and does not say whether the node exists. Housekeep does not touch
         another session to inspect it, and follow checks the target ACL
