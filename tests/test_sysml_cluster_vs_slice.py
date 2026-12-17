@@ -36,7 +36,7 @@ def test_two_moves_parts_outside_system():
     assert "attribute isWhereSessionLives : Boolean = true" in text
     assert "attribute isExplicitCopy : Boolean = true" in text
     assert "attribute isLiveHop : Boolean = false" in text
-    assert "attribute importSliceSameServeOnly : Boolean = true" in text
+    assert "attribute importSliceSameServeOnly : Boolean = false" in text
     assert "attribute importSliceAcrossHosts : Boolean = false" in text
     assert "attribute importSliceFromUrl : Boolean = false" in text
     assert "attribute realisedByLanFront : Boolean = true" in text

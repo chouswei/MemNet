@@ -32,7 +32,7 @@ Module A → B **MUST** pass **session id only** (`SessionHandoff`) plus anchors
 | Pattern | What happens |
 |---------|--------------|
 | **Shared session** | Same `sessionId`; B re-`pin_map` (path A) |
-| **Separate worker session** | Lead **imports** a bounded slice (`SessionImportReceive` / import_slice; path B). Optional ImportGuard soft LLM is user-selectable — [`LLM-GUIDE.md`](../LLM-GUIDE.md) § ImportGuard |
+| **Separate worker session** | Lead reads the worker session with `pin_map`, or `export_pin_map` there and `mutate` the GQL into the lead session. (`import_slice` and ImportGuard were removed in 1.0, #375.) |
 
 EvidenceCentre / MissionDock / `HostSearchBridge` are application patterns — **MUST NOT** nest under `MemNetSystem`.
 

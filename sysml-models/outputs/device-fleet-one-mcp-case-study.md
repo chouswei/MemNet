@@ -58,7 +58,7 @@ MemNetOpsFleet                               // OUTSIDE MemNetSystem
 | **3. Device service** | Pi runs `MemNetCoreLibrary` for the local notepad; tip `memnet-mcp` MAY run for ops | Nest a second **product** MCP / nest SysMLEdge-as-product on the Pi; teach “device must never run any MCP” as a ban on ops tip |
 | **4. Handles** | Droplet `companySessionId` and Pi digest session stay distinct | Mash ids; one global MemNet by accident |
 | **5. Handoff** | Pass session id; peer re-`pin_map` | Graph dump in chat; Cypher MERGE of two live servers |
-| **6. Optional join** | Path-B `import_slice` / ImportAbsorb into a mission session | N-server federation pipe (#47); shared cabinet required |
+| **6. Optional join** | `session_save` / `session_load`, or `export_pin_map` then `mutate`, into a mission session (Path-B `import_slice` removed, #375) | N-server federation pipe (#47); shared cabinet required |
 
 ## 4. Contrast (soft-pass kills)
 

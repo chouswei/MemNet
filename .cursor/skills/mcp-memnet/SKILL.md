@@ -72,7 +72,6 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 | `snap_model` | One load tree → catalog + interiors (`session=` + `qname=`). Look: nested-sessions |
 | `ingest_sysml` | Path-B SysML locators into **this** session (1→1). Not Snap. Not export. (`ingest_codebase` / `ingest_pcba` / `ingest_skills` were removed in 1.0, #375) |
 | `export_pin_map` | Write out a cue `pin_map` as GQL. Not ingest. Not Absorb. Not `.sysml` reverse |
-| `import_slice` | Absorb a **slice** (not a whole \(S\)) |
 | `reserve` / `extend` / `release` | RSV; pass `llm_id` on mutate |
 | `read_list` | Enumerate by kind / where |
 | `housekeep_stats` | Caps |

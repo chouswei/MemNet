@@ -193,7 +193,6 @@ def serve_proc(tally, monkeypatch, tmp_path):
         "MEMNET_SESSION",
         "MEMNET_REQUEST_LOG",
         "MEMNET_EXPIRE_SNAPSHOT_DIR",
-        "MEMNET_IMPORT_GUARD_API_KEY",
         "MEMNET_MCP_TRANSPORT",
     ):
         env.pop(key, None)

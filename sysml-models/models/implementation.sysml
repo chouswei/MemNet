@@ -362,14 +362,8 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/same_thing_absorb.py";
     attribute pyName : String = "memnet.same_thing_absorb";
   }
-  part def ImportAbsorbMod {
-    attribute path : String = "parts/common/memnet/memnet/import_absorb.py";
-    attribute pyName : String = "memnet.import_absorb";
-  }
-  part def CheapLlmImportGuardMod {
-    attribute path : String = "parts/common/memnet/memnet/cheap_llm_import_guard.py";
-    attribute pyName : String = "memnet.cheap_llm_import_guard";
-  }
+  // ImportAbsorbMod (memnet.import_absorb) and CheapLlmImportGuardMod
+  // (memnet.cheap_llm_import_guard) were deleted with import-slice in 1.0 (#375).
   part def PinMapIngestMod {
     attribute path : String = "parts/common/memnet/memnet/pin_map_ingest.py";
     attribute pyName : String = "memnet.pin_map_ingest";
@@ -468,8 +462,6 @@ package MemNetImplementation {
   part peakLMod : PeakLMod;
   part rsvMod : NeighbourhoodReserveMod;
   part sameThingMod : SameThingAbsorbMod;
-  part absorbMod : ImportAbsorbMod;
-  part cheapLlmMod : CheapLlmImportGuardMod;
   part ingestMod : PinMapIngestMod;
   part exportMod : PinMapExportMod;
   part catalogMod : CatalogSnapMod;
@@ -642,14 +634,6 @@ package MemNetImplementation {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.seed.peak;
     end code ::> peakLMod;
   }
-  allocation absorbToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.multitask.coordinator.importReceive.absorb;
-    end code ::> absorbMod;
-  }
-  allocation cheapLlmToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.multitask.coordinator.importReceive.guard.cheapLlm;
-    end code ::> cheapLlmMod;
-  }
   allocation ingestToMod : SoftwareAllocate {
     end logical ::> memNetSystem.pinMaps;
     end code ::> ingestMod;
@@ -740,7 +724,7 @@ package MemNetImplementation {
            MEMNET_MAX_SESSION_BYTES, default 163,840,000 (escaped
            snapshot line bytes); refusal limit_exceeded|session_bytes.
       14.11 bypass paths: bypass_caps.py (checkpoint, verify, rollback) used by
-           import_absorb.py, cli.py delete and housekeep.py prune; snapshot.py refuse_session_budget (save; write_snapshot runs
+           cli.py delete and housekeep.py prune (import_absorb.py removed, #375); snapshot.py refuse_session_budget (save; write_snapshot runs
            the same check on its emitted lines, _refuse_emitted_budget) and
            refuse_snapshot_text_budget (load).
       14.12 incremental budget check: session_bytes.py (SessionBytes ledger,
@@ -851,7 +835,7 @@ package MemNetImplementation {
       Implemented (MN-REQ-14.10; engine enforcement in snapshot.py). Per-session total of
       escaped snapshot line bytes; set by env var MEMNET_MAX_SESSION_BYTES (maxSessionBytes);
       default 163,840,000 bytes (config.py DEFAULT_MAX_SESSION_BYTES; counted as escaped snapshot line bytes); an
-      over-budget write, load, save or import is
+      over-budget write, load or save is
       refused limit_exceeded|session_bytes and stores nothing.
       The total is kept incrementally by SessionByteLedger (MN-REQ-14.12).
     */
@@ -863,10 +847,11 @@ package MemNetImplementation {
 
   part def BypassPathCaps {
     doc /*
-      Implemented (MN-REQ-14.11; bypass_caps.py). Value, whole-line and
-      session-byte caps on snapshot import and housekeep prune, atomic: a refusal restores the store, relations and
-      indexes. Prune skips the byte budget but keeps the line cap. The CLI
-      delete verb was removed in 1.0 (#375).
+      Implemented (MN-REQ-14.11; bypass_caps.py). Whole-line and field
+      caps on housekeep prune, atomic: a refusal restores the store,
+      relations and indexes. Prune skips the byte budget but keeps the line
+      cap. The CLI delete verb and snapshot import (import_absorb) were
+      removed in 1.0 (#375).
     */
     attribute implemented : Boolean = true;
 
@@ -878,7 +863,7 @@ package MemNetImplementation {
       Implemented (MN-REQ-14.12; memnet/session_bytes.py: SessionBytes,
       incremental_total, full_recount_total, check_budget; dirty journal on
       MemStore). Per-session running sum of escaped UTF-8 line bytes,
-      updated on create, update, delete, import and load; a write
+      updated on create, update, delete and load; a write
       re-encodes the changed nodes plus the incident edges of changed
       nodes. The
       total equals full_recount_total at every point
@@ -947,7 +932,7 @@ package MemNetImplementation {
       (upgrade._drop_restored). Write shape check
       proxy.check_proxy_fields, called from tag_map.parse_line (pipe add /
       update, snapshot load and restore), mutate_gate (the GQL batch and the
-      merged stored rows) and import_absorb (import-slice). Snapshot save
+      merged stored rows). Snapshot save
       leaves the PROXY SCHEMA line out (fixed_tags.SNAPSHOT_OMIT_SCHEMA,
       tag_map.tag_map_to_lines).
     */

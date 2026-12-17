@@ -121,15 +121,6 @@ def test_leftover_query_walk_help_named_leftover():
     assert "leftover" in walk.stdout.lower()
 
 
-def test_leftover_import_slice_id_policy_help():
-    flags = _cli_option_flags("import-slice")
-    assert "--id-policy" in flags
-    help_r = runner.invoke(app, ["import-slice", "--help"])
-    assert help_r.exit_code == 0
-    plain = _plain_help(help_r.stdout)
-    assert "leftover" in plain.lower()
-
-
 def test_mcp_mutate_and_cue_schema(monkeypatch):
     mcp = pytest.importorskip("mcp")
     del mcp

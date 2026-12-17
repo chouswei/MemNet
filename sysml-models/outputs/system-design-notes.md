@@ -14,7 +14,7 @@ Novel-writer is out of scope.
 1. **MemNet = shared LLM memory** (`SharedLlmMemory`).
 2. **Session as SSOT handle** — `SessionHandoff` / `SessionHandoffById`; module A→B pipe; chat / MissionDock / HTTP never carry the graph. **sessionId = SessionCapability** (secret; MUST NOT dump in chat/queue).
 3. **Durable copy = file snapshot** — the M2.5 / **0.7** cabinet (`DurableBuffer` / AgensGraphAdapter, `memnet.durable`) is removed from the model and the code (`durableCabinetShipped=false`). Neo4j cabinet and its 0.14 / 0.16 extras are archived (#187). Host search stays **outside** `MemNetSystem`; the `HostSearchBridgePart` model nest was removed in 1.0 (#375) (`RagHostHook` removed earlier; the host brings its own search and sends locators through MutateGate).
-4. **Lead imports member WM** — **path A** shared mission `sessionId` → `pin_map` only (import nest skipped); **path B** `WorkingMemorySliceExport` → optional nested `ImportGuard` (`ImportGuardHook` shipped; `CheapLlmImportGuard` shipped #63) → `ImportAbsorb` (engine SHALL hard; `id_policy` keep|reject|remint). Product verb = **import** (`SessionImport*` only). TARGET `keep` = MERGE of labels+props / type+ends (GraphElement). leftover_MERGE_by_id is 0.9 leftover, not keep. Micro `merge=true` ≠ this. Module: `memnet.import_absorb`.
+4. **Lead imports member WM** — **path A** shared mission `sessionId` → `pin_map` only (import nest skipped); **path B** `WorkingMemorySliceExport` → optional nested `ImportGuard` (`ImportGuardHook` shipped; `CheapLlmImportGuard` shipped #63) → `ImportAbsorb` (engine SHALL hard; `id_policy` keep|reject|remint). Product verb = **import** (`SessionImport*` only). TARGET `keep` = MERGE of labels+props / type+ends (GraphElement). leftover_MERGE_by_id is 0.9 leftover, not keep. Micro `merge=true` ≠ this. Path B was **removed in 1.0 (#375)**: no `import-slice` verb, no `memnet.import_absorb` module; the parts stay in the model as a record (`implemented=false`).
 5. **CapsPolicy ACL cut (as-is shipped)** — beyond size: who /
    pin_map-vs-mutate / WorkerWriteScope HARD reject / optional SessionBind.
    MutateGate, PinMapShapedRead, and SessionHandoffEmit consult.
@@ -84,7 +84,7 @@ OPS TWO MOVES      MemNetTwoMoves (ClusterRoute vs SliceHandCarry; inventOnly #1
 ```
 
 **Path A:** shared mission sessionId → re-`pin_map` (ImportGuard / ImportAbsorb unused).  
-**Path B:** export slice → optional `ImportGuard` nest → `ImportAbsorb` (`keep`|`reject`|`remint`) into lead session. Hook (#49) + cheap LLM (#63) are separate; both soft-only.
+**Path B:** export slice → optional `ImportGuard` nest → `ImportAbsorb` (`keep`|`reject`|`remint`) into lead session. Hook (#49) + cheap LLM (#63) were separate; both soft-only. All of Path B was removed in 1.0 (#375).
 
 **Async parallel:** disjoint `WorkerWriteScope` or separate sessions; `EvEndCoordinatorTurn`; host-driven `EvWorkerReturn` (MN-REQ-12.12). **As-is:** CapsPolicy hard-rejects out-of-scope mutate when session ACL is enabled. Overlap: serialise or take an **RSV** lease (RSV shipped).
 
@@ -162,7 +162,7 @@ Formal allocate: `sysml-models/models/implementation.sysml` (`SoftwareAllocate`;
 | 12.7 NoAssumeAclReserveIngest | CapsPolicy, MutateGate, PinMapShapedRead, SessionHandoffEmit, AsyncTaskDispatch, Coordinator, Worker, WorkerPool |
 | 12.9 LeadOwnsSessionImport | Coordinator, SessionImportReceive, ImportAbsorb (+ IdPolicy* leaves), WorkingMemorySliceExport, SessionLifecycle |
 | 12.10 NoChatOrWholeStoreImport | Coordinator, Worker, WorkingMemorySliceExport, ImportGuard / ImportGuardHook, ImportAbsorb |
-| 12.11 CheapLlmImportGuardSoft (OPTIONAL soft) | **CheapLlmImportGuard** (`implemented=true`; #63) — not the hook |
+| 12.11 CheapLlmImportGuardSoft (OPTIONAL soft) | **CheapLlmImportGuard** (removed in 1.0, #375; `implemented=false`) — not the hook |
 | 12.12 HostDrivenAsyncParallel | AsyncTaskDispatch, Coordinator, WorkerPool, MultitaskWorker |
 
 ## Gaps
@@ -171,10 +171,10 @@ Formal allocate: `sysml-models/models/implementation.sysml` (`SoftwareAllocate`;
 - **M2:** Engine/MCP GQL accept + shaped pin_map emit; Layer/Tier A retired — **done**
 - **M2.5:** 0.7 Agens adapter + operator round trip was shipped (no runtime caller); the cabinet is now **removed** (`durableCabinetShipped=false`); Neo4j archived (#187)
 - **M3:** In-repo playbook / app-note GQL rewrite — **done** (0.8)
-- ImportGuardHook — host plug-in (`set_import_guard` / `--no-guard` / GuardPassthrough); **shipped** (`implemented=true`; #49)
-- CheapLlmImportGuard — optional default LLM adapter (MN-REQ-12.11); **shipped** (`implemented=true`; **#63**; env-gated)
+- ImportGuardHook — host plug-in (`set_import_guard` / `--no-guard` / GuardPassthrough); removed in 1.0 (#375; `implemented=false`)
+- CheapLlmImportGuard — optional default LLM adapter (MN-REQ-12.11); removed in 1.0 (#375; `implemented=false`)
 - RecallCommit — modelled two-operator cut (MN-REQ-13.1); empty q is **session outline** (MN-REQ-04.9; SysML `SessionOutline.implemented=false` leftover pin; engine 0.11 outlines empty q); leftover empty-seed skip is leftover; SameThingAbsorb modelled as a distinct Commit rule (MN-REQ-13.2; SysML `implemented=false` leftover pin while engine 0.12 ships); CueConflict is an emit mark on find/pin_map when `|Q|>1` (`implemented=true`; not a product command); extras **0.10–0.19** are in package **0.19.3**; engine cut not claimed as **1.0**; **1.0** = claim of 0.5–0.8
-- ImportAbsorb — engine-hard nest (DistinctSession / LawVocab / Acl / Schema / leftover IdPolicyKeep|Reject|Remint / NodesThenEdgesCommit); **landed** (`import_slice`; `implemented=true`; TARGET keep = labels+props MERGE; leftover_MERGE_by_id leftover, not append). leftover `id_policy` is leftover, not a PK teach. Distinct from SameThingAbsorb (in-session collapse; SHALL NOT entity-resolve).
+- ImportAbsorb — engine-hard nest (DistinctSession / LawVocab / Acl / Schema / leftover IdPolicyKeep|Reject|Remint / NodesThenEdgesCommit); removed in 1.0 (#375; was `import_slice`; now `implemented=false`; TARGET keep = labels+props MERGE; leftover_MERGE_by_id leftover, not append). leftover `id_policy` is leftover, not a PK teach. Distinct from SameThingAbsorb (in-session collapse; SHALL NOT entity-resolve).
 - CapsPolicy ACL (who / pin_map-vs-mutate / WorkerWriteScope hard reject / bind) — **shipped when session ACL is enabled**; `engineAclShipped=true`
 - WorkerWriteScope — **hard reject via shipped CapsPolicy ACL**; overlap: serialise or **RSV** lease
 - MN-REQ-12.7 — ACL cut is shipped; RSV + Path-B ingest **shipped**; full ACL modes WAIT

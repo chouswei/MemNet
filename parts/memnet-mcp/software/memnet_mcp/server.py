@@ -403,8 +403,8 @@ async def snap_model(
     nothing if the plan does not fit. Same resolved root replaces after
     the new stack commits. Caller gone rolls back. Cross-cut satisfy is a
     catalog locator (session= on both ends), not a dangling interior node
-    and not a merge. Look = pin_map on one session id. Join = import_slice
-    of a neighbourhood — not Absorb of a whole S, not Layer.
+    and not a merge. Look = pin_map on one session id. Never Absorb of a
+    whole S, not Layer.
     """
     argv = [
         "snap",
@@ -776,60 +776,6 @@ async def add(
 
 
 @mcp.tool()
-async def import_slice(
-    from_session: str,
-    anchors: list[str],
-    id_policy: str = "keep",
-    depth: int = 2,
-    max_rows: int = 50,
-    view: str | None = None,
-    enable_guard: bool = True,
-    agent: str | None = None,
-    session: str | None = None,
-    caller: str | None = None,
-    mission_id: str | None = None,
-    lease: str | None = None,
-    write_scope: str | None = None,
-) -> str:
-    """Path B: import a bounded WorkingMemorySlice into the lead/mission session.
-
-    Prefer path A (shared session re-pin_map) when Multitask already shares one
-    session. Product absorb is pattern MERGE (labels+properties / type+ends).
-    leftover ``id_policy`` keep|reject|remint is leftover, not a product command
-    (keep = leftover MERGE-as-lookup / pattern match, not a PK policy teach).
-    leftover ``anchors`` are leftover nickname cues for the export slice.
-    """
-    argv = [
-        "import-slice",
-        "--from-session",
-        from_session,
-        "--id-policy",
-        id_policy,
-        "--depth",
-        str(depth),
-        "--max-rows",
-        str(max_rows),
-    ]
-    for a in anchors:
-        argv.extend(["--anchor", a])
-    if view:
-        argv.extend(["--view", view])
-    if not enable_guard:
-        argv.append("--no-guard")
-    if agent:
-        argv.extend(["--agent", agent])
-    if caller:
-        argv.extend(["--caller", caller])
-    if mission_id:
-        argv.extend(["--mission-id", mission_id])
-    if lease:
-        argv.extend(["--lease", lease])
-    if write_scope:
-        argv.extend(["--write-scope", write_scope])
-    return await _run(argv, session=session)
-
-
-@mcp.tool()
 async def session_acl_grant(
     caller: str,
     pin_map: bool = True,
@@ -1096,20 +1042,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _maybe_install_import_guard() -> None:
-    """Install CheapLlmImportGuard when MEMNET_IMPORT_GUARD_API_KEY is set (#63)."""
-    try:
-        from memnet.cheap_llm_import_guard import maybe_install_cheap_llm_import_guard
-
-        if maybe_install_cheap_llm_import_guard():
-            sys.stderr.write("# CheapLlmImportGuard installed (env key present)\n")
-    except Exception as exc:  # noqa: BLE001 — MCP should still start
-        sys.stderr.write(f"# CheapLlmImportGuard install skipped: {type(exc).__name__}: {exc}\n")
-
-
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
-    _maybe_install_import_guard()
     if args.transport == "stdio":
         from memnet_mcp.door_log import caller_class
 

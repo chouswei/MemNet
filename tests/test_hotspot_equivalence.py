@@ -2,13 +2,13 @@
 
 1. Edge ids minted without a client id are the same ids the 0.20.7 allocator
    picks, on every sequence: mixed explicit ids (several prefixes, nodes that
-   carry ``E<n>`` ids), deletes (the top id included), refused batches, import
-   of id-less edges, save/load and checkpoint restore mid-sequence. The oracle
+   carry ``E<n>`` ids), deletes (the top id included), refused batches,
+   save/load and checkpoint restore mid-sequence. The oracle
    is a copy of the 0.20.7 seeding (whole nickname set + regex scan), run on a
    twin session.
 2. Recall order with the rank-key cache equals a cold rebuild (cache off), byte
    for byte, while writes and reads interleave: SET on an edge's endpoint,
-   delete, rename, refused batch, import.
+   delete, rename, refused batch.
 3. A finished session load freezes the GC heap (a 100k session is ~0.58M tracked
    objects; a full collection over them costs ~120 ms).
 
@@ -85,7 +85,7 @@ def _old_used(store, extra) -> set[str]:
 
 
 def _use_old_allocator(m, store) -> None:
-    """Every high-water mint on ``store`` (mutate, pipe edges, import) uses the oracle."""
+    """Every high-water mint on ``store`` (mutate, pipe edges) uses the oracle."""
     m.setattr(
         IdAllocator,
         "from_high_water",
@@ -145,29 +145,11 @@ def _checkpoint_restore(pair, monkeypatch, tmp_path: Path, step: int):
     return out
 
 
-def _source_with_id_less_edges():
-    """A session holding legacy id-less edges (as a snapshot may carry them)."""
-    from memnet.snapshot import load_snapshot_text, snapshot_text
-
-    src = open_session(map_lines=list(_MAP))
-    _apply(src, "CREATE (:PRT {id: 'Q0', name: 'q0', role: 'imp'})")
-    _apply(src, "CREATE (:PRT {id: 'Q1', name: 'q1', role: 'imp'})")
-    _apply(src, "MATCH (a {id: 'Q0'}), (b {id: 'Q1'}) CREATE (a)-[:links]->(b)")
-    _apply(src, "MATCH (a {id: 'Q1'}), (b {id: 'Q0'}) CREATE (a)-[:knows]->(b)")
-    text = re.sub(r"(?m)^@EDG: E\d+\|", "@EDG: |", snapshot_text(src))
-    out = load_snapshot_text(text)
-    assert [e[0] for e in _edge_state(out)] == ["", ""]
-    return out
-
-
 @pytest.mark.parametrize("seed", [1, 7, 42, 2026])
 def test_minted_edge_ids_match_old_allocator(memnet_temp, monkeypatch, tmp_path, seed):
-    from memnet.import_absorb import import_slice
-
     rng = random.Random(seed)
     # pair[0] runs the 0.20.7 allocator (oracle), pair[1] the code under test.
     pair = [open_session(map_lines=list(_MAP)) for _ in range(2)]
-    source = _source_with_id_less_edges()
     nodes = [f"P{i}" for i in range(6)]
     # Nodes whose ids share the edge prefix, plus other prefixes and leading zeros.
     odd_nodes = ["E40", "E007", "Ex", "N3", "E_9"]
@@ -231,21 +213,6 @@ def test_minted_edge_ids_match_old_allocator(memnet_temp, monkeypatch, tmp_path,
             ]
         ]
 
-    def op_import():
-        # The source's edges carry no id: the import mints them in the lead.
-        def run(ss):
-            res = import_slice(
-                lead_session_id=ss.session_id,
-                source_session_id=source.session_id,
-                anchors=["Q0"],
-                id_policy=rng_policy,
-                enable_guard=False,
-            )
-            return getattr(res, "ack_lines", None) or repr(getattr(res, "warnings", ""))
-
-        rng_policy = rng.choice(["keep", "remint"])
-        return [run]
-
     ops = [
         (op_link, 6),
         (op_link_batch, 2),
@@ -255,11 +222,9 @@ def test_minted_edge_ids_match_old_allocator(memnet_temp, monkeypatch, tmp_path,
         (op_delete_any, 2),
         (op_delete_odd_node, 1),
         (op_refused, 1),
-        (op_import, 1),
     ]
     funcs, weights = [f for f, _ in ops], [w for _, w in ops]
     minted_seen = 0
-    imports_ok = 0
     for step in range(160):
         if step in (60, 120):
             pair = [_save_load(ss, tmp_path, f"s{step}_{i}") for i, ss in enumerate(pair)]
@@ -273,23 +238,17 @@ def test_minted_edge_ids_match_old_allocator(memnet_temp, monkeypatch, tmp_path,
                     if i == 0:
                         _use_old_allocator(m, ss.store)
                     try:
-                        if callable(stmts):
-                            outcomes.append(("ok", stmts(ss)))
-                        else:
-                            acks = _apply(ss, *stmts).ack_lines
-                            # ``_elN`` handles are per session; endpoints are compared below.
-                            outcomes.append(("ok", [re.sub(r"_el\d+", "_el", a) for a in acks]))
+                        acks = _apply(ss, *stmts).ack_lines
+                        # ``_elN`` handles are per session; endpoints are compared below.
+                        outcomes.append(("ok", [re.sub(r"_el\d+", "_el", a) for a in acks]))
                     except MemNetError as exc:
                         outcomes.append(("err", exc.code))
             assert outcomes[0] == outcomes[1], (step, op.__name__, outcomes)
-            if callable(stmts) and outcomes[0][0] == "ok":
-                imports_ok += 1
             old, new = _edge_state(pair[0]), _edge_state(pair[1])
             assert old == new, (step, op.__name__)
             assert pair[0].store.id_high_water() == pair[1].store.id_high_water()
             minted_seen = max(minted_seen, len(new))
     assert minted_seen > 10
-    assert imports_ok > 0
 
 
 def test_pipe_edge_mint_matches_old_allocator(memnet_temp, monkeypatch):
@@ -375,19 +334,13 @@ def test_rank_keys_reused_until_a_write(memnet_temp, monkeypatch):
 
 @pytest.mark.parametrize("seed", [3, 11, 99])
 def test_recall_order_matches_cold_rebuild(memnet_temp, monkeypatch, seed):
-    from memnet.import_absorb import import_slice
-
     rng = random.Random(seed)
     ss = open_session(map_lines=list(_MAP))
-    other = open_session(map_lines=list(_MAP))
     nodes = [f"P{i}" for i in range(10)]
     _apply(
         ss,
         *[f"CREATE (:PRT {{id: '{n}', name: 'n{rng.randrange(3)}', role: 'r'}})" for n in nodes],
     )
-    _apply(other, "CREATE (:PRT {id: 'Q0', name: 'n1', role: 'imp'})")
-    _apply(other, "CREATE (:PRT {id: 'Q1', name: 'n0', role: 'imp'})")
-    _apply(other, "MATCH (a {id: 'Q0'}), (b {id: 'Q1'}) CREATE (a)-[:links {w: '1'}]->(b)")
     for _ in range(25):
         a, b = rng.choice(nodes), rng.choice(nodes)
         _apply(
@@ -416,7 +369,7 @@ def test_recall_order_matches_cold_rebuild(memnet_temp, monkeypatch, seed):
     def w_delete_edge():
         ids = [e.fields["id"] for e in ss.store.list_records("EDG")]
         if ids:
-            try:  # an import can leave two edges with one id: DELETE refuses it
+            try:
                 _apply(ss, f"MATCH ()-[r {{id: '{rng.choice(ids)}'}}]-() DELETE r")
             except MemNetError:
                 pass
@@ -446,14 +399,6 @@ def test_recall_order_matches_cold_rebuild(memnet_temp, monkeypatch, seed):
         except MemNetError:
             pass
 
-    def w_import():
-        import_slice(
-            lead_session_id=ss.session_id,
-            source_session_id=other.session_id,
-            anchors=["Q0"],
-            enable_guard=False,
-        )
-
     writes = [
         w_set_endpoint,
         w_set_edge,
@@ -462,7 +407,6 @@ def test_recall_order_matches_cold_rebuild(memnet_temp, monkeypatch, seed):
         w_delete_node,
         w_rename,
         w_refused,
-        w_import,
     ]
     for step in range(30):
         w = writes[step % len(writes)] if step < len(writes) else rng.choice(writes)

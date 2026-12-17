@@ -8,7 +8,7 @@ Research [#191](https://github.com/chouswei/MemNet/issues/191) (closed): **one f
 
 Model: `MemNetLanMcpFront` outside `MemNetSystem` (`MN-REQ-06.9` / `MN-VER-06-S07`). Case study: [`sysml-models/outputs/lan-mcp-front-case-study.md`](../../sysml-models/outputs/lan-mcp-front-case-study.md).
 
-**Cousin, not the same invent:** [#47](https://github.com/chouswei/MemNet/issues/47) / **SliceHandCarry** is a bounded copy into **another** session (handoff ≠ live hop; `import_slice` only on the same serve). This note is **one MCP catalogue + N backends** (where the session lives). Cross-host slice still uses export→file copy→import, or `session_save` / `session_load`. `import_slice(from_url=…)` is **not** shipped.
+**Cousin, not the same invent:** [#47](https://github.com/chouswei/MemNet/issues/47) / **SliceHandCarry** is a bounded copy into **another** session (handoff ≠ live hop; `import_slice` was removed in 1.0, #375). This note is **one MCP catalogue + N backends** (where the session lives). Cross-host slice still uses export→file copy→`mutate`, or `session_save` / `session_load`. `import_slice(from_url=…)` is **not** shipped.
 
 Distinct from **MN-REQ-06.6** (`MemNetOpsFleet`): one droplet MemNet MCP bound to **that host’s** serve; device registries stay independent.
 

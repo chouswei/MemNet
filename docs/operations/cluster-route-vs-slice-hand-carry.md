@@ -12,8 +12,8 @@ Agents keep conflating two moves. They are not the same invent. **tip≠face.** 
 | **One diagram** | `MemNetTwoMoves` (both children) | same |
 | **Live hop?** | No. MCP forwards to the **owning** serve | No. A **file** leaves one serve |
 | **`pin_map`** | Owning serve only. MUST NOT span backends | After absorb, **dest** session only |
-| **`import_slice`** | Not this move | ONLY when both sessions are on the **SAME** serve |
-| **Cross-host path** | Optional same-sid relocate: `session_save` → copy → `session_load` → update registry | `export_pin_map` or `session_save` → LAN file copy → dest `import` / `session_load` |
+| **`import_slice`** | Not this move | Removed in 1.0 (#375); it once ran only when both sessions were on the **SAME** serve |
+| **Cross-host path** | Optional same-sid relocate: `session_save` → copy → `session_load` → update registry | `export_pin_map` or `session_save` → LAN file copy → dest `mutate` / `session_load` |
 | **`import_slice(from_url)`** | Not shipped | Not shipped |
 | **Caps / truncation** | Survive routing. Loud incomplete if a backend is down or clipped | Survive the file. MUST NOT claim a complete extract when clipped |
 | **Commit gate** | Owning serve | Dest session’s owning serve after absorb |

@@ -102,7 +102,7 @@ Parent next turn: `pin_map(anchor=TSK_review_multitask_behaviour)` then settle �
 
 ### Optional path B note
 
-If the worker used a **separate** session, lead imports via nested `SessionImportReceive` → `ImportGuard` → `ImportAbsorb` ([session-import-case-study.md](session-import-case-study.md)). Default Multitask shared session **skips** import (path A re-pin_map).
+If the worker used a **separate** session, lead imports via nested `SessionImportReceive` → `ImportGuard` → `ImportAbsorb` ([session-import-case-study.md](session-import-case-study.md)). Path B was removed in 1.0 (#375): use `session_save` / `session_load`, or `export_pin_map` then `mutate`. Default Multitask shared session **skips** import (path A re-pin_map).
 
 ```mermaid
 flowchart LR

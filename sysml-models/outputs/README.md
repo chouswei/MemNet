@@ -4,7 +4,7 @@ Derived views from `sysml-models/models/`. Model-first; sync here after structur
 
 ## Architecture notes
 
-- [system-design-notes.md](system-design-notes.md) - SharedLlmMemory, handoff, happy-path A re-pin, optional ImportGuard (path B), AsyncTaskDispatch / WorkerPool, M2.5 (cabinet removed), CIP/oC9
+- [system-design-notes.md](system-design-notes.md) - SharedLlmMemory, handoff, happy-path A re-pin, optional ImportGuard (path B, removed in 1.0, #375), AsyncTaskDispatch / WorkerPool, M2.5 (cabinet removed), CIP/oC9
 - [product-nest-one-page.md](product-nest-one-page.md) - Core session/GQL/RecallCommit + Multitask Path A/B; APPLICATION/ARCHIVE/OPS LOOK + IMPLEMENTATION allocate
 
 ## Principles (once)
@@ -25,7 +25,7 @@ Keep product-canon and GQL application studies. Do not restore leftover `NEW` mi
 | [multitask-case-study.md](multitask-case-study.md) | Parent/worker shared session; GQL pins; optional path B import | MN-VER-12 S01…S09; goldfish Multitask |
 | [async-parallel-conflict-case-study.md](async-parallel-conflict-case-study.md) | Canon companion: two workers disjoint vs overlapping dual-write; end-turn; host `EvWorkerReturn` | S13; AsyncTaskDispatch / WorkerPool |
 | [tcp-shared-multitask-case-study.md](tcp-shared-multitask-case-study.md) | Transport under Multitask: TCP / streamable-http shared store; in-process anti | MN-VER-12-S02; `TcpServeBridge` / handoff |
-| [session-import-case-study.md](session-import-case-study.md) | Lead **imports** member WM; optional ImportGuard nest (hook + cheap LLM #63); happy path A = re-pin | S10…S12, S14; SessionImportReceive |
+| [session-import-case-study.md](session-import-case-study.md) | Lead **imports** member WM; optional ImportGuard nest (removed in 1.0, #375); happy path A = re-pin | S10…S12, S14; SessionImportReceive |
 | [snapshot-passport-case-study.md](snapshot-passport-case-study.md) | `session_save` / `session_load` cold-start without chat dump | `SnapshotStore`; MN-REQ-01.4/01.5; expire-save configurable (`MN-VER-01-S03`) |
 | [session-outline-case-study.md](session-outline-case-study.md) | Dark session empty q = Recall census of S (kinds + LIMIT exemplars) | MN-REQ-04.9; leftover skip leftover |
 | [usage-dashboard-case-study.md](usage-dashboard-case-study.md) | Human look at serve n/max + housekeep; manage = Memnetor+Devicor | MN-REQ-06.5; MN-VER-06-S02; HTTP parked |

@@ -207,7 +207,7 @@ Durable (retired): [`cabinet/README.md`](cabinet/README.md). Numbered extras **0
 
 ### Already shipped (from 0.4.x — do not list as deferred)
 
-CapsPolicy ACL (off by default), neighbourhood reserve (RSV), Path-B ingest domains (#64), ImportAbsorb + ImportGuard / CheapLlmImportGuard. See [`../CHANGELOG.md`](../CHANGELOG.md) and [`../README.md`](../README.md).
+CapsPolicy ACL (off by default), neighbourhood reserve (RSV), Path-B ingest domains (#64). ImportAbsorb + ImportGuard / CheapLlmImportGuard (`import-slice`) shipped in 0.4.x and are removed in 1.0 (#375). See [`../CHANGELOG.md`](../CHANGELOG.md) and [`../README.md`](../README.md).
 
 ---
 

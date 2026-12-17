@@ -1,10 +1,9 @@
 """Cap enforcement for write paths that bypass the mutate gate (MN-REQ-14.11).
 
-Snapshot import (import_absorb) and CLI delete/prune write the store directly.
-They reuse the mutate checks (value cap, whole-line cap, field cap, session
-byte budget) and are atomic: the store is checkpointed, written, verified,
-and rolled back on any refusal, so a refused call leaves the session exactly
-as it was.
+CLI delete and housekeep prune write the store directly. They reuse the
+mutate checks (whole-line cap, field cap, session byte budget) and are atomic:
+the store is checkpointed, written, verified, and rolled back on any refusal,
+so a refused call leaves the session exactly as it was.
 """
 
 from __future__ import annotations
@@ -17,20 +16,12 @@ from memnet.exceptions import MemNetError
 from memnet.models import Record
 from memnet.session import SessionStore
 from memnet.session_bytes import ledger_for
-from memnet.tag_map import check_value_bytes
 
 _RAISE = {
     "session_bytes": "raise MEMNET_MAX_SESSION_BYTES or shrink the session",
     "line_bytes": "raise MEMNET_MAX_LINE_BYTES or shorten the record",
     "value_bytes": "raise MEMNET_MAX_VALUE_BYTES or shorten the value",
 }
-
-
-def check_record_values(records: Iterable[Record], ss: SessionStore) -> None:
-    """Value cap (and escaped value vs line cap) on every incoming field value."""
-    for rec in records:
-        for val in rec.fields.values():
-            check_value_bytes(val if isinstance(val, str) else str(val), ss.caps)
 
 
 @dataclass

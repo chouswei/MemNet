@@ -5,7 +5,7 @@
   by labels+props); leftover_NEW_mint is leftover 0.9 only;
   pin-map ingest roadmap;
   SessionHandoffById (pass session id, not graph dump);
-  SessionImportReceive (lead imports member working memory; ImportGuard);
+  SessionImportReceive (removed in 1.0 with import-slice, #375; record only);
   Multitask Mode for relevant tasks only (MN-REQ-12).
   Empty-q GoldfishLoop: SessionOutline census of S (0.11 TARGET);
   leftover EvEmptySeedSkip is leftover 0.10 only.
@@ -1097,7 +1097,7 @@ package MemNetBehaviour {
     state parentReconciling {
       doc /*
         Next coordinator turn (host revival after async workers): pin_map
-        first; optional SessionImportReceive if separate sessions; act from
+        first; act from
         shared-session slice; EvSettleMissionTask on parent-owned TSK_*
         (MN-REQ-12.3); do not redo worker investigation from chat.
       */
@@ -1154,7 +1154,8 @@ package MemNetBehaviour {
       missionId / lease / anchors / writeScope) → sink pin_map → mutate
       still hits the shipped CapsPolicy ACL when session ACL is enabled
       (who / pin_map-vs-mutate / scope / optional bind; engineAclShipped=true).
-      Shared session = same id; else worker session → lead import_slice.
+      Shared session = same id; else the lead reads the worker session
+      (import_slice was removed in 1.0, #375).
       sessionId MUST NOT dump in
       chat/queue. Contrasts forbidden EvDumpGraphInChat. Composes with
       EvDelegateWorker / MultitaskMissionCycle. Hosted by MultitaskOperatingModel.
@@ -1275,9 +1276,12 @@ package MemNetBehaviour {
 
   state def SessionImportReceive {
     doc /*
-      Path B: lead ImportAbsorb of member WorkingMemorySlice (optional
-      ImportGuard nest: ImportGuardHook shipped; CheapLlmImportGuard shipped
-      #63 → engine hard). Path A: EvSharedSessionRepin only — this import
+      Removed in 1.0 (#375): import-slice, its engine and the
+      CheapLlmImportGuard adapter are gone (unused in the 2026-12-16 usage
+      audit; MemNet is a data service engine with no product or
+      memory-policy logic). Kept as the record. Was: Path B: lead
+      ImportAbsorb of member WorkingMemorySlice (optional ImportGuard nest:
+      ImportGuardHook; CheapLlmImportGuard #63 → engine hard). Path A: EvSharedSessionRepin only — this import
       nest skipped. Product verb = import (SessionImport*). Chat never
       payload; whole-store dump forbidden. Hosted by MultitaskOperatingModel.
       Case study: outputs/session-import-case-study.md.
@@ -1515,7 +1519,7 @@ package MemNetBehaviour {
     doc /*
       Implemented (MN-REQ-15; verify MN-VER-15-S01; tests/test_proxy_nodes.py).
       Entry: any write of a PROXY row: mutate GQL (CREATE, SET, MERGE,
-      absorb, rename), leftover add pipe, import-slice, snapshot load
+      absorb, rename), leftover add pipe, snapshot load
       or restore. Steps: (1) the tag map always holds the fixed PROXY tag
       (fields id, target_session, target, target_backend); a SCHEMA PROXY in
       a user map or a 0.20.8 snapshot is refused user_proxy_tag (nothing
@@ -1601,10 +1605,10 @@ package MemNetBehaviour {
       high-water that is never lowered, clear() included
       (mem_store.py:127-133); snapshot save writes it as a "#@IDHW:" line
       only when it is above the live ids and load raises it back
-      (snapshot.py:393, :408, :795). The mutate gate and import seed
+      (snapshot.py:393, :408, :795). The mutate gate seeds
       IdAllocator.from_high_water with MemStore.id_high_water plus the
       batch ids, never a scan of every id (mutate_gate.py
-      _edge_id_allocator, import_absorb.py, id_allocator.py). #@IDHW serves never-reuse only. Tests:
+      _edge_id_allocator, id_allocator.py). #@IDHW serves never-reuse only. Tests:
       tests/test_id_index.py::test_mint_does_not_reuse_deleted_edge_id,
       ::test_mint_never_reuses_across_snapshot_save_load,
       ::test_mint_never_reuses_across_checkpoint_restore,
@@ -1931,10 +1935,8 @@ package MemNetBehaviour {
       tests/test_bypass_paths_caps.py). A write path that bypasses the
       mutate gate runs the same caps as ValueLineCapEnforce, with the same
       limit_exceeded codes, and is atomic. Paths and order:
-      (1) snapshot import (import_absorb): value cap on the incoming
-      records first, then the write under a checkpoint, then field cap,
-      whole-line cap (record, edge and SCHEMA lines) and session byte
-      budget on the result; the error names the setting to raise; (2) CLI
+      (1) snapshot import (import_absorb) was removed with import-slice in
+      1.0 (#375); (2) CLI
       delete and housekeep prune: no byte-budget check (a delete shrinks the
       session, as mutate deletes always go through), but every rewritten
       edge and SCHEMA line must pass the line cap, else the whole delete or

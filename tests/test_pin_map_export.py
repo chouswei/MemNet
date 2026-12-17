@@ -8,8 +8,6 @@ from typer.testing import CliRunner
 
 from memnet.cli import app
 from memnet.config import OUTLINE_EXEMPLAR_LIMIT, examples_dir
-from memnet.exceptions import MemNetError
-from memnet.import_absorb import export_working_memory_slice
 from memnet.pin_map_composer import PinMapComposer
 from memnet.pin_map_export import export_pin_map
 from memnet.session import get_session, open_session
@@ -118,12 +116,6 @@ def test_export_out_file_is_not_snapshot_or_absorb(memnet_temp, tmp_path: Path):
     snap = snapshot_text(ss)
     assert SNAPSHOT_MAGIC in snap
     assert text != snap
-    # WorkingMemorySlice export is Absorb payload (anchors required) — not this command.
-    try:
-        export_working_memory_slice(ss, anchors=[])
-        raise AssertionError("Absorb slice must still require anchors")
-    except MemNetError as exc:
-        assert exc.code == "no_anchor"
 
 
 def test_export_engine_matches_composer_and_hides_hid(memnet_temp):

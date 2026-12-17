@@ -16,11 +16,6 @@ from memnet.catalog_snap import (
 from memnet.cli import app
 from memnet.config import Caps, examples_dir
 from memnet.exceptions import MemNetError
-from memnet.import_absorb import (
-    WorkingMemorySlice,
-    absorb_working_memory_slice,
-    export_working_memory_slice,
-)
 from memnet.pin_map_composer import PinMapComposer
 from memnet.session import close_session, get_session, list_sessions, open_session
 from memnet.snapshot import load_snapshot, snapshot_text, write_snapshot
@@ -414,32 +409,6 @@ def test_empty_catalog_skips(memnet_temp, tmp_path: Path):
         snap_model(empty, map_file=_MAP)
     assert ei.value.code == "empty_catalog"
     assert list_sessions() == before
-
-
-def test_join_is_slice_absorb_not_whole_s(memnet_temp, model_dir: Path):
-    del memnet_temp
-    result = snap_model(model_dir, map_file=_MAP)
-    req_sid = next(row.session_id for row in result.interiors if row.qname == "PkgReq")
-    member = get_session(req_sid)
-    reqs = member.store.list_records("REQ")
-    one = next(r for r in reqs if r.fields.get("requirementId") == "MN-REQ-DEMO.A")
-    with pytest.raises(MemNetError) as ei:
-        export_working_memory_slice(member, anchors=[])
-    assert ei.value.code == "no_anchor"
-    lead = open_session(map_file=str(_MAP))
-    slice_ = WorkingMemorySlice(
-        source_session_id=req_sid,
-        anchors=["requirementId=MN-REQ-DEMO.A"],
-        depth=1,
-        view=None,
-        records=[one],
-    )
-    imported = absorb_working_memory_slice(lead, slice_, enable_guard=False)
-    assert imported.imported_ids
-    lead_ss = get_session(lead.session_id)
-    ids = {r.fields.get("requirementId") for r in lead_ss.store.list_records("REQ")}
-    assert "MN-REQ-DEMO.A" in ids
-    assert "MN-REQ-DEMO.B" not in ids
 
 
 def test_close_frees_slots_for_snap_model(memnet_temp, model_dir: Path, schema_file, monkeypatch):

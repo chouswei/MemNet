@@ -2,6 +2,12 @@
 
 **Shelf:** product canon
 
+> **Removed in 1.0 (#375).** Path B (`import_slice`, `ImportAbsorb`, the `ImportGuard` hook and
+> `CheapLlmImportGuard`) is gone from the CLI, MCP and engine. The model keeps these parts as a
+> record with `implemented=false`. Path A (shared session, re-`pin_map`) stays. To move records
+> between sessions, use `session_save` / `session_load`, or `export_pin_map` then `mutate`.
+> The rest of this page is the original study.
+
 Evidence walk against `sysml-models/models/`.  
 Companion: [system-design-notes.md](system-design-notes.md), [multitask-case-study.md](multitask-case-study.md).
 

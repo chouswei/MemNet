@@ -1074,38 +1074,6 @@ def case_reserve() -> Case:
         )
 
 
-def case_slice_budget() -> Case:
-    _clean()
-    from memnet.import_absorb import export_working_memory_slice
-
-    ss = _star_session(leaves=6)
-    try:
-        sl = export_working_memory_slice(ss, anchors=["N00", "N01"], depth=2, max_rows=1)
-        return Case(
-            name="import_slice_budget",
-            kind="not_reachable_via_pin_map",
-            default="max_rows × anchors (DEFAULT_QUERY_MAX_ROWS=50)",
-            knob="import-slice max_rows / anchors",
-            extra={
-                "exported": str(len(sl.records)),
-                "note": (
-                    "export_working_memory_slice clips each anchor with pin_map "
-                    "first, so len(by_id) cannot exceed max_rows × anchors"
-                ),
-            },
-        )
-    except MemNetError as exc:
-        return Case(
-            name="import_slice_budget",
-            kind="hard_refuse",
-            default="max_rows × anchors (DEFAULT_QUERY_MAX_ROWS=50)",
-            knob="import-slice max_rows / anchors",
-            library_code=exc.code,
-            library_message=exc.message,
-            wire=format_err(exc.code, exc.message),
-        )
-
-
 def case_frame_too_large() -> Case:
     _clean()
     from memnet.serve import send_command
@@ -1233,7 +1201,6 @@ def collect_all(tmp_path: Path) -> list[Case]:
         *case_acl(),
         *case_where_and_snapshot_honesty(),
         case_reserve(),
-        case_slice_budget(),
         case_frame_too_large(),
         case_lock_timeout_unused(),
         case_warn_budget(),

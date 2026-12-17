@@ -59,7 +59,7 @@ def guide_text(*, loose: bool = False) -> str:
             "leftover add remains a leftover façade (do not teach as TARGET).",
             "Pin-map ingest: locators (path=, qname=, refdes=, skill_id=); no client NEW.",
             "Pin-map export: memnet export pin-map (cue GQL write-out; empty cue = outline).",
-            "Catalog Snap: memnet snap model --root … ; look = pin_map; join = import-slice.",
+            "Catalog Snap: memnet snap model --root … ; look = pin_map.",
             "Transport: MCP in-process first; TCP serve fallback.",
             "leftover @TAG pipe still accepted as import-once; Layer/Tier A retired from accept.",
             "MCP LawSeedHelper: GQL LAW01–LAW05 by default (pipe only to match pipe seed_lines).",
@@ -75,8 +75,7 @@ Doctrine:
   Live pin map = bounded shaped subgraph (query pin-map)
   leftover id:'NEW' mint is leftover; product mutate does not mint NEW
   Pin-map export: memnet export pin-map (shaped GQL of cue pin_map; empty cue = outline)
-  Catalog Snap: snap model → catalog + interiors; look = pin_map; join = import-slice
-  leftover import-slice --id-policy is leftover MERGE-as-lookup, not a PK teach
+  Catalog Snap: snap model → catalog + interiors; look = pin_map
   Goldfish caller: pin_map(q) only when the turn needs memory (real cue;
     outline once at job start); drop prior maps; sparse Δ; env blobs in harness
   Transport: in-process MCP first; serve/TCP

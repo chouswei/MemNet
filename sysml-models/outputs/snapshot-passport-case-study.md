@@ -52,7 +52,7 @@ If policy remints ids, host B copies new ids from the first `pin_map` only - cha
 
 ### Optional path B slice
 
-When only a **bounded** subgraph should move (separate sessions, Multitask import): export `WorkingMemorySlice` -> lead `SessionImportReceive` / `ImportGuard` - see [session-import-case-study.md](session-import-case-study.md). That is **import**, not full session snapshot.
+When only a **bounded** subgraph should move (separate sessions, Multitask import): export `WorkingMemorySlice` -> lead `SessionImportReceive` / `ImportGuard` - see [session-import-case-study.md](session-import-case-study.md) (removed in 1.0, #375; use `export_pin_map` then `mutate`). That is **import**, not full session snapshot.
 
 ## 4. Gates
 
@@ -70,7 +70,7 @@ When only a **bounded** subgraph should move (separate sessions, Multitask impor
 |-----------|------|----------------|
 | `SnapshotStore` save/load | Process/file passport for a named session | As-is session save/load; expire-save **configurable** (`MEMNET_SAVE_ON_EXPIRE` default off); file until user drop |
 | (retired) `DurableBuffer` hydrate/flush | Online GQL store behind MemNet | Removed (`durableCabinetShipped=false`); 0.7 client had no runtime caller |
-| `WorkingMemorySlice` import | Lead imports member WM (path B) | Doctrine + ImportGuard nest |
+| `WorkingMemorySlice` import | Lead imports member WM (path B) | Removed in 1.0 (#375) |
 
 ## 6. Related
 

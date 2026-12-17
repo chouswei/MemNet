@@ -154,33 +154,3 @@ def test_widening_write_with_an_over_cap_incident_edge_refused(memnet_temp):
     )
     assert err.message.startswith("line_bytes|")
     assert int(err.message.split("|")[1].split("/")[0]) > CAP
-
-
-def test_bypass_import_widening_a_long_row_refused(memnet_temp):
-    """import_absorb goes through the same check (bypass_caps.BypassGuard)."""
-    from memnet.import_absorb import (
-        absorb_working_memory_slice,
-        export_working_memory_slice,
-        reset_import_guard_for_tests,
-    )
-
-    reset_import_guard_for_tests()
-    try:
-        member = open_session(map_lines=MAP)
-        MutateGate(member).apply(
-            ["CREATE (:PRT {id: 'P9', name: 'b', role: 'c', zz: 'q'})"], mode="mutate"
-        )
-        lead = _session()
-        before = _rows(lead)
-        with pytest.raises(MemNetError) as ei:
-            absorb_working_memory_slice(
-                lead,
-                export_working_memory_slice(member, anchors=["P9"], depth=1),
-                enable_guard=False,
-            )
-        assert ei.value.code == "limit_exceeded"
-        assert ei.value.message == f"line_bytes|{CAP + 1}/{CAP} PRT nick=P1"
-        assert _rows(lead) == before
-        snapshot_text(lead)
-    finally:
-        reset_import_guard_for_tests()

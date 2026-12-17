@@ -39,29 +39,24 @@
         ├── MultitaskCoordinator          // team lead
         │   ├── SessionHandoffEmit        // session id + scope handoff
         │   ├── AsyncTaskDispatch         // spawn N workers; end turn
-        │   └── SessionImportReceive      // path B only (path A never enters)
-        │       ├── ImportGuard           // OPTIONAL soft nest (like PinMapRoadmap)
-        │       │   ├── ImportGuardHook   // shipped #49 (set_import_guard)
-        │       │   ├── CheapLlmImportGuard // shipped #63 / 12.11 (env-gated)
-        │       │   └── Soft* leaves      // allow|trim|reject; trim subtractive
-        │       └── ImportAbsorb          // Path-B slice; not SameThingAbsorb
-        │           ├── DistinctSession / SliceBudget / LawVocabExclude / Acl
-        │           ├── IdPolicyKeep|Reject|Remint
-        │           └── NodesThenEdgesCommit (+ optional decision atom)
+        │   └── SessionImportReceive      // REMOVED in 1.0 (#375); record only
+        │       ├── ImportGuard           // removed (hook + CheapLlmImportGuard)
+        │       └── ImportAbsorb          // removed (import-slice engine)
         ├── WorkerPool
-        │   └── MultitaskWorker[1..*]     // + WorkingMemorySliceExport (hard)
+        │   └── MultitaskWorker[1..*]     // WorkingMemorySliceExport removed (#375)
         └── MultitaskSharedStoreBinding
   Path A: shared mission sessionId → pin_map only (no import nest).
-  Path B: bounded WorkingMemorySlice → optional ImportGuard → ImportAbsorb
-  (id_policy keep|reject|remint). Not append. Not N-server federation.
-  SameThingAbsorb is a distinct Commit rule (in-session same-thing collapse);
-  ImportAbsorb SHALL NOT do entity resolution. Goldfish writeback is still
-  not called Absorb.
-  Hook shipped ≠ cheap LLM shipped. Module cite: memnet.import_absorb.
+  Path B import (import-slice: WorkingMemorySlice → ImportGuard →
+  ImportAbsorb) is removed in 1.0 (#375): unused in the 2026-12-16 usage
+  audit; MemNet is a data service engine with no product or memory-policy
+  logic. Its part defs below are kept as the record and are not
+  implemented. Path-B ingest stays. Not N-server federation.
+  SameThingAbsorb is a distinct Commit rule (in-session same-thing collapse).
+  Goldfish writeback is still not called Absorb.
 
   APPLICATION / OPS LOOK (not in MemNetSystem): MemNetUsageDashboard —
-  human read-only usage look (serve_status, sessions n/max, housekeep,
-  ImportGuard armed display). MUST NOT nest manage/mutate ports.
+  human read-only usage look (serve_status, sessions n/max, housekeep).
+  MUST NOT nest manage/mutate ports.
   HTTP/UI parked (httpImplemented=false). tip is not face; not Foam
   product MCP. Manage = Memnetor + Devicor.
   SERVE ADMIN LOOK (on TcpServeBridge, not agent MCP): AdminUsageReport
@@ -2014,23 +2009,11 @@ package MemNet {
     attribute productCommand : Boolean = true;
   }
 
-  part def CmdPathBImport {
-    doc /*
-      TARGET Path-B import: match by labels+properties. leftover
-      import_slice id_policy keep|reject|remint keyed on store-key is
-      leftover engine, not a TARGET command.
-    */
-    attribute requiresStoreKeyId : Boolean = false;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute leftoverIdPolicyIsProductCommand : Boolean = false;
-    attribute implemented : Boolean = true;
-    attribute productCommand : Boolean = true;
-  }
-
   part def CmdCatalogSnap {
     doc /*
       TARGET 0.15: Snap(model) → catalog + interiors. List session= ids;
-      look = pin_map; join = ImportAbsorb slice. Locators are properties.
+      look = pin_map. Locators are properties. Join by ImportAbsorb slice
+      was removed with import-slice in 1.0 (#375).
       SHALL NOT require a store-key id. Not a third operator.
       Cross-cut satisfy: catalog locators (MN-REQ-11.17.1); not SysMLEdge.
       Session grain: package / kind-band / nested package (MN-REQ-11.17.2);
@@ -2043,7 +2026,7 @@ package MemNet {
     attribute locatorsAreProperties : Boolean = true;
     attribute packageGrain : Boolean = true;
     attribute lookIsPinMap : Boolean = true;
-    attribute joinIsAbsorbSlice : Boolean = true;
+    attribute joinIsAbsorbSlice : Boolean = false;
     attribute absorbWholeS : Boolean = false;
     attribute oneSessionPerReq : Boolean = false;
     attribute oneSessionPerPart : Boolean = false;
@@ -2078,7 +2061,8 @@ package MemNet {
       Agent/human CLI. Presents GQL wire on stdio (target / product path).
       TARGET commands are cue/pattern only (MN-REQ-07.1 / 07.5): session
       open/current/save/load, session list, session close, pin_map, mutate/Commit,
-      Path-B ingest, pin-map export, Path-B import, catalog Snap. MUST NOT nest
+      Path-B ingest, pin-map export, catalog Snap. Path-B import
+      (import-slice) is removed in 1.0 (#375). MUST NOT nest
       leftover_read_get, leftover_NEW_mint,
       leftover_AssignedIdMap, leftover_by_id, leftover_MERGE_by_id,
       leftover_require_anchor, leftover_allocate_from_locator, or
@@ -2125,7 +2109,6 @@ package MemNet {
     part mutate : CmdMutate;
     part ingest : CmdPathBIngest;
     part exportPinMap : CmdPinMapExport;
-    part importSlice : CmdPathBImport;
     part catalogSnap : CmdCatalogSnap;
     part adminUsageReport : CmdAdminUsageReport;
     part upgradePrepare : CmdAdminUpgradePrepare;
@@ -2144,6 +2127,7 @@ package MemNet {
     attribute leftoverQueryNeighborsNested : Boolean = false;
     attribute leftoverDeleteNested : Boolean = false;
     attribute leftoverSessionResumeNested : Boolean = false;
+    attribute leftoverImportSliceNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2213,7 +2197,8 @@ package MemNet {
       Generic FastMCP tools. TARGET commands are cue/pattern only
       (MN-REQ-07.1 / 07.5): session_open / current / save / load,
       session_list, session_close, pin_map, mutate/Commit, Path-B ingest,
-      pin-map export, Path-B import, catalog Snap. MUST NOT nest
+      pin-map export, catalog Snap. Path-B import (import_slice) is
+      removed in 1.0 (#375). MUST NOT nest
       leftover_read_get, leftover_NEW_mint, leftover_AssignedIdMap,
       leftover_by_id, leftover_MERGE_by_id, leftover_require_anchor,
       leftover_allocate_from_locator, or leftover id_policy as product
@@ -2242,7 +2227,6 @@ package MemNet {
     part mutate : CmdMutate;
     part ingest : CmdPathBIngest;
     part exportPinMap : CmdPinMapExport;
-    part importSlice : CmdPathBImport;
     part catalogSnap : CmdCatalogSnap;
     attribute leftoverReadGetNested : Boolean = false;
     attribute leftoverUpdateNested : Boolean = false;
@@ -2257,6 +2241,7 @@ package MemNet {
     attribute leftoverQueryNeighborsNested : Boolean = false;
     attribute leftoverDeleteNested : Boolean = false;
     attribute leftoverSessionResumeNested : Boolean = false;
+    attribute leftoverImportSliceNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2426,8 +2411,8 @@ package MemNet {
     doc /*
       0.19 product command. Write out a cue pin_map (or empty-q outline) as
       shaped GQL. Ingest ≠ export. Distinct from SnapshotStore (MN-REQ-11.4)
-      and from ImportAbsorb / WorkingMemorySliceExport (MUST NOT treat export
-      as Absorb). Chat dump is not export. Hard bounds stay. CueConflict if
+      and from the removed ImportAbsorb / WorkingMemorySliceExport (#375;
+      MUST NOT treat export as Absorb). Chat dump is not export. Hard bounds stay. CueConflict if
       |Q|>1. Hidden handle off the wire. leftover ids are not law.
       Re-ingest / MERGE-by-id identity merge is later (roundTripClaimed=
       false). SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5)
@@ -2464,7 +2449,7 @@ package MemNet {
     doc /*
       0.15: Snap(one SysML load tree) → catalog S_cat plus package interiors.
       Catalog holds session= + qname= locators (properties). Look = pin_map
-      of one interior. Join = ImportAbsorb a slice. Module:
+      of one interior. Join by ImportAbsorb slice is removed (#375). Module:
       memnet.catalog_snap.snap_model. CLI memnet snap model / session list;
       MCP snap_model / session_list. Locator item is CatalogSessionLocator
       (session= + qname=), not PinMapProjection.
@@ -2486,7 +2471,7 @@ package MemNet {
     attribute implemented : Boolean = true;
     attribute packageGrain : Boolean = true;
     attribute lookIsPinMap : Boolean = true;
-    attribute joinIsAbsorbSlice : Boolean = true;
+    attribute joinIsAbsorbSlice : Boolean = false;
     attribute absorbWholeS : Boolean = false;
     attribute dumpModelIntoOneSession : Boolean = false;
     attribute oneSessionPerReq : Boolean = false;
@@ -2551,17 +2536,23 @@ package MemNet {
 
   // =====================================================================
   // Multitask Mode (MN-REQ-12) — nested until clear
-  // Path B product verb = import (SessionImport*). No SessionMerge* types.
+  // Path B product verb was import (SessionImport*). No SessionMerge* types.
   // micro merge=true = in-session re-id only — not this nest.
-  // Module: memnet.import_absorb (export_working_memory_slice / absorb /
-  // import_slice / set_import_guard).
+  // Removed in 1.0 (#375): import-slice (CLI import-slice, MCP import_slice),
+  // its engine memnet.import_absorb and the CheapLlmImportGuard adapter.
+  // Unused in the 2026-12-16 usage audit; MemNet is a data service engine
+  // with no product or memory-policy logic. The Path B part defs below
+  // (WorkingMemorySliceExport .. SessionImportReceive) are kept as the
+  // record of the removed surface; none is implemented. Callers move a
+  // neighbourhood with export pin-map and mutate (or session save/load).
   // =====================================================================
 
   // --- Path B export (member side; engine hard + LLM MAY choose anchors) ---
 
   part def WorkingMemorySliceExport {
     doc /*
-      Engine SHALL export a bounded WorkingMemorySlice from a member session
+      Removed in 1.0 (#375); record only, not implemented. Was: engine
+      SHALL export a bounded WorkingMemorySlice from a member session
       (export_working_memory_slice). In: anchors[+], depth, view, caps.
       Out: WorkingMemorySlice (nodes then edges). SHALL require ≥1 anchor;
       SHALL enforce slice budget (max_rows × anchors); SHALL exclude LAW /
@@ -2632,8 +2623,6 @@ package MemNet {
     attribute gateKind : String = "hard";
     attribute 'actor' : String = "engine";
     part caps : CapsPolicy;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_7_NoAssumeAclReserveIngest;
   }
 
   part def SchemaValidateImport {
@@ -2643,8 +2632,6 @@ package MemNet {
     */
     attribute gateKind : String = "hard";
     attribute 'actor' : String = "engine";
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_7_SchemaValidatedIngest;
   }
 
   part def IdPolicyKeep {
@@ -2679,8 +2666,6 @@ package MemNet {
     attribute leftoverIdPolicyIsProductCommand : Boolean = false;
     attribute matchByLabelsAndProps : Boolean = true;
     attribute leftoverKeyedOnStoreKey : Boolean = true;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists;
   }
 
   part def IdPolicyRemint {
@@ -2739,7 +2724,8 @@ package MemNet {
 
   part def ImportAbsorb {
     doc /*
-      Engine SHALL hard-gate absorb of an allowed/trimmed WorkingMemorySlice
+      Removed in 1.0 (#375); record only, not implemented. Was: engine
+      SHALL hard-gate absorb of an allowed/trimmed WorkingMemorySlice
       into the lead/mission session (absorb_working_memory_slice /
       import_slice). Composition of DistinctSessionGate, SliceBudget (on
       export), LawVocabExclude, AclConsultAbsorb, SchemaValidateImport,
@@ -2756,12 +2742,12 @@ package MemNet {
       Distinct from SameThingAbsorb: this nest SHALL NOT entity-resolve
       two live mission-session nodes that share a name.
       When ImportGuard skipped/disabled, absorb after SessionImportRequest
-      + slice alone. Module: memnet.import_absorb.
+      + slice alone. Module memnet.import_absorb was deleted (#375).
     */
     attribute gateKind : String = "hard";
     attribute 'actor' : String = "engine";
     attribute doctrineAsIs : Boolean = false;
-    attribute implemented : Boolean = true;
+    attribute implemented : Boolean = false;
     attribute leftoverIdPolicyIsProductCommand : Boolean = false;
     attribute matchByLabelsAndProps : Boolean = true;
     port sliceIn : WorkingMemorySliceInPort;
@@ -2778,14 +2764,11 @@ package MemNet {
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_9_LeadOwnsSessionImport;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_10_NoChatOrWholeStoreImport;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_7_SchemaValidatedIngest;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
   }
 
   // --- Path B ImportGuard nest (OPTIONAL soft; PinMapIngest-style split) ---
-  // ImportGuardHook = shipped #49. CheapLlmImportGuard = shipped #63 / 12.11
-  // (env-gated; off without MEMNET_IMPORT_GUARD_API_KEY). Soft* = soft vocab.
+  // Removed in 1.0 (#375): ImportGuardHook (was #49) and CheapLlmImportGuard
+  // (was #63 / 12.11; MEMNET_IMPORT_GUARD_API_KEY) are gone. Record only.
 
   part def SoftScopeFitReview {
     doc /*
@@ -2861,17 +2844,18 @@ package MemNet {
 
   part def ImportGuardHook {
     doc /*
-      Host plug-in for Path B soft ImportGuard — shipped in 0.4.4 / #49.
+      Removed in 1.0 (#375); record only, not implemented. Was: host
+      plug-in for Path B soft ImportGuard, shipped in 0.4.4 / #49.
       Surfaces: set_import_guard / --no-guard / enable_guard. GuardPassthrough
       when no function or skipped (skipping is valid). When a guard ran,
       ImportGuardDecision allow|trim|reject atoms only. MUST NOT replace
       ImportAbsorb hard gates. Path A never enters. Hook shipped ≠ cheap LLM
       adapter shipped (see CheapLlmImportGuard / issue #63).
-      Module: memnet.import_absorb.
+      Module memnet.import_absorb was deleted (#375).
     */
     attribute gateKind : String = "soft";
     attribute 'actor' : String = "host";
-    attribute implemented : Boolean = true;
+    attribute implemented : Boolean = false;
     attribute optionalSoftPolicy : Boolean = true;
     attribute doctrineAsIs : Boolean = false;
     part passthrough : GuardPassthrough;
@@ -2881,8 +2865,10 @@ package MemNet {
 
   part def CheapLlmImportGuard {
     doc /*
+      Removed in 1.0 (#375); record only, not implemented. Was: the
       OPTIONAL default cheap-LLM ImportGuard adapter inside memnet-llm
-      (MN-REQ-12.11; GitHub issue #63). Off unless env set
+      (MN-REQ-12.11; GitHub issue #63); memnet.cheap_llm_import_guard and
+      the MEMNET_IMPORT_GUARD_* settings are gone. Off unless env set
       (MEMNET_IMPORT_GUARD_API_KEY required; optional
       MEMNET_IMPORT_GUARD_BASE_URL / MEMNET_IMPORT_GUARD_MODEL —
       OpenAI-compatible HTTP; default gpt-4.1-mini). Does not vendor a
@@ -2890,7 +2876,7 @@ package MemNet {
       Host MAY skip via ImportGuardHook / GuardPassthrough / --no-guard.
       Transport/parse failure soft-skips (passthrough + @WRN). LLM MAY
       soft-review; engine MUST still hard-gate ImportAbsorb.
-      implemented=true after adapter ship (#63). costTier = cost/latency
+      implemented=false since 1.0 (#375). costTier = cost/latency
       class only (no vendor model id).
       armedLookOut = env-presence armed flag for MemNetUsageDashboard
       (display only; MUST NOT carry MEMNET_IMPORT_GUARD_API_KEY).
@@ -2898,7 +2884,7 @@ package MemNet {
     attribute gateKind : String = "soft";
     attribute 'actor' : String = "llm";
     attribute costTier : String = "cheap";
-    attribute implemented : Boolean = true;
+    attribute implemented : Boolean = false;
     attribute optionalSoftPolicy : Boolean = true;
     attribute offUnlessEnvSet : Boolean = true;
     attribute vendorsModel : Boolean = false;
@@ -2912,15 +2898,16 @@ package MemNet {
 
   part def ImportGuard {
     doc /*
+      Removed in 1.0 (#375); record only, not implemented. Was: the
       OPTIONAL soft-policy nest under SessionImportReceive path B before
       ImportAbsorb — PinMapIngest-style parent (hook vs cheap LLM must not
-      be misread as one flag). Children: ImportGuardHook (implemented=true;
-      #49) and CheapLlmImportGuard (implemented=true; #63 / MN-REQ-12.11).
+      be misread as one flag). Children: ImportGuardHook (was #49) and
+      CheapLlmImportGuard (was #63 / MN-REQ-12.11); both implemented=false.
       Soft* leaves = shared soft vocabulary (LLM MAY / host MAY).
       GuardPassthrough lives under the hook. Happy path A = shared session
       re-pin_map without this nest. MUST NOT replace engine hard gates
       (schema, ACL, slice budget, id_policy, LAW exclude). Parent has no
-      single implemented=true — that flag lives on children only.
+      implemented flag; it lives on children only.
     */
     attribute gateKind : String = "soft";
     attribute 'actor' : String = "llm_or_host";
@@ -2946,9 +2933,10 @@ package MemNet {
 
   part def SessionImportReceive {
     doc /*
-      Path B only: lead imports a member's WorkingMemorySlice into the
-      mission session. Spine: optional ImportGuard nest (ImportGuardHook
-      shipped; CheapLlmImportGuard shipped #63) → ImportAbsorb (engine
+      Removed in 1.0 (#375); record only, not implemented. Was: Path B
+      only: lead imports a member's WorkingMemorySlice into the
+      mission session. Spine: optional ImportGuard nest (ImportGuardHook;
+      CheapLlmImportGuard #63) → ImportAbsorb (engine
       SHALL hard) → lead may settle TSK_*. Path A (shared mission sessionId
       → pin_map only) never enters this nest — no ImportGuard, no
       ImportAbsorb. Single entry ports (no dual proxy): guard.sliceIn
@@ -3026,8 +3014,10 @@ package MemNet {
     doc /*
       Team lead. Nest: SessionHandoffEmit → AsyncTaskDispatch → (workers
       run async) → next turn pin_map. Path A shared sessionId: pin_map only
-      (SessionImportReceive skipped). Path B: SessionImportReceive
-      (ImportGuard nest + ImportAbsorb hard). Owns parent TSK_* / USR_* settle.
+      (SessionImportReceive skipped). Path B import (SessionImportReceive:
+      ImportGuard nest + ImportAbsorb) is removed in 1.0 (#375); the
+      importReceive usage is kept as the record and is not implemented.
+      Owns parent TSK_* / USR_* settle.
     */
     attribute doctrineAsIs : Boolean = true;
     port sessionOut : SessionIdOutPort;
@@ -3067,9 +3057,9 @@ package MemNet {
   part def MultitaskWorker {
     doc /*
       Team member. Accepts SessionHandoff; hosts WorkerScopedTurn
-      (pin_map first → mutate under WorkerWriteScope). Path B: nested
-      WorkingMemorySliceExport (engine hard) emits slice for lead
-      ImportAbsorb. MUST NOT settle parent TSK_* unless delegated; chat
+      (pin_map first → mutate under WorkerWriteScope). Path B slice export
+      (nested WorkingMemorySliceExport for lead ImportAbsorb) is removed in
+      1.0 (#375); wmExport is kept as the record. MUST NOT settle parent TSK_* unless delegated; chat
       is not SSOT. CapsPolicy ACL: out-of-scope mutate hard-rejects when
       session ACL is enabled. NeighbourhoodReserve shipped; Path-B
       PinMapIngest_Sysml shipped (the other domains were removed in 1.0, #375).
@@ -3101,7 +3091,7 @@ package MemNet {
       Members run asynchronously in parallel when WorkerWriteScope anchors
       are disjoint OR each has a separate session id; otherwise serial /
       single writer (MN-REQ-12.5 / 12.12). Fan-in WorkingMemorySlice for
-      path B lead import.
+      path B lead import was removed with import-slice (#375).
       CapsPolicy WorkerWriteScope hard reject is shipped when session ACL is
       enabled. NeighbourhoodReserve (RSV, MN-REQ-12.13) and Path-B
       PinMapIngest_Sysml are shipped. Whether pool members take a
@@ -3133,14 +3123,14 @@ package MemNet {
         coordinator (lead)
           ├── handoffEmit     // SessionHandoff by id
           ├── dispatch        // spawn N; EvEndCoordinatorTurn
-          └── importReceive
-                ├── guard     // cheap LLM soft review
-                └── absorb    // hard gates + import + settle
+          └── importReceive   // removed in 1.0 (#375); record only
+                ├── guard
+                └── absorb
         workerPool
           └── members[1..*]   // MultitaskWorker; WorkerScopedTurn each
         sharedStore
       Story: SessionHandoffById → AsyncTaskDispatch (end turn) → workers
-      async → host EvWorkerReturn → lead pin_map / optional ImportReceive.
+      async → host EvWorkerReturn → lead pin_map (ImportReceive removed, #375).
       Parallel only if disjoint scopes or separate sessions.
     */
     part coordinator : MultitaskCoordinator;
@@ -3289,7 +3279,8 @@ package MemNet {
 
   part def ImportGuardArmedDisplay {
     doc /*
-      Display ImportGuard armed/disarmed from env presence.
+      Removed in 1.0 (#375) with CheapLlmImportGuard: there is no guard to
+      show armed. Was: display ImportGuard armed/disarmed from env presence.
       MUST NOT show or accept the API key. MUST NOT enable/disable.
     */
     attribute lookOnly : Boolean = true;
@@ -3301,14 +3292,15 @@ package MemNet {
     doc /*
       Human look surface for MemNet serve usage (MN-REQ-06.5).
       Observes TcpServeBridge / CmdSessionList / HousekeepSettle /
-      CheapLlmImportGuard armed flag and MultitaskSharedStoreBinding
+      MultitaskSharedStoreBinding (the CheapLlmImportGuard armed flag went
+      with import-slice, #375)
       (shared registry). SHALL NOT own SessionLifecycle. SHALL NOT nest
       under MemNetSystem (not MCP/CLI face; tip is not face; not Foam
-      product MCP). Manage of serve / MCP / roll / housekeep /
-      ImportGuard env = Memnetor + Devicor.
+      product MCP). Manage of serve / MCP / roll / housekeep
+      = Memnetor + Devicor.
       HTTP/UI parked: httpImplemented=false until Core GO.
-      MUST NOT ports: session_close, mutate, import_slice, key entry,
-      reproject.
+      MUST NOT ports: session_close, mutate, import_slice (removed, #375),
+      key entry, reproject.
     */
     port serveLookIn : ServeUsageLookInPort;
     port sessionLookIn : ServeUsageLookInPort;
@@ -3363,7 +3355,7 @@ package MemNet {
   }
 
   connection importGuardArmedToDashboard : ImportGuardArmedLookFlow {
-    doc /* Armed display from env presence; no key; no write toggle. */
+    doc /* Removed in 1.0 (#375): the guard is gone; record only. */
     end port source ::> memNetSystem.multitask.coordinator.importReceive.guard.cheapLlm.armedLookOut;
     end port sink ::> usageDashboard.armedLookIn;
   }
@@ -3423,8 +3415,8 @@ package MemNet {
       Dual-MCP remeter: product questions → sysmledge only; MemNet
       tip/ops → droplet MemNet MCP and/or Pi tip. MUST NOT answer
       product questions on the MemNet tip path. Each service keeps
-      its own session handles. Handoff remains session id; optional
-      Path-B ImportAbsorb is not a live-server MERGE.
+      its own session handles. Handoff remains session id (Path-B
+      ImportAbsorb was removed in 1.0, #375).
       nServerFederation=false (#47 stays research).
     */
     part droplet : DropletHost;
@@ -4166,15 +4158,15 @@ package MemNet {
 
   part def DestSessionAbsorb {
     doc /*
-      Destination of SliceHandCarry. SAME serve: import_slice
-      into the dest session (both sessions already on that
-      serve). OTHER serve: session_load of a snapshot, or
-      dest-local absorb of the copied GQL file into the dest
-      session. import_slice across hosts SHALL be false.
+      Destination of SliceHandCarry. import_slice was removed in
+      1.0 (#375), so SAME serve and OTHER serve alike: session_load
+      of a snapshot, or a mutate of the copied export_pin_map GQL
+      into the dest session. import_slice across hosts SHALL be
+      false.
       Dest SHALL be a different session. Source session stays
       on its owner. Commit after absorb is the dest serve gate.
     */
-    attribute importSliceSameServeOnly : Boolean = true;
+    attribute importSliceSameServeOnly : Boolean = false;
     attribute importSliceAcrossHosts : Boolean = false;
     attribute sessionLoadOnDest : Boolean = true;
     attribute destIsDifferentSession : Boolean = true;
@@ -4194,8 +4186,8 @@ package MemNet {
       a bounded WorkingMemorySlice into another session (same
       host or other host). NOT ClusterRoute. NOT a live hop.
       NOT import_slice across hosts. Path: export_pin_map or
-      session_save → LAN file copy → import/session_load on dest.
-      import_slice only when both sessions are on the SAME serve.
+      session_save → LAN file copy → mutate/session_load on dest.
+      import_slice (once SAME serve only) is removed in 1.0 (#375).
       Caps and truncation flags survive. A clipped extract SHALL
       NOT look complete. inventOnly; implemented=false.
       Public operator text: InkMirage only.
@@ -4213,7 +4205,7 @@ package MemNet {
     attribute isWhereSessionLives : Boolean = false;
     attribute isExplicitCopy : Boolean = true;
     attribute isLiveHop : Boolean = false;
-    attribute importSliceSameServeOnly : Boolean = true;
+    attribute importSliceSameServeOnly : Boolean = false;
     attribute importSliceAcrossHosts : Boolean = false;
     attribute importSliceFromUrl : Boolean = false;
     attribute destIsDifferentSession : Boolean = true;
@@ -4226,7 +4218,7 @@ package MemNet {
     attribute isClusterRoute : Boolean = false;
 
     connection sameServeSlice : WorkingMemorySliceFlow {
-      doc /* Same serve: import_slice dest session. Not cross-host. */
+      doc /* Removed in 1.0 (#375): was same-serve import_slice. */
       end port source ::> exportCarry.sliceOut;
       end port sink ::> destAbsorb.sliceIn;
     }

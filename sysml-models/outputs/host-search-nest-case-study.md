@@ -19,7 +19,7 @@ Design: [`docs/extras/memnet-host-search-nest.md`](../../docs/extras/memnet-host
 | **`HostSearchBridge`** | Former application nest (removed from the model in 1.0, #375) — host search **MUST NOT** sit under `MemNetSystem` |
 | **Host search** | The host's own Snap (no MemNet hook; `hookShipped=false`) — locators, not chunks |
 
-Do not invent `LocatorCommit` / `HostSearchReceive` / passthrough leaves, and do **not** call the hard path Absorb — that word is `ImportAbsorb` (member slice + `id_policy`) only. Host locators go through existing MutateGate. ImportGuard shipped ≠ this nest shipped. Host locator commit does **not** absorb. Do not teach `rag_query` on `memnet-mcp`. Do not ANN-index the session (Snap-on-session).
+Do not invent `LocatorCommit` / `HostSearchReceive` / passthrough leaves, and do **not** call the hard path Absorb — that word was `ImportAbsorb` (member slice + `id_policy`; removed in 1.0, #375) only. Host locators go through existing MutateGate. ImportGuard shipped ≠ this nest shipped. Host locator commit does **not** absorb. Do not teach `rag_query` on `memnet-mcp`. Do not ANN-index the session (Snap-on-session).
 
 ```text
 host's own search (locator-only)  --mutate-->  MutateGate   // no model nest since 1.0 (#375)

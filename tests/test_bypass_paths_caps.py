@@ -1,7 +1,8 @@
 """MN-REQ-14.11 — write paths that bypass the mutate gate enforce the same caps.
 
-Snapshot import (import_absorb) and housekeep prune: value cap, whole-line cap,
-session byte budget. Refusal is atomic (session unchanged).
+housekeep prune: whole-line cap, and never the session byte budget. Refusal
+is atomic (session unchanged). Save, load, ingest and the pipe protocol keep
+the byte budget.
 """
 
 from __future__ import annotations
@@ -13,11 +14,6 @@ from memnet.bypass_caps import bypass_guard
 from memnet.cli import app
 from memnet.exceptions import MemNetError
 from memnet.housekeep import prune_rows
-from memnet.import_absorb import (
-    absorb_working_memory_slice,
-    export_working_memory_slice,
-    reset_import_guard_for_tests,
-)
 from memnet.mutate_gate import MutateGate
 from memnet.session import open_session
 from memnet.snapshot import snapshot_text
@@ -28,13 +24,6 @@ _MAP = [
     "SCHEMA MOD ; fields=id path note",
     "SCHEMA SYM ; fields=id kind refdes",
 ]
-
-
-@pytest.fixture(autouse=True)
-def _reset_guard():
-    reset_import_guard_for_tests()
-    yield
-    reset_import_guard_for_tests()
 
 
 def _body_lines(ss) -> list[str]:
@@ -68,109 +57,10 @@ def _member(path: str = "p", note: str = "n"):
     return member
 
 
-def _slice(member):
-    return export_working_memory_slice(member, anchors=["MOD_a"], depth=2)
-
-
 def _lead_with_seed():
     lead = open_session(map_lines=_MAP)
     MutateGate(lead).apply(["CREATE (:SYM {id: 'SYM_seed', kind: 'k', refdes: 'r'})"], mode="add")
     return lead
-
-
-def _import(lead, member):
-    return absorb_working_memory_slice(lead, _slice(member), enable_guard=False)
-
-
-# ---------------------------------------------------------------- import
-
-
-def test_import_value_cap_refused_and_session_unchanged(memnet_temp):
-    member = _member(note="x" * 200)
-    lead = _lead_with_seed()
-    lead.caps.max_value_bytes = 199
-    before = _state(lead)
-    with pytest.raises(MemNetError) as ei:
-        _import(lead, member)
-    assert ei.value.code == "limit_exceeded"
-    assert ei.value.message == "value_bytes|200/199"
-    assert _state(lead) == before
-
-
-def test_import_value_cap_just_fitting_ok(memnet_temp):
-    member = _member(note="x" * 200)
-    lead = _lead_with_seed()
-    lead.caps.max_value_bytes = 200
-    res = _import(lead, member)
-    assert len(res.imported_ids) == 3
-
-
-def test_import_line_cap_refused_and_session_unchanged(memnet_temp):
-    member = _member(path="p" * 60, note="n" * 60)
-    probe = open_session(map_lines=_MAP)
-    _import(probe, member)
-    longest = max(len(ln.encode()) for ln in _body_lines(probe))
-
-    lead = _lead_with_seed()
-    lead.caps.max_line_bytes = longest - 1
-    before = _state(lead)
-    with pytest.raises(MemNetError) as ei:
-        _import(lead, member)
-    assert ei.value.code == "limit_exceeded"
-    assert ei.value.message == f"line_bytes|{longest}/{longest - 1}"
-    assert _state(lead) == before
-
-
-def test_import_line_cap_just_fitting_ok(memnet_temp):
-    member = _member(path="p" * 60, note="n" * 60)
-    probe = open_session(map_lines=_MAP)
-    _import(probe, member)
-    longest = max(len(ln.encode()) for ln in _body_lines(probe))
-    lead = _lead_with_seed()
-    lead.caps.max_line_bytes = longest
-    assert len(_import(lead, member).imported_ids) == 3
-
-
-def test_import_session_budget_refused_and_session_unchanged(memnet_temp):
-    member = _member()
-    probe = _lead_with_seed()
-    _import(probe, member)
-    total = sum(len(ln.encode()) for ln in _body_lines(probe))
-
-    lead = _lead_with_seed()
-    lead.caps.max_session_bytes = total - 1
-    before = _state(lead)
-    with pytest.raises(MemNetError) as ei:
-        _import(lead, member)
-    assert ei.value.code == "limit_exceeded"
-    assert ei.value.message == f"session_bytes|{total}/{total - 1}"
-    assert "MEMNET_MAX_SESSION_BYTES" in (ei.value.example or "")
-    assert _state(lead) == before
-    assert lead.store.get("MOD_a") is None
-
-
-def test_import_session_budget_just_fitting_ok(memnet_temp):
-    member = _member()
-    probe = _lead_with_seed()
-    _import(probe, member)
-    total = sum(len(ln.encode()) for ln in _body_lines(probe))
-    lead = _lead_with_seed()
-    lead.caps.max_session_bytes = total
-    assert len(_import(lead, member).imported_ids) == 3
-    assert lead.store.get("MOD_a") is not None
-
-
-def test_import_merge_refusal_restores_replaced_row(memnet_temp):
-    """keep-policy MERGE replaces an existing row; a refusal puts the old row back."""
-    member = _member(note="n" * 100)
-    lead = open_session(map_lines=_MAP)
-    MutateGate(lead).apply(["CREATE (:MOD {id: 'MOD_a', path: 'old', note: 'old'})"], mode="add")
-    lead.caps.max_line_bytes = 60
-    before = _state(lead)
-    with pytest.raises(MemNetError):
-        _import(lead, member)
-    assert _state(lead) == before
-    assert lead.store.get("MOD_a").fields["note"] == "old"
 
 
 # ------------------------------------------------------------ housekeep prune
