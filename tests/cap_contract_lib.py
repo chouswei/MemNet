@@ -1097,7 +1097,7 @@ def case_warn_budget() -> Case:
     emitted = 0
     dropped = 0
     for i in range(20):
-        line = format_wrn("near_cap", f"rows|{i}/5000|housekeep recommended")
+        line = format_wrn("near_cap", f"rows|{i}/5000|consider deleting rows with mutate")
         if line:
             emitted += 1
         else:

@@ -19,10 +19,17 @@ def emit_cap_warnings(store: SessionStore, caps: Caps) -> None:
         if maximum <= 0:
             continue
         pct = current / maximum
+        # The hint names no removed verb (#375): rows and law rows go with mutate.
+        if name == "relations":
+            hint = "few relation types left"
+        elif pct >= 0.95:
+            hint = "delete rows with mutate"
+        else:
+            hint = "consider deleting rows with mutate"
         if pct >= 0.95:
-            emit_wrn("near_cap_critical", f"{name}|{current}/{maximum}|housekeep required")
+            emit_wrn("near_cap_critical", f"{name}|{current}/{maximum}|{hint}")
         elif pct >= 0.80:
-            emit_wrn("near_cap", f"{name}|{current}/{maximum}|housekeep recommended")
+            emit_wrn("near_cap", f"{name}|{current}/{maximum}|{hint}")
 
 
 def emit_ttl_warning(store: SessionStore) -> None:

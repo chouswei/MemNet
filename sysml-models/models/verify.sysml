@@ -1992,6 +1992,32 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_06_S29_McpWarningsList {
+    doc /*
+      MN-REQ-06.26 — every memnet-mcp reply lists the @WRN lines of
+      stderr in warnings, in order, and stderr keeps them:
+      tests/test_mcp_warnings.py::test_extract_warnings_keeps_order_and_skips_other_lines;
+      the envelope always has the key: ::test_reply_json_has_warnings_list;
+      a chained reply lists both calls' warnings: ::test_merge_keeps_both_warnings;
+      a live near_cap warning through the MCP tool lands in warnings:
+      ::test_near_cap_lands_in_mcp_warnings; the hint names mutate,
+      not a removed verb: ::test_near_cap_hint_names_mutate.
+    */
+    attribute verificationId : String = "MN-VER-06-S29";
+
+    subject mcpMod : McpServerMod;
+
+    objective mcpWarningsList {
+      doc /* Implemented: tests/test_mcp_warnings.py. */
+      verify requirement mcpWarningsListReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_26_McpWarningsList;
+      require constraint {
+        mcpMod.implemented == true
+          and mcpMod.replyListsErrors == true
+          and mcpMod.replyListsWarnings == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S17_RestartSafeTransport {
     doc /*
       MN-REQ-06.19 — a restart or drain pauses callers and drops no
@@ -4314,6 +4340,8 @@ package MemNetVerification {
     : MN_VER_06_S27_ServeLoadReport;
   verification capacityPlacementVerify
     : MN_VER_06_S28_CapacityPlacement;
+  verification mcpWarningsListVerify
+    : MN_VER_06_S29_McpWarningsList;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify

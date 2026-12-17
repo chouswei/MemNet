@@ -102,7 +102,7 @@ Source: `_collect_sysml_files` and cousins.
 
 Source: `MemStore.upsert` in `memnet/mem_store.py`. LAW rows use `max_law` instead.
 
-Near-cap advisories on session load: `@WRN: near_cap` at 80%, `@WRN: near_cap_critical` at 95% (`memnet/warnings.py`).
+Near-cap advisories on session load: `@WRN: near_cap` at 80%, `@WRN: near_cap_critical` at 95% (`memnet/warnings.py`). For rows and law rows the hint says to delete rows with `mutate`; for relations it says few relation types are left. MCP replies also list these lines in `warnings` (MN-REQ-06.26).
 
 ## Relation-type cap (`maxRelations`)
 

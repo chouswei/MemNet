@@ -313,6 +313,7 @@ def _flag_seed_rolled_back(
         stderr=stderr,
         session_id=resp.session_id,
         errors=[line, *resp.errors],
+        warnings=resp.warnings,
     )
 
 

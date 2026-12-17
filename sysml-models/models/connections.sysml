@@ -439,11 +439,14 @@ package MemNetConnections {
   item def JsonEnvelope {
     doc /*
       Transport envelope: exit_code, stdout (agent wire payload),
-      stderr (@ERR/@WRN), optional session_id, errors list.
+      stderr (@ERR/@WRN), optional session_id, errors list (the @ERR
+      lines) and warnings list (the @WRN lines, MN-REQ-06.26, #19).
     */
     attribute exitCode : Integer;
     attribute stdoutText : String;
     attribute stderrText : String;
+    attribute errorLines : String[0..*];
+    attribute warningLines : String[0..*];
   }
 
   item def ErrorSignal {

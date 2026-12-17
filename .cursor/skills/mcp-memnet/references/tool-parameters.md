@@ -46,7 +46,7 @@ leftover façades (registered, not TARGET): `add`, `update`, `query_walk`. **No*
 ## Envelope (all except `serve_status`)
 
 ```json
-{ "exit_code": 0, "stdout": "…", "stderr": "…", "session_id": "mn_…", "errors": [] }
+{ "exit_code": 0, "stdout": "…", "stderr": "…", "session_id": "mn_…", "errors": [], "warnings": [] }
 ```
 
 Parse **`stdout`**. Join `wire_lines` with `\n`.

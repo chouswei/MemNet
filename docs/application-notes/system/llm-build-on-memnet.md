@@ -50,7 +50,8 @@ Every tool returns `MemNetResponse.to_json()`:
   "stdout": "(:TSK {goal: '…', status: 'in_progress'})\n",
   "stderr": "",
   "session_id": "mn_<masked>",
-  "errors": []
+  "errors": [],
+  "warnings": []
 }
 ```
 
