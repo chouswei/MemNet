@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -50,13 +52,27 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _env(**extra: str) -> dict[str, str]:
+@contextmanager
+def _no_listener() -> Iterator[int]:
+    """A loopback port that refuses connections while the block runs (#360).
+
+    A port that was bound and closed again is free for the kernel to hand to a
+    later connect as its own local port. A connect from 127.0.0.1:P to
+    127.0.0.1:P then connects to itself, the probe finds a "serve" and the call
+    is forwarded to nothing. Keeping the port bound (never listening) takes it
+    out of the kernel's choice, so a connect to it is always refused.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        yield int(sock.getsockname()[1])
+
+
+def _env(port: int, **extra: str) -> dict[str, str]:
     env = dict(os.environ)
     for key in ("MEMNET_TEST_INLINE", "MEMNET_SERVE_INTERNAL", "MEMNET_SESSION"):
         env.pop(key, None)
-    # Nothing listens here unless a test starts a serve on it.
     env["MEMNET_SERVE_HOST"] = "127.0.0.1"
-    env["MEMNET_SERVE_PORT"] = str(_free_port())
+    env["MEMNET_SERVE_PORT"] = str(port)
     env.update(extra)
     return env
 
@@ -136,7 +152,7 @@ def test_tcp_forward_matches_serve_reply_and_stays_light(tcp_port, schema_file):
     """Every forwarded verb prints the serve's reply bytes and exit code; no heavy import."""
     from memnet.serve import send_command
 
-    env = _env(MEMNET_SERVE_PORT=str(tcp_port))
+    env = _env(tcp_port)
     code, out, err, loaded = _run(
         NEW_ENTRY, ["session", "open", "--map-file", str(schema_file)], env
     )
@@ -172,7 +188,7 @@ def test_tcp_forward_matches_serve_reply_and_stays_light(tcp_port, schema_file):
 
 
 def test_tcp_forward_session_list_and_error(tcp_port):
-    env = _env(MEMNET_SERVE_PORT=str(tcp_port))
+    env = _env(tcp_port)
     code, out, err, loaded = _run(NEW_ENTRY, ["session", "list"], env)
     assert (code, loaded) == (0, []), err
     code, out, err, loaded = _run(NEW_ENTRY, ["query", "find", "--session", "mn_nope"], env)
@@ -183,9 +199,10 @@ def test_tcp_forward_session_list_and_error(tcp_port):
 def test_no_serve_error_bytes_unchanged():
     want = "@ERR: serve_required|run memnet serve in another terminal first"
     want += "\n"
-    for entry in (NEW_ENTRY, OLD_ENTRY):
-        code, out, err, _ = _run(entry, ["session", "list"], _env())
-        assert (code, out, err) == (2, "", want), entry
+    with _no_listener() as port:
+        for entry in (NEW_ENTRY, OLD_ENTRY):
+            code, out, err, _ = _run(entry, ["session", "list"], _env(port))
+            assert (code, out, err) == (2, "", want), entry
 
 
 @pytest.mark.parametrize(
@@ -199,8 +216,17 @@ def test_no_serve_error_bytes_unchanged():
 def test_local_paths_still_run_full_cli(argv, extra):
     """Stateless verbs and inline modes run the full CLI in this process, as before."""
     for entry in (NEW_ENTRY, OLD_ENTRY):
-        code, out, err, loaded = _run(entry, argv, _env(**extra))
+        with _no_listener() as port:
+            code, out, err, loaded = _run(entry, argv, _env(port, **extra))
         assert code == 0, (entry, err)
         assert "memnet.cli" in loaded, entry
         if argv == ["version"]:
             assert __version__ in out
+
+
+def test_held_port_refuses_connections():
+    """The no-serve tests rely on this: a held, unlistened port is never a serve (#360)."""
+    with _no_listener() as port:
+        for _ in range(50):
+            with pytest.raises(ConnectionRefusedError):
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
