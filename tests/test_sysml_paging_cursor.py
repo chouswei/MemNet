@@ -33,10 +33,11 @@ def test_models_braces_balance():
 def test_14_13_leaf_implemented_and_stated():
     d = _block(_text("requirements.sysml"), "requirement def MN_REQ_14_13_PagingCursor")
     assert "Status: implemented" in d and 'requirementId : String = "MN-REQ-14.13"' in d
-    for word in ("bad_cursor", "cursor_mismatch", "stale_cursor", "next_cursor", "opt-in"):
+    for word in ("bad_cursor", "cursor_mismatch", "stale_cursor", "pin_map_cursor", "opt-in"):
         assert word in d, word
     assert "tests/test_paging_cursor.py" in d
     assert "MN-VER-14-S13" in d and "PagedRead" in d
+    assert "#376" in d and "pin-map" in d
 
 
 def test_14_2_stays_parked_and_index_lists_14_13():

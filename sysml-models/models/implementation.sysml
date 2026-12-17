@@ -696,8 +696,8 @@ package MemNetImplementation {
   // BypassPathCaps in bypass_caps.py, SessionByteLedger in session_bytes.py; config.py holds the caps).
   // 14.1 and 14.4 are implemented (tests/test_range_where.py, tests/test_id_opaque_range.py,
   // tests/test_id_index.py, tests/test_id_index_perf.py);
-  // 14.3 is implemented (TypedWalk; tests/test_typed_walk.py, tests/test_typed_walk_where.py,
-  // tests/test_walk_index.py, tests/test_typed_walk_perf.py);
+  // 14.3 (typed walks) and 14.14 (bounded GQL read) were removed in 1.0 (#376); the
+  // adjacency index they read stays (tests/test_walk_index.py);
   // 14.5 is amended to an opt-in per-session raise (code in this PR: config.py effective_max_rows,
   // mem_store.py, session.py set_session_limits, snapshot.py, persist.py _full_limit);
   // 14.6-14.8 are PROPOSAL target only: no SoftwareAllocate, no CodeModule path.
@@ -705,9 +705,9 @@ package MemNetImplementation {
   part def AtelierBoardAskPlan {
     doc /*
       Engine touch points for MN-REQ-14 (parts/common/memnet/memnet/;
-      line numbers at the range-where-id-index combine; 14.3 at the
-      typed-walks head). 14.1, 14.3, 14.4 and 14.9-14.12 are implemented
-      and listed where they landed; the other
+      line numbers at the range-where-id-index combine). 14.1, 14.4 and
+      14.9-14.12 are implemented and listed where they landed; 14.3 was
+      implemented and removed in 1.0 (#376); the other
       items are where a later cut would land, and the tracker MUST NOT
       list those as implemented.
       14.1 range WHERE (implemented): parse gql.py:282-319 (range on id
@@ -716,17 +716,17 @@ package MemNetImplementation {
            RelDropRec gql.py:132 and gql.py:1252, resolved in
            mutate_gate.py:996-1050.
       14.2 paged reads (PARKED): config.py:71 cap; gql_parse_front.py:34.
-      14.3 typed directed walks (implemented; part TypedWalk): engine
-           typed_walk.py:103-196, reply emit_walk :240-263; adjacency
-           index in RecordTable mem_store.py:34-97, MemStore.typed_edges
-           :609-617, verify_indexes adjacency check :689-699; order-exact
-           rollback mutate_gate.py:675, _roll_back :813-856; verb cli.py:1948-2000.
+      14.3 typed directed walks (removed in 1.0, #376; the verb and
+           typed_walk.py are gone): the adjacency index in RecordTable
+           (MemStore.typed_edges, verify_indexes adjacency check) and the
+           order-exact rollback (MutateGate._roll_back) stay; node handles
+           moved to handles.py (still taken by query follow).
       14.4 id index and linear load (implemented): RecordTable
            mem_store.py:34-175 (high-water kept by clear(), :127-133),
            match_nickname :835, load_records :377, snapshot load
            load_snapshot_rows :489-658; #@IDHW: line
-           snapshot.py:393-438 and load :795, :842; find by id
-           pin_map_composer.py:494-512.
+           snapshot.py:393-438 and load :795, :842; cue by id
+           (bounded_match_find) in pin_map_composer.py.
       14.5 record cap: config.py effective_max_rows / MEMNET_MAX_ROWS_RAISED; opt-in in session.py set_session_limits.
       14.6 id design (mint, tombstone, dup refusal): same index as 14.4.
       14.7 MCP surface: engine-side handle-to-id map; replies carry handles only.
@@ -758,8 +758,8 @@ package MemNetImplementation {
   // path, no satisfy. Each part traces to its MN-REQ-14 leaves by a plain
   // dependency targetTrace_<Part>_<Req>, which the tracker does not count.
   // Exception: IdIndex is implemented for 14.4 and satisfies it; its 14.6
-  // part stays a target trace. TypedWalk is implemented for 14.3 and
-  // satisfies it.
+  // part stays a target trace. (TypedWalk, implemented for 14.3, was
+  // removed in 1.0 with the verb, #376.)
 
   part def IdIndex {
     doc /*
@@ -788,34 +788,6 @@ package MemNetImplementation {
     from IdIndex
     to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_6_IdDesign {
     doc /* PROPOSAL target trace; not a satisfy; tracker does not count it. */
-  }
-
-  part def TypedWalk {
-    doc /*
-      Implemented (MN-REQ-14.3; behaviour TypedWalk; verify MN-VER-14-S03;
-      tests tests/test_typed_walk.py, tests/test_typed_walk_where.py,
-      tests/test_walk_index.py, tests/test_typed_walk_perf.py). Line refs
-      at the typed-walks head, parts/common/memnet/memnet/. Engine module
-      typed_walk.py (typed_walk :103-196, emit_walk :240-263; bounds
-      WALK_MAX_HOPS 10, WALK_MAX_LIMIT 500, WALK_MAX_EXAMINED 20,000,
-      WALK_MAX_REPLY_BYTES 1,048,576 at :28-33). Adjacency index (node
-      hid, standard relation, out | in) -> edge hids inside the mem_store
-      RecordTable (mem_store.py:34-97, MemStore._by_hid), read by
-      MemStore.typed_edges (:609-617) in edge first-insert order, kept on
-      every dict mutator and by _index_edge reindex (:781-790), checked by
-      verify_indexes() (:689-699), never stored, rebuilt on load. The
-      mutate_gate rollback of a refused batch is order-exact (delete
-      journal mutate_gate.py:675; undo MutateGate._roll_back :813-856 from
-      pre-batch row snapshots, never rename_id; MemStore.restore_row /
-      finish_restore mem_store.py:745-783). Read verb cli.py query
-      typed-walk (:1948-2000), read ACL as pin_map. No MCP tool (waits for
-      14.7 handles); agent RETURN stays product-gated.
-    */
-    attribute implemented : Boolean = true;
-
-    perform action walk : MemNetBehaviour::TypedWalk;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_3_TypedDirectedWalks;
   }
 
   part def TombstoneStore {
@@ -924,12 +896,13 @@ package MemNetImplementation {
     doc /*
       Implemented (MN-REQ-14.13; behaviour PagedRead; verify MN-VER-14-S13;
       tests/test_paging_cursor.py). Engine module memnet/paging.py
-      (fingerprint, encode_cursor, decode_cursor); typed_walk.typed_walk
-      cursor / paged / session_id and WalkResult cursor, offset, cursor_at;
-      pin_map_composer.bounded_match_find offset; read verbs cli.py query
-      find (--cursor, --paged) and query typed-walk (--cursor, --limit);
-      memnet_mcp.server find (cursor, paged) and typed_walk (limit, cursor,
-      next_cursor). Stateless on the server: the token holds the position,
+      (fingerprint, encode_cursor, decode_cursor; query kind "pin_map");
+      PinMapComposer.compose offset and next_offset, through
+      bounded_match_find offset; read verb cli.py query pin-map
+      (--cursor, --paged; @STAT: pin_map_cursor|<token>|-) and
+      memnet_mcp.server pin_map (cursor, paged). Since 1.0 (#376) it pages
+      the pin-map cue list only (query find and query typed-walk, which it
+      paged before, are removed). Stateless on the server: the token holds the position,
       so it survives evict and restore only while MemStore.change_count is
       unchanged (otherwise stale_cursor).
     */
@@ -940,26 +913,6 @@ package MemNetImplementation {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor;
   }
 
-  part def BoundedGqlRead {
-    doc /*
-      Implemented (MN-REQ-14.14; behaviour BoundedGqlReadAction; verify
-      MN-VER-14-S14; tests/test_gql_read.py). Engine module
-      memnet/gql_read.py (parse_read, run_read, bounded_read, emit_read,
-      parse_reply); property-on-the-right WHERE in memnet/gql.py
-      (parse_where_clause allow_props, compare_props), off for mutate and
-      typed-walk; read verb cli.py query gql-read (--query, --cursor,
-      --paged, --caller); serve_retry read-verb list; memnet_mcp.server
-      gql_read. Uses MemStore.match_nodes for candidates and
-      MemStore.typed_edges for one-hop expansion; paging by memnet/paging.py
-      (kind "read").
-    */
-    attribute implemented : Boolean = true;
-
-    perform action read : MemNetBehaviour::BoundedGqlReadAction;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
-  }
-
   part def WhereSizeBound {
     doc /*
       Implemented (MN-REQ-14.15; verify MN-VER-14-S15;
@@ -968,8 +921,9 @@ package MemNetImplementation {
       check_statement_where_size (every WHERE in a mutate statement, run in
       _accept_parse before GraphGlot, which then parses the statement with
       each WHERE body replaced by true). parse_where_clause runs the check
-      first, so mutate, query typed-walk --where and query gql-read share
-      it. Refusal: ParseError code where_too_complex.
+      first (mutate is the one WHERE surface since query typed-walk
+      --where and query gql-read were removed in 1.0, #376). Refusal:
+      ParseError code where_too_complex.
     */
     attribute implemented : Boolean = true;
     attribute whereMaxDepth : Integer = 32;
@@ -1039,7 +993,7 @@ package MemNetImplementation {
       parts and wires the behaviour: range WHERE (14.1), cap enforcement on
       write and load at line cap 135,168 (14.9 / 14.10), the D02 WHERE+SET
       fix (implemented; MN-VER-14-D02 fixed), the id lifecycle (14.6) and the session byte budget
-      (14.10) and the typed walk (14.3, implemented; part TypedWalk). 14.2
+      (14.10). The typed walk (14.3) was removed in 1.0 (#376). 14.2
       paging stays PARKED and is not composed here.
     */
     attribute implemented : Boolean = false;
@@ -1049,7 +1003,6 @@ package MemNetImplementation {
     part developer : DeveloperListener;
     part byteBudget : SessionByteBudget;
     part bypassCaps : BypassPathCaps;
-    part typedWalk : TypedWalk;
 
     perform action rangeWhere : MemNetBehaviour::RangeWhereCompare;
     perform action capEnforce : MemNetBehaviour::ValueLineCapEnforce;
@@ -1060,7 +1013,6 @@ package MemNetImplementation {
     perform action developerLookup : MemNetBehaviour::DeveloperIdLookup;
     perform action boardWake : MemNetBehaviour::BoardWakeRead;
     perform action loadLinear : MemNetBehaviour::SessionLoadLinear;
-    perform action typedWalkRead : MemNetBehaviour::TypedWalk;
     exhibit state idLifecycle : MemNetBehaviour::IdLifecycle;
     exhibit state byteBudgetStates : MemNetBehaviour::SessionByteBudgetStates;
   }

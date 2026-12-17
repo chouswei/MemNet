@@ -5,7 +5,7 @@ A PROXY is a fixed node tag (``memnet.fixed_tags``) with the fields
 ``target`` are opaque ids: a write checks their shape only, never that the
 target exists. ``target_backend`` is a label; nothing routes by it.
 
-Existing reads (pin_map, find, walks) show a PROXY as a plain node and never
+Existing reads (pin_map, walks) show a PROXY as a plain node and never
 follow it. ``memnet query follow`` (MCP ``follow_proxy``) resolves one hop:
 
 - ``ok``: the target session is in this process and the caller may read it;
@@ -82,11 +82,11 @@ def pointer(rec: Record) -> tuple[str, str, str]:
 
 
 def find_node(store, session_id: str, token: str) -> Record | None:
-    """A node by nickname, typed-walk handle or hid (same resolve as other reads).
+    """A node by nickname, node handle or hid (same resolve as other reads).
 
     None when nothing matches; ``cue_conflict`` when a nickname names several nodes.
     """
-    from memnet import typed_walk as tw
+    from memnet import handles
 
     if not token:
         return None
@@ -95,9 +95,9 @@ def find_node(store, session_id: str, token: str) -> Record | None:
         raise MemNetError("cue_conflict", f"follow id matches {len(hits)} nodes")
     if hits:
         return hits[0]
-    if tw.is_handle(token):
+    if handles.is_handle(token):
         try:
-            return tw.resolve_handle(store, session_id, token)
+            return handles.resolve_handle(store, session_id, token)
         except MemNetError as exc:
             if exc.code == "stale_handle":
                 return None

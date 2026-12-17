@@ -220,8 +220,21 @@ class Serve:
         got = self.cmd(["mutate", "--stdin", "--session", sid], stdin=text)
         assert got["exit_code"] == 0, got
 
-    def find(self, sid: str) -> list[str]:
-        got = self.cmd(["query", "find", "--kind", "TSK", "--limit", "20", "--session", sid])
+    def seeds(self, sid: str) -> list[str]:
+        got = self.cmd(
+            [
+                "query",
+                "pin-map",
+                "--kind",
+                "TSK",
+                "--depth",
+                "0",
+                "--max-rows",
+                "20",
+                "--session",
+                sid,
+            ]
+        )
         assert got["exit_code"] == 0, got
         return sorted(got["stdout"].splitlines())
 

@@ -74,10 +74,10 @@ def test_write_proxy_and_existing_reads_show_it_without_hop(two):
     assert f"target_session: '{b.session_id}'" in pin["stdout"]
     assert "target: 'T1'" in pin["stdout"] and "target_backend: 'pi-b'" in pin["stdout"]
     assert "far goal" not in pin["stdout"], "pin_map must not follow a PROXY"
-    found = _ok(
-        _run(["query", "find", "--kind", "PROXY", "--limit", "5", "--session", a.session_id])
+    seed = _ok(
+        _run(["query", "pin-map", "--kind", "PROXY", "--depth", "0", "--session", a.session_id])
     )
-    assert "target: 'T1'" in found["stdout"] and "far goal" not in found["stdout"]
+    assert "target: 'T1'" in seed["stdout"] and "far goal" not in seed["stdout"]
     walk = _run(["query", "walk", "--anchor", "P1", "--session", a.session_id])
     assert "far goal" not in walk["stdout"]
 
@@ -190,7 +190,7 @@ def test_follow_unknown_id_is_not_found(two):
 
 def test_follow_id_less_proxy_by_handle(two):
     """pin_map hides nicknames; a handle is how an id-less PROXY is followed."""
-    from memnet.typed_walk import handle_for
+    from memnet.handles import handle_for
 
     a, b = two
     _ok(_mutate(b.session_id, "CREATE (:TSK {id: 'T1', goal: 'via handle', status: 'open'})"))

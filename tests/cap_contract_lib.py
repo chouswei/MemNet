@@ -673,7 +673,7 @@ def case_outline_clip() -> Case:
     )
 
 
-def case_find_cue_conflict() -> Case:
+def case_cue_list_conflict() -> Case:
     _clean()
     from memnet.pin_map_composer import bounded_match_find, emit_cue_conflict
 
@@ -682,10 +682,10 @@ def case_find_cue_conflict() -> Case:
     found = bounded_match_find(ss.store, kind="CST", locators=[], keyword=None, limit=8)
     mark = emit_cue_conflict(found.seeds, cardinality=found.total, store=ss.store).splitlines()[0]
     return Case(
-        name="find_limit_cue_conflict",
+        name="pin_map_cue_list_conflict",
         kind="honesty_mark",
-        default="limit is required (>=1); not optional",
-        knob="find --limit / MCP find limit",
+        default="max_rows (default 50) hits a page; --paged / cursor pages the rest",
+        knob="pin_map max_rows on a kind / locator / keyword cue",
         wire=mark,
         extra={
             "total": str(found.total),
@@ -1242,7 +1242,7 @@ def collect_all(tmp_path: Path) -> list[Case]:
         case_query_walk_silent(),
         case_leftover_context_silent(),
         case_outline_clip(),
-        case_find_cue_conflict(),
+        case_cue_list_conflict(),
         case_session_count(),
         case_snap_session_precheck(tmp_path),
         *case_ttl_and_expire(tmp_path),

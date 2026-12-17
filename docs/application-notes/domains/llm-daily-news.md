@@ -84,7 +84,7 @@ Single agent: in-process MCP. Tool arg is `session`.
 2. Write the skeleton: `DAY`, `SEC`, empty `ENT` shells.
 3. Stage 1: the LLM returns keywords. Write `KYWD` nodes and edges with `mutate`. Do not use `add` or `update`.
 4. Finalise: write continues edges and fact-check nodes.
-5. Analyst: cue by keyword or cluster id (or `find`), then `pin_map`, then write `SYN`.
+5. Analyst: cue by keyword or cluster id (or `pin_map` `depth=0` for the seeds), then `pin_map`, then write `SYN`.
 6. Editorial stages read `pin_map` slices. Never read the whole session.
 
 At each read: no seed matches means skip `pin_map`. A truncation mark means the Shape is incomplete; narrow the cue.

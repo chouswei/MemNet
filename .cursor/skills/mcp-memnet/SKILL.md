@@ -3,7 +3,7 @@ name: mcp-memnet
 description: >-
   MemNet MCP tools: cue then pin_map, GQL mutate, session, ingest, snap_model,
   export_pin_map, reserve. Triggers: memnet mcp, MCP pin_map, MCP mutate,
-  session_open, find, ingest_sysml, snap_model, export_pin_map, reserve, RSV.
+  session_open, ingest_sysml, snap_model, export_pin_map, reserve, RSV.
 metadata:
   pattern: tool-wrapper
   version: "7.3"
@@ -33,11 +33,11 @@ Package **0.22.4**. Arg **`session`** (the id), not `session_id` (envelope may s
 ## Agent loop
 
 ```text
-session_open(map) → cue / find → pin_map → reason → mutate → pin_map
+session_open(map) → cue → pin_map → reason → mutate → pin_map
 ```
 
 1. **Map** — `session_open` needs `map_file` or `map_lines` else `no_map`.
-2. **Cue** — `kind` / `locators` (`qname=`, `path=`, `goal=`, …) / `keyword` / nickname `cue`. Use a real cue; empty cue = **session outline** (0.11), once at job start, not every turn. Ego unknown: `find(limit=…)` then `pin_map` from labels+props. Prefer one live `TSK_*`. When MATCH_L \(|Q|>1\), CueConflict — do not pick one root. A locator/keyword miss is CueMiss / Peak_L, not CueConflict.
+2. **Cue** — `kind` / `locators` (`qname=`, `path=`, `goal=`, …) / `keyword` / nickname `cue`. Use a real cue; empty cue = **session outline** (0.11), once at job start, not every turn. Ego unknown: `pin_map(..., depth=0, max_rows=…)` for the seeds, then `pin_map` from labels+props (`paged=true` pages a long seed list). Prefer one live `TSK_*`. When MATCH_L \(|Q|>1\), CueConflict — do not pick one root. A locator/keyword miss is CueMiss / Peak_L, not CueConflict.
 3. **`pin_map`** — call only when the turn needs memory; one \(S\) per generate. MCP `session=` selects the stratum. Drop the prior map next turn. leftover `anchor=` / `anchors=` are leftover nicknames.
 4. **`mutate`** — sparse GraphElement `CREATE` / `MATCH`…`SET`/`DELETE`. No leftover `id:'NEW'` mint. Under RSV pass `llm_id`.
 5. Persist if needed: `session_save` (file; the only durable copy — the AgensGraph cabinet client is removed). Neo4j is retired. Expire-time save is opt-in (`MEMNET_SAVE_ON_EXPIRE`). Agents MUST NOT talk Bolt.
@@ -66,9 +66,8 @@ session_open(map) → cue / find → pin_map → reason → mutate → pin_map
 | `session_limits` / `session_set_limits` | Live TTL and row / byte caps (MN-REQ-05.6); `"default"` clears a cap; below usage refuses `limit_below_usage` |
 | `session_save` / `session_load` / `session_current` | Snapshot / resume. `session_load(session=sid)` restores expire-dir snap |
 | `session_copy` | Exact in-memory copy under a new id (MN-REQ-01.11); same reads, order included; source untouched; needs pin_map when ACL is on |
-| `follow_proxy` | Follow a `PROXY` node one hop (`pin_map` / `find` / walks never follow); `ok`, `dangling`, or `not_reachable` + `@FOLLOW:` |
-| `pin_map` | Primary read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline |
-| `find` | Bounded seed (`limit` required). Not RAG |
+| `follow_proxy` | Follow a `PROXY` node one hop (`pin_map` / walks never follow); `ok`, `dangling`, or `not_reachable` + `@FOLLOW:` |
+| `pin_map` | The one read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline. `depth=0` = seeds only; `paged` / `cursor` page the seed list. `find`, `typed_walk`, `gql_read` removed in 1.0 (#376) |
 | `mutate` | Product Commit |
 | `snap_model` | One load tree → catalog + interiors (`session=` + `qname=`). Look: nested-sessions |
 | `ingest_sysml` / `ingest_codebase` / `ingest_pcba` / `ingest_skills` | Path-B locators into **this** session (1→1). Not Snap. Not export |

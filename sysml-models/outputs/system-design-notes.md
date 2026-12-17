@@ -150,7 +150,7 @@ Formal allocate: `sysml-models/models/implementation.sysml` (`SoftwareAllocate`;
 | GqlCodec | `gql.py` / `gql_codec.py` / `gql_parse_front.py` | **Shipped (M2)**; GraphGlot parse then product gate |
 | TierACodec (archive only) | none — deleted; mutate record classes in `records.py` | Layer/Tier A rejected on product path (M2 done) |
 | PinMapShapedRead | `pin_map_composer.py` + `acl.py` | Shaped GQL subgraph emit (M2); nested under Recall / AgentShapedRead (`implemented=true`) |
-| BoundedMatchFind | `query find` / MCP `find` | Nested under Recall / AgentShapedRead (`implemented=true`; #73 seed-only; then `pin_map`) |
+| BoundedMatchFind | `query pin-map` cue list (`query find` / MCP `find` removed in 1.0, #376) | Nested under Recall / AgentShapedRead (`implemented=true`; #73; `--depth 0` = seeds only; `--paged` / `cursor` pages the list) |
 | RecallCommit | — | Modelled two-operator parent (MN-REQ-13); SameThingAbsorb is a Commit rule, not a third operator; no engine cut |
 | MutateGate | `mutate_gate.py` + `acl.py` | Commit gate (GQL); leftover_NEW_mint as-is; TARGET GraphElement create; Layer/Tier A rejected |
 | CapsPolicy | `config.Caps` + `acl.py` | Size caps and ACL who/read-vs-mutate/scope/bind shipped; `engineAclShipped=true` |

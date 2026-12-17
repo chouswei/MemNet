@@ -42,7 +42,7 @@ def test_parse_same_thing_set_is_commit_not_verb():
     assert n.absorb_match_props.get("goal") == "beta"
 
 
-def test_two_same_name_stay_two_after_find(memnet_temp):
+def test_two_same_name_stay_two_after_pin_map(memnet_temp):
     del memnet_temp
     sid = _open()
     line = "CREATE (:TSK {id: 'trump', goal: 'same-name', status: 'in_progress'})\n"
@@ -52,13 +52,13 @@ def test_two_same_name_stay_two_after_find(memnet_temp):
         app,
         [
             "query",
-            "find",
+            "pin-map",
             "--kind",
             "TSK",
             "--locator",
             "id=trump",
-            "--limit",
-            "8",
+            "--depth",
+            "0",
             "--session",
             sid,
         ],
@@ -85,13 +85,13 @@ def test_cue_conflict_before_absorb_then_one_pattern(memnet_temp):
         app,
         [
             "query",
-            "find",
+            "pin-map",
             "--kind",
             "TSK",
             "--locator",
             "id=trump",
-            "--limit",
-            "8",
+            "--depth",
+            "0",
             "--session",
             sid,
         ],
@@ -120,13 +120,13 @@ def test_cue_conflict_before_absorb_then_one_pattern(memnet_temp):
         app,
         [
             "query",
-            "find",
+            "pin-map",
             "--kind",
             "TSK",
             "--locator",
             "id=trump",
-            "--limit",
-            "8",
+            "--depth",
+            "0",
             "--session",
             sid,
         ],

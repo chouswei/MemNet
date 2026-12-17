@@ -155,7 +155,7 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     outline = by_name["session_outline_max_rows"]
     assert "reason=max_rows" in outline.wire
 
-    cue = by_name["find_limit_cue_conflict"]
+    cue = by_name["pin_map_cue_list_conflict"]
     assert cue.wire.startswith("## CueConflict |Q|=")
 
     sess = by_name["max_sessions"]

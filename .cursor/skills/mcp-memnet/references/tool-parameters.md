@@ -8,7 +8,7 @@ Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 
 1. `serve_status` — TCP only; skip under in-process
 2. `session_open` — `map_file` or `map_lines`
-3. `find` if ego unknown (`limit` required)
+3. Ego unknown: `pin_map(kind=..., depth=0, max_rows=N)` lists the seed nodes only
 4. `pin_map` from a **cue**, only when the turn needs memory
 5. `mutate` (`wire_lines`; `llm_id` under RSV)
 6. Optional: `session_save` / `export_pin_map` / `housekeep_stats`
@@ -29,9 +29,7 @@ Path-B: `ingest_*` into the current session. Catalog Snap: `snap_model`. Join a 
 | `session_copy` | `session` (the source) | `caller` | New id in `@SESSION` and `MEMNET_SESSION=`; `@STAT: copied`, `nodes`, `edges`; no file |
 | `session_load` | `file` **or** `session` | `keep_id`, `ttl` | Resume. Omit `file` + pass known `session` to load expire-dir `{sid}.snap` (`keep_id`). |
 | `session_current` | — | `session` | |
-| `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `session`, `caller`, leftover `anchor`/`anchors` | Primary read |
-| `find` | `limit` | `kind`, `locators`, `keyword`, `session` | Seeds only |
-| `typed_walk` | `start`, `edge_type` | `direction`, `min_hops`, `max_hops`, `where`, `limit`, `cursor`, `session`, `caller` | BFS on one edge type, handles only |
+| `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `paged`, `cursor`, `session`, `caller`, leftover `anchor`/`anchors` | The one read. `depth=0` = seed node(s) only. `paged=true` / `cursor=` pages a cue's seed list (page = `max_rows`): reply ends `@STAT: pin_map_cursor|<token>|-` (`-` = no more); same cue with the token; `bad_cursor` / `cursor_mismatch` / `stale_cursor` |
 | `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `llm_id`, `rid`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `snap_model` | `root` | `map_file`, `max_nodes`, `max_edges`, `max_files`, `ttl` | Catalog + interiors |

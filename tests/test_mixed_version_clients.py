@@ -35,7 +35,7 @@ def _pooled_sequence(serve: Serve, tag: str) -> str:
     """Session open, mutate, query through the pooled client; returns the session id."""
     sid = serve.open()
     serve.mutate(sid, TSK % (tag, tag))
-    assert any(f"goal-{tag}" in line for line in serve.find(sid))
+    assert any(f"goal-{tag}" in line for line in serve.seeds(sid))
     return sid
 
 
@@ -52,12 +52,13 @@ def test_old_client_against_new_serve(serve, old_build, tmp_path, schema_file):
         )
         assert got.returncode == 0 and "@ERR" not in got.stderr, got.stderr
     found = serve.client(
-        old_build, ["query", "find", "--kind", "TSK", "--limit", "20", "--session", sid]
+        old_build,
+        ["query", "pin-map", "--kind", "TSK", "--depth", "0", "--max-rows", "20", "--session", sid],
     )
     assert found.returncode == 0 and "@ERR" not in found.stderr, found.stderr
     assert "goal-a" in found.stdout and "goal-b" in found.stdout
     # The serve still takes keep-alive clients after the old one-shot connections.
-    assert any("goal-b" in line for line in serve.find(sid))
+    assert any("goal-b" in line for line in serve.seeds(sid))
     assert sid in serve.session_ids()
 
 

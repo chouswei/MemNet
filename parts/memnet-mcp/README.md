@@ -13,7 +13,10 @@ Generic MemNet MCP server (`memnet_mcp`). It runs the goldfish-loop tools throug
 
 Primary read: **`pin_map`**. Emits shaped
 openCypher-family subgraph (GQL wire). Cue with `kind` / `locators` /
-`keyword`; leftover `anchor` is a nickname cue. Empty cue is session outline
+`keyword`; leftover `anchor` is a nickname cue. `depth=0` gives the seed
+node(s) only; `paged=true` / `cursor=` pages a cue's seed list (reply ends
+`@STAT: pin_map_cursor|<token>|-`). `find`, `typed_walk` and `gql_read` were
+removed in 1.0 (#376): `pin_map` is the one read. Empty cue is session outline
 (0.11: kinds + LIMIT exemplars of S). Goldfish caller (0.13): call
 `pin_map(q)` only when the turn needs memory, with a real cue (outline once at
 job start if needed, not every turn); **drop**
@@ -28,7 +31,7 @@ session outline); soft-accept `flowchart` | `parts` | `statechart`
 | Tool | Reply |
 |------|-------|
 | `session_copy(session, caller=None)` | Exact in-memory copy of the live session `session` under a new id: fresh TTL, source untouched, no file. Write verb. `@SESSION: <new id>\|<expires_at>\|<ttl_minutes>`, `@STAT: copied\|<rows>\|-`, `@STAT: nodes\|<n>\|-`, `@STAT: edges\|<n>\|-`. The source id is never echoed. Needs `pin_map` on the source when its ACL is on |
-| `follow_proxy(id, session=None, caller=None)` | Follows the `PROXY` node `id` one hop (`pin_map`, `find` and walks never follow one). `@STAT: follow\|ok` and the target node; `@STAT: follow\|dangling\|reason=target_missing`; or `@STAT: follow\|not_reachable\|...` and `@FOLLOW: <target_session>\|<target>\|<target_backend>`. Refused `not_found`, `not_proxy`, `acl_*` |
+| `follow_proxy(id, session=None, caller=None)` | Follows the `PROXY` node `id` one hop (`pin_map` and walks never follow one). `@STAT: follow\|ok` and the target node; `@STAT: follow\|dangling\|reason=target_missing`; or `@STAT: follow\|not_reachable\|...` and `@FOLLOW: <target_session>\|<target>\|<target_backend>`. Refused `not_found`, `not_proxy`, `acl_*` |
 
 The full tool table is in [`docs/LLM-GUIDE.md`](../../docs/LLM-GUIDE.md) ("MCP quick reference").
 

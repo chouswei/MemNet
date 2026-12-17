@@ -110,7 +110,7 @@ def agent_guide_text() -> str:
         "Forward dialect: docs/grammar/gql-wire-profile.md — GQL only; "
         "leftover NEW named leftover.\n"
         "Operational loop: LLM-GUIDE.md "
-        "(session + find/pin_map-from-cue + GQL Commit via mutate).\n"
+        "(session + pin_map-from-cue + GQL Commit via mutate).\n"
         "Turn habit: cue then pin-map (drop prior maps); leftover --anchor is leftover.\n"
         "See also: memnet guide, memnet guide --loose, README.md."
     )

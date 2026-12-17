@@ -20,7 +20,7 @@ Wire format = GQL only: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile
 
 ### Read order (non-negotiable)
 
-1. Cue: `find(kind=..., limit=N)`, or `locators` / `keyword`, returns the seed nodes.
+1. Cue: `pin_map(kind=..., depth=0, max_rows=N)`, or `locators` / `keyword`, returns the seed nodes only.
 2. `pin_map(kind=..., locators=[...])` reads the neighbourhood of the seeds.
 3. An empty cue returns the session outline. Ask for it once, at job start only.
 4. Do not dump the session. Do not paste earlier maps into the prompt. Do not use raw tabular `RETURN` as your memory read.
@@ -67,7 +67,7 @@ Read output of `pin_map` (shaped GQL), trimmed:
 - **Identity = kind + properties.** Copy `(:Kind {prop:'value'})` from a `pin_map` row to match. No `id` is required and none is minted. An `id` property is only a nickname: use it to match, never read meaning from it, never compare ids as ranges. Never send `id:'NEW'`.
 - `CREATE` always makes a new node. `MERGE (:Kind {props})` creates when nothing matches, else matches: use it for "ensure it exists".
 - `SET` / `DELETE`: `MATCH` by labels + properties. External artefact pins: locators are properties, not a primary key.
-- CueConflict = `find` / `pin_map` matched more than one node; the reply says so. Do not pick one at random and do not `SET` / `DELETE`. Add locators until one node matches.
+- CueConflict = the `pin_map` cue matched more than one node; the reply says so. Do not pick one at random and do not `SET` / `DELETE`. Add locators until one node matches.
 - Merge two nodes that are the same thing only on purpose: `MATCH (a:TSK {goal:'alpha'}), (b:TSK {goal:'beta'}) SET a += b`. Two same-name nodes stay two until you do.
 
 ### Transport (default: in-process MCP)
@@ -84,7 +84,7 @@ Read output of `pin_map` (shaped GQL), trimmed:
 
 Budget: max 1 `pin_map` per generate. Exception: when blocked on a topic hub, 1 extra `pin_map(..., view="shell")` on that seed, then the interior on the live `TSK`. Never more. `view=shell` is not the session outline.
 
-1. **Seed.** `find(kind='TSK', limit=L)` / `memnet query find --kind TSK --limit L`. Empty result on a `kind` cue: skip, do not invent.
+1. **Seed.** `pin_map(kind='TSK', depth=0, max_rows=L)` / `memnet query pin-map --kind TSK --depth 0 --max-rows L`: the seed node(s) only, at most `L` listed under `## CueConflict` when several match. Empty result on a `kind` cue: skip, do not invent.
 2. **Read one slice.** MCP: `pin_map(kind=..., locators=[...], keyword=...)`. CLI: `memnet query pin-map --kind ... --locator ... --keyword ...`. Prefer a tighter cue or a higher `max_rows` over truncation.
 3. **Check truncation.** If the reply has a line starting `## Truncation truncated=true`, the map is incomplete: do not claim it is complete; tighten kind / locators / keyword or raise `max_rows`, then read once more.
 4. **Act** using only the live map and the current request. Drop earlier maps from the prompt (keeping them is the failure `stuffed_maps`).
@@ -108,9 +108,10 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `unknown_relation` | Use a seeded verb. Retry once with `allow_new_relation=true` only if the verb is intended |
 | `seed_rolled_back` (`session_open` with `seed_lines`) | The seed wrote nothing, but the named session stays open, empty, and counts toward the session cap. `session_close` it first. Then, with `cause=unknown_relation ... fix=allow_new_relation=true`, open again with `allow_new_relation=true`; otherwise fix the seed line the next error names, then open again |
 | `present_on_mutate` | You sent a display line. Send `CREATE` / `MATCH ... SET` |
-| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` / `find` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once |
-| `not_found` | `MATCH` matched nothing. Re-run `find`. Do not `CREATE` a duplicate |
-| `no_cue`, `no_limit` | Add `kind` / `locators` / `keyword` and `limit` |
+| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once |
+| `not_found` | `MATCH` matched nothing. Re-run the `pin_map` cue. Do not `CREATE` a duplicate |
+| `no_limit` (`session_set_limits`) | Give `ttl`, `max_rows` or `max_bytes` |
+| `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or the session was written since. Read again without `cursor` |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
@@ -135,7 +136,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### Do not use (legacy)
 
-`add`, `read_list`, `query_walk`, `query context`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate`, `find`, `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update` and `read get` are gone; rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
+`add`, `read_list`, `query_walk`, `query context`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update`, `read get`, `find`, `typed_walk` and `gql_read` are gone (pin_map is the one read); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
 
 ### MCP quick reference (core loop tools)
 
@@ -149,20 +150,18 @@ Other tools (`import_slice`, `export_pin_map`, `ingest_*`, `snap_model`, `sessio
 | `session_limits` / `session_set_limits` | Read or change TTL and row / byte caps (never above the serve cap; below current usage is refused, rows are never dropped) |
 | `session_save` / `session_load` | Snapshot to / from a file |
 | `session_copy` | Exact in-memory copy under a new id. See "Session copy" |
-| `pin_map` | Read a live pin map |
+| `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list: see below |
 | `mutate` | Write: gated GQL `CREATE` / `MERGE` / `SET` / `DELETE` |
-| `find` | Seed nodes by cue. Paging: `paged=true` or `cursor=`; the reply ends `@STAT: find_cursor\|<token>\|-` (`-` = no hits remain); pass the token as `cursor` with the same cues. Refusals as for `typed_walk` |
 | `housekeep_stats` | Caps and row counts |
 | `serve_status` | TCP serve probe (optional in-process) |
-| `typed_walk` | Walk one edge type from a handle |
 | `follow_proxy` | Follow a `PROXY` one hop. See "PROXY nodes" |
 
-`typed_walk`:
+`pin_map` paging (opt-in; without it the reply is unchanged):
 
-- `start` is a handle (`h_...`) from an earlier row, or a nickname from `find`. To continue, use a row's end-node handle.
-- `limit` 1–500 (default 50); at most 20,000 edge reads; reply at most 1 MiB.
-- Refusals: `unknown_relation` (no edge has that type), `stale_handle` (foreign or deleted handle).
-- Paging: while rows remain the reply has `next_cursor`; pass it back as `cursor` with the same params (`limit` may change). Never parse or build a cursor. Refusals: `bad_cursor`, `cursor_mismatch` (params changed), `stale_cursor` (session changed: restart).
+- A `kind` / `locators` / `keyword` cue that matches more nodes than `max_rows` lists one page of seeds under `## CueConflict`. Pass `paged=true` (CLI `--paged`) and the reply ends `@STAT: pin_map_cursor|<token>|-`.
+- `-` as the token means nothing remains. Otherwise pass the token back as `cursor` (CLI `--cursor`) with the same cue; `max_rows` may change. Never parse or build a cursor.
+- A one-node hit, an empty cue (outline) and a nickname cue always end `pin_map_cursor|-|-`.
+- Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since: read again without `cursor`).
 
 ### Session lifecycle
 
@@ -185,7 +184,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
 
 - `target_session` and `target` are required (non-empty, `A-Za-z0-9_.-`), else `proxy_shape` and nothing is written. `target_backend` is an optional label; nothing routes by it.
 - The target need not exist when you write the PROXY.
-- `pin_map`, `find` and walks do not follow a PROXY; they show it as a plain node.
+- `pin_map` and walks do not follow a PROXY; they show it as a plain node.
 - `follow_proxy(id='P_spec', session=...)` (CLI `memnet query follow --id P_spec`) follows one hop. Results:
   - `follow|ok` + the target node.
   - `follow|dangling|reason=target_missing`: target session is here, node is gone.
@@ -193,7 +192,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
   - Errors: `not_proxy`, `not_found`, `acl_*`.
 - If the target is itself a PROXY you get that PROXY back. Call again to take the next hop.
 - ACL: you need `pin_map` on both sessions.
-- This is not a cross-session join: `pin_map` / `find` stay inside one session.
+- This is not a cross-session join: `pin_map` stays inside one session.
 - `housekeep dangling` lists dangling PROXY rows. `prune dangling|orphans|stale` never delete a PROXY. Delete one yourself with `mutate`.
 
 ### Session copy
@@ -323,7 +322,7 @@ mutate(session=sid, wire_lines=[
 ])
 
 # 2. Recall
-find(session=sid, kind='TSK', limit=8)
+pin_map(session=sid, kind='TSK', depth=0, max_rows=8)
 pin_map(session=sid, kind='TSK', locators=['goal=Negotiate with the guild'], depth=2, max_rows=30)
 
 # 3. Later: settle
@@ -360,7 +359,7 @@ Multitask rules: [`multi-agent-sessions.md`](operations/multi-agent-sessions.md)
 ## Appendix A — CLI quick reference
 
 - `memnet serve` — TCP daemon (`127.0.0.1:18765`). Every other command except `version`, `guide` and `examples` needs it unless `MEMNET_TEST_INLINE=1`.
-- `memnet query find --session <id> --kind TSK --limit 8` — seed nodes.
+- `memnet query pin-map --session <id> --kind TSK --depth 0 --max-rows 8` — seed nodes (add `--paged` to page the list).
 - `memnet query pin-map --session <id> --kind TSK` — live pin map from a cue.
 - `memnet mutate --session <id> --stdin` — GQL write.
 - `memnet housekeep stale` · `memnet housekeep prune recyclable --apply`

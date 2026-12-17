@@ -1060,7 +1060,7 @@ class ServeProc:
                 request={"args": args, "stdin": None},
             )
 
-    def find(
+    def seeds(
         self,
         sid: str,
         *,
@@ -1069,7 +1069,8 @@ class ServeProc:
         keyword: str | None = None,
         limit: int = 50,
     ) -> ServeReply:
-        args = ["query", "find", "--session", sid, "--limit", str(limit)]
+        """The pin-map cue list: seed nodes only (--depth 0), limit rows a page."""
+        args = ["query", "pin-map", "--session", sid, "--depth", "0", "--max-rows", str(limit)]
         if kind:
             args.extend(["--kind", kind])
         if locator:

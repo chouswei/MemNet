@@ -49,7 +49,8 @@ def test_req_09_2_refuses_bare_parameter_and_cites_tests():
     assert "parameter_unsupported" in body
     assert "SHALL apply nothing" in body
     assert "tests/test_gql_codec.py" in body
-    assert "tests/test_typed_walk_where.py::test_parameter_in_where_is_refused" in body
+    assert "tests/test_gql_codec.py::test_parameters_are_refused" in body
+    assert "test_typed_walk_where" not in body
     assert "MN-VER-09-S02" in body
 
 
@@ -57,7 +58,7 @@ def test_ver_09_s02_cites_runtime_tests():
     body = _def("verify.sysml", "verification", "MN_VER_09_S02_ParameterUnsupported")
     assert "parameter_unsupported" in body
     assert "tests/test_gql_codec.py::test_parameters_are_refused" in body
-    assert "tests/test_typed_walk_where.py::test_parameter_in_where_is_refused" in body
+    assert "test_typed_walk_where" not in body
     assert "verify rejectInvalidWireReq;" in body
 
 

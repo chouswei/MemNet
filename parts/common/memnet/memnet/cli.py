@@ -52,7 +52,6 @@ from memnet.output import (
 )
 from memnet.pin_map_composer import (
     PinMapComposer,
-    bounded_match_find,
     parse_find_locators,
 )
 from memnet.registry import get_entry
@@ -100,10 +99,10 @@ app = typer.Typer(
 )
 session_app = typer.Typer(help="Session lifecycle")
 tagmap_app = typer.Typer(help="Tag map schema")
-read_app = typer.Typer(help="leftover row enumeration (product read is find then pin_map)")
+read_app = typer.Typer(help="leftover row enumeration (product read is pin_map)")
 query_app = typer.Typer(
     help=(
-        "Product: pin-map / find; lookups: typed-walk / gql-read. "
+        "Product: pin-map (the one read; pages a cue list with --paged). "
         "leftover debug: neighbors|path|context|walk"
     )
 )
@@ -1726,7 +1725,7 @@ def read_list(
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
-    """leftover list rows (product read is find then pin_map)."""
+    """leftover list rows (product read is pin_map)."""
     try:
         filters = parse_wheres(where or [])
     except MemNetError as exc:
@@ -1878,6 +1877,8 @@ def _run_pin_map(
     kind: str | None = None,
     locator: list[str] | None = None,
     keyword: str | None = None,
+    cursor: str | None = None,
+    paged: bool = False,
 ) -> None:
     ids: list[str] = []
     for src in (cue, anchor):
@@ -1905,16 +1906,29 @@ def _run_pin_map(
     except MemNetError as exc:
         _handle_error(exc)
         return
+    paging_on = paged or cursor is not None
+    # The cue alone binds a cursor: depth, max_rows and view may change between pages.
+    fp = paging.fingerprint(
+        "pin_map",
+        kind=(kind or "").upper(),
+        locators=locators,
+        keyword=keyword or "",
+        cues=ids,
+    )
     ss, lock = _load_session(session)
     with lock:
         composer = PinMapComposer(ss)
         try:
+            offset = 0
+            if cursor is not None:
+                offset = paging.decode_cursor(ss.session_id, cursor, "pin_map", fp, ss.store)
             _rows, text = composer.compose(
                 anchor=primary,
                 anchors=anchors,
                 kind=kind,
                 locators=locators,
                 keyword=keyword,
+                offset=offset,
                 depth=depth,
                 max_rows=max_rows,
                 active_only=True,
@@ -1930,6 +1944,13 @@ def _run_pin_map(
         if text:
             for line in text.splitlines():
                 emit_stdout(line)
+        if paging_on:
+            tok = "-"
+            if composer.next_offset is not None:
+                tok = paging.encode_cursor(
+                    ss.session_id, "pin_map", fp, ss.store.change_count, composer.next_offset
+                )
+            emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
 
 
 @query_app.command("pin-map")
@@ -1948,8 +1969,22 @@ def query_pin_map(
         typer.Option("--locator", help="KEY=VAL field cue; repeatable"),
     ] = None,
     keyword: Annotated[str | None, typer.Option("--keyword")] = None,
-    depth: Annotated[int, typer.Option("--depth")] = DEFAULT_QUERY_DEPTH,
-    max_rows: Annotated[int, typer.Option("--max-rows")] = DEFAULT_QUERY_MAX_ROWS,
+    depth: Annotated[
+        int,
+        typer.Option("--depth", help="hops around the seed; 0 gives the seed node(s) only"),
+    ] = DEFAULT_QUERY_DEPTH,
+    max_rows: Annotated[
+        int,
+        typer.Option("--max-rows", help="row cap; also the page size of a CueConflict list"),
+    ] = DEFAULT_QUERY_MAX_ROWS,
+    cursor: Annotated[
+        str | None,
+        typer.Option("--cursor", help="pin_map_cursor of the previous page (same cue)"),
+    ] = None,
+    paged: Annotated[
+        bool,
+        typer.Option("--paged", help="end with @STAT: pin_map_cursor (opaque token, or -)"),
+    ] = False,
     view: Annotated[
         str | None,
         typer.Option(
@@ -1972,6 +2007,15 @@ def query_pin_map(
     Recall census of S) regardless of --view; ask for it once at job start, not
     per turn. view=shell is grain on a seed, not the outline. CueConflict when
     |Q|>1. Truncation when a hard cap clips the neighbourhood (caps stay hard).
+    ``--depth 0`` gives the seed node(s) with no neighbourhood.
+
+    Paging (opt-in): ``--paged`` or ``--cursor`` ends the reply with
+    ``@STAT: pin_map_cursor|<token>|-``. A kind / locator / keyword cue that
+    lists CueConflict pages it, ``--max-rows`` hits a page; the token is ``-`` on
+    the last page and when the cue hits one node, misses, is a nickname cue or is
+    empty (outline). Pass the token as ``--cursor`` with the same cue
+    (``--max-rows`` may change). Errors: ``bad_cursor``, ``cursor_mismatch``,
+    ``stale_cursor``. Without either flag the reply is unchanged.
     """
     _run_pin_map(
         cue=cue,
@@ -1984,89 +2028,9 @@ def query_pin_map(
         session=session,
         view=view,
         caller=caller,
+        cursor=cursor,
+        paged=paged,
     )
-
-
-@query_app.command("find")
-def query_find(
-    limit: Annotated[int | None, typer.Option("--limit")] = None,
-    kind: Annotated[str | None, typer.Option("--kind")] = None,
-    locator: Annotated[
-        list[str] | None,
-        typer.Option("--locator", help="KEY=VAL field cue; repeatable"),
-    ] = None,
-    keyword: Annotated[str | None, typer.Option("--keyword")] = None,
-    cursor: Annotated[
-        str | None,
-        typer.Option("--cursor", help="find_cursor of the previous page (same cues)"),
-    ] = None,
-    paged: Annotated[
-        bool,
-        typer.Option("--paged", help="end with @STAT: find_cursor (opaque token, or -)"),
-    ] = False,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """Bounded MATCH find (seed nodes only). Hard LIMIT required. Not pin_map.
-
-    Paging: ``--paged`` or ``--cursor`` ends the reply with ``@STAT: find_cursor``,
-    an opaque token while hits remain, else ``-``. Pass it as ``--cursor`` with
-    the same cues (``--limit`` may change). Errors: ``bad_cursor``,
-    ``cursor_mismatch``, ``stale_cursor``. Without either flag the reply is
-    unchanged.
-    """
-    if limit is None:
-        _handle_error(MemNetError("no_limit", "find requires --limit"))
-    locators = []
-    try:
-        locators = parse_find_locators(locator)
-    except MemNetError as exc:
-        _handle_error(exc)
-    if not kind and not locators and not (keyword and keyword.strip()):
-        _handle_error(
-            MemNetError(
-                "no_cue",
-                "find requires --kind and/or --locator and/or --keyword",
-            )
-        )
-    assert limit is not None
-    ss, lock = _load_session(session)
-    with lock:
-        try:
-            offset = 0
-            fp = paging.fingerprint(
-                "find", kind=(kind or "").upper(), locators=locators, keyword=keyword
-            )
-            if cursor is not None:
-                offset = paging.decode_cursor(ss.session_id, cursor, "find", fp, ss.store)
-            found = bounded_match_find(
-                ss.store,
-                kind=kind,
-                locators=locators,
-                keyword=keyword,
-                limit=limit,
-                offset=offset,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-            return
-        touch_read(len(found.seeds))
-        if found.conflict:
-            from memnet.pin_map_composer import emit_cue_conflict
-
-            text = emit_cue_conflict(found.seeds, cardinality=found.total, store=ss.store)
-        else:
-            text = PinMapComposer(ss).emit_gql(found.seeds)
-        if text:
-            for line in text.splitlines():
-                emit_stdout(line)
-        if paged or cursor is not None:
-            more = offset + limit < found.total
-            tok = "-"
-            if more:
-                tok = paging.encode_cursor(
-                    ss.session_id, "find", fp, ss.store.change_count, offset + limit
-                )
-            emit_stdout(f"@STAT: find_cursor|{tok}|-")
 
 
 @query_app.command("walk")
@@ -2095,187 +2059,6 @@ def query_walk(
             _handle_error(exc)
 
 
-@query_app.command("typed-walk")
-def query_typed_walk(
-    start: Annotated[
-        str | None,
-        typer.Option("--from", help="start node nickname id (id index; never a hid)"),
-    ] = None,
-    rel_type: Annotated[
-        str,
-        typer.Option("--type", help="edge type; PART_OF folds to partOf"),
-    ] = "",
-    direction: Annotated[str, typer.Option("--dir", help="out | in | both")] = "out",
-    min_hops: Annotated[int, typer.Option("--min-hops", help="1..10")] = 1,
-    max_hops: Annotated[int, typer.Option("--max-hops", help="min-hops..10")] = 1,
-    where: Annotated[
-        str | None,
-        typer.Option("--where", help="predicate on n, the row's end node (#250 rules)"),
-    ] = None,
-    limit: Annotated[
-        int | None,
-        typer.Option("--limit", help="rows per page, 1..500 (default 50); asking turns paging on"),
-    ] = None,
-    cursor: Annotated[
-        str | None,
-        typer.Option("--cursor", help="next_cursor of the previous page (same query params)"),
-    ] = None,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    caller: Annotated[
-        str | None,
-        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
-    ] = None,
-    json_handles: Annotated[
-        bool,
-        typer.Option(
-            "--json-handles",
-            help="one @WALKJSON line, handles only; --from may be a handle (h_...)",
-        ),
-    ] = False,
-) -> None:
-    """Typed walk (MN-REQ-14.3): BFS on one edge type, 1..k hops (k <= 10).
-
-    Reply: ``@WALK`` header, one ``@PATH: <row>|<hops>|<shaped path>`` per row
-    (END node with its properties), then ``walk_rows``, ``walk_truncated``
-    (none|limit|budget|bytes) and ``walk_cursor`` (reserved) stats. Order is hop,
-    then parents' BFS order, then edge first-insert order; never by id.
-    Bounds: limit 1..500, 20,000 typed edge reads, 1,048,576 reply bytes.
-    An edge type no edge in the session has is refused ``unknown_relation``.
-
-    Paging: an explicit ``--limit`` or a ``--cursor`` turns it on; ``walk_cursor``
-    then holds an opaque token while rows remain (also after a byte cut), else
-    ``-``. Pass it as ``--cursor`` with the same query params (``--limit`` may
-    change); row numbers continue. A changed param is ``cursor_mismatch``, a
-    session changed since the page ``stale_cursor``, a bad token ``bad_cursor``.
-
-    ``--json-handles`` (MN-REQ-14.7 slice): one ``@WALKJSON: <json>`` line where
-    every node and edge is an opaque session-keyed handle; no nickname, hid or
-    element id is emitted, error text included.
-    """
-    from memnet import typed_walk as tw
-
-    ss, lock = _load_session(session)
-    _acl_check(ss, caller, "pin_map")
-    with lock:
-        try:
-            start_node = None
-            if json_handles and start and tw.is_handle(start):
-                start_node = tw.resolve_handle(ss.store, ss.session_id, start)
-            result = tw.typed_walk(
-                ss.store,
-                start=start or "",
-                relation=rel_type,
-                direction=direction,
-                min_hops=min_hops,
-                max_hops=max_hops,
-                where=where,
-                limit=50 if limit is None else limit,
-                start_node=start_node,
-                cursor=cursor,
-                paged=limit is not None or cursor is not None,
-                session_id=ss.session_id,
-            )
-        except MemNetError as exc:
-            if json_handles:
-                exc.message = tw.scrub_ids(ss.store, exc.message) or ""
-                exc.example = tw.scrub_ids(ss.store, exc.example)
-            _handle_error(exc)
-            return
-        if json_handles:
-            touch_read(len(result.paths))
-            emit_stdout(tw.walk_json(result, ss.store, ss.session_id))
-            return
-        lines = tw.emit_walk(result)
-        touch_read(sum(1 for line in lines if line.startswith("@PATH: ")))
-        for line in lines:
-            emit_stdout(line)
-
-
-def _read_tag_of(ss):
-    """Label -> stored tag for the bounded read (schema tag, else the label upper-cased)."""
-
-    def tag_of(label: str) -> str:
-        tag_def = ss.tag_map.get(label)
-        if tag_def is not None:
-            return tag_def.tag
-        tag = label.upper()
-        if tag in ss.store._by_tag or tag in {"LAW", "PROXY"}:
-            return tag
-        known = ",".join(ss.tag_map.tag_names())
-        raise MemNetError("unknown_tag", f"{label} not in schema known: {known}")
-
-    return tag_of
-
-
-@query_app.command("gql-read")
-def query_gql_read(
-    query: Annotated[
-        str | None,
-        typer.Option(
-            "--query",
-            help="MATCH ... [WHERE ...] RETURN ... [ORDER BY ...] LIMIT n (one statement)",
-        ),
-    ] = None,
-    cursor: Annotated[
-        str | None,
-        typer.Option("--cursor", help="read_cursor of the previous page (same statement)"),
-    ] = None,
-    paged: Annotated[
-        bool,
-        typer.Option("--paged", help="read_cursor holds a token while rows remain"),
-    ] = False,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    caller: Annotated[
-        str | None,
-        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
-    ] = None,
-) -> None:
-    """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
-
-    ``MATCH <pattern> [WHERE <pred>] RETURN [DISTINCT] <items> [ORDER BY <keys>]
-    LIMIT n``. Patterns: up to 5 node patterns and 4 typed one-hop relationships
-    (``->``, ``<-``, ``-``), comma-separated chains joined by shared variables.
-    WHERE takes the mutate WHERE rules plus a property on the right (``a.x <
-    b.y``). Items: ``v.key [AS a]``, ``count(*)``, ``count(v)``, ``count(v.key)``,
-    ``count(DISTINCT v.key)``; with a count the other items group. ORDER BY a
-    column or (no count) a ``v.key``, never ``id``. LIMIT 1..500 is required.
-
-    Reply: ``@READ: columns=[...]|limit=n``, one ``@ROW: <n>|<json object>`` per
-    row (a missing property is null), then ``read_rows``, ``read_truncated``
-    (none|limit|bytes) and ``read_cursor`` stats. Over 20,000 candidate reads is
-    refused ``read_budget`` (never a partial count or order). Not the goldfish
-    read: pin_map stays the memory read; this is a lookup.
-
-    Paging: ``--paged`` or ``--cursor`` makes ``read_cursor`` an opaque token
-    while rows remain (else ``-``); pass it as ``--cursor`` with the same
-    statement (LIMIT may change).
-    """
-    from memnet import gql_read as gr
-
-    if not query or not query.strip():
-        _handle_error(MemNetError("parse_error", "query gql-read requires --query"))
-    assert query is not None
-    ss, lock = _load_session(session)
-    _acl_check(ss, caller, "pin_map")
-    with lock:
-        try:
-            result = gr.bounded_read(
-                ss.store,
-                query,
-                tag_of=_read_tag_of(ss),
-                cursor=cursor,
-                paged=paged or cursor is not None,
-                session_id=ss.session_id,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-            return
-        lines = gr.emit_read(result)
-        touch_read(sum(1 for line in lines if line.startswith("@ROW: ")))
-        for line in lines:
-            emit_stdout(line)
-
-
 @query_app.command("follow")
 def query_follow(
     proxy_id: Annotated[
@@ -2295,7 +2078,7 @@ def query_follow(
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
-    """Follow a PROXY node one hop. pin-map, find and walks never follow it.
+    """Follow a PROXY node one hop. pin-map and walks never follow it.
 
     Reply: ``@STAT: follow|ok`` and the target node; ``@STAT:
     follow|dangling|reason=target_missing`` when the target session is here

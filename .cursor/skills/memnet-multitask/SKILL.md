@@ -53,7 +53,7 @@ Set `MEMNET_MCP_TRANSPORT=tcp` on the shared HTTP MCP (or use TCP CLI). Probe wi
 - Self-contained worker prompts: session id, cue locators (`kind` / `goal=` / `path=` / `qname=`), write scope (subgraph or relation types), return shape, **`llm_id`**. leftover nickname `id` is leftover.
 - **`reserve`** overlapping neighbourhoods before parallel mutate (shipped RSV); pass matching `llm_id` on worker **`mutate`**.
 - **End the turn** after background spawn -- no poll, no await.
-- Next coordinator turn: **`pin_map` first** (cue / `find` if ego lost); act from refreshed slice -- do not redo worker investigation from chat.
+- Next coordinator turn: **`pin_map` first** (cue; `pin_map(..., depth=0)` for seeds if ego lost); act from refreshed slice -- do not redo worker investigation from chat.
 - Prefer **one worker** per coherent workstream; parallel only when the **parent shell is already clear** and interiors are **disjoint** (or RSV) — [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md).
 
 ### MUST NOT
@@ -67,7 +67,7 @@ Set `MEMNET_MCP_TRANSPORT=tcp` on the shared HTTP MCP (or use TCP CLI). Probe wi
 
 ### MUST
 
-- Use the parent's **session id**; **`pin_map`** with a real cue when a turn needs memory (or `find` then pin_map).
+- Use the parent's **session id**; **`pin_map`** with a real cue when a turn needs memory (or `pin_map(..., depth=0)` for the seeds first).
 - Cue locators from the pin map -- **MUST NOT** invent a store key. leftover nickname `id` is leftover.
 - Mutate only under the **assigned subgraph** (anchors + relations in the prompt).
 - Pass the assigned **`llm_id`** on mutate when RSV is held.

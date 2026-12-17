@@ -302,8 +302,8 @@ package MemNetCousinContrast {
       of same-name nodes into the store, content-hash ids,
       typed path-ids, or vector indexes as identity. Open hard part (no
       third operator): a cue may hit several relative roots; RelativeSeed
-      stays bounded (LIMIT L) and honest when |Q| > 1; find / pin_map
-      emit CueConflict rather than silently picking one root. Empty q
+      stays bounded (LIMIT L) and honest when |Q| > 1; the pin_map
+      emit carries CueConflict rather than silently picking one root. Empty q
       is outline (census of S), not skip, not dump S, not getAllPages,
       not Pattern C tour, not Pattern D seeded RAG, not view=shell.
       Cousins confirm TARGET; they do not force a store-key back onto

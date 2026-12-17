@@ -357,7 +357,7 @@ package MemNetConnections {
 
   item def CueConflictMark {
     doc /*
-      Payload mark on the existing find / pin_map shaped emit when a cue
+      Payload mark on the existing pin_map shaped emit when a cue
       yields |Q| > 1. See MemNet::CueConflict. NOT a product command.
     */
     attribute qListed : Boolean = true;
@@ -1334,8 +1334,8 @@ package MemNetConnections {
 
   connection def RoutedMcpCallFlow {
     doc /*
-      One MCP call forwarded to the owning serve only. pin_map /
-      find SHALL NOT span backends on this flow.
+      One MCP call forwarded to the owning serve only. pin_map
+      SHALL NOT span backends on this flow.
     */
     end port source : RoutedMcpCallOutPort;
     end port sink : RoutedMcpCallInPort;
@@ -1508,8 +1508,8 @@ package MemNetConnections {
   item def RoutedMcpCall {
     doc /*
       One MCP tool call (session_open / list / current / pin_map /
-      find / mutate / serve_status) forwarded to the owning serve.
-      pin_map / find on this item SHALL NOT name sessions on two
+      mutate / serve_status) forwarded to the owning serve.
+      pin_map on this item SHALL NOT name sessions on two
       backends.
     */
   }
@@ -1554,7 +1554,7 @@ package MemNetConnections {
       (MN-REQ-06.10 / #47 cousin: explicit copy into another
       session). Distinct from DeviceMemNetFleet (MN-REQ-06.6:
       one droplet MCP bound to that host). pin_map / find SHALL
-      NOT span backends. Shared graph DB is retired (#189). See
+      NOT span backends (find is the pin_map cue list since #376). Shared graph DB is retired (#189). See
       outputs/lan-mcp-front-case-study.md,
       outputs/cluster-route-vs-slice-hand-carry-case-study.md,
       and docs/operations/cluster-route-vs-slice-hand-carry.md.

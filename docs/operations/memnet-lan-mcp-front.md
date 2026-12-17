@@ -32,7 +32,7 @@ A session lives on **exactly one** serve. No cross-backend graph merge. Commit /
 
 ## Recall across backends
 
-`pin_map` / `find` MUST NOT span sessions on different backends in one call. Copying atoms into another session is **SliceHandCarry**, not this cluster route.
+`pin_map` MUST NOT span sessions on different backends in one call. Copying atoms into another session is **SliceHandCarry**, not this cluster route.
 
 ## Caps and truncation
 
@@ -60,7 +60,7 @@ Per-session (unchanged; MN-REQ-13 rate cap \(R\)). Per-backend is an optional op
 |---------------|---------------------------|
 | Placement and routing | Owner file (sid → backend id) is the owner, not a hash. `house` or `backend` pins a new session; with neither, the first live backend at the pinned version takes it. Later calls go to the owner only |
 | One owner per session | Yes. A pin that names another backend is `gateway_forbidden_session`; the session is not moved. Commit stays on the owning serve |
-| Recall across backends | `pin_map` / `find` go to the owning serve only. Nothing spans backends |
+| Recall across backends | `pin_map` goes to the owning serve only. Nothing spans backends |
 | `session_list` | `session list` unions the product's backends and filters to its own sids. A down backend sets `exit_code` 2 and a `gateway_` line, so the list does not look complete. Rows are not tagged with a backend id |
 | `session_current` | No connection-level current sid. Each call names its session |
 | Caps and truncation | Passed through verbatim. The gateway adds no cap below the backend, only its body ceiling |

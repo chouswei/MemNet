@@ -14,8 +14,9 @@ Red-first for symphony restart-restore (node P-type). Contract: /tmp/srs/score.m
 - Kept as no match, no error: a missing or empty field, a number literal against
   'abc' / '-' / 'NaN' / ' 5', a non-finite field against a number literal.
 - Equality is unchanged: exact text ('000124' = 124 does not match).
-- Surfaces: node and relationship WHERE, SET and DELETE, inline WHERE, and
-  ``query typed-walk --where``; nothing is written on refusal.
+- Surfaces: node and relationship WHERE, SET and DELETE, and inline WHERE
+  (``query typed-walk --where`` was removed in 1.0, #376); nothing is written on
+  refusal.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ from memnet.session import open_session
 
 _MAP = ["SCHEMA T ; fields=id name x y rowRev"]
 _REL_MAP = ["SCHEMA PRT ; fields=id name role"]
-_WALK_MAP = ["SCHEMA ASK ; fields=id title", "SCHEMA ROW ; fields=id toBot rowRev x k"]
 
 _MISSING = object()
 _CODE = "where_type_mismatch"
@@ -246,6 +246,22 @@ def test_number_literal_skips_placeholders(memnet_temp):
     assert sorted(i for i, f in _nodes(ss).items() if f.get("y") == "hit") == ["N1"]
 
 
+@pytest.mark.parametrize(
+    ("where", "want"),
+    [
+        ("n.rowRev > 123", "N0"),
+        ("n.name = 'n0' AND n.rowRev > 123", "N0"),
+        ("n.rowRev >= 123 AND n.rowRev < 124", "N1"),
+    ],
+)
+def test_row_rev_compares_with_a_number_literal(memnet_temp, where, want):
+    # a stored rowRev such as '000124' reads as a number (moved from the removed
+    # typed-walk --where tests, #376)
+    ss = _session("000124", "000123", "000100", key="rowRev")
+    _mutate(ss, f"MATCH (n:T) WHERE {where} SET n.y = 'hit'")
+    assert sorted(i for i, f in _nodes(ss).items() if f.get("y") == "hit") == [want]
+
+
 # ----- equality unchanged ---------------------------------------------------------------------
 
 
@@ -313,79 +329,3 @@ def test_relationship_mismatch_refused(memnet_temp, where, verb):
     ss = _rel_session("2", "7")
     err = _rel_refused(ss, f"MATCH ()-[r:links]-() WHERE {where} {verb}")
     assert err.message == "WHERE > on r.n: stored number vs quoted string; use a number literal"
-
-
-# ----- query typed-walk --where ----------------------------------------------------------------
-
-
-@pytest.fixture
-def board(memnet_temp):
-    ss = open_session(map_lines=list(_WALK_MAP))
-    gate = MutateGate(ss)
-    gate.apply(["CREATE (:ASK {id: 'A1', title: 'claim'})"], mode="mutate")
-    rows = [
-        {"id": "R1", "toBot": "x", "rowRev": "000124", "x": "7", "k": "a"},
-        {"id": "R2", "toBot": "x", "rowRev": "000123", "x": "abc", "k": "b"},
-    ]
-    for i, fields in enumerate(rows):
-        props = ", ".join(f"{k}: {_gql_str(v)}" for k, v in fields.items())
-        gate.apply([f"CREATE (:ROW {{{props}}})"], mode="mutate")
-        gate.apply(
-            [
-                f"MATCH (a:ROW {{{props}}}), (b {{id: 'A1'}}) "
-                f"CREATE (a)-[:PART_OF {{id: 'E{i}'}}]->(b)"
-            ],
-            mode="mutate",
-            allow_new_relation=True,
-        )
-    return ss
-
-
-def _walk_refused(ss, where: str, line: str) -> None:
-    out = run_argv(
-        [
-            "query",
-            "typed-walk",
-            "--from",
-            "A1",
-            "--type",
-            "PART_OF",
-            "--dir",
-            "in",
-            "--where",
-            where,
-            "--session",
-            ss.session_id,
-        ]
-    )
-    assert out["exit_code"] == 1, (where, out)
-    assert line in out["stderr"], (where, out["stderr"])
-    assert "@PATH" not in out["stdout"]
-    from memnet.typed_walk import typed_walk
-
-    with pytest.raises(MemNetError) as ei:
-        typed_walk(ss.store, start="A1", relation="PART_OF", direction="in", where=where)
-    assert ei.value.code == _CODE, (where, ei.value.code, ei.value.message)
-
-
-@pytest.mark.parametrize(
-    "where", ["n.rowRev > '123'", "n.toBot = 'x' AND n.rowRev > '123'", "NOT n.rowRev > '123'"]
-)
-def test_typed_walk_quoted_number_refused(board, where):
-    _walk_refused(
-        board,
-        where,
-        "@ERR: where_type_mismatch|WHERE > on n.rowRev: quoted number '123'; use a number literal",
-    )
-
-
-@pytest.mark.parametrize(
-    "where", ["n.x < 'a'", "n.k = 'zzz' AND n.x < 'a'", "n.k = 'a' OR n.x < 'a'"]
-)
-def test_typed_walk_mismatch_refused(board, where):
-    _walk_refused(
-        board,
-        where,
-        "@ERR: where_type_mismatch|WHERE < on n.x: stored number vs quoted string; "
-        "use a number literal",
-    )

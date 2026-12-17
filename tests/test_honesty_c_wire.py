@@ -101,23 +101,23 @@ def test_poisoned_fields_off_pin_map_find_export_jsonl(memnet_temp):
     _assert_clean_shape(exported.body)
     assert exported.body == mapped
 
-    find = runner.invoke(
+    seed = runner.invoke(
         app,
         [
             "query",
-            "find",
+            "pin-map",
             "--kind",
             "TSK",
             "--locator",
             "goal=poison-cut",
-            "--limit",
-            "4",
+            "--depth",
+            "0",
             "--session",
             ss.meta.session_id,
         ],
     )
-    assert find.exit_code == 0, find.stderr
-    _assert_clean_shape(find.stdout)
+    assert seed.exit_code == 0, seed.stderr
+    _assert_clean_shape(seed.stdout)
 
     conflict_ss = open_session(map_file=str(_CODING_MAP))
     MutateGate(conflict_ss).apply(
@@ -172,7 +172,7 @@ def test_mutate_ack_and_cli_pin_map_hide_hid(memnet_temp):
 
 def test_mcp_pin_map_and_find_drop_identity_keys(memnet_temp, monkeypatch):
     monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
-    from memnet_mcp.server import find, pin_map, session_open
+    from memnet_mcp.server import pin_map, session_open
 
     open_raw = asyncio.run(
         session_open(map_lines=_CODING_MAP.read_text(encoding="utf-8").strip().splitlines())
@@ -199,7 +199,9 @@ def test_mcp_pin_map_and_find_drop_identity_keys(memnet_temp, monkeypatch):
     assert "TSK_mcp" not in pin_payload["stdout"]
     assert "mcp-wire" in pin_payload["stdout"]
 
-    find_raw = asyncio.run(find(limit=4, kind="TSK", locators=["goal=mcp-wire"], session=sid))
-    find_payload = json.loads(find_raw)
-    assert find_payload["exit_code"] == 0, find_payload
-    _assert_clean_shape(find_payload["stdout"])
+    seed_raw = asyncio.run(
+        pin_map(kind="TSK", locators=["goal=mcp-wire"], depth=0, paged=True, session=sid)
+    )
+    seed_payload = json.loads(seed_raw)
+    assert seed_payload["exit_code"] == 0, seed_payload
+    _assert_clean_shape(seed_payload["stdout"])

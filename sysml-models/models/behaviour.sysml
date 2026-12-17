@@ -80,7 +80,7 @@ package MemNetBehaviour {
       CREATE () legal. leftover_NEW_mint / AssignedIdMap is 0.9 leftover
       engine, not a TARGET product verb. Goldfish OUT: sparse Δ (MUST NOT echo
       the fetched slice; not ImportAbsorb). SameThingAbsorb MAY run as a
-      Commit rule after the agent sees CueConflict on find / pin_map emit
+      Commit rule after the agent sees CueConflict on pin_map emit
       — not inside Recall. Ingest locators are
       properties, not leftover_ingestIsIdRule TARGET. Layer / Tier A
       accept retired (ADR-001 M2).
@@ -1527,7 +1527,7 @@ package MemNetBehaviour {
       then hostIdle;
   }
 
-  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.3, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.15 implemented; 14.2 PARKED; others PROPOSAL) -----
+  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.15 implemented; 14.3 and 14.14 removed in 1.0, #376; 14.2 PARKED; others PROPOSAL) -----
 
   action def BoardWakeRead {
     doc /*
@@ -1544,64 +1544,37 @@ package MemNetBehaviour {
       property index for rowRev); (3) emit one page and, if more remain, a resume point
       (cursor or last rowRev; PARKED, 14.2); (4) caller repeats with the
       resume point until none. (5) Optional, not needed for the wake: the
-      typed directed walk to the ask (14.3, askWalk : TypedWalk) is now
-      built: memnet query typed-walk --from <ask> --type PART_OF --dir in --where
-      "n.toBot = 'x' AND n.rowRev > 123" (TypedWalk; compare rowRev with a
-      number literal). It returns at most one page (limit 1..500) and
-      paging past it is still 14.2 (walk_cursor is reserved, always -);
-      agent MATCH ... RETURN stays product-gated.
+      typed directed walk to the ask (14.3) was built and then removed in
+      1.0 (#376); pin_map with a cue on the ask and a depth is the read
+      for it. Agent MATCH ... RETURN stays product-gated.
     */
     in item since : String;
     in item page : String;
     out item rows : String;
     out item resume : String;
-    action askWalk : TypedWalk;
   }
 
   action def PagedRead {
     doc /*
       Implemented (MN-REQ-14.13; verify MN-VER-14-S13; tests
-      tests/test_paging_cursor.py). Entry: memnet query find / query
-      typed-walk with --cursor, and --paged (find) or an explicit --limit
-      (walk); MCP find and typed_walk; serve proxies the same argv. Steps:
-      (1) paging is asked only by a cursor, --paged (find) or an explicit
-      limit (walk); otherwise run the read unchanged. (2) Fingerprint the
-      query parameters (paging.fingerprint; limit excluded). (3) With a
-      cursor, paging.decode_cursor checks in order: shape and MAC under the
-      session id (bad_cursor), verb and fingerprint (bad_cursor,
-      cursor_mismatch), MemStore.change_count (stale_cursor); it returns the
-      row offset. (4) Run the read and skip offset rows (find:
-      bounded_match_find offset; walk: typed_walk skip, counted after the
-      WHERE and min-hops filters). (5) If rows remain, paging.encode_cursor
-      at offset + rows given with the current change_count: find
-      find_cursor stat; walk walk_cursor stat or stats.cursor (a byte cut
-      moves it to the first dropped row; a budget cut gives none); MCP
-      typed_walk repeats it as next_cursor. No id value or hid sets any
-      position.
-    */
-  }
-
-  action def BoundedGqlReadAction {
-    doc /*
-      Implemented (MN-REQ-14.14; verify MN-VER-14-S14; tests
-      tests/test_gql_read.py). Entry: memnet query gql-read --query; MCP
-      gql_read; serve proxies the same argv. Steps: (1) ACL as pin_map.
-      (2) Split the statement into MATCH, WHERE, RETURN, ORDER BY, LIMIT
-      (refuse other clauses, a missing LIMIT, a LIMIT outside 1..500).
-      (3) Parse the pattern (labels to tags, relationship types to the
-      stored camelCase), WHERE (property on the right allowed), RETURN
-      items and ORDER BY keys; refuse with named codes. (4) With a cursor,
-      paging.decode_cursor (kind "read"; statement without LIMIT is the
-      fingerprint). (5) Plan: start from the smallest candidate set
-      (match_nodes, filtered by inline props and pushed-down WHERE
-      conjuncts); expand one-hop by typed_edges from bound variables; join
-      two unrelated sets on an equality conjunct by a hash join. Count
-      every candidate read; over 20,000 refuse read_budget. (6) Group and
-      count when RETURN has a count; sort when ORDER BY is given;
-      otherwise stop once skip + limit + 1 rows are found. (7) Emit
-      @READ, @ROW lines and read_rows / read_truncated / read_cursor stats
-      (MCP: columns, rows, stats, next_cursor); cut at 1,048,576 reply
-      bytes with a cursor at the first dropped row. Nothing is written.
+      tests/test_paging_cursor.py). Since 1.0 (#376) it pages the pin-map
+      cue list (query find and query typed-walk, which it paged before,
+      are removed). Entry: memnet query pin-map with --paged or --cursor;
+      MCP pin_map with paged or cursor; serve proxies the same argv.
+      Steps: (1) paging is asked only by --paged or a cursor; otherwise
+      pin-map runs unchanged, with no stat line. (2) Fingerprint the cue
+      (paging.fingerprint, kind "pin_map": kind, locators, keyword,
+      nickname cues; max_rows excluded, so the page size may change).
+      (3) With a cursor, paging.decode_cursor checks in order: shape and
+      MAC under the session id (bad_cursor), query kind and fingerprint
+      (bad_cursor, cursor_mismatch), MemStore.change_count (stale_cursor);
+      it returns the seed offset. (4) PinMapComposer.compose lists one page
+      of max_rows seeds from that offset (bounded_match_find offset) under
+      CueConflict and walks from them as usual. (5) If seeds remain,
+      paging.encode_cursor at offset + page with the current change_count,
+      sent as @STAT: pin_map_cursor|<token>|-; otherwise the token is -
+      (also for a one-node hit, an empty cue, a nickname cue or a miss).
+      No id value or hid sets any position.
     */
   }
 
@@ -1630,7 +1603,7 @@ package MemNetBehaviour {
       Implemented (MN-REQ-15; verify MN-VER-15-S02 to S04; tests
       tests/test_proxy_nodes.py, tests/test_proxy_mcp.py,
       tests/test_product_gateway.py). Entry: memnet query follow --id (MCP
-      follow_proxy). pin_map, find and walks never run it. Steps: (1) ACL
+      follow_proxy). pin_map and walks never run it. Steps: (1) ACL
       pin_map on the source session. (2) Resolve --id (nickname, handle or
       hid) in the source session: missing not_found, not a PROXY not_proxy;
       copy the pointer and release the source lock (never two session locks
@@ -1653,52 +1626,6 @@ package MemNetBehaviour {
     */
     in item proxyId : String;
     out item result : String;
-  }
-
-  action def TypedWalk {
-    doc /*
-      Implemented (MN-REQ-14.3; verify MN-VER-14-S03; tests
-      tests/test_typed_walk.py, tests/test_typed_walk_where.py,
-      tests/test_walk_index.py, tests/test_typed_walk_perf.py). Line refs
-      at the typed-walks head, parts/common/memnet/memnet/. Entry: memnet
-      query typed-walk (cli.py:1948-2000) or typed_walk.typed_walk
-      (typed_walk.py:103-196); no MCP tool until the 14.7 handles; agent
-      MATCH ... RETURN stays product-gated (gql_parse_front.py:34).
-      Steps: (1) check arguments, first refusal wins
-      (typed_walk.py:115-127): empty --from no_anchor; direction not out,
-      in or both invalid_direction; not 1 <= min <= max <= 10
-      hops_out_of_range; limit not 1..500 limit_out_of_range. (2) Fold
-      the type with config.normalize_relation (invalid_relation, then
-      PART_OF -> partOf). (3) Parse --where on n (gql.parse_where_clause;
-      range on n.id or a variable other than n refused
-      unsupported_predicate). (4) Resolve the start by the id index
-      (match_nickname, EDG excluded): 0 hits not_found, more than 1
-      cue_conflict; never a hid. (5) BFS: dequeue a node; read its type-T
-      edges from the adjacency index (MemStore.typed_edges,
-      mem_store.py:609-617) in edge first-insert order, out and in merged
-      for both; count each read as examined and stop with truncated budget
-      at 20,000; skip a reached node, the start and an unstored far end;
-      record the first shortest path; expand up to max hops. (6) Emit a
-      row for each node at min <= hop <= max whose end node passes WHERE
-      (gql.eval_where, three-valued, UNKNOWN is no match); a full page
-      with one more qualifying row stops with truncated limit. Order is
-      hop, then parents' BFS order, then edge first-insert order, never by
-      id value, id order, hid or property value. (7) Reply (emit_walk,
-      typed_walk.py:240-263): @WALK header, one @PATH per row (END node
-      with its properties, others kind + id), @STAT walk_rows,
-      walk_truncated (none, limit, budget or bytes) and walk_cursor (-,
-      reserved for paging, 14.2); stop before the row that would pass
-      1,048,576 reply bytes with flag bytes. The adjacency index is kept
-      by every RecordTable mutator and by the order-exact rollback of a
-      refused mutate batch (MutateGate._roll_back, mutate_gate.py:813-856), checked by
-      verify_indexes(), never stored.
-    */
-    in item startId : String;
-    in item relation : String;
-    in item direction : String;
-    in item whereText : String;
-    out item paths : String;
-    out item truncated : String;
   }
 
   action def SessionLoadLinear {

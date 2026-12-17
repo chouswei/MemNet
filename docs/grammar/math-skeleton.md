@@ -19,7 +19,7 @@ Do **not** train an IB, run a Steiner solver, or ANN-index the session because a
 | \(\Delta\) | Sparse mutate batch (same GQL family as the emit). |
 | \(M\) | Goldfish row cap (`max_rows`, default **50**). **One** \(M\) per Shape, not \(M\times|Q|\). |
 | \(k\) | Hop diameter of the ego walk (typical interior \(\approx 2\)). Metric is **hops**, not cosine. |
-| \(L\) | Hard LIMIT on `find` / seed cardinality (\(|Q|\le L\)). |
+| \(L\) | Hard LIMIT on the `pin_map` cue list / seed cardinality (\(|Q|\le L\); `max_rows`, paged opt-in). |
 
 **Relevant** means the emit **co-responds to** \(q\): same \(q\) on the same \(S\) → same Shape. It is not “nearest passages to a sentence.” Goldfish query SHALL be codebook tokens. Empty token / empty \(q\) ⇒ **session outline** (0.11 census of \(S\): kinds + LIMIT exemplars). leftover empty-seed skip is leftover, not TARGET.
 
@@ -33,7 +33,7 @@ Goldfish APIs are **two**: \(\mathrm{Recall}(q)\) and \(\mathrm{Commit}(\Delta)\
 
 | Verb | Domain | Maps | Goldfish? |
 |------|--------|------|-----------|
-| **Recall** | One \(S\) | \(q \mapsto \tilde{X}\) (`pin_map`; `find` is seed-only then Shape) | **Yes** (read) |
+| **Recall** | One \(S\) | \(q \mapsto \tilde{X}\) (`pin_map`; `depth=0` is seed-only, then Shape) | **Yes** (read) |
 | **Commit** | One \(S\) | \(\Delta \mapsto S'\) (`mutate` / ingest into current session; leftover `add` named leftover; `update` removed, #369) | **Yes** (write) |
 | **Absorb** | Member **slice** \(\to\) lead | Path-B `import_slice` + `id_policy` keep / reject / remint | **Join**, not goldfish writeback |
 | **Host Snap** | Corpus / library | Retrieve \(\to\) locators; Commit locators into some \(S\) | **Outside** engine |
@@ -86,7 +86,7 @@ Empty seed \(\Rightarrow\) **skip** (do not invent a node). Empty \(q\) \(\Right
 
 Engine leftover: `PinMapComposer.compose` / `context_pack` still take `anchor` plus optional `anchors` (0.9 by_id / require_anchor). TARGET ShapeWalk walks from \(Q\). Path-B `export_working_memory_slice` may budget \(M\times|\mathrm{anchors}|\) — that is **import payload**, not goldfish.
 
-`pin_map` and `BoundedMatchFind` are the **same** Recall (RelativeSeed then ShapeWalk). Honesty: `PinMapShapedRead.implemented=true`; `BoundedMatchFind.implemented=true` (`query find` / MCP `find` — MATCH_L seed elements, hard LIMIT; then ShapeWalk from \(Q\)). leftover 0.9 “copy find id then `pin_map(anchor=id)`” is leftover, not TARGET. \(\mathrm{Peak}_L\) is not a third operator.
+`pin_map` and `BoundedMatchFind` are the **same** Recall (RelativeSeed then ShapeWalk). Honesty: `PinMapShapedRead.implemented=true`; `BoundedMatchFind.implemented=true` (the `pin_map` cue list since `query find` / MCP `find` were folded in, #376 — MATCH_L seed elements, hard LIMIT; `--depth 0` stops there; otherwise ShapeWalk from \(Q\)). leftover 0.9 “copy find id then `pin_map(anchor=id)`” is leftover, not TARGET. \(\mathrm{Peak}_L\) is not a third operator.
 
 **In-session work already on \(S\).** TARGET: RelativeSeed MATCH_L then ShapeWalk. leftover `read_list` / copied id / `--anchor` named leftover. Isolated `TSK` \(\Rightarrow\) LAW + that element only; attach edges via Commit. **Switch task:** settle the old `TSK` (`delete_on_settle`); next ego from MATCH_L — **not** \(\mathrm{Peak}_L\).
 

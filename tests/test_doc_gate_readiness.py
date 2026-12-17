@@ -744,10 +744,10 @@ def test_e17_contains_is_not_a_filter(doc_serve: ServeProc):
     props = shaped_node_props(doc_serve.pin_map(sid, cue="USR_a").stdout)
     assert props is not None
     assert props.get("key") != "ignored"
-    found = doc_serve.find(sid, kind="USR", keyword="测例", limit=10)
+    found = doc_serve.seeds(sid, kind="USR", keyword="测例", limit=10)
     assert found.exit_code == 0, redact(found.stderr)
     assert "测例" in found.stdout
-    folded = doc_serve.find(sid, kind="USR", keyword="PLAIN", limit=10)
+    folded = doc_serve.seeds(sid, kind="USR", keyword="PLAIN", limit=10)
     assert folded.exit_code == 0
     leftover = doc_serve.read_list(sid, tag="USR", where="value=*测例*")
     assert leftover.exit_code == 0, redact(leftover.stderr)
