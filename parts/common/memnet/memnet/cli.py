@@ -101,10 +101,7 @@ session_app = typer.Typer(help="Session lifecycle")
 tagmap_app = typer.Typer(help="Tag map schema")
 read_app = typer.Typer(help="leftover row enumeration (product read is pin_map)")
 query_app = typer.Typer(
-    help=(
-        "Product: pin-map (the one read; pages a cue list with --paged). "
-        "leftover debug: neighbors|path|context|walk"
-    )
+    help="Product: pin-map (the one read; pages a cue list with --paged). leftover debug: walk"
 )
 housekeep_app = typer.Typer(help="Inspect and prune stale graph")
 relations_app = typer.Typer(help="EDG relation vocabulary")
@@ -416,17 +413,6 @@ def session_open(
             ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
         else:
             raise MemNetError("no_map", "provide --map-file or --map")
-        emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
-        emit_stderr(f"MEMNET_SESSION={ss.session_id}")
-    except MemNetError as exc:
-        _handle_error(exc)
-
-
-@session_app.command("resume")
-def session_resume(session_id: Annotated[str, typer.Argument(callback=_nonblank_id)]) -> None:
-    purge_expired(_caps())
-    try:
-        ss = get_session(session_id, _caps())
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
@@ -1185,126 +1171,6 @@ def export_pin_map_cmd(
                 emit_stdout(line)
 
 
-@ingest_app.command("codebase")
-def ingest_codebase_cmd(
-    path: Annotated[str, typer.Option("--path", help="Source file or directory")],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    max_nodes: Annotated[int, typer.Option("--max-nodes")] = DEFAULT_INGEST_MAX_NODES,
-    max_edges: Annotated[int, typer.Option("--max-edges")] = DEFAULT_INGEST_MAX_EDGES,
-    max_files: Annotated[int, typer.Option("--max-files")] = 64,
-    root: Annotated[str | None, typer.Option("--root", help="Locator path= root")] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Project GQL only; do not commit")
-    ] = False,
-) -> None:
-    """Path-B codebase ingest — MOD/SYM pins (MN-REQ-11.6–11.8 / #64)."""
-    from memnet.pin_map_ingest import ingest_codebase
-
-    ss, lock = _load_session(session, exclusive=not dry_run)
-    with lock:
-        try:
-            result = ingest_codebase(
-                ss,
-                path,
-                max_nodes=max_nodes,
-                max_edges=max_edges,
-                max_files=max_files,
-                root=root,
-                dry_run=dry_run,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-        emit_stdout(
-            f"@INGEST: codebase|nodes={result.node_count}|edges={result.edge_count}"
-            f"|committed={int(result.committed)}"
-        )
-        if result.anchors:
-            emit_stdout("@ANCHORS: " + ",".join(result.anchors))
-        if dry_run:
-            for line in result.gql_lines:
-                emit_stdout(line)
-
-
-@ingest_app.command("pcba")
-def ingest_pcba_cmd(
-    path: Annotated[str, typer.Option("--path", help="Atopile .ato file or directory")],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    max_nodes: Annotated[int, typer.Option("--max-nodes")] = DEFAULT_INGEST_MAX_NODES,
-    max_edges: Annotated[int, typer.Option("--max-edges")] = DEFAULT_INGEST_MAX_EDGES,
-    max_files: Annotated[int, typer.Option("--max-files")] = 64,
-    root: Annotated[str | None, typer.Option("--root", help="Locator path= root")] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Project GQL only; do not commit")
-    ] = False,
-) -> None:
-    """Path-B PCBA .ato ingest — CMP/NET/PIN pins (MN-REQ-11.9, 11.14–11.15 / #64)."""
-    from memnet.pin_map_ingest import ingest_pcba
-
-    ss, lock = _load_session(session, exclusive=not dry_run)
-    with lock:
-        try:
-            result = ingest_pcba(
-                ss,
-                path,
-                max_nodes=max_nodes,
-                max_edges=max_edges,
-                max_files=max_files,
-                root=root,
-                dry_run=dry_run,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-        emit_stdout(
-            f"@INGEST: pcba|nodes={result.node_count}|edges={result.edge_count}"
-            f"|committed={int(result.committed)}"
-        )
-        if result.anchors:
-            emit_stdout("@ANCHORS: " + ",".join(result.anchors))
-        if dry_run:
-            for line in result.gql_lines:
-                emit_stdout(line)
-
-
-@ingest_app.command("skills")
-def ingest_skills_cmd(
-    path: Annotated[str, typer.Option("--path", help="SKILL.md / .mdc file or directory")],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    max_nodes: Annotated[int, typer.Option("--max-nodes")] = DEFAULT_INGEST_MAX_NODES,
-    max_edges: Annotated[int, typer.Option("--max-edges")] = DEFAULT_INGEST_MAX_EDGES,
-    max_files: Annotated[int, typer.Option("--max-files")] = 64,
-    root: Annotated[str | None, typer.Option("--root", help="Locator path= root")] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Project GQL only; do not commit")
-    ] = False,
-) -> None:
-    """Path-B skills/rules ingest — SKL/RUL pins (MN-REQ-11.10–11.12 / #64)."""
-    from memnet.pin_map_ingest import ingest_skills
-
-    ss, lock = _load_session(session, exclusive=not dry_run)
-    with lock:
-        try:
-            result = ingest_skills(
-                ss,
-                path,
-                max_nodes=max_nodes,
-                max_edges=max_edges,
-                max_files=max_files,
-                root=root,
-                dry_run=dry_run,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-        emit_stdout(
-            f"@INGEST: skills|nodes={result.node_count}|edges={result.edge_count}"
-            f"|committed={int(result.committed)}"
-        )
-        if result.anchors:
-            emit_stdout("@ANCHORS: " + ",".join(result.anchors))
-        if dry_run:
-            for line in result.gql_lines:
-                emit_stdout(line)
-
-
 @snap_app.command("model")
 def snap_model_cmd(
     root: Annotated[str, typer.Option("--root", help="SysML load-tree file or directory")],
@@ -1689,29 +1555,6 @@ def import_slice_cmd(
             emit_stdout(f"@IMPORTED: {nick}")
 
 
-@app.command("delete")
-def delete_cmd(
-    record_id: Annotated[str, typer.Option("--id")],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    ss, lock = _load_session(session, exclusive=True)
-    with lock:
-        from memnet.bypass_caps import bypass_guard
-
-        try:
-            with bypass_guard(ss, budget=False) as guard:
-                rec = ss.store.delete(record_id)
-                if rec:
-                    guard.verify({rec.hid})
-        except MemNetError as exc:
-            _handle_error(exc)
-            return
-        if not rec:
-            _handle_error(MemNetError("not_found", f"id {record_id}"))
-        ss.mark_written()
-        emit_del(rec.id, rec.tag)
-
-
 @read_app.command("list")
 def read_list(
     tag: Annotated[str | None, typer.Option("--tag")] = None,
@@ -1736,133 +1579,6 @@ def read_list(
         touch_read(len(records))
         for rec in records:
             emit_stdout(emit_record(rec, ss.tag_map))
-
-
-def _query_context(
-    ss,
-    *,
-    anchor: str | None,
-    depth: int,
-    max_rows: int,
-    active_only: bool,
-    require_anchor: bool,
-    shaped_gql: bool = False,
-    view: str | None = None,
-    caller: str | None = None,
-    anchors: list[str] | None = None,
-) -> None:
-    if shaped_gql:
-        composer = PinMapComposer(ss)
-        try:
-            _rows, text = composer.compose(
-                anchor=anchor,
-                anchors=anchors,
-                depth=depth,
-                max_rows=max_rows,
-                active_only=active_only,
-                require_anchor=require_anchor,
-                view=view,
-                caller=caller or os.environ.get("MEMNET_CALLER"),
-                agent=os.environ.get("MEMNET_AGENT"),
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-            return
-        if text:
-            for line in text.splitlines():
-                emit_stdout(line)
-        elif not anchor:
-            return
-        return
-
-    if require_anchor and not anchor:
-        _handle_error(MemNetError("no_anchor", "pin map requires --anchor"))
-    stale_warnings: list = []
-    if not anchor:
-        anchor = ss.store.default_anchor()
-        if not anchor:
-            emit_wrn("no_anchor", "store has no nodes")
-    rows = ss.store.context_pack(
-        anchor_id=anchor,
-        depth=depth,
-        max_rows=max_rows,
-        active_only=active_only,
-        stale_warnings=stale_warnings,
-    )
-    if not active_only:
-        stale_count = 0
-        for rec, _kind in stale_warnings:
-            stale_count += 1
-            if stale_count <= 10:
-                emit_wrn(
-                    "stale_in_context",
-                    f"{stale_count}|use query pin-map or --active-only",
-                    emit_record(rec, ss.tag_map),
-                )
-        if stale_count > 10:
-            emit_wrn(
-                "stale_in_context_truncated",
-                f"{stale_count}|housekeep recyclable",
-            )
-    for rec in rows:
-        emit_stdout(emit_record(rec, ss.tag_map))
-
-
-@query_app.command("neighbors")
-def query_neighbors(
-    node_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
-    depth: Annotated[int, typer.Option("--depth")] = 1,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """leftover hop debug (not goldfish). Prefer cue then pin-map."""
-    ss, lock = _load_session(session)
-    caps = _caps()
-    depth = min(depth, caps.max_depth)
-    with lock:
-        fanout: list[str] = []
-        rows = ss.store.neighbors(node_id, depth, fanout_warnings=fanout)
-        for w in fanout:
-            p = w.split("|", 1)
-            emit_wrn(p[0], p[1] if len(p) > 1 else "")
-        for rec in rows:
-            emit_stdout(emit_record(rec, ss.tag_map))
-
-
-@query_app.command("path")
-def query_path(
-    source_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
-    target_id: Annotated[str, typer.Argument(callback=_nonblank_id)],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """leftover shortest-path debug (not goldfish). Prefer cue then pin-map."""
-    ss, lock = _load_session(session)
-    with lock:
-        for rec in ss.store.find_path(source_id, target_id):
-            emit_stdout(emit_record(rec, ss.tag_map))
-
-
-@query_app.command("context")
-def query_context(
-    anchor: Annotated[
-        str | None,
-        typer.Option("--anchor", help="leftover nickname cue (not product require_anchor)"),
-    ] = None,
-    depth: Annotated[int, typer.Option("--depth")] = DEFAULT_QUERY_DEPTH,
-    max_rows: Annotated[int, typer.Option("--max-rows")] = DEFAULT_QUERY_MAX_ROWS,
-    active_only: Annotated[bool, typer.Option("--active-only")] = False,
-    session: Annotated[str | None, typer.Option("--session")] = None,
-) -> None:
-    """leftover tabular audit pack (not goldfish). Empty cue is allowed; not require_anchor."""
-    ss, lock = _load_session(session)
-    with lock:
-        _query_context(
-            ss,
-            anchor=anchor,
-            depth=depth,
-            max_rows=max_rows,
-            active_only=active_only,
-            require_anchor=False,
-        )
 
 
 def _run_pin_map(

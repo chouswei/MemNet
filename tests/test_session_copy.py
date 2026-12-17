@@ -288,7 +288,7 @@ def test_cap_evicts_another_session_not_the_source(clock, monkeypatch, tmp_path)
     src = _open()
     # Make the source the least recently touched session: it would be the LRU victim.
     set_now_override(BASE + timedelta(minutes=2))
-    _ok("session", "resume", other)
+    _ok("session", "limits", "--session", other)
     dst = _copied(src)
     assert sorted(_live_ids()) == sorted([src, dst])
     assert get_entry(other) is None

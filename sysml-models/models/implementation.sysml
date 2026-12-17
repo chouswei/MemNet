@@ -864,8 +864,9 @@ package MemNetImplementation {
   part def BypassPathCaps {
     doc /*
       Implemented (MN-REQ-14.11; bypass_caps.py). Value, whole-line and
-      session-byte caps on snapshot import and CLI delete/prune, atomic: a refusal restores the store, relations and
-      indexes. Deletes skip the byte budget but keep the line cap.
+      session-byte caps on snapshot import and housekeep prune, atomic: a refusal restores the store, relations and
+      indexes. Prune skips the byte budget but keeps the line cap. The CLI
+      delete verb was removed in 1.0 (#375).
     */
     attribute implemented : Boolean = true;
 

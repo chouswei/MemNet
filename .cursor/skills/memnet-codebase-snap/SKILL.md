@@ -2,8 +2,7 @@
 name: memnet-codebase-snap
 description: >-
   Atomise a source tree into MemNet :MOD / :SYM nodes and typed relations.
-  Triggers: codebase snap, memnet index, symbol graph, ingest_codebase,
-  MOD SYM snap.
+  Triggers: codebase snap, memnet index, symbol graph, MOD SYM snap.
 metadata:
   pattern: pipeline
   version: "0.7"
@@ -11,7 +10,7 @@ metadata:
   product: memnet-llm==0.22.4
 token_guardrails: |
   - Verify on disk (Grep/Read) before mutate; never invent paths or call edges.
-  - Prefer ingest_codebase for locator pins; mutate only confirmed facts.
+  - Mutate only confirmed facts (ingest_codebase was removed in 1.0, #375).
   - Product write is mutate; leftover add/update / NEW named leftover.
 ---
 
@@ -25,8 +24,8 @@ Pair with [memnet-format](../memnet-format/SKILL.md) and [mcp-memnet](../mcp-mem
 
 1. Hub: repo `AGENTS.md`.
 2. Single agent: in-process MCP. Shared graph: TCP / HTTP ([memnet-multitask](../memnet-multitask/SKILL.md)).
-3. `session_open` with `parts/common/memnet/memnet/examples/schema.codebase.example.txt` (ingest) or `schema.coding.example.txt` (coding memory). Do not use the game `schema.example.txt`.
-4. First pass: **`ingest_codebase`** on the tree, then `pin_map` — still **verify on disk** before trusting call/use edges.
+3. `session_open` with `parts/common/memnet/memnet/examples/schema.codebase.example.txt` (MOD / SYM labels) or `schema.coding.example.txt` (coding memory). Do not use the game `schema.example.txt`.
+4. First pass: Glob / Read the tree and `mutate` the `:MOD` rows you checked, then `pin_map`. MemNet has no codebase ingest (`ingest_codebase` was removed in 1.0, #375).
 5. Copy ids from the map. leftover NEW is leftover.
 
 ## Labels
@@ -52,6 +51,6 @@ Stable nicknames if used: `MOD_` + path slug; `SYM_` + short slug. Locators (`pa
 ## MUST NOT
 
 - Invent call edges from memory.
-- Treat `ingest_codebase` / `:MOD` snap as SoftwareAllocate SSOT — that ledger is [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md).
+- Treat a `:MOD` snap as SoftwareAllocate SSOT — that ledger is [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md).
 - Teach leftover `--anchor` as the goldfish read.
 - Flood one generate with the whole tree — cut batches (or a nested session if over \(M\)).

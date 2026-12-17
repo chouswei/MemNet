@@ -136,24 +136,6 @@ package MemNetConnections {
     attribute grain : String;
   }
 
-  item def LibraryLocator {
-    doc /*
-      Extra 0.16: locator properties from the Neo4j library namespace
-      (path= / line= / document_id= / qname= / session= / url=). Corpus
-      haystack, not session S. generate=false. HiddenStoreHandle /
-      _memnet_hid stay off the emit. Extra 0.17 MAY commit these via
-      MutateGate / ingest (properties, not leftover locator-as-PK).
-      line= is optional; hook emit with line= uses SYM, else MOD.
-    */
-    attribute path : String;
-    attribute line : String;
-    attribute document_id : String;
-    attribute qname : String;
-    attribute session : String;
-    attribute url : String;
-    attribute generate : Boolean = false;
-  }
-
   item def SessionImportRequest {
     doc /*
       Lead-owned path B request to ImportAbsorb a member WorkingMemorySlice
@@ -386,7 +368,7 @@ package MemNetConnections {
       labels and properties, under one hard LIMIT. Browser-shaped
       (Neo4j Browser / db.labels / AGE ag_label + LIMIT exemplars).
       Ask the session, not a node. SHALL NOT MATCH a seed node,
-      dump edges, dump S, absorb, MATCH-all, RAG/HostSearch,
+      dump edges, dump S, absorb, MATCH-all, RAG search,
       getAllPages, Pattern C tour, or Pattern D seeded RAG.
       view=shell is grain on an already-seeded walk — not this census.
       After outline the agent picks one seen cue and pin_maps.
@@ -520,8 +502,9 @@ package MemNetConnections {
 
   item def PinMapProjection {
     doc /*
-      Selective Node|Edge pin map into/out of SysML, codebase, PCBA
-      (.ato), or skills/rules. Short anchors and locators only.
+      Selective Node|Edge pin map into/out of SysML (the codebase, PCBA
+      and skills/rules ingests were removed in 1.0, #375). Short anchors
+      and locators only.
     */
   }
 
@@ -762,22 +745,6 @@ package MemNetConnections {
       of that session. SHALL NOT ANN-rank sessions.
     */
     in item locator : CatalogSessionLocator;
-  }
-
-  port def LibraryLocatorOutPort {
-    doc /*
-      Extra 0.16: emit library-namespace locators only. Never generate.
-      Never shaped pin_map.
-    */
-    out item locator : LibraryLocator;
-  }
-  port def LibraryLocatorInPort {
-    doc /*
-      Accept host locators (host-side search, outside MemNetSystem)
-      into existing MutateGate / PinMapIngest. SHALL NOT RRF/PPR. SHALL NOT Snap-on-session.
-      Skip is valid when the source emits nothing.
-    */
-    in item locator : LibraryLocator;
   }
 
   port def SessionImportRequestOutPort {
@@ -1158,18 +1125,6 @@ package MemNetConnections {
     end port sink : ImportGuardDecisionInPort;
   }
 
-  connection def LibraryLocatorFlow {
-    doc /*
-      Extra 0.16: Neo4j library port → locators only. Extra 0.17:
-      HostSearch / MutateGate / PinMapIngest MAY consume them (properties,
-      not a store key). SHALL NOT bind to PinMapShapedRead. SHALL NOT
-      convey generate, RRF, PPR, Leiden, or ANN of S. Skip the source
-      when the library database name is unset.
-    */
-    end port source : LibraryLocatorOutPort;
-    end port sink : LibraryLocatorInPort;
-  }
-
   connection def GraphRecordFlow {
     doc /* Internal Node|Edge records between codec, mutate, store. */
     end port source : GraphRecordOutPort;
@@ -1402,21 +1357,6 @@ package MemNetConnections {
       Dual SSOT: MemNet = agent analytical memory; user ledger / price bars
       stay out of MemNet. MUST NOT nest under MemNetSystem as a peer core.
       See outputs/company-memory-case-study.md.
-    */
-  }
-
-  item def HostSearchBridge {
-    doc /*
-      APPLICATION NEST only (MUST NOT nest under MemNetSystem). The host's
-      own search Snaps the corpus to locators; existing MutateGate /
-      PinMapIngest commits (Commit creates the element; no id-mint law).
-      Extra 0.16 library port MAY feed locators here (0.17 consumes
-      them; library stays locators-only / generate=false). Skip is
-      valid. MUST NOT call this absorb (ImportAbsorb is Path-B slice +
-      id_policy only). MUST NOT Snap-on-session. No rag_query MCP.
-      MemNet ships no hook code (memnet.rag_host_hook removed). Product math
-      sits above this research: docs/grammar/math-skeleton.md. See
-      docs/extras/memnet-host-search-nest.md.
     */
   }
 

@@ -13,7 +13,7 @@ Novel-writer is out of scope.
 
 1. **MemNet = shared LLM memory** (`SharedLlmMemory`).
 2. **Session as SSOT handle** — `SessionHandoff` / `SessionHandoffById`; module A→B pipe; chat / MissionDock / HTTP never carry the graph. **sessionId = SessionCapability** (secret; MUST NOT dump in chat/queue).
-3. **Durable copy = file snapshot** — the M2.5 / **0.7** cabinet (`DurableBuffer` / AgensGraphAdapter, `memnet.durable`) is removed from the model and the code (`durableCabinetShipped=false`). Neo4j cabinet and its 0.14 / 0.16 extras are archived (#187). `HostSearchBridgePart` stays **outside** `MemNetSystem` with `hookShipped=false` (`RagHostHook` removed; the host brings its own search and sends locators through MutateGate).
+3. **Durable copy = file snapshot** — the M2.5 / **0.7** cabinet (`DurableBuffer` / AgensGraphAdapter, `memnet.durable`) is removed from the model and the code (`durableCabinetShipped=false`). Neo4j cabinet and its 0.14 / 0.16 extras are archived (#187). Host search stays **outside** `MemNetSystem`; the `HostSearchBridgePart` model nest was removed in 1.0 (#375) (`RagHostHook` removed earlier; the host brings its own search and sends locators through MutateGate).
 4. **Lead imports member WM** — **path A** shared mission `sessionId` → `pin_map` only (import nest skipped); **path B** `WorkingMemorySliceExport` → optional nested `ImportGuard` (`ImportGuardHook` shipped; `CheapLlmImportGuard` shipped #63) → `ImportAbsorb` (engine SHALL hard; `id_policy` keep|reject|remint). Product verb = **import** (`SessionImport*` only). TARGET `keep` = MERGE of labels+props / type+ends (GraphElement). leftover_MERGE_by_id is 0.9 leftover, not keep. Micro `merge=true` ≠ this. Module: `memnet.import_absorb`.
 5. **CapsPolicy ACL cut (as-is shipped)** — beyond size: who /
    pin_map-vs-mutate / WorkerWriteScope HARD reject / optional SessionBind.
@@ -74,7 +74,7 @@ MemNetSystem                          // SharedLlmMemory product
 ├── Multitask                         // Path A re-pin; Path B optional Guard → Absorb
 └── (no durable cabinet; file snapshot is the durable copy)
 
-APPLICATION LOOK   CousinPointingContrast / HostSearchBridge
+APPLICATION LOOK   CousinPointingContrast
 ARCHIVE LOOK       MemNetArchive (models/archive.sysml; off ProjectMemNet load)
 OPS LOOK           MemNetUsageDashboard (look only; HTTP parked; not agent wire)
 OPS FLEET          MemNetOpsFleet (device services; one MemNet MCP at droplet tip/ops; product face sysmledge; not #47)

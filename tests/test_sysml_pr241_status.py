@@ -229,5 +229,5 @@ def test_n4_s11_cases_a_c_limited_to_import():
 def test_n4_summary_consistent():
     t = _text("verify.sysml")[:6000]
     assert re.search(r"S09 to S1[12] implemented", t) or re.search(r"S09.{0,4}S1[12]", t)
-    assert re.search(r"(?i)14\.11 bypass-path caps: import; CLI delete/prune line cap only", t)
+    assert re.search(r"(?i)14\.11 bypass-path caps: import; housekeep prune line cap only", t)
     assert not re.search(r"14\.11 bypass-path caps: [^\n]*hydrate", t)

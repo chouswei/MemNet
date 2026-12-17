@@ -22,7 +22,7 @@ goldfish sparse Δ --Commit--> session
 
 Locators only (`path=` / `line=` / `qname=` / `document_id`), never chunk bodies. Locator commit is **mutate**, not absorb (`ImportAbsorb` is Path-B slices only). `BoundedMatchFind` (#73) is graph lookup; host search is corpus lookup.
 
-In the SysML model, `HostSearchBridgePart` stays an outside application nest with `hookShipped=false`.
+The SysML model no longer carries a `HostSearchBridgePart` nest: it was removed in 1.0 ([#375](https://github.com/chouswei/MemNet/issues/375)). Host locators are ordinary `mutate` writes.
 
 ## MUST NOT
 

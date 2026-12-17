@@ -50,7 +50,7 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 |-----|------------|
 | SysML ingest / Snap | `parts/common/memnet/memnet/examples/schema.sysml.example.txt` |
 | Coding memory | `…/schema.coding.example.txt` |
-| Path-B codebase ingest | `…/schema.codebase.example.txt` |
+| Codebase MOD/SYM (mutate) | `…/schema.codebase.example.txt` |
 | Tech docs | `…/schema.techdocs.example.txt` |
 | Skills / rules | `…/schema.skills.example.txt` |
 | PCBA ATO | `…/schema.pcba.example.txt` |
@@ -70,7 +70,7 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 | `pin_map` | The one read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline. `depth=0` = seeds only; `paged` / `cursor` page the seed list. `find`, `typed_walk`, `gql_read` removed in 1.0 (#376) |
 | `mutate` | Product Commit |
 | `snap_model` | One load tree → catalog + interiors (`session=` + `qname=`). Look: nested-sessions |
-| `ingest_sysml` / `ingest_codebase` / `ingest_pcba` / `ingest_skills` | Path-B locators into **this** session (1→1). Not Snap. Not export |
+| `ingest_sysml` | Path-B SysML locators into **this** session (1→1). Not Snap. Not export. (`ingest_codebase` / `ingest_pcba` / `ingest_skills` were removed in 1.0, #375) |
 | `export_pin_map` | Write out a cue `pin_map` as GQL. Not ingest. Not Absorb. Not `.sysml` reverse |
 | `import_slice` | Absorb a **slice** (not a whole \(S\)) |
 | `reserve` / `extend` / `release` | RSV; pass `llm_id` on mutate |

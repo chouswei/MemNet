@@ -74,7 +74,7 @@
     MN-REQ-14.8        Developer surface: real ids, stable outside references (PROPOSAL; traced to 14.6)
     MN-REQ-14.9        Value cap 4096 -> 32768 bytes and line cap 135168, no chunking (implemented; tests/test_value_cap_32k.py, test_line_cap_whole_line.py, test_line_cap_edge_schema.py, test_line_cap_widening.py)
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
-    MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, CLI delete/prune; load and save budget)
+    MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, housekeep prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
     MN-REQ-14.13       Opaque paging cursor for pin-map cue lists (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read (removed in 1.0, #376: pin-map is the one read)
@@ -707,7 +707,7 @@ package MemNetRequirements {
           leftover id, no --anchor). SHALL NOT skip empty seed as TARGET
           (leftover_empty_seed_skip is leftover only). SHALL NOT dump
           edges, dump S, absorb on the outline, MATCH-all, RAG search,
-          HostSearch, getAllPages, Pattern C precomputed tour, or
+          getAllPages, Pattern C precomputed tour, or
           Pattern D seeded RAG. view=shell SHALL NOT be the outline
           (that is grain on an already-seeded walk). Leftover ids are
           not the next law; after outline the agent picks one seen cue
@@ -855,7 +855,7 @@ package MemNetRequirements {
           call _load_session, which calls ss.touch(). So the MCP reads
           pin_map, query_walk, read_list, export_pin_map,
           housekeep_stats and session_current already touch today, and so do
-          the CLI-only reads (session_resume calls ss.touch() itself). The
+          the CLI-only reads. The
           in-process get_session() only extends the TTL and does NOT touch:
           a read through get_session() alone leaves modified_at unchanged
           today. That is the gap the touch rule below closes. session_list,
@@ -877,7 +877,7 @@ package MemNetRequirements {
           read SHALL set SessionMeta.modified_at through SessionStore.touch().
           The caller read surfaces are the READ-SURFACES block below; the
           reads that are NOT touches are the NON-TOUCH-READS block below.
-          Writes (mutate, add, update, import_slice, ingest_*) are touches.
+          Writes (mutate, add, import_slice, ingest_sysml) are touches.
           Load (session_load) is a touch with a fresh TTL. Saves SHALL NOT
           touch: session_save, expire-save, admin checkpoint and evict-save
           (the MAINTENANCE-SAVES block below) SHALL leave modified_at and
@@ -896,8 +896,7 @@ package MemNetRequirements {
           The READ-SURFACES, NON-TOUCH-READS and MAINTENANCE-SAVES lists cover
           the MCP tools and the CLI-only surfaces. READ-SURFACES is MCP read
           tools, CLI-only reads
-          (session_resume, tagmap_show, relations_list, query_neighbors,
-          query_path, query_context,
+          (tagmap_show, relations_list,
           housekeep_stale, housekeep_orphans,
           housekeep_dangling, housekeep_recyclable, query_follow (15)) and the in-process
           get_session. find, typed walks and the bounded GQL read were removed
@@ -914,12 +913,8 @@ package MemNetRequirements {
           housekeep_stats
           session_limits
           session_current
-          session_resume
           tagmap_show
           relations_list
-          query_neighbors
-          query_path
-          query_context
           housekeep_stale
           housekeep_orphans
           housekeep_dangling
@@ -1207,7 +1202,7 @@ package MemNetRequirements {
           the engine SHALL ignore it and start (no code reads it). SHALL
           NOT crash. SHALL NOT bind a Neo4j adapter.
           Hid SHALL stay off the wire. SHALL NOT fuse retrieve rankers
-          (RRF / PPR / Leiden / ANN) into Recall / pin_map. HostSearch
+          (RRF / PPR / Leiden / ANN) into Recall / pin_map. Host search
           SHALL remain outside MemNetSystem; MemNet ships no host-search
           hook (memnet.rag_host_hook removed; skip is valid); SHALL NOT
           nest a hook under MemNetSystem; SHALL NOT add rag_query MCP. SHALL NOT read a Neo4j library.
@@ -1928,11 +1923,12 @@ package MemNetRequirements {
           delivered once. One module classifies requests
           (memnet/serve_retry.py): a READ allowlist (version,
           guide, examples, map show and fields, relations list,
-          session current, list, resume and expire-status, read
+          session current, list and expire-status, read
           list, query pin-map, warm, walk,
-          neighbors, path and context, housekeep stats, stale,
+          housekeep stats, stale,
           orphans, dangling and recyclable, export pin-map without
-          --out, admin usage-report). Every other request is a
+          --out, admin usage-report; session resume and query
+          neighbors, path and context were removed in 1.0, #375). Every other request is a
           WRITE, so an unknown verb is never replayed.
           (4) The product gateway and the memnet-mcp tcp client
           inherit (2) and (3) through send_command. Neither gates on
@@ -2750,7 +2746,8 @@ package MemNetRequirements {
         skills/rules, linked as NODE and EDGE so the LLM can navigate without
         swallowing the whole source. Selective projection means pin map, not
         a bulky corpus dump. Not session-file persistence (see MN-REQ-01.4
-        through MN-REQ-01.6).
+        through MN-REQ-01.6). The codebase, PCBA and skills/rules ingests
+        were removed in 1.0 (#375); only the SysML ingest ships.
       */
       attribute requirementId : String = "MN-REQ-11";
 
@@ -2826,34 +2823,53 @@ package MemNetRequirements {
 
       requirement def MN_REQ_11_6_SnapshotCodebaseIntoGraph {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the codebase ingest
+          (ingest codebase; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           SHALL support ingesting a pin map of a codebase into the Net of
           Memory as NODE and EDGE locators so agents can fetch a pin map, walk, and
           navigate purpose-relevant structure without swallowing the tree.
           SHALL NOT require indexing every file, symbol, or line.
         */
         attribute requirementId : String = "MN-REQ-11.6";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_7_CodebaseNodesAreModulesSymbols {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the codebase ingest
+          (ingest codebase; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A codebase pin map SHALL represent selected files or modules and
           symbols (functions, variables, types, and similar) as NODE pins --
           short anchors, not free prose blobs or an exhaustive inventory.
         */
         attribute requirementId : String = "MN-REQ-11.7";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_8_CodebaseEdgesAreRelations {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the codebase ingest
+          (ingest codebase; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A codebase pin map SHALL represent selected relations among those
           pins (defines, calls, includes, owns, uses, and similar) as
           first-class EDGEs -- not every possible edge in the corpus.
         */
         attribute requirementId : String = "MN-REQ-11.8";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_9_SnapshotAtoIntoGraph {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the PCBA (.ato) ingest
+          (ingest pcba; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           SHALL support ingesting a pin map of PCBA schematics from Atopile
           (.ato projects or files) into the Net of Memory as NODE and EDGE
           locators so agents can fetch a pin map, walk, and navigate purpose-relevant
@@ -2863,61 +2879,88 @@ package MemNetRequirements {
           every .ato artefact.
         */
         attribute requirementId : String = "MN-REQ-11.9";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_10_SnapshotSkillsAndRulesIntoGraph {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the skills/rules ingest
+          (ingest skills; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           SHALL support ingesting a pin map of agent skills and rules
           (Cursor/agent SKILL.md packs, .mdc rules, and similar) into the Net
           of Memory as NODE and EDGE locators. SHALL NOT require copying
           every skill body or rule file verbatim into the graph.
         */
         attribute requirementId : String = "MN-REQ-11.10";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_11_SkillsAndRulesAreNodes {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the skills/rules ingest
+          (ingest skills; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A skills/rules pin map SHALL represent selected skill packs and
           rules as NODE pins -- short anchors, not free prose blobs or an
           exhaustive catalogue of every installed pack.
         */
         attribute requirementId : String = "MN-REQ-11.11";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_12_SkillsRulesEdgesAreRelations {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the skills/rules ingest
+          (ingest skills; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A skills/rules pin map SHALL represent selected relations among
           those pins (paired_with, triggers, governs, and similar) as
           first-class EDGEs.
         */
         attribute requirementId : String = "MN-REQ-11.12";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_14_PcbaAtoNodesAreNetsComponentsPins {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the PCBA (.ato) ingest
+          (ingest pcba; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A PCBA schematic (Atopile .ato) pin map SHALL represent selected
           nets, components, and pins as NODE pins -- short anchors into the
           schematic, not free prose blobs or an exhaustive inventory of every
           symbol and wire.
         */
         attribute requirementId : String = "MN-REQ-11.14";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_15_PcbaAtoEdgesAreConnectivity {
         doc /*
+          Removed in 1.0 (#375): MemNet no longer ships the PCBA (.ato) ingest
+          (ingest pcba; unused in the 2026-12-16 usage audit). No MemNet
+          part satisfies this requirement; a caller that wants such pins
+          builds them and sends mutate GQL. Kept as a record.
           A PCBA schematic (Atopile .ato) pin map SHALL represent selected
           connectivity among those pins (pin-to-net, component-owns-pin, and
           similar) as first-class EDGEs -- not every possible connection in
           the schematic.
         */
         attribute requirementId : String = "MN-REQ-11.15";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#375); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_16_PinIngestDeterministicIds {
         doc /*
-          Pin-map ingest (SysML, codebase, PCBA/.ato, skills) SHALL Commit
-          create of GraphElement from the source. Locators (path, refdes,
-          net, pin, qname, skill_id, and similar) SHALL be properties on
+          Pin-map ingest (SysML; the codebase, PCBA/.ato and skills ingests
+          were removed in 1.0, #375) SHALL Commit create of GraphElement
+          from the source. Locators (path, qname, requirementId, and
+          similar) SHALL be properties on
           those elements -- not identity and not a store key. TARGET SHALL
           NOT require ground ids (leftover_by_id as PK). Optional nickname
           id MAY be emitted when present.           leftover_allocate_from_locator
@@ -3044,8 +3087,8 @@ package MemNetRequirements {
     // ----- Multitask Mode (as-is 0.4.x agent operating model) -----
     // Enforceable parent/worker doctrine over a shared session.
     // CapsPolicy ACL is shipped when enabled per session. Neighbourhood
-    // reserve is shipped. Path-B PinMapIngest_* domains are shipped
-    // (Sysml/Codebase/PcbaAto/SkillsRules). Full private/shared/open +
+    // reserve is shipped. Path-B PinMapIngest_Sysml is shipped (the other
+    // domains were removed in 1.0, #375). Full private/shared/open +
     // session_token modes remain design-only. Pin-map export (#66) is 0.19
     // cue GQL write-out; re-ingest not claimed.
 
@@ -3055,7 +3098,7 @@ package MemNetRequirements {
         SHALL be operated as a shared mission store with a parent coordinator
         and scoped workers. Chat is never mission SSOT. As-is product
         constraints for 0.4.x include the shipped, per-session CapsPolicy ACL
-        cut; RSV and Path-B PinMapIngest_* domains shipped; full
+        cut; RSV and Path-B PinMapIngest_Sysml shipped; full
         private/shared/open + session_token modes deferred.
       */
       attribute requirementId : String = "MN-REQ-12";
@@ -3138,9 +3181,9 @@ package MemNetRequirements {
           As-is NOW: the CapsPolicy ACL cut IS shipped (engineAclShipped=true)
           when session ACL is enabled. Neighbourhood reserve (RSV, llm_id +
           TTL) IS shipped as NeighbourhoodReserve / MN-REQ-12.13. Path-B
-          PinMapIngest_* domains ARE shipped (Sysml / Codebase / PcbaAto /
-          SkillsRules; MN-REQ-11.6–11.16; issues #31 / #64; CLI/MCP ingest
-          sysml|codebase|pcba|skills). Agents MUST NOT assume the full
+          PinMapIngest_Sysml IS shipped (MN-REQ-11.13, 11.16; issue #31; CLI/MCP
+          ingest sysml); the codebase, PCBA and skills domains were removed in
+          1.0 (#375). Agents MUST NOT assume the full
           private/shared/open + session_token modes until those ship. Agents
           MUST NOT expect SysML v2 text export or round-trip from MemNet:
           MN-REQ-11.1–11.3 and 11.5 are allocated to SysMLEdge (#66), and
@@ -3276,7 +3319,7 @@ package MemNetRequirements {
           (one gate; mutate / ingest / ImportAbsorb / SameThingAbsorb are
           Commit rules — absorb is a rule family, not extra operators). RSV SHALL
           be a lease under Commit / SessionLifecycle, not a third API.
-          HostSearchBridge SHALL remain outside MemNetSystem. Layer / Tier A
+          Host search SHALL remain outside MemNetSystem. Layer / Tier A
           remain REJECTED on accept (retire-from-wheel leftover; hierarchical
           reconstruct is not Layer dialect). PinMapShapedRead implemented
           SHALL NOT be read as BoundedMatchFind shipped (#73).
@@ -3300,7 +3343,7 @@ package MemNetRequirements {
           — not Snap-on-session. Switch-task SHALL
           settle the old TSK then Shape a new ego — not Peak_L as default.
           SHALL NOT: rag_query; embeddings; PPR; RRF; GST/Steiner; ANN on
-          the session; free MATCH/RETURN as goldfish; new HostSearchBridge
+          the session; free MATCH/RETURN as goldfish; host-search bridge
           leaves or HIT/RagDecision envelopes; dual-teach GraphQL /
           LangChain / HiGram as agent wire.
         */
@@ -3734,11 +3777,11 @@ package MemNetRequirements {
           (value_bytes|{n}/{max}, line_bytes|{n}/{max},
           session_bytes|{n}/{max}) and SHALL be atomic: a refused call
           leaves the session exactly as it was. Paths: snapshot import
-          (import_absorb), CLI delete and housekeep prune. A delete shrinks the session, so the byte
-          budget never refuses it, but the edge and SCHEMA lines it rewrites
-          (an edge to a deleted node is written with the endpoint handle)
-          must still pass the line cap, else the delete is refused and
-          nothing is removed. Snapshot load keeps its loader refusal of an
+          (import_absorb) and housekeep prune. A prune shrinks the session, so
+          the byte budget never refuses it, but the SCHEMA lines it rewrites
+          must still pass the line cap, else the prune is refused and
+          nothing is removed. The CLI delete verb was removed in 1.0 (#375):
+          mutate MATCH ... DETACH DELETE goes through the mutate gate. Snapshot load keeps its loader refusal of an
           over-cap value or line and also refuses a session over budget;
           save refuses an over-budget session and writes no file. The
           field cap (MN-REQ-05.4) also applies on these paths: the bypass

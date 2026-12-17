@@ -1,4 +1,4 @@
-"""Path-B PinMapIngest engines (MN-REQ-11.16 / #31 / #64)."""
+"""Path-B PinMapIngest engine: SysML (MN-REQ-11.16 / #31)."""
 
 from __future__ import annotations
 
@@ -13,18 +13,9 @@ from memnet.config import DEFAULT_INGEST_MAX_EDGES, DEFAULT_INGEST_MAX_NODES
 from memnet.exceptions import MemNetError
 from memnet.pin_map_composer import PinMapComposer
 from memnet.pin_map_ingest import (
-    IMPLEMENTED_CODEBASE,
-    IMPLEMENTED_PCBA,
-    IMPLEMENTED_SKILLS,
     IMPLEMENTED_SYSML,
-    PinMapIngest_Codebase,
-    PinMapIngest_PcbaAto,
-    PinMapIngest_SkillsRules,
     PinMapIngest_Sysml,
     get_engine,
-    ingest_codebase,
-    ingest_pcba,
-    ingest_skills,
     ingest_sysml,
     reject_client_new,
 )
@@ -70,68 +61,6 @@ package DemoConn {
 }
 """
 
-_CODE_FIXTURE = '''\
-"""Golden codebase fixture for PinMapIngest_Codebase."""
-
-def helper(x):
-    return x + 1
-
-
-def entry(n):
-    return helper(n)
-
-
-class Greeter:
-    def hello(self, name):
-        return helper(len(name))
-'''
-
-_ATO_FIXTURE = """\
-# Golden Atopile fixture for PinMapIngest_PcbaAto (bounded LED blink slice).
-module LedBlink:
-    signal vcc
-    signal gnd
-
-    component Led:
-        pin anode
-        pin cathode
-
-    component Resistor:
-        pin 1
-        pin 2
-
-    led = new Led
-    r1 = new Resistor
-
-    vcc ~ r1.1
-    r1.2 ~ led.anode
-    led.cathode ~ gnd
-"""
-
-_SKILL_FIXTURE = """\
----
-name: demo-ingest
-description: Short anchor phrase for Path-B skills ingest golden test
-related:
-  - companion-rule
-triggers:
-  - ingest skills
----
-# Demo ingest skill
-
-Long body that MUST NOT become a free prose blob in the pin map.
-"""
-
-_RULE_FIXTURE = """\
----
-name: companion-rule
-description: Companion rule paired with demo-ingest
-governs:
-  - demo-ingest
----
-# Companion rule body (not ingested as blob)
-"""
-
 
 @pytest.fixture
 def sysml_schema(tmp_path: Path) -> Path:
@@ -139,36 +68,6 @@ def sysml_schema(tmp_path: Path) -> Path:
         "parts/common/memnet/memnet/examples/schema.sysml.example.txt"
     )
     dest = tmp_path / "schema.sysml.example.txt"
-    dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    return dest
-
-
-@pytest.fixture
-def codebase_schema(tmp_path: Path) -> Path:
-    src = Path(__file__).resolve().parents[1] / (
-        "parts/common/memnet/memnet/examples/schema.codebase.example.txt"
-    )
-    dest = tmp_path / "schema.codebase.example.txt"
-    dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    return dest
-
-
-@pytest.fixture
-def pcba_schema(tmp_path: Path) -> Path:
-    src = Path(__file__).resolve().parents[1] / (
-        "parts/common/memnet/memnet/examples/schema.pcba.example.txt"
-    )
-    dest = tmp_path / "schema.pcba.example.txt"
-    dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    return dest
-
-
-@pytest.fixture
-def skills_schema(tmp_path: Path) -> Path:
-    src = Path(__file__).resolve().parents[1] / (
-        "parts/common/memnet/memnet/examples/schema.skills.example.txt"
-    )
-    dest = tmp_path / "schema.skills.example.txt"
     dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
     return dest
 
@@ -187,40 +86,9 @@ def sysml_con_file(tmp_path: Path) -> Path:
     return p
 
 
-@pytest.fixture
-def code_file(tmp_path: Path) -> Path:
-    p = tmp_path / "demo_mod.py"
-    p.write_text(_CODE_FIXTURE, encoding="utf-8")
-    return p
-
-
-@pytest.fixture
-def ato_file(tmp_path: Path) -> Path:
-    p = tmp_path / "led_blink.ato"
-    p.write_text(_ATO_FIXTURE, encoding="utf-8")
-    return p
-
-
-@pytest.fixture
-def skills_dir(tmp_path: Path) -> Path:
-    skill = tmp_path / "demo-ingest"
-    skill.mkdir()
-    (skill / "SKILL.md").write_text(_SKILL_FIXTURE, encoding="utf-8")
-    rules = tmp_path / "rules"
-    rules.mkdir()
-    (rules / "companion.mdc").write_text(_RULE_FIXTURE, encoding="utf-8")
-    return tmp_path
-
-
 def test_engine_flags():
     assert IMPLEMENTED_SYSML is True
-    assert IMPLEMENTED_CODEBASE is True
-    assert IMPLEMENTED_PCBA is True
-    assert IMPLEMENTED_SKILLS is True
     assert PinMapIngest_Sysml().implemented is True
-    assert PinMapIngest_Codebase().implemented is True
-    assert PinMapIngest_PcbaAto().implemented is True
-    assert PinMapIngest_SkillsRules().implemented is True
 
 
 def test_reject_client_new():
@@ -231,9 +99,10 @@ def test_reject_client_new():
 
 def test_get_engine_domains():
     assert isinstance(get_engine("sysml"), PinMapIngest_Sysml)
-    assert isinstance(get_engine("codebase"), PinMapIngest_Codebase)
-    assert isinstance(get_engine("pcba"), PinMapIngest_PcbaAto)
-    assert isinstance(get_engine("skills"), PinMapIngest_SkillsRules)
+    for removed in ("codebase", "pcba", "skills"):  # removed in 1.0 (#375)
+        with pytest.raises(MemNetError) as ei:
+            get_engine(removed)
+        assert ei.value.code == "bad_domain"
 
 
 def test_project_sysml_deterministic_locators(sysml_file: Path):
@@ -551,205 +420,3 @@ def test_sysml_model_kinds_match_ingest_emit(tmp_path: Path):
 
     assert _csv_set(attrs["nodeKinds"]) == labels | req_labels
     assert _csv_set(attrs["edgeRelations"]) == rels | req_rels
-
-
-# ----- Codebase -----
-
-
-def test_project_codebase_deterministic_locators(code_file: Path):
-    result = PinMapIngest_Codebase().project(code_file, max_nodes=50)
-    assert result.node_count >= 2
-    gql = "\n".join(result.gql_lines)
-    assert "CREATE (:MOD" in gql or ":MOD" in gql
-    assert "path:" in gql
-    assert "line:" in gql
-    assert "signature:" in gql
-    assert "NEW" not in gql
-    again = PinMapIngest_Codebase().project(code_file, max_nodes=50)
-    assert again.node_ids == result.node_ids
-    assert again.edge_ids == result.edge_ids
-
-
-def test_codebase_reject_new_in_commit(memnet_temp, codebase_schema: Path, code_file: Path):
-    ss = open_session(map_file=str(codebase_schema))
-    result = PinMapIngest_Codebase().project(code_file)
-    bad = list(result.gql_lines) + ["MERGE (n:SYM {id: 'NEW'}) SET n += {name: 'x'}"]
-    result.gql_lines = bad
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_Codebase().commit(ss, result)
-    assert ei.value.code == "new_illegal"
-
-
-def test_ingest_codebase_commit_and_pin_map(memnet_temp, codebase_schema: Path, code_file: Path):
-    ss = open_session(map_file=str(codebase_schema))
-    result = ingest_codebase(ss, code_file, max_nodes=50)
-    assert result.committed
-    mods = [r for r in ss.store._by_hid.values() if r.tag == "MOD"]
-    syms = [r for r in ss.store._by_hid.values() if r.tag == "SYM"]
-    assert mods
-    assert syms
-    assert any(s.fields.get("name") == "helper" for s in syms)
-    assert any(s.fields.get("signature", "").startswith("def helper") for s in syms)
-    defines = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "defines"
-    ]
-    calls = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "calls"
-    ]
-    assert defines
-    assert calls
-    text = PinMapComposer(ss).compose(anchor=mods[0].hid, depth=2)[1]
-    assert "MOD" in text or "path" in text
-
-
-def test_ingest_codebase_reingest_does_not_merge_by_id(
-    memnet_temp, codebase_schema: Path, code_file: Path
-):
-    ss = open_session(map_file=str(codebase_schema))
-    ingest_codebase(ss, code_file)
-    n1 = len(ss.store._by_hid)
-    ingest_codebase(ss, code_file)
-    assert len(ss.store._by_hid) > n1
-
-
-def test_ingest_codebase_budget(code_file: Path):
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_Codebase().project(code_file, max_nodes=1)
-    assert ei.value.code == "ingest_budget"
-
-
-# ----- PCBA Atopile -----
-
-
-def test_project_pcba_deterministic_locators(ato_file: Path):
-    result = PinMapIngest_PcbaAto().project(ato_file, max_nodes=50)
-    assert result.node_count >= 3
-    gql = "\n".join(result.gql_lines)
-    assert "refdes:" in gql
-    assert "CREATE (:" in gql
-    assert "net:" in gql or "pin:" in gql
-    assert "path:" in gql
-    assert "NEW" not in gql
-    again = PinMapIngest_PcbaAto().project(ato_file, max_nodes=50)
-    assert again.node_ids == result.node_ids
-
-
-def test_pcba_reject_new_in_commit(memnet_temp, pcba_schema: Path, ato_file: Path):
-    ss = open_session(map_file=str(pcba_schema))
-    result = PinMapIngest_PcbaAto().project(ato_file)
-    result.gql_lines = list(result.gql_lines) + ["MERGE (n:CMP {id: 'NEW'}) SET n += {refdes: 'x'}"]
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_PcbaAto().commit(ss, result)
-    assert ei.value.code == "new_illegal"
-
-
-def test_ingest_pcba_commit_and_pin_map(memnet_temp, pcba_schema: Path, ato_file: Path):
-    ss = open_session(map_file=str(pcba_schema))
-    result = ingest_pcba(ss, ato_file, max_nodes=50)
-    assert result.committed
-    cmps = [r for r in ss.store._by_hid.values() if r.tag == "CMP"]
-    nets = [r for r in ss.store._by_hid.values() if r.tag == "NET"]
-    pins = [r for r in ss.store._by_hid.values() if r.tag == "PIN"]
-    assert any(c.fields.get("refdes") == "led" for c in cmps)
-    assert any(c.fields.get("refdes") == "r1" for c in cmps)
-    assert any(n.fields.get("net") == "vcc" for n in nets)
-    assert pins
-    owns = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "owns"
-    ]
-    on_net = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "on_net"
-    ]
-    assert owns
-    assert on_net
-    # Bounded: fixture is a tiny slice, not a whole board dump
-    assert result.node_count < 40
-
-
-def test_ingest_pcba_reingest_does_not_merge_by_id(memnet_temp, pcba_schema: Path, ato_file: Path):
-    ss = open_session(map_file=str(pcba_schema))
-    ingest_pcba(ss, ato_file)
-    n1 = len(ss.store._by_hid)
-    ingest_pcba(ss, ato_file)
-    assert len(ss.store._by_hid) > n1
-
-
-def test_ingest_pcba_budget(ato_file: Path):
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_PcbaAto().project(ato_file, max_nodes=1)
-    assert ei.value.code == "ingest_budget"
-
-
-# ----- Skills / rules -----
-
-
-def test_project_skills_deterministic_locators(skills_dir: Path):
-    result = PinMapIngest_SkillsRules().project(skills_dir, max_nodes=50)
-    assert result.node_count >= 1
-    gql = "\n".join(result.gql_lines)
-    assert "CREATE (:SKL" in gql or ":SKL" in gql
-    gql = "\n".join(result.gql_lines)
-    assert "skill_id:" in gql
-    assert "phrase:" in gql
-    assert "NEW" not in gql
-    # Body blob must not appear
-    assert "Long body that MUST NOT" not in gql
-    again = PinMapIngest_SkillsRules().project(skills_dir, max_nodes=50)
-    assert again.node_ids == result.node_ids
-
-
-def test_skills_reject_new_in_commit(memnet_temp, skills_schema: Path, skills_dir: Path):
-    ss = open_session(map_file=str(skills_schema))
-    result = PinMapIngest_SkillsRules().project(skills_dir)
-    result.gql_lines = list(result.gql_lines) + [
-        "MERGE (n:SKL {id: 'NEW'}) SET n += {skill_id: 'x'}"
-    ]
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_SkillsRules().commit(ss, result)
-    assert ei.value.code == "new_illegal"
-
-
-def test_ingest_skills_commit_and_pin_map(memnet_temp, skills_schema: Path, skills_dir: Path):
-    ss = open_session(map_file=str(skills_schema))
-    result = ingest_skills(ss, skills_dir, max_nodes=50)
-    assert result.committed
-    skls = [r for r in ss.store.list_records("SKL") if r.fields.get("skill_id") == "demo-ingest"]
-    assert skls
-    skl = skls[0]
-    assert "phrase" in skl.fields
-    assert "Long body" not in skl.fields.get("phrase", "")
-    paired = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "paired_with"
-    ]
-    governs = [
-        r
-        for r in ss.store._by_hid.values()
-        if r.tag == "EDG" and r.fields.get("relation") == "governs"
-    ]
-    assert paired or governs
-
-
-def test_ingest_skills_reingest_does_not_merge_by_id(
-    memnet_temp, skills_schema: Path, skills_dir: Path
-):
-    ss = open_session(map_file=str(skills_schema))
-    ingest_skills(ss, skills_dir)
-    n1 = len(ss.store._by_hid)
-    ingest_skills(ss, skills_dir)
-    assert len(ss.store._by_hid) > n1
-
-
-def test_ingest_skills_budget(skills_dir: Path):
-    with pytest.raises(MemNetError) as ei:
-        PinMapIngest_SkillsRules().project(skills_dir, max_nodes=1)
-    assert ei.value.code == "ingest_budget"

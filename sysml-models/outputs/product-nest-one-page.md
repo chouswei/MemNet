@@ -20,8 +20,7 @@ MemNetSystem                          // SharedLlmMemory product
 APPLICATION LOOK   CousinPointingContrast (eight cousins; SysMLEdge
                    is a distinct pin_map / not MemNet SSOT; overlay family
                    SysMLEdgePrj-*; this engine repo is repo-based git SSOT;
-                   downstream bound desk is working model SSOT),
-                   HostSearchBridge, …
+                   downstream bound desk is working model SSOT), …
 ARCHIVE LOOK       MemNetArchive (models/archive.sysml) — leftover_* /
                    TierACodec / retired Neo4j cabinet (#187); LegacyPipe* live, deprecated, kept;
                    ProjectMemNet MUST NOT import

@@ -102,10 +102,10 @@ Regression: `tests/test_pin_map_truncation.py`. Hid regression remains `tests/te
 ## Allowed leftovers (not this cut)
 
 - Cue / find / `match_nickname` **lookup** by nickname the agent already holds.
-- leftover CLI `query walk` `@WALK:` hops still use endpoint **hids** (leftover hop debug, not goldfish). leftover `read list` / `query context` pipe `@TAG` may show nickname `id` as the first field.
+- leftover CLI `query walk` `@WALK:` hops still use endpoint **hids** (leftover hop debug, not goldfish). leftover `read list` pipe `@TAG` may show nickname `id` as the first field.
 - leftover `add` façade (`update` removed, #369); leftover `--anchor`.
 - Snapshot files (`# memnet-snapshot-v1`) are operator save/load, not `pin_map`.
-- leftover `query context` pipe emit still silent-clips (not goldfish).
+- leftover `query context`, `query path` and `query neighbors` were removed in 1.0 (#375).
 
 ## Cut in 0.19.9
 

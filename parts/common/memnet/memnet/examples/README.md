@@ -14,9 +14,9 @@ SCHEMA lines list kinds and property names. Built-in `LAW` / `EDG` are merged au
 | `schema.example.txt` | Demo world for CLI tests and `memnet examples map` (CFG/SYS/PLR/NPC/TSK/…) |
 | `schema.coding.example.txt` | Coding session (MOD/SYM/TSK/USR/DEC) |
 | `schema.sysml.example.txt` | Path-B SysML ingest (PKG/PRT/REQ/POR/**CON**) |
-| `schema.codebase.example.txt` | Path-B codebase ingest (MOD/SYM) |
-| `schema.pcba.example.txt` | Path-B PCBA `.ato` ingest (CMP/NET/PIN) |
-| `schema.skills.example.txt` | Path-B skills/rules ingest (SKL/RUL) |
+| `schema.codebase.example.txt` | Codebase MOD/SYM pins written with `mutate` |
+| `schema.pcba.example.txt` | PCBA `.ato` CMP/NET/PIN pins written with `mutate` |
+| `schema.skills.example.txt` | Skills/rules SKL/RUL pins written with `mutate` |
 | `schema.techdocs.example.txt` | Tech-docs / SCPI kinds (pair with the leftover-pipe RTO seed) |
 
 The README warehouse sketch (`:TSK` / `:NPC` / `:helps`) is **illustrative GQL**. It is not a dump of `schema.example.txt`. Open a map that `SCHEMA`s every label you mutate.

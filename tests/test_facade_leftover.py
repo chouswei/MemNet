@@ -119,10 +119,6 @@ def test_leftover_query_walk_help_named_leftover():
     walk = runner.invoke(app, ["query", "walk", "--help"])
     assert walk.exit_code == 0
     assert "leftover" in walk.stdout.lower()
-    ctx = runner.invoke(app, ["query", "context", "--help"])
-    assert ctx.exit_code == 0
-    assert "leftover" in ctx.stdout.lower()
-    assert "require_anchor" in ctx.stdout.lower() or "not require_anchor" in ctx.stdout
 
 
 def test_leftover_import_slice_id_policy_help():

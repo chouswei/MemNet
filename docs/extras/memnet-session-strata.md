@@ -24,10 +24,10 @@ That *is* “sessions as layers”: each stratum has a **session id**, a schema 
 |------|---------|---------------|-------|------|
 | **Mission** | Lead \(S\) (Path A) | `pin_map` on live `TSK`/`USR` | Mutate Δ | Default; peers re-`pin_map` |
 | **Member** | Worker \(S_w\) (Path B) | Same, under write scope | Mutate in \(S_w\) | Absorb a **slice** into lead |
-| **Library pins** | \(S_{\mathrm{lib}}\) | `pin_map` of locators | Mutate locators only | Snap from corpus **into** \(S_{\mathrm{lib}}\); do not Absorb Neo4j library nodes |
+| **Library pins** | \(S_{\mathrm{lib}}\) | `pin_map` of locators | Mutate locators only | Snap from corpus **into** \(S_{\mathrm{lib}}\); do not Absorb library nodes |
 | **Catalog** | Index of `session=` ids | `view=shell` on the index, then one interior map | Parent mints/settles session rows | Look = `pin_map(session=…)`; join = Absorb slice |
 
-Cabinet hydrate/flush is **not** a stratum. It is persistence of **one** named \(S\). Neo4j **library namespace** (option B) is **not** a session; Snap may emit locators into \(S_{\mathrm{lib}}\).
+Cabinet hydrate/flush is **not** a stratum. It is persistence of **one** named \(S\). An external corpus library is **not** a session; Snap may emit locators into \(S_{\mathrm{lib}}\). (The 0.16 two-Neo4j-namespaces extra is retired, #187.)
 
 `view=shell` / `interior` is **grain inside one \(S\)**, not a second session. RSV is a **lease inside one \(S\)**, not a stratum. Env blobs stay in the outer harness.
 

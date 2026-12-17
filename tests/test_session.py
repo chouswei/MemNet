@@ -28,8 +28,9 @@ def test_open_write_resume_cross_process(memnet_temp, schema_file, workflow_file
     )
     assert r2.exit_code == 0, r2.stderr
 
-    r3 = runner.invoke(app, ["session", "resume", sid])
+    r3 = runner.invoke(app, ["session", "current", "--session", sid])
     assert r3.exit_code == 0
+    assert r3.stdout.startswith(f"@SESSION: {sid}|")
 
     r4 = runner.invoke(app, ["query", "pin-map", "--cue", "PLR01", "--session", sid])
     assert r4.exit_code == 0, r4.stderr

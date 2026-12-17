@@ -1558,8 +1558,9 @@ def _needs_graphglot(stmt: str) -> bool:
 # it. A bulk upload is thousands of lines of a few shapes, and GraphGlot costs
 # ~3-8 ms a line, so a passed shape is remembered. Failures are never cached.
 #
-# A literal is folded only where our boundaries match GraphGlot's lexer (neo4j
-# dialect: quotes ' and ", escapes ' doubling and backslash, comments // /* {#):
+# A literal is folded only where our boundaries match GraphGlot's lexer (the
+# GRAPHGLOT_DIALECT_NAME dialect: quotes ' and ", escapes ' doubling and
+# backslash, comments // /* {#):
 # - no backslash anywhere and no line break in the literal;
 # - not doubled ('a''b'), not glued to a prefix (x'..', n'..', @'..');
 # - a double-quoted literal must not hold ' before u/U: GraphGlot reads that as

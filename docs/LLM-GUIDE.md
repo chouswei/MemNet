@@ -136,7 +136,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### Do not use (legacy)
 
-`add`, `read_list`, `query_walk`, `query context`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update`, `read get`, `find`, `typed_walk` and `gql_read` are gone (pin_map is the one read); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
+`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update`, `read get`, `find`, `typed_walk`, `gql_read`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the one read; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
 
 ### MCP quick reference (core loop tools)
 
@@ -213,10 +213,8 @@ Selective external artefact → pins with deterministic locator ids (MN-REQ-11.1
 |--------|-----|-----|----------|
 | SysML | `memnet ingest sysml --path ...` | `ingest_sysml` | `path=`, `qname=`, `requirementId=` |
 | Model Snap | `memnet snap model --root ...` | `snap_model` | catalog `session=` + `qname=`. Same root replaces after commit. Guide: [`application-notes/system/llm-sysml-v2-modeling.md`](application-notes/system/llm-sysml-v2-modeling.md) |
-| Codebase | `memnet ingest codebase --path ...` | `ingest_codebase` | `path=`, `line=`, `signature=` |
-| PCBA `.ato` | `memnet ingest pcba --path ...` | `ingest_pcba` | `refdes=`, `net=`, `pin=`, `path=` |
-| Skills / rules | `memnet ingest skills --path ...` | `ingest_skills` | `skill_id=`, `phrase=` |
 
+- The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375). To pin those, read the files yourself and `mutate` the nodes and edges you checked.
 - Client `NEW` is refused for source pins. Ingest is bounded (`--max-nodes` / `--max-files`).
 - Export: `memnet export pin-map` / `export_pin_map` writes a cue `pin_map` (or the empty-cue outline) as shaped GQL.
 

@@ -124,9 +124,7 @@ Shipped vs to-be. Full ACL modes stay design-only:
 | Full session ACL (`private` / `shared` / `open`), roles, `session_token` | MN-REQ-12.7; design `docs/extras/memnet-security-multi-agent.md` | **To-be** |
 | Neighbourhood reserve (`RSV` rows, `llm_id` + TTL) | MN-REQ-12.13; design `docs/extras/memnet-neighbourhood-reserve.md` | **Shipped** — `reserve` / `extend` / `release`; pin-map `## Reserves` |
 | Path-B `PinMapIngest_Sysml` | MN-REQ-11.16; MN-REQ-12.7; MN-VER-12-S09; `memnet.pin_map_ingest` | **Shipped** — CLI `ingest sysml` / MCP `ingest_sysml` |
-| Path-B `PinMapIngest_Codebase` | MN-REQ-11.6–11.8, 11.16; #64 | **Shipped** — CLI `ingest codebase` / MCP `ingest_codebase` |
-| Path-B `PinMapIngest_PcbaAto` | MN-REQ-11.9, 11.14–11.15, 11.16; #64 | **Shipped** — CLI `ingest pcba` / MCP `ingest_pcba` |
-| Path-B `PinMapIngest_SkillsRules` | MN-REQ-11.10–11.12, 11.16; #64 | **Shipped** — CLI `ingest skills` / MCP `ingest_skills` |
+| Path-B codebase, PCBA and skills/rules ingests | MN-REQ-11.6–11.12, 11.14–11.15 | **Removed in 1.0** (#375) — read the files and `mutate` checked pins |
 | Pin-map export | MN-REQ-11.4, 11.13 | **Shipped (0.19)** — CLI `export pin-map` / MCP `export_pin_map` (cue GQL; empty q = outline). Re-ingest later. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's, not MemNet's (#66). |
 
 Also see gaps in [`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md).

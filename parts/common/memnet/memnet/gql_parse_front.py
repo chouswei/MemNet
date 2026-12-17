@@ -4,9 +4,10 @@ MemNet product gate and leftover lowering live elsewhere. This module only
 calls GraphGlot ``Dialect.parse`` and names forbidden AST clauses after a
 successful parse.
 
-GraphGlot dialect id ``neo4j`` is the registered dialect that accepts
+``GRAPHGLOT_DIALECT_NAME`` is the registered GraphGlot dialect that accepts
 ``CREATE ()``. ISO ``fullgql`` rejects that spelling (INSERT, not CREATE).
-That is a package dialect name — MemNet is not Cypher.
+The id is only a GraphGlot package dialect name; MemNet talks to no other
+store.
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ def _alpha_keywords() -> frozenset[str]:
 def quote_reserved_idents(text: str) -> str:
     """Backtick-quote reserved words used as labels, rel types, or property keys.
 
-    GraphGlot's neo4j dialect tokenises DEC / ROUND / NEXT / … as keywords.
+    The GraphGlot dialect tokenises DEC / ROUND / NEXT / … as keywords.
     MemNet house labels and property names stay unquoted on the leftover
     lowering path; this rewrite is GraphGlot-parse-only.
     """

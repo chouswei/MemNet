@@ -30,7 +30,7 @@ Path-B ingest (`PinMapIngestBase.commit`) projects first; `ingest_budget` raises
 1. Map `@ERR: {code}` to a typed error. Do not parse English prose as the stable key; `code` is the key, message is detail.
 2. On **hard refuse**: do not retry the same payload unchanged. Split the batch, raise the cap, narrow the artefact, or grant ACL/RSV.
 3. On **`## Truncation`**: the neighbourhood is incomplete. Narrow the cue, filter, or raise `max_rows` / lower `depth` / avoid `view=shell`. **Never treat a clipped read as complete.**
-4. On leftover `query walk` / `query context`: those paths can clip **without** Truncation (bugs below). Prefer product `pin_map`. **Never retry a hard refuse unchanged.**
+4. On leftover `query walk`: that path can clip **without** Truncation (bug below). Prefer product `pin_map`. **Never retry a hard refuse unchanged.**
 5. At session row cap: stop inserting; housekeep or open another session. Nothing is evicted.
 6. On `session_expired\|snap_missing`: the graph is gone unless the operator saved. On `snap_available`: `session_load` with the known id (expire dir).
 7. Never put a session id in logs, traces, or mapped errors.
@@ -163,9 +163,9 @@ SCHEMA register refuses a declared map over the cap (`memnet/tag_map.py`). Mutat
 
 **Mutate-time line refusal.** Before a write is stored (GQL CREATE / SET / MERGE, leftover pipe), mutate first checks each value: the value cap (`value_bytes|{n}/{max}`) and the value's escaped wire size against `max_line_bytes` (`memnet.wire.escaped_utf8_len`). It then measures the escaped UTF-8 size of the **whole record line** (all fields), exactly as snapshot emit would write it, for every record as it stands after the write. If that size exceeds `max_line_bytes`, mutate refuses `@ERR: limit_exceeded|line_bytes|{n}/{max_line}` (n = whole escaped line bytes) and stores nothing; the batch stays all-or-nothing. Because mutate checks the whole line, not each value, no accepted write makes a snapshot unsaveable through line size. Save keeps its own check (`snapshot_unsaveable` wrapping `line_bytes`) as a backstop, for example after the cap is lowered.
 
-**Edge and schema lines.** The same check covers every other snapshot line a write changes. Edges are records (`@EDG`) written with endpoint nicks, so mutate measures each written edge and every edge incident to a written or renamed node (a rename changes the nick in those edge lines). It also measures every per-tag `SCHEMA` line as save would emit it, including keys the write added to the schema (undeclared keys widen it, MN-REQ-01.9). Over the cap refuses `limit_exceeded|line_bytes|{n}/{max_line}` inside the same rollback scope, before `mark_written`: records, edges and schema are restored. Writers that bypass the mutate gate (snapshot import, durable hydrate, CLI delete/prune) get the same checks from `memnet/bypass_caps.py`; see **Bypass paths** below.
+**Edge and schema lines.** The same check covers every other snapshot line a write changes. Edges are records (`@EDG`) written with endpoint nicks, so mutate measures each written edge and every edge incident to a written or renamed node (a rename changes the nick in those edge lines). It also measures every per-tag `SCHEMA` line as save would emit it, including keys the write added to the schema (undeclared keys widen it, MN-REQ-01.9). Over the cap refuses `limit_exceeded|line_bytes|{n}/{max_line}` inside the same rollback scope, before `mark_written`: records, edges and schema are restored. Writers that bypass the mutate gate (snapshot import, durable hydrate, `housekeep prune`) get the same checks from `memnet/bypass_caps.py`; see **Bypass paths** below.
 
-**Tag widening.** An undeclared key on one row adds a column to every row of that tag in the snapshot, and an empty column still costs one `|` byte. A second row with the same key adds the column again (MN-REQ-01.9). So a write can push a row it did not touch over the cap. When a write changes the columns a tag emits, mutate measures every row of that tag. If one would exceed `max_line_bytes`, mutate refuses `@ERR: limit_exceeded|line_bytes {n}/{max_line} {TAG} nick={row}` (library message `line_bytes|{n}/{max_line} {TAG} nick={row}`), naming the row that would overflow, and rolls the batch back. Snapshot import and CLI delete and prune run the same check. To make the write fit, shorten the named row or drop the key.
+**Tag widening.** An undeclared key on one row adds a column to every row of that tag in the snapshot, and an empty column still costs one `|` byte. A second row with the same key adds the column again (MN-REQ-01.9). So a write can push a row it did not touch over the cap. When a write changes the columns a tag emits, mutate measures every row of that tag. If one would exceed `max_line_bytes`, mutate refuses `@ERR: limit_exceeded|line_bytes {n}/{max_line} {TAG} nick={row}` (library message `line_bytes|{n}/{max_line} {TAG} nick={row}`), naming the row that would overflow, and rolls the batch back. Snapshot import and `housekeep prune` run the same check. To make the write fit, shorten the named row or drop the key.
 
 **Session byte budget (MN-REQ-14.10).** Each session has a total budget, default `163840000` bytes (5000 x 32768; the single constant `DEFAULT_MAX_SESSION_BYTES` in `memnet/config.py`), set by `MEMNET_MAX_SESSION_BYTES`. It counts the **escaped snapshot line bytes** (UTF-8) of every schema, record and edge line, exactly as snapshot emit writes them. That is the measure the line cap and save already use, and it is an upper bound on raw value bytes. After a write is computed, if the session total would exceed the budget, GQL CREATE / SET / MERGE and leftover pipe mutate refuse `@ERR: limit_exceeded|session_bytes|{n}/{max}` (n = the running total at the line where the count first passed the budget, so a lower bound of the full total) and roll back exactly like the `line_bytes` refusal, so the session is unchanged. Deletes are always allowed. The default is a deliberate cap, **not a floor**: 5000 records at the 135168-byte line cap would be 675,840,000 bytes, so the default can refuse a write that the value, line and row caps allow. A product that raises those caps should raise this budget too. There are no tombstones today, so none are counted.
 
@@ -174,14 +174,14 @@ SCHEMA register refuses a declared map over the cap (`memnet/tag_map.py`). Mutat
 | Path | Checks | On refusal |
 |------|--------|------------|
 | Snapshot import (`import_absorb`) | value cap on the incoming records; then field cap, whole-line cap (record, edge, SCHEMA) and session byte budget on the result | Lead session restored; nothing imported |
-| Ingest (`ingest_*`) | Goes through the mutate gate, so the mutate checks apply | Mutate rollback |
+| Ingest (`ingest sysml`) | Goes through the mutate gate, so the mutate checks apply | Mutate rollback |
 | Snapshot load | Loader refusal of an over-cap value or line is kept; a snapshot whose stored SCHEMA + record lines exceed the budget is refused `session_bytes` | No session registered |
 | Snapshot save | `session_bytes` is checked with the existing line verify | No file written |
-| CLI delete, `housekeep prune` | Line cap only (see below); **never** the byte budget | Whole delete or prune batch restored |
+| `housekeep prune` | Line cap only (see below); **never** the byte budget | Whole prune batch restored |
 
 *Hydrate into an over-budget session.* If the hydrated result puts the session over the budget, including a durable session that is already over a lower `MEMNET_MAX_SESSION_BYTES` than it was written under, the hydrate is refused `@ERR: limit_exceeded|session_bytes|{n}/{max}` with the example `raise MEMNET_MAX_SESSION_BYTES or shrink the session`. The session is left as before. It is never truncated and never partly loaded; raise the setting and hydrate again. Per-value and per-line violations refuse the same way (`value_bytes`, `line_bytes`, naming `MEMNET_MAX_VALUE_BYTES` / `MEMNET_MAX_LINE_BYTES`). Save (including save-on-expire) refuses an over-budget session the same way: the in-RAM session stays, and no file is written.
 
-*What a delete can grow.* A delete shrinks the session, so the byte budget never refuses it (as with mutate deletes). Two lines can still grow: an edge whose endpoint node is deleted is written with the endpoint's longer hidden handle instead of its nick, and a SCHEMA line can change when its undeclared keys go. The rewritten edge and SCHEMA lines must still pass the line cap. If any would exceed it, the delete (or the whole prune batch) is refused `line_bytes` and nothing is removed.
+*What a prune can grow.* A prune shrinks the session, so the byte budget never refuses it (as with mutate deletes). Prune never removes a node that an edge still references, so no edge line is rewritten, but a SCHEMA line can change when its undeclared keys go. The rewritten SCHEMA lines must still pass the line cap. If any would exceed it, the whole prune batch is refused `line_bytes` and nothing is removed. The CLI `delete` verb was removed in 1.0 (#375); delete with `mutate` (`MATCH (n {id:'A'}) DETACH DELETE n`), which goes through the mutate gate.
 
 **Rollback.** Older hosts keep the old defaults (value 4096, line 32768) and have no session byte budget. They refuse on load any snapshot with a value over their cap. Before loading a snapshot written under these defaults on an older host, raise `MEMNET_MAX_VALUE_BYTES` (to 32768) and `MEMNET_MAX_LINE_BYTES` (to 135168) there.
 
@@ -265,19 +265,7 @@ Empty cue is session outline (`OUTLINE_EXEMPLAR_LIMIT=3` per kind, still one `ma
 | Fan-out | Also silent in `context_walk_hops` |
 | Gate must | Not use this as product read. Use `pin_map` |
 
-## leftover `query context`
-
-| | |
-|--|--|
-| Kind | **Silent clip**: `context_pack(..., clip_notes=None)` slices `[:max_rows]` with no Truncation |
-| Gate must | Use `query pin-map` / MCP `pin_map` |
-
-## leftover `query neighbors` / `query path`
-
-| | |
-|--|--|
-| Neighbors | Depth silently `min`'d to `max_depth`. Fan-out may `@WRN: fanout_clamped` without Truncation |
-| Path | `find_path` walks at `max_depth` and may return empty with no mark |
+The leftover `query context`, `query neighbors` and `query path` reads were removed in 1.0 (#375); use `query pin-map` / MCP `pin_map`.
 
 ## pin-map cue list (`find` folded in, #376)
 
@@ -487,13 +475,11 @@ A range type refusal also applies nothing (mutate SET / DELETE):
 ## Bugs found this run (do not fix here)
 
 1. **leftover `query walk`** (`WalkQuery` / `context_walk_hops`): clips hops at `max_rows` and fan-out **without** Truncation/`@ERR`.
-2. **leftover `query context`**: `context_pack` without `clip_notes` slices `max_rows` silently.
-3. **leftover `query neighbors` / `query path`**: depth `min` without Truncation; path may return empty.
-4. **`MEMNET_LOCK_TIMEOUT_MS`** is stored on `Caps` and never applied.
-5. **`@WRN` budget**: lines after 12 vanish with no mark.
-6. **Serve bind skip:** `memnet serve` sets `MEMNET_SERVE_INTERNAL=1`, so session **bind** is not enforced on the TCP/IPC product path (who/scope are). Library `require_bind=True` still refuses.
-7. **Serve response frame** over cap raises `ConnectionError` rather than `@ERR: frame_too_large`.
-8. **`max_fanout`** clamps only outgoing `_edges_from`, not inbound `_edges_to`, so a high in-degree hub is not Truncation-marked for fan-out.
+2. **`MEMNET_LOCK_TIMEOUT_MS`** is stored on `Caps` and never applied.
+3. **`@WRN` budget**: lines after 12 vanish with no mark.
+4. **Serve bind skip:** `memnet serve` sets `MEMNET_SERVE_INTERNAL=1`, so session **bind** is not enforced on the TCP/IPC product path (who/scope are). Library `require_bind=True` still refuses.
+5. **Serve response frame** over cap raises `ConnectionError` rather than `@ERR: frame_too_large`.
+6. **`max_fanout`** clamps only outgoing `_edges_from`, not inbound `_edges_to`, so a high in-degree hub is not Truncation-marked for fan-out.
 
 Product `pin_map` Truncation for `max_rows` / `depth` / `fanout` / `shell` **is** signalled. Mutate/ingest row-cap batches **do** roll back.
 

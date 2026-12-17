@@ -264,8 +264,6 @@ _STORE_NON_MUTATORS = {
     "_edges_to",
     "neighbors",
     "context_walk_hops",
-    "find_path",
-    "_path_to_records",
     "default_anchor",
     "_law_scope_mode",
     "_is_engine_law_id",
@@ -378,7 +376,6 @@ def test_readers_leave_change_count_alone():
     store.match_nodes(tag=a.tag, props={"name": "A"})
     store.match_nodes(tag=a.tag, props={"name": "A"})  # second ask builds the index
     store.neighbors("A")
-    store.find_path("A", "B")
     store.typed_edges(a.hid, "links", "out")
     store.to_jsonl_rows()
     store.verify_indexes()

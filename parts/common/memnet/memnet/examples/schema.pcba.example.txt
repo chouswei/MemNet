@@ -1,4 +1,5 @@
-# Session map for Path-B PCBA Atopile .ato ingest (MN-REQ-11.9, 11.14–11.15).
+# Session map for PCBA Atopile .ato pins written with mutate (the ingest pcba
+# verb was removed in 1.0, #375).
 # session_open --map-file schema.pcba.example.txt
 # Built-in LAW / EDG are merged automatically — do not redefine them here.
 SCHEMA CMP ; fields=id name refdes path ato_type recycle
