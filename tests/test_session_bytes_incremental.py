@@ -193,7 +193,7 @@ class _World:
 
     def op_cli_prune(self):
         runner.invoke(
-            app, ["housekeep", "prune", "orphans", "--apply", "--session", self.ss.session_id]
+            app, ["housekeep", "prune", "dangling", "--apply", "--session", self.ss.session_id]
         )
         self._refresh()
 
