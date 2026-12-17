@@ -11,7 +11,7 @@ Default one skill per turn. Hub first unless a specialist trigger matches.
 | Skill | Job |
 |-------|-----|
 | [`memnet-use/`](memnet-use/SKILL.md) | Goldfish loop: cue → `pin_map` → sparse `mutate` |
-| [`mcp-memnet/`](mcp-memnet/SKILL.md) | MCP tools, session, ingest, RSV, export |
+| [`mcp-memnet/`](mcp-memnet/SKILL.md) | MCP tools, session, ingest, export |
 | [`memnet-format/`](memnet-format/SKILL.md) | GQL / shaped `pin_map` wire |
 | [`memnet-nested-sessions/`](memnet-nested-sessions/SKILL.md) | Catalog / look loop / `session=` |
 | [`memnet-multitask/`](memnet-multitask/SKILL.md) | Shared TCP/HTTP; parent / worker |

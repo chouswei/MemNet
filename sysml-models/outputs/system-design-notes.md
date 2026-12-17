@@ -19,7 +19,7 @@ Novel-writer is out of scope.
    pin_map-vs-mutate / WorkerWriteScope HARD reject / optional SessionBind.
    MutateGate, PinMapShapedRead, and SessionHandoffEmit consult.
    `engineAclShipped=true`; ACL is enabled per session and off by default.
-   Reserve + Path-B ingest are **shipped**; full ACL modes remain deferred (MN-REQ-12.7).
+   Path-B ingest is **shipped**; reserve (RSV) is removed in 1.0 (#375); full ACL modes remain deferred (MN-REQ-12.7).
 
 **Sequence:** M1 → M2 → **M2.5** → M3 — **all done** (0.8 teach; 0.7 cabinet). **1.0** = claim.
 
@@ -86,7 +86,7 @@ OPS TWO MOVES      MemNetTwoMoves (ClusterRoute vs SliceHandCarry; inventOnly #1
 **Path A:** shared mission sessionId → re-`pin_map` (ImportGuard / ImportAbsorb unused).  
 **Path B:** export slice → optional `ImportGuard` nest → `ImportAbsorb` (`keep`|`reject`|`remint`) into lead session. Hook (#49) + cheap LLM (#63) were separate; both soft-only. All of Path B was removed in 1.0 (#375).
 
-**Async parallel:** disjoint `WorkerWriteScope` or separate sessions; `EvEndCoordinatorTurn`; host-driven `EvWorkerReturn` (MN-REQ-12.12). **As-is:** CapsPolicy hard-rejects out-of-scope mutate when session ACL is enabled. Overlap: serialise or take an **RSV** lease (RSV shipped).
+**Async parallel:** disjoint `WorkerWriteScope` or separate sessions; `EvEndCoordinatorTurn`; host-driven `EvWorkerReturn` (MN-REQ-12.12). **As-is:** CapsPolicy hard-rejects out-of-scope mutate when session ACL is enabled. Overlap: serialise (RSV removed in 1.0, #375).
 
 ## CapsPolicy ACL (TARGET vs as-is)
 
@@ -118,8 +118,8 @@ Engine module: `parts/common/memnet/memnet/acl.py`.
 `CapsPolicy.engineAclShipped = true` + `doctrineAsIs = false` describe the
 shipped ACL cut. ACL remains off by default; in-process MAY skip bind under
 `MEMNET_SERVE_INTERNAL`, while require-bind boundaries enforce configured
-binds. Full private/shared/open `session_token` modes WAIT. Neighbourhood
-reserve and Path-B ingest are **shipped**.
+binds. Full private/shared/open `session_token` modes WAIT. Path-B ingest
+is **shipped**; neighbourhood reserve is removed in 1.0 (#375).
 
 ## Behaviours
 
@@ -176,8 +176,8 @@ Formal allocate: `sysml-models/models/implementation.sysml` (`SoftwareAllocate`;
 - RecallCommit — modelled two-operator cut (MN-REQ-13.1); empty q is **session outline** (MN-REQ-04.9; SysML `SessionOutline.implemented=false` leftover pin; engine 0.11 outlines empty q); leftover empty-seed skip is leftover; SameThingAbsorb modelled as a distinct Commit rule (MN-REQ-13.2; SysML `implemented=false` leftover pin while engine 0.12 ships); CueConflict is an emit mark on find/pin_map when `|Q|>1` (`implemented=true`; not a product command); extras **0.10–0.19** are in package **0.19.3**; engine cut not claimed as **1.0**; **1.0** = claim of 0.5–0.8
 - ImportAbsorb — engine-hard nest (DistinctSession / LawVocab / Acl / Schema / leftover IdPolicyKeep|Reject|Remint / NodesThenEdgesCommit); removed in 1.0 (#375; was `import_slice`; now `implemented=false`; TARGET keep = labels+props MERGE; leftover_MERGE_by_id leftover, not append). leftover `id_policy` is leftover, not a PK teach. Distinct from SameThingAbsorb (in-session collapse; SHALL NOT entity-resolve).
 - CapsPolicy ACL (who / pin_map-vs-mutate / WorkerWriteScope hard reject / bind) — **shipped when session ACL is enabled**; `engineAclShipped=true`
-- WorkerWriteScope — **hard reject via shipped CapsPolicy ACL**; overlap: serialise or **RSV** lease
-- MN-REQ-12.7 — ACL cut is shipped; RSV + Path-B ingest **shipped**; full ACL modes WAIT
+- WorkerWriteScope — **hard reject via shipped CapsPolicy ACL**; overlap: serialise (RSV removed in 1.0, #375)
+- MN-REQ-12.7 — ACL cut is shipped; Path-B ingest **shipped**; RSV removed in 1.0 (#375); full ACL modes WAIT
 - `LocalIpcFlow` — removed 2026-12-14 (owner decision; `memnet serve --ipc` deleted)
 - PinMapIngest — all leftover domains **shipped** (#64); CatalogSnap 0.15 = catalog + interiors; cross-cut `satisfies` = catalog locators (MN-REQ-11.17.1; no dangling dest; SysMLEdge `pin_map` is not this catalog); grain = package / kind-band / nested package not per-leaf (MN-REQ-11.17.2); budget pre-check all-or-nothing (11.17.3); caller-gone rollback (11.17.4); replace by resolved root (11.17.5); PinMapExport 0.19 = cue GQL write-out (#66); re-ingest later
 - TierA / leftover_* — ARCHIVE shelf (LegacyPipe* there is live, deprecated, kept 2026-12-14) `models/archive.sysml` (`MemNetArchive`); off `config.yaml` / `ProjectMemNet` load; MUST NOT nest on product path

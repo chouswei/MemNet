@@ -76,11 +76,8 @@ CLI_READ_ARGV = {
 MCP_NON_READ_TOOLS = frozenset(
     {
         "add",
-        "extend",
         "ingest_sysml",
         "mutate",
-        "release",
-        "reserve",
         "session_acl_bind",
         "session_acl_enable",
         "session_acl_grant",
@@ -98,13 +95,10 @@ MCP_NON_READ_TOOLS = frozenset(
 CLI_SURFACE_ALIAS = {
     "add_cmd": "add",
     "export_pin_map_cmd": "export_pin_map",
-    "extend_cmd": "extend",
     "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
     "prune_stale_cmd": "prune_stale",
     "query_pin_map": "pin_map",
-    "release_cmd": "release",
-    "reserve_cmd": "reserve",
 }
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
 CLI_ONLY_NON_READ = frozenset(

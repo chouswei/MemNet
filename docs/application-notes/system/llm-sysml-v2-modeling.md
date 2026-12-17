@@ -69,7 +69,7 @@ pin_map(interior)  → child has session=?  yes → drop this map, pin_map(child
 edit .sysml of THAT cut → re-Snap THAT interior
 ```
 
-- **Parallel sub-units.** Only when the parent shell is already clear in `.sysml` (children named, ports typed, `session=` assigned): the parent mints one `TSK_*` per sub-unit, passes that interior session id and ends the turn. Workers `pin_map` only their interior (TCP, IPC or streamable-http: [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)). If the parent nest is still being invented, stay serial: write the shell first. Cross-cut `satisfy` / `allocate` waits until both interiors exist. MUST NOT put two workers on the same interior, brace or overlapping `MOD_*` without an RSV lease.
+- **Parallel sub-units.** Only when the parent shell is already clear in `.sysml` (children named, ports typed, `session=` assigned): the parent mints one `TSK_*` per sub-unit, passes that interior session id and ends the turn. Workers `pin_map` only their interior (TCP, IPC or streamable-http: [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)). If the parent nest is still being invented, stay serial: write the shell first. Cross-cut `satisfy` / `allocate` waits until both interiors exist. MUST NOT put two workers on the same interior, brace or overlapping `MOD_*`; serialise them.
 - **Known ingest gaps.** `ingest_sysml` misses `interface` usages, `subsets` / `redefines`, multiplicity and attributes; named `connection` / `link` project as `CON`. Do not treat clipped output as complete. Join only rows that have an `id`; otherwise `pin_map` the child session.
 
 ## 4. One turn
@@ -94,7 +94,6 @@ MCP arg is `session`. In-process for a single agent; Multitask needs TCP / IPC /
 | `no_map` | Pass `map_lines` / `map_file` to `session_open` |
 | `unknown_tag` | Add the `SCHEMA` line; re-send once |
 | `ingest_budget` | Snap a smaller subtree; do not raise `max_nodes` to the whole tree |
-| `reserve_conflict` | Another worker holds the lease. End the turn and report |
 | `session_expired` | Report to the parent; do not reopen |
 | `## CueConflict`, `@ERR: cue_conflict` or a truncation mark | Treat the Shape as incomplete; tighten the cue |
 

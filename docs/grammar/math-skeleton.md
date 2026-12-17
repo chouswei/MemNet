@@ -29,7 +29,7 @@ Do **not** train an IB, run a Steiner solver, or ANN-index the session because a
 
 ## Operators (domains)
 
-Goldfish APIs are **two**: \(\mathrm{Recall}(q)\) and \(\mathrm{Commit}(\Delta)\). Other verbs have **other domains**. RSV is a **lease** under Commit, not a third API. Host search stays **outside** `MemNetSystem`.
+Goldfish APIs are **two**: \(\mathrm{Recall}(q)\) and \(\mathrm{Commit}(\Delta)\). Other verbs have **other domains**. Host search stays **outside** `MemNetSystem`.
 
 | Verb | Domain | Maps | Goldfish? |
 |------|--------|------|-----------|

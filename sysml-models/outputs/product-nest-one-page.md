@@ -9,7 +9,7 @@ MemNetSystem                          // SharedLlmMemory product
 │   ├── GQL                           // GqlCodec + ProductGqlGate (reject Layer)
 │   └── RecallCommit                  // TWO operators only
 │       ├── Recall                    // cue → pin_map (outline / Peak_L honesty)
-│       └── Commit                    // mutate (+ RSV lease)
+│       └── Commit                    // mutate
 ├── Multitask
 │   ├── Path A                        // shared session → re-pin (no import nest)
 │   └── Path B                        // slice → ImportGuard → ImportAbsorb

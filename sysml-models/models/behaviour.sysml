@@ -297,11 +297,9 @@ package MemNetBehaviour {
       dual-write in parallel; prefer one worker, disjoint anchors, separate
       session ids, or serial dispatch. The shipped CapsPolicy ACL
       hard-rejects an individual out-of-scope mutate when session ACL is
-      enabled. Overlapping writers either serialise or take a shipped
-      NeighbourhoodReserve lease first (RSV, llm_id + TTL; MN-REQ-12.13):
-      an overlapping reserve is refused (reserve_conflict) and a mutate on
-      another holder's reserved ids is refused (reserved / no_llm_id).
-      Reserve is optional; without it, overlap is last-write-wins.
+      enabled. Overlapping writers serialise; without that, overlap is
+      last-write-wins. NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed
+      in 1.0 (#375).
     */
   }
   attribute def EvWorkerReturn {
@@ -340,7 +338,7 @@ package MemNetBehaviour {
       doc /*
         No session id; open or load required. An evicted session (MN-REQ-05.5)
         returns here; closed_to_loading via EvLoadSnapshot restores it from
-        its snapshot: same ACL, no lease carried over.
+        its snapshot: same ACL.
       */
     }
     transition closed_to_opening
@@ -811,9 +809,8 @@ package MemNetBehaviour {
       MultitaskCoordinator. As-is: CapsPolicy ACL who / pin_map-vs-mutate /
       WorkerWriteScope hard reject / optional SessionBind is shipped when
       session ACL is enabled (CapsPolicy.engineAclShipped=true; MN-REQ-12.7
-      ACL cut). NeighbourhoodReserve is shipped (RSV, llm_id + TTL;
-      MN-REQ-12.13; reserve / extend / release): optional, not a third
-      operator.
+      ACL cut). NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed in
+      1.0 (#375).
     */
     entry;
     then taskAbsent;
@@ -959,10 +956,8 @@ package MemNetBehaviour {
         Mutate under WorkerWriteScope only. MUST NOT invent parent-minted
         ids; MUST NOT settle parent TSK_* / USR_* unless delegated.
         CapsPolicy hard-rejects out-of-scope mutate when session ACL is
-        enabled. When the scope is reserved, mutate passes the holder
-        llm_id (shipped NeighbourhoodReserve, MN-REQ-12.13); a mutate on
-        ids another llm_id holds is refused. Taking a reserve is optional
-        host doctrine (MN-REQ-12.7).
+        enabled. NeighbourhoodReserve (MN-REQ-12.13) is removed in 1.0
+        (#375): mutate takes no llm_id.
       */
     }
     transition worker_mutate_ok
@@ -999,8 +994,8 @@ package MemNetBehaviour {
       delegated, or asynchronous parallel work. Composes
       ParentTaskLifecycle + WorkerScopedTurn + AsyncTaskDispatch.
       Hosted by MultitaskOperatingModel. The shipped CapsPolicy ACL enforces
-      who/permission/scope/bind when session ACL is enabled; RSV and
-      the Path-B PinMapIngest_Sysml domain shipped. Full ACL modes deferred.
+      who/permission/scope/bind when session ACL is enabled; the Path-B
+      PinMapIngest_Sysml domain shipped; RSV removed in 1.0 (#375). Full ACL modes deferred.
       Trivial one-shots take
       EvTrivialSingleAgent and stay on GoldfishLoop.
     */

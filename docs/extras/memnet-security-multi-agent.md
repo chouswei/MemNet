@@ -1,7 +1,7 @@
 # Security and multi-agent cooperation (design)
 
 **Status:** design for next minor / follow-ons; **partial MVP in 0.3.6** (localhost bind default, remote opt-in, frame cap — not session token/ACL).  
-**Builds on:** [`memnet-neighbourhood-reserve.md`](memnet-neighbourhood-reserve.md) (coop leases).  
+**Reserves removed:** neighbourhood reserves (RSV: `reserve` / `extend` / `release`, `llm_id` on mutate, pin-map `## Reserves`) were removed in 1.0 (#375). Every reserve part of this design is void; the session ACL design stays a note.  
 **Dialect:** agent-facing I/O is **GQL only** ([`gql-wire-profile.md`](../grammar/gql-wire-profile.md)). No `@TAG|pipe` teach; no Layer. ASCII property values.  
 **Product context:** ~0.3.6; primary read `pin_map`; transport **in-process first**, TCP `memnet serve` (default `127.0.0.1:18765`) as fallback.
 
@@ -336,7 +336,7 @@ Rank: (1) session ACL (2) neighbourhood reserve (3) `rev` CAS (4) session-per-ag
 2. **Session token** minted on open; required on all session ops for `private` / `shared` (and recommended for `open`).
 3. MCP: `session_open` fields + `session_acl` / `session_grant` / `session_revoke`; pass `session_token` + `llm_id` on graph tools.
 4. Pin-map `## Session` / `## Members` with `SES` / `ACL` present lines (no token in body).
-5. Neighbourhood reserve as in `memnet-neighbourhood-reserve.md` (**after** ACL gate).
+5. ~~Neighbourhood reserve~~ (removed in 1.0, #375).
 6. MutateGate: ACL role check then lease check; re-id/merge under holder rules.
 7. Document TCP bind risk; default `127.0.0.1`.
 8. Align CLI `--agent` → `--llm-id` (alias ok).
@@ -450,7 +450,6 @@ Do not ship pin-map `SES`/`ACL`/`RSV` display without enforcing the gates.
 
 | Path | Role |
 |------|------|
-| [`memnet-neighbourhood-reserve.md`](memnet-neighbourhood-reserve.md) | SSOT for lease semantics (inside ACL) |
 | [`gql-wire-profile.md`](../grammar/gql-wire-profile.md) | Agent wire; leftover `id` is a nickname |
 | `README.md` | Doctrine / transport |
 | `.cursor/skills/memnet-reference/SKILL.md` | Product development skill (repo) |

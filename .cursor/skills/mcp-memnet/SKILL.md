@@ -2,8 +2,8 @@
 name: mcp-memnet
 description: >-
   MemNet MCP tools: cue then pin_map, GQL mutate, session, ingest, snap_model,
-  export_pin_map, reserve. Triggers: memnet mcp, MCP pin_map, MCP mutate,
-  session_open, ingest_sysml, snap_model, export_pin_map, reserve, RSV.
+  export_pin_map. Triggers: memnet mcp, MCP pin_map, MCP mutate,
+  session_open, ingest_sysml, snap_model, export_pin_map.
 metadata:
   pattern: tool-wrapper
   version: "7.3"
@@ -39,7 +39,7 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 1. **Map** — `session_open` needs `map_file` or `map_lines` else `no_map`.
 2. **Cue** — `kind` / `locators` (`qname=`, `path=`, `goal=`, …) / `keyword` / nickname `cue`. Use a real cue; empty cue = **session outline** (0.11), once at job start, not every turn. Ego unknown: `pin_map(..., depth=0, max_rows=…)` for the seeds, then `pin_map` from labels+props (`paged=true` pages a long seed list). Prefer one live `TSK_*`. When MATCH_L \(|Q|>1\), CueConflict — do not pick one root. A locator/keyword miss is CueMiss / Peak_L, not CueConflict.
 3. **`pin_map`** — call only when the turn needs memory; one \(S\) per generate. MCP `session=` selects the stratum. Drop the prior map next turn. leftover `anchor=` / `anchors=` are leftover nicknames.
-4. **`mutate`** — sparse GraphElement `CREATE` / `MATCH`…`SET`/`DELETE`. No leftover `id:'NEW'` mint. Under RSV pass `llm_id`.
+4. **`mutate`** — sparse GraphElement `CREATE` / `MATCH`…`SET`/`DELETE`. No leftover `id:'NEW'` mint.
 5. Persist if needed: `session_save` (file; the only durable copy — the AgensGraph cabinet client is removed). Neo4j is retired. Expire-time save is opt-in (`MEMNET_SAVE_ON_EXPIRE`). Agents MUST NOT talk Bolt.
 
 **MCP missing:** skip MemNet; plain Markdown only.
@@ -72,7 +72,6 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 | `snap_model` | One load tree → catalog + interiors (`session=` + `qname=`). Look: nested-sessions |
 | `ingest_sysml` | Path-B SysML locators into **this** session (1→1). Not Snap. Not export. (`ingest_codebase` / `ingest_pcba` / `ingest_skills` were removed in 1.0, #375) |
 | `export_pin_map` | Write out a cue `pin_map` as GQL. Not ingest. Not Absorb. Not `.sysml` reverse |
-| `reserve` / `extend` / `release` | RSV; pass `llm_id` on mutate |
 | `read_list` | Enumerate by kind / where |
 | `housekeep_stats` | Caps |
 | `session_acl_enable` / `session_acl_grant` / `session_acl_bind` | CapsPolicy **opt-in** (off by default). Not full `session_token` modes |

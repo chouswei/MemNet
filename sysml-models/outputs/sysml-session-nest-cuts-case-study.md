@@ -166,7 +166,7 @@ Turn B **mints** when over \(M\) and no row exists. Turn H **reuses**. Re-Snap o
 
 **Parallel.** `WebShopSystem` shell already in `.sysml` lists `checkoutService` and `inventoryService` with `session=`. Parent mints `TSK_checkout` and `TSK_inventory`, passes each interior id, ends the turn. Workers goldfish **only** their \(S_i\) (TCP/HTTP). Parent next turn `pin_map`s the catalog; does not walk either nest. `satisfy checkoutLatency by webshopSystem.checkoutService` waits until that interior exists (D).
 
-If the parent is still inventing those usages, **do not** spawn: write the shell first (serial). Same-interior or same-brace workers need RSV or serialisation — MN-REQ-12.5.
+If the parent is still inventing those usages, **do not** spawn: write the shell first (serial). Same-interior or same-brace workers need serialisation — MN-REQ-12.5.
 
 ## 4. MUST NOT
 
@@ -186,7 +186,7 @@ If the parent is still inventing those usages, **do not** spawn: write the shell
 | Second Snap of a `qname=` that already has `session=` | Present the existing interior |
 | \(N\) nested maps in one generate | Look loop; one \(S\) per generate |
 | Parallel workers before the parent shell is in `.sysml` | Serial until children are named |
-| Two workers on the same interior | Disjoint `session=` / RSV |
+| Two workers on the same interior | Disjoint `session=` / serialise |
 
 ## 5. Honesty
 

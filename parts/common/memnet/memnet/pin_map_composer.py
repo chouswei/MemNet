@@ -358,14 +358,8 @@ class PinMapComposer:
             if offered_n > kept_n:
                 clip_notes.append({"reason": "shell", "offered": offered_n, "kept": kept_n})
         text = self.emit_gql(rows)
-        from memnet.neighbourhood_reserve import emit_reserves_section, intersecting_leases
-        from memnet.session import utc_now
-
-        view_ids = {r.hid for r in rows}
-        leases = intersecting_leases(self.ss.reserves, view_ids, now=utc_now())
-        reserve_text = emit_reserves_section(leases, now=utc_now())
         trunc_text = emit_truncation(clip_notes, max_rows=eff_max_rows)
-        prefix = honesty_prefix + trunc_text + reserve_text
+        prefix = honesty_prefix + trunc_text
         if prefix:
             text = prefix + text
         return rows, text

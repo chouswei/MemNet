@@ -37,7 +37,6 @@
 | snapshotAclToMod | `…sessions.snap` | `snapAclMod` | `parts/common/memnet/memnet/snapshot.py` | `memnet.snapshot` | true |
 | housekeepToMod | `…sessions.housekeep` | `housekeepMod` | `parts/common/memnet/memnet/housekeep.py` | `memnet.housekeep` | true |
 | mutateToMod | `…commit.mutate` | `mutateMod` | `parts/common/memnet/memnet/mutate_gate.py` | `memnet.mutate_gate` | true |
-| rsvToMod | `…commit.reserve` | `rsvMod` | `parts/common/memnet/memnet/neighbourhood_reserve.py` | `memnet.neighbourhood_reserve` | true |
 | sameThingToMod | `…commit.sameThing` | `sameThingMod` | `parts/common/memnet/memnet/same_thing_absorb.py` | `memnet.same_thing_absorb` | true |
 | pinMapToMod | `…shapedRead.pinMap` | `pinMapMod` | `parts/common/memnet/memnet/pin_map_composer.py` | `memnet.pin_map_composer` | true |
 | findToMod | `…shapedRead.find` | `pinMapMod` | `parts/common/memnet/memnet/pin_map_composer.py` | `memnet.pin_map_composer` | true |

@@ -11,7 +11,7 @@
   no-assume checks for full ACL modes. Path-B import (import-slice,
   ImportGuardHook, CheapLlmImportGuard) is removed in 1.0 (#375); S11, S12
   and S14 now check that it is marked not implemented. Path-B ingest
-  domains + RSV are shipped.
+  domains are shipped; RSV is removed in 1.0 (#375).
   BoundedMatchFind shipped seed-only (MN-VER-04-S01 / #73).
   RelativeSeed codebook tokens then ShapeWalk (MN-VER-04-S02).
   Empty-q session outline is Recall census of S (MN-VER-04-S03).
@@ -111,8 +111,7 @@
   MN-REQ-05.5 — oldest-touch pick; save first then drop; skip
   unsaveable; none evictable refuses limit_exceeded (all sessions are in
   use); self, write-locked and open-bind exempt; name not mn_ id on admin
-  serve_status only; later load restores: same ACL, no lease carried over
-  (@SNAP v2). Runtime: tests/test_session_evict.py (no xfail).
+  serve_status only; later load restores: same ACL (@SNAP v2). Runtime: tests/test_session_evict.py (no xfail).
   Serve checkpoint (MN-VER-06-S13): ServeCheckpoint on
   TcpServeBridge; admin credential; per-session lock; lossless
   atomic snaps; skip unsaveable; no drain; no live load; no
@@ -163,8 +162,9 @@ package MemNetVerification {
       leaves 12.1–12.12; behaviour hosts ParentTaskLifecycle,
       WorkerScopedTurn, MultitaskMissionCycle, AsyncTaskDispatch.
       Step-level leaf coverage: MN-VER-12-S01…S14.
-      CapsPolicy ACL is shipped when session ACL is enabled; RSV and
-      the Path-B PinMapIngest_Sysml domain shipped (12.7; see S09). Full
+      CapsPolicy ACL is shipped when session ACL is enabled; the Path-B
+      PinMapIngest_Sysml domain shipped (12.7; see S09); RSV removed in 1.0
+      (#375). Full
       private/shared/open + session_token modes deferred. ImportGuardHook
       (S12), CheapLlmImportGuard (S14 / #63) and ImportAbsorb (S11) were
       removed with import-slice in 1.0 (#375); those cases check
@@ -350,12 +350,12 @@ package MemNetVerification {
 
   verification def MN_VER_12_S09_NoAssumeReserveIngest {
     doc /*
-      MN-REQ-12.7 gate — CapsPolicy ACL, NeighbourhoodReserve (RSV), and
-      the Path-B PinMapIngest_Sysml domain are shipped (the codebase, PCBA
-      and skills domains were removed in 1.0, #375). Agents must not assume full private/shared/open
-      session_token modes, nor treat ingest as export/round-trip (#66).
-      Inspection: RSV implemented == true; PinMapRoadmap domain engines
-      implemented == true / roadmapOnly == false. Counter-example: treating
+      MN-REQ-12.7 gate — CapsPolicy ACL and the Path-B PinMapIngest_Sysml
+      domain are shipped (the codebase, PCBA and skills domains were removed
+      in 1.0, #375); NeighbourhoodReserve (RSV) is removed in 1.0 (#375). Agents
+      must not assume full private/shared/open session_token modes or a reserve
+      engine, nor treat ingest as export/round-trip (#66). Inspection:
+      PinMapRoadmap domain engines implemented == true / roadmapOnly == false. Counter-example: treating
       full ACL modes or export as available violates MN-REQ-12.7.
     */
     attribute verificationId : String = "MN-VER-12-S09";
@@ -519,9 +519,9 @@ package MemNetVerification {
       both EvWorkerReturn (host-driven); lead EvPinMapRead. Anti: overlapping anchors on one session —
       EvOverlapScopeForbidden / MUST NOT dual-write. The shipped CapsPolicy
       ACL hard-rejects an individual out-of-scope mutate when session ACL is
-      enabled. Overlapping writers MAY coordinate with the shipped
-      NeighbourhoodReserve (RSV, MN-REQ-12.13): an overlapping reserve is
-      refused and a mutate on another holder's reserved ids is refused.
+      enabled. NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed in 1.0
+      (#375): overlapping writers coordinate through the host (serial /
+      single writer or separate sessions).
       Subjects: AsyncTaskDispatch, WorkerPool. See
       outputs/async-parallel-conflict-case-study.md.
     */
@@ -1173,6 +1173,10 @@ package MemNetVerification {
       Runtime (#375): tests/test_import_slice_gone.py
       ::test_import_slice_verb_is_gone, ::test_import_engine_modules_are_gone,
       ::test_snapshot_with_import_decision_rows_still_loads.
+      Neighbourhood reserves removed in 1.0 (#375): no reserve / extend /
+      release verb or tool, no mutate llm_id / rid
+      (tests/test_reserve_removed.py::test_reserve_verbs_are_gone,
+      ::test_reserve_tools_are_gone, ::test_mutate_takes_no_llm_id_or_rid).
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1218,6 +1222,7 @@ package MemNetVerification {
           and system.mcp.tools.leftoverDeleteNested == false
           and system.mcp.tools.leftoverSessionResumeNested == false
           and system.mcp.tools.leftoverImportSliceNested == false
+          and system.mcp.tools.leftoverReserveNested == false
           and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
@@ -1245,6 +1250,7 @@ package MemNetVerification {
           and system.core.cli.leftoverDeleteNested == false
           and system.core.cli.leftoverSessionResumeNested == false
           and system.core.cli.leftoverImportSliceNested == false
+          and system.core.cli.leftoverReserveNested == false
           and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
@@ -2626,7 +2632,7 @@ package MemNetVerification {
     doc /*
       MN-REQ-13.1 — two-operator cut (math skeleton; leftover goldfish).
       Honesty: operatorCount == 2;
-      Commit.oneGate == true; RSV nested under Commit (implemented);
+      Commit.oneGate == true; RSV removed in 1.0 (#375);
       PinMapShapedRead true / BoundedMatchFind true (#73; the pin-map cue
       list since #376);
       Layer leftover retire-from-wheel (leftoverLayerDeleteThisPr == false;
@@ -2647,8 +2653,6 @@ package MemNetVerification {
             .commit.oneGate == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .commit.absorbPathBOnly == true
-          and system.core.transport.inProcess.memory.sessions.recallCommit
-            .commit.reserve.implemented == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.implemented == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -3300,12 +3304,10 @@ package MemNetVerification {
     doc /*
       MN-REQ-05.5 R5 (shipped) — exempt from eviction: the session being
       opened or loaded; a session with an open bind; a session with live
-      writes (session lock held by an in-flight mutate or commit). A reserve
-      (RSV) lease alone does not exempt. No touch window (LATER, not modelled).
-      Runtime checks : tests/test_session_evict.py::
+      writes (session lock held by an in-flight mutate or commit). No touch
+      window (LATER, not modelled). Runtime checks : tests/test_session_evict.py::
       test_session_being_loaded_is_not_evicted,
-      ::test_write_locked_session_exempt, ::test_open_bind_exempt,
-      ::test_reserve_lease_is_not_an_exemption.
+      ::test_write_locked_session_exempt, ::test_open_bind_exempt.
     */
     attribute verificationId : String = "MN-VER-05-S07";
 
@@ -3356,21 +3358,12 @@ package MemNetVerification {
   verification def MN_VER_05_S09_SessionCapEvictLoadRestores {
     doc /*
       MN-REQ-05.5 R7 (shipped) — a later session_load restores the evicted
-      session from its snapshot: same ACL, no lease carried over (reserve
-      leases dropped; the restored session has no bind). The load is a
-      touch with a fresh TTL; the reopened session returns restored=true and
-      emits no alerts. Rows and edges survive. A commit that names the dropped
-      lease (mutate rid=, llm_id) is refused lease_lost: row, field, row count,
-      snapshot bytes and mtime, and last touch (SessionMeta.modified_at) are
-      all unchanged; the refused commit is not a touch. A rid naming a live
-      lease held by another llm_id is refused reserved (existing code). A
-      commit with no rid after eviction and reload succeeds. Gated by deploy
-      caps.commitRefusesLostLease (= evictShipped). Runtime checks: tests/test_session_evict.py::
+      session from its snapshot: same ACL. The load is a touch with a fresh
+      TTL; the reopened session returns restored=true and emits no alerts.
+      Rows and edges survive. The lost-lease refusal (mutate rid=,
+      lease_lost) is removed in 1.0 with neighbourhood reserves (#375).
+      Runtime checks: tests/test_session_evict.py::
       test_restore_keeps_rows_edges_and_acl,
-      ::test_restore_carries_no_lease,
-      ::test_restore_lease_commit_fails_cleanly,
-      ::test_no_rid_commit_after_evict_and_reload_succeeds,
-      ::test_rid_held_by_other_llm_refused_reserved,
       ::test_reopen_restored_true_no_alerts,
       ::test_load_is_touch_with_fresh_ttl,
       ::test_touch_seq_not_in_snapshot_fresh_on_load.
@@ -3381,8 +3374,8 @@ package MemNetVerification {
 
     objective sessionCapEvictLoadRestores {
       doc /*
-        Runtime: tests/test_session_evict.py (restore fidelity, ACL, no lease,
-        restored flag, fresh TTL, lost-lease refusal). Status guards only below.
+        Runtime: tests/test_session_evict.py (restore fidelity, ACL,
+        restored flag, fresh TTL). Status guard only below.
       */
       verify sessionCapEvictLruReq;
       verify loadSessionSnapshotReq;
@@ -3390,10 +3383,6 @@ package MemNetVerification {
       require constraint {
         system.core.transport.inProcess.memory.sessions.caps
             .evictShipped == true
-      }
-      require constraint {
-        system.core.transport.inProcess.memory.sessions.caps
-            .commitRefusesLostLease == true
       }
     }
   }

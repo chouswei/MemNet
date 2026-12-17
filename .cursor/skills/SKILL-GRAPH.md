@@ -18,7 +18,7 @@ Default **one** skill per turn. Hub [`memnet-use`](memnet-use/SKILL.md) unless a
 | Intent | Skill |
 |--------|--------|
 | How to use MemNet (goldfish, chat never SSOT) | `memnet-use` |
-| MCP tools, session, ingest, RSV, export | `mcp-memnet` |
+| MCP tools, session, ingest, export | `mcp-memnet` |
 | GQL wire / shaped `pin_map` | `memnet-format` |
 | Nested sessions / look loop / already-built interior | `memnet-nested-sessions` |
 | Multitask / Task workers / shared session | `memnet-multitask` |

@@ -115,7 +115,7 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
-| `acl_*`, `lease_lost` | Stop and report. Never retry |
+| `acl_*` | Stop and report. Never retry |
 | `serve_required` | Start `memnet serve`, or use in-process MCP |
 | Any other code | Stop and report. Exact lines: [`cap-contract.md`](cap-contract.md) |
 
@@ -136,11 +136,11 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### Do not use (legacy)
 
-`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. (`reserve --anchor` below is the one valid `--anchor`.) `update`, `read get`, `find`, `typed_walk`, `gql_read`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the one read; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
+`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. `update`, `read get`, `find`, `typed_walk`, `gql_read`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the one read; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
 
 ### MCP quick reference (core loop tools)
 
-Other tools (`export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `session_acl_*`, reserves): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
+Other tools (`export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `session_acl_*`): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
 
 | Tool | Use |
 |------|-----|
@@ -201,7 +201,7 @@ Copy a live session to try a change on a side session without re-uploading the g
 
 - MCP `session_copy(session=<source id>, caller=None)`. CLI `memnet session copy --from <source id> [--caller <id>]`.
 - Reply (stdout): `@SESSION: <new id>|<expires_at>|<ttl_minutes>`, `@STAT: copied|<rows>|-`, `@STAT: nodes|<n>|-`, `@STAT: edges|<n>|-`. stderr: `MEMNET_SESSION=<new id>`. The source id is not echoed.
-- The copy keeps nicknames, relations, tag map, caps, product label and ACL, and returns the same rows in the same order. It gets a fresh TTL (the source's `ttl_minutes`) and no reserves. After the copy the two sessions are independent; the source is untouched. No file is written.
+- The copy keeps nicknames, relations, tag map, caps, product label and ACL, and returns the same rows in the same order. It gets a fresh TTL (the source's `ttl_minutes`). After the copy the two sessions are independent; the source is untouched. No file is written.
 - On failure nothing is registered.
 - Refusals: `session_not_found`, `session_expired`, `limit_exceeded` (session cap; the source is never evicted), `acl_*` (you need `pin_map` on the source).
 
@@ -248,19 +248,6 @@ Endpoint, `/status` probe and admin flow are operator facts kept in the note abo
 - Full ACL roles and `session_token`. CapsPolicy ACL applies only when enabled.
 - `view=` grains other than `shell` / `interior`.
 - Auto-emit of field formulas from `law` nodes.
-
-### Neighbourhood reserve (MN-REQ-12.13)
-
-Hold a neighbourhood so other agents cannot write it. `PLR01` is a nickname from your own `pin_map`.
-
-```bash
-memnet reserve --session "$SID" --anchor PLR01 --llm-id coder_a --depth 2 --ttl 120   # reply: @RSV: ok|<rid>|held=...
-memnet query pin-map --session "$SID" --cue PLR01                                      # may show ## Reserves
-memnet mutate --session "$SID" --llm-id coder_a --rid <rid> --stdin
-memnet release --session "$SID" --llm-id coder_a --rid <rid>
-```
-
-Error `lease_lost`: re-reserve. Design: [`extras/memnet-neighbourhood-reserve.md`](extras/memnet-neighbourhood-reserve.md).
 
 ### Two processes on one host (MN-REQ-06.3)
 

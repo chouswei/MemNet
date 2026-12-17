@@ -1052,28 +1052,6 @@ def case_where_and_snapshot_honesty() -> list[Case]:
     return out
 
 
-def case_reserve() -> Case:
-    _clean()
-    ss = _open()
-    MutateGate(ss).apply([_cst(1)], mode="add")
-    from memnet.neighbourhood_reserve import reserve
-
-    reserve(ss.reserves, ss.store, anchor="N01", llm_id="llm_a", depth=1, ttl_s=120)
-    try:
-        reserve(ss.reserves, ss.store, anchor="N01", llm_id="llm_b", depth=1, ttl_s=120)
-        raise AssertionError("expected reserve_conflict")
-    except MemNetError as exc:
-        return Case(
-            name="reserve_conflict",
-            kind="hard_refuse",
-            default="RSV off until reserve(); ttl_s 1..86400 default 120",
-            knob="memnet reserve / MCP reserve",
-            library_code=exc.code,
-            library_message=exc.message,
-            wire=format_err(exc.code, exc.message),
-        )
-
-
 def case_frame_too_large() -> Case:
     _clean()
     from memnet.serve import send_command
@@ -1200,7 +1178,6 @@ def collect_all(tmp_path: Path) -> list[Case]:
         *case_ttl_and_expire(tmp_path),
         *case_acl(),
         *case_where_and_snapshot_honesty(),
-        case_reserve(),
         case_frame_too_large(),
         case_lock_timeout_unused(),
         case_warn_budget(),

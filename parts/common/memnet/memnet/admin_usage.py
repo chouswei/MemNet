@@ -113,7 +113,7 @@ def note_error(code: str, message: str = "") -> None:
     if code == "limit_exceeded":
         kind = (message.split("|", 1)[0] or "unknown").strip() or "unknown"
         _inc(("limit_exceeded", kind))
-    elif code in {"ingest_budget", "frame_too_large", "reserve_conflict", "session_expired"}:
+    elif code in {"ingest_budget", "frame_too_large", "session_expired"}:
         _inc((code,))
     elif code.startswith("acl_"):
         _inc(("acl", code))
@@ -277,7 +277,6 @@ def _pressure_snapshot() -> dict[str, Any]:
     trunc: dict[str, int] = {k: 0 for k in _KNOWN_TRUNCATION}
     ingest = 0
     frame = 0
-    rsv = 0
     expired = 0
     for key, n in raw.items():
         if key[0] == "limit_exceeded" and len(key) > 1:
@@ -286,8 +285,6 @@ def _pressure_snapshot() -> dict[str, Any]:
             ingest += n
         elif key == ("frame_too_large",):
             frame += n
-        elif key == ("reserve_conflict",):
-            rsv += n
         elif key == ("session_expired",):
             expired += n
         elif key[0] == "acl" and len(key) > 1:
@@ -299,7 +296,6 @@ def _pressure_snapshot() -> dict[str, Any]:
         "ingest_budget": ingest,
         "frame_too_large": frame,
         "acl": acl,
-        "reserve_conflict": rsv,
         "session_expired": expired,
         "truncation": trunc,
     }

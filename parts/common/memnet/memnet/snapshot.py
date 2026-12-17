@@ -1406,8 +1406,6 @@ def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
     Built from the view's own copies (rows, tag map, ACL), never through snapshot
     text: field order, hids, nicknames and write order stay exactly the source's.
     """
-    from memnet.neighbourhood_reserve import NeighbourhoodReserveTable
-
     src = view.store
     rows = [
         Record.model_construct(tag=row.tag, fields=row.fields, hid=row.hid)
@@ -1434,8 +1432,6 @@ def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
         store=store,
         relations=set(view.relations),
         acl=view.acl,
-        # Reserves are request-scoped leases, not graph state: a copy starts with none.
-        reserves=NeighbourhoodReserveTable(),
         touch_seq=_next_touch_seq(),
     )
     apply_limits(entry, _limits_of(m))

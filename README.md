@@ -137,7 +137,7 @@ Live persist is off by default. With `MEMNET_PERSIST=full`, the server writes a 
 
 ### Several agents on one session
 
-Parallel workers need a shared server, not the in-process default. Access control (CapsPolicy ACL) is off until you run `memnet session acl-enable`. Neighbourhood reserves (`memnet reserve`, `extend`, and `release`) let one agent hold part of the graph for a time. To bring a bounded neighbourhood from a member session into the lead session, export it with `memnet export pin-map` and send the GQL to `mutate` on the lead session. The operating rules are in [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
+Parallel workers need a shared server, not the in-process default. Access control (CapsPolicy ACL) is off until you run `memnet session acl-enable`. To bring a bounded neighbourhood from a member session into the lead session, export it with `memnet export pin-map` and send the GQL to `mutate` on the lead session. The operating rules are in [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
 
 ## CLI and MCP reference
 

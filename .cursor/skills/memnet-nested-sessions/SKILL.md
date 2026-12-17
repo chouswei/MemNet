@@ -47,7 +47,7 @@ If the nested type already presents in another minted session: **present** it. S
 
 ## Parallel sub-units
 
-When the **parent shell is already clear** in SSOT (children named, `session=` assigned): parent mints one `TSK_*` per interior, passes that session id, **ends the turn**. Workers goldfish **only** their \(S_i\) — load [memnet-multitask](../memnet-multitask/SKILL.md) (TCP/HTTP). If the parent nest is still being invented: **serial** — write the shell first. Same interior / same brace: RSV or serialise.
+When the **parent shell is already clear** in SSOT (children named, `session=` assigned): parent mints one `TSK_*` per interior, passes that session id, **ends the turn**. Workers goldfish **only** their \(S_i\) — load [memnet-multitask](../memnet-multitask/SKILL.md) (TCP/HTTP). If the parent nest is still being invented: **serial** — write the shell first. Same interior / same brace: serialise.
 
 ## MUST NOT
 

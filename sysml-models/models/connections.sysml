@@ -43,8 +43,8 @@ package MemNetConnections {
 
   item def CallerId {
     doc /*
-      Who identity for CapsPolicy ACL who-check (SessionHandoff.caller /
-      llm_id-class attribution) — role/user grain. Not a graph dump; not
+      Who identity for CapsPolicy ACL who-check (SessionHandoff.caller)
+      — role/user grain. Not a graph dump; not
       EvidenceCentre / MissionDock nesting. When session ACL is enabled, the
       shipped memnet.acl cut makes MutateGate / PinMapShapedRead consult
       CapsPolicy who before pin_map (≈ TRAVERSE) versus mutate (≈ WRITE).
@@ -97,9 +97,9 @@ package MemNetConnections {
       reads the worker session (path B import_slice was removed in 1.0,
       #375). MissionDock / EvidenceCentre are application patterns —
       MUST NOT nest under MemNetSystem. GQL only.
-      Required: sessionId, caller (CallerId). Optional: missionId, lease
-      (NeighbourhoodReserve rid, shipped MN-REQ-12.13; not the ACL cut),
-      anchors,
+      Required: sessionId, caller (CallerId). Optional: missionId + lease
+      (SessionBind, MN-REQ-06.16; no longer a NeighbourhoodReserve rid,
+      reserves are removed in 1.0, #375), anchors,
       writeScope (Multitask WorkerWriteScope). MUST NOT carry a full
       graph dump. Fields already on this item — do not duplicate.
     */
@@ -540,7 +540,8 @@ package MemNetConnections {
       sessions (MN-REQ-12.5 / 12.12).
       CapsPolicy / MutateGate hard-reject out-of-scope writes when session
       ACL is enabled. pin_map (≈ TRAVERSE) may still see the bounded ego
-      under read permission. Reserve/overlap coordination remains doctrine;
+      under read permission. Overlap coordination remains doctrine
+      (neighbourhood reserves are removed in 1.0, #375);
       sessionId is a secret capability and MUST NOT be dumped.
       Analogy once: outputs/system-design-notes.md (CapsPolicy ACL).
     */
@@ -606,7 +607,7 @@ package MemNetConnections {
     doc /*
       Process tally since serve start: hard @ERR refusals by code
       (limit_exceeded split by kind; ingest_budget; frame_too_large;
-      acl_*; reserve_conflict; session_expired) and signalled
+      acl_*; session_expired) and signalled
       Truncation by reason. leftover silent clips are not Truncation.
     */
   }
