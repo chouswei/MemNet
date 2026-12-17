@@ -1,6 +1,7 @@
 /*
   MemNet verification cases — MN-REQ-12 Multitask Mode + session import +
-  async parallel; MN-REQ-04.6 bounded MATCH find honesty; MN-REQ-13
+  async parallel; MN-REQ-04.6 bounded MATCH find honesty (the pin-map
+  cue list since #376); MN-REQ-13
   Recall/Commit two-operator cut. Aligned to
   outputs/multitask-case-study.md, outputs/session-import-case-study.md,
   outputs/async-parallel-conflict-case-study.md.
@@ -38,7 +39,7 @@
   sellsInvent2Green=false).
   LAN MCP front (MN-VER-06-S07): MemNetLanMcpFront outside
   MemNetSystem; inventOnly #191; ClusterRoute (where the session
-  lives); registry owner; one owner per session; pin_map / find
+  lives); registry owner; one owner per session; pin_map
   SHALL NOT span backends; distinct from SliceHandCarry; no SemVer;
   tip≠face.
   ClusterRoute vs SliceHandCarry (MN-VER-06-S08): MemNetTwoMoves
@@ -88,7 +89,7 @@
   counted as verified):
     MN-REQ-14.1 WHERE range, never on id, implemented (S01)
     14.2 paged reads, PARKED (S02)
-    14.3 typed directed walks (query typed-walk), implemented (S03)
+    14.3 typed directed walks (query typed-walk), removed in 1.0, #376 (S03)
     14.4 nickname id index + linear load, implemented (S04)
     14.5 raisable record cap, depends on 14.4 (S05)
     14.6 id design (S06)
@@ -98,8 +99,8 @@
     14.10 per-session total-bytes cap (S10)
     14.11 bypass-path caps: import; CLI delete/prune line cap only (S11)
     14.12 incremental byte-budget check, total equal to a full recount (S12)
-    14.13 opaque paging cursor for find and typed walks, opt-in (S13)
-    14.14 bounded GQL read: RETURN props, count, ORDER BY, LIMIT, property WHERE (S14)
+    14.13 opaque paging cursor for pin-map cue lists, opt-in (S13)
+    14.14 bounded GQL read (query gql-read), removed in 1.0, #376 (S14)
     14.15 WHERE size bound: depth 32, 256 AND/OR/NOT/XOR, where_too_complex (S15)
   Defect records:
     MN-VER-14-D01 two-step walk up to about 42% slower, ee36a95 to bb4a4dc
@@ -572,8 +573,8 @@ package MemNetVerification {
       MN-REQ-09.2 (implemented) — a bare $name in a property map, SET, or
       honoured WHERE value is refused parameter_unsupported and writes
       nothing (tests/test_gql_codec.py::test_parameters_are_refused);
-      the same code on the typed-walk WHERE read path
-      (tests/test_typed_walk_where.py::test_parameter_in_where_is_refused).
+      the same code on a mutate MATCH ... WHERE (the WHERE case of that
+      test; the typed-walk WHERE read path was removed in 1.0, #376).
       A quoted '$name' stays a string. Existing rows that hold the
       literal text $name still load, match when quoted, patch, and
       round-trip. A range RHS $param stays unsupported_predicate
@@ -584,7 +585,7 @@ package MemNetVerification {
     subject system : MemNetSystem;
 
     objective rejectBareParameter {
-      doc /* Implemented: tests/test_gql_codec.py and tests/test_typed_walk_where.py assert parameter_unsupported. */
+      doc /* Implemented: tests/test_gql_codec.py asserts parameter_unsupported. */
       verify rejectInvalidWireReq;
     }
   }
@@ -593,16 +594,21 @@ package MemNetVerification {
 
   verification def MN_VER_04_S01_BoundedMatchFindNotShipped {
     doc /*
-      MN-REQ-04.6 — BoundedMatchFind is shipped as seed-only find
-      (CLI query find / MCP find; hard LIMIT; shaped nodes, no RETURN).
-      pinMap remains default goldfish after a cue/pattern seed; nickname
-      id as --anchor is leftover 0.9 (MN-REQ-02.8). MUST NOT treat
-      find as pin_map k-hop. Pin-map Multitask verify MN-VER-12-S03 is
-      unchanged. Limit refusals (#350): a limit value outside its range
-      refuses limit_out_of_range on find, Peak_L and session set-limits,
-      a missing limit refuses no_limit, and no verb raises bad_limit:
-      tests/test_limit_error_codes.py::test_find_limit_below_one_refuses_limit_out_of_range,
-      tests/test_limit_error_codes.py::test_find_without_limit_still_refuses_no_limit,
+      MN-REQ-04.6 — BoundedMatchFind is the pin-map cue list since 1.0
+      (#376; query find / MCP find removed): a kind / locator / keyword
+      cue lists Q under CueConflict (hard LIMIT = max_rows; shaped nodes,
+      no RETURN), pages it opt-in (--paged / cursor, MN-VER-14-S13), and
+      --depth 0 gives the seed node(s) only
+      (tests/test_bounded_match_find.py::test_depth_zero_is_the_seed_only,
+      ::test_find_verbs_are_gone). pinMap remains default goldfish after a
+      cue/pattern seed; nickname id as --anchor is leftover 0.9
+      (MN-REQ-02.8). MUST NOT treat the cue list as a k-hop walk.
+      Pin-map Multitask verify MN-VER-12-S03 is unchanged. Limit refusals
+      (#350): a limit value outside its range refuses limit_out_of_range
+      on the cue list, Peak_L and session set-limits, a missing limit
+      refuses no_limit, and no verb raises bad_limit:
+      tests/test_limit_error_codes.py::test_cue_list_limit_below_one_refuses_limit_out_of_range,
+      tests/test_limit_error_codes.py::test_set_limits_without_a_limit_refuses_no_limit,
       tests/test_limit_error_codes.py::test_peak_l_limit_below_one_refuses_limit_out_of_range,
       tests/test_limit_error_codes.py::test_set_limits_out_of_range_refuses_limit_out_of_range,
       tests/test_limit_error_codes.py::test_no_verb_still_raises_bad_limit.
@@ -624,6 +630,11 @@ package MemNetVerification {
             .recall.shapedRead.find.variableLengthPathDefault == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.implemented == true
+          and system.core.cli.pinMap.pagesCueList == true
+          and system.core.cli.pinMap.depthZeroIsSeedOnly == true
+          and system.mcp.tools.pinMap.pagesCueList == true
+          and system.mcp.tools.leftoverFindNested == false
+          and system.core.cli.leftoverFindNested == false
       }
     }
   }
@@ -700,9 +711,9 @@ package MemNetVerification {
             .recall.shapedRead.find.seed.seedsAreWalkRoots == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.walk.requireStoreKeyAnchor == false
-          and system.core.cli.find.seed.requireStoreKeyAnchor == false
+          and system.core.cli.pinMap.seed.requireStoreKeyAnchor == false
           and system.core.cli.pinMap.walk.requireStoreKeyAnchor == false
-          and system.mcp.tools.find.seed.requireStoreKeyAnchor == false
+          and system.mcp.tools.pinMap.seed.requireStoreKeyAnchor == false
           and system.mcp.tools.pinMap.walk.requireStoreKeyAnchor == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .operatorCount == 2
@@ -1116,7 +1127,7 @@ package MemNetVerification {
   verification def MN_VER_07_S01_TargetCommandListNoRequiredId {
     doc /*
       MN-REQ-07.5 / 07.1 — TARGET CLI/MCP command list is cue/pattern
-      only. Session handle is not a store key. find / pin_map / mutate /
+      only. Session handle is not a store key. pin_map / mutate /
       Path-B ingest / Path-B import SHALL NOT require a store-key id.
       mutate renames ids (SET n.id; n.merge = true folds onto a taken id).
       leftover_read_get, leftover update (#369), NEW, AssignedIdMap,
@@ -1129,6 +1140,11 @@ package MemNetVerification {
       ::test_mutate_renames_id, ::test_mutate_rename_merge_onto_taken_id;
       tests/test_mutate_gate.py::test_gate_has_no_update_mode,
       ::test_mutate_settling_a_task_warns_mission_settled.
+      Removed in 1.0 (#376): query find / MCP find, query typed-walk /
+      MCP typed_walk and query gql-read / MCP gql_read (pin-map is the
+      one read; leftoverFindNested, leftoverGqlReadNested and
+      leftoverTypedWalkNested are false on both lists). Runtime:
+      tests/test_bounded_match_find.py::test_find_verbs_are_gone.
     */
     attribute verificationId : String = "MN-VER-07-S01";
 
@@ -1143,7 +1159,6 @@ package MemNetVerification {
           and system.mcp.tools.sessionCurrent.requiresStoreKeyId == false
           and system.mcp.tools.sessionSave.requiresStoreKeyId == false
           and system.mcp.tools.sessionLoad.requiresStoreKeyId == false
-          and system.mcp.tools.find.requiresStoreKeyId == false
           and system.mcp.tools.pinMap.requiresStoreKeyId == false
           and system.mcp.tools.pinMap.requireAnchorId == false
           and system.mcp.tools.mutate.requiresStoreKeyId == false
@@ -1167,6 +1182,9 @@ package MemNetVerification {
           and system.core.cli.sessionList.annRankSessions == false
           and system.mcp.tools.leftoverReadGetNested == false
           and system.mcp.tools.leftoverUpdateNested == false
+          and system.mcp.tools.leftoverFindNested == false
+          and system.mcp.tools.leftoverGqlReadNested == false
+          and system.mcp.tools.leftoverTypedWalkNested == false
           and system.mcp.tools.mutate.renamesId == true
           and system.mcp.tools.leftoverNewNested == false
           and system.mcp.tools.leftoverAssignedIdMapNested == false
@@ -1182,6 +1200,9 @@ package MemNetVerification {
           and system.mcp.tools.leftoverEmptySeedSkipCommandNested == false
           and system.core.cli.leftoverReadGetNested == false
           and system.core.cli.leftoverUpdateNested == false
+          and system.core.cli.leftoverFindNested == false
+          and system.core.cli.leftoverGqlReadNested == false
+          and system.core.cli.leftoverTypedWalkNested == false
           and system.core.cli.mutate.renamesId == true
           and system.core.cli.leftoverNewNested == false
           and system.core.cli.leftoverAssignedIdMapNested == false
@@ -1195,7 +1216,7 @@ package MemNetVerification {
           and system.core.cli.leftoverAbsorbCommandNested == false
           and system.core.cli.leftoverElementIdOnWire == false
           and system.core.cli.leftoverEmptySeedSkipCommandNested == false
-          and system.core.cli.find.requiresStoreKeyId == false
+          and system.core.cli.pinMap.requiresStoreKeyId == false
           and system.core.cli.pinMap.requireAnchorId == false
           and system.core.cli.mutate.createRequiresId == false
           and system.core.transport.inProcess.memory.sessions.store
@@ -1481,8 +1502,8 @@ package MemNetVerification {
       isSysmlEdgeProduct=false; inventOnly=true;
       implemented=false; codeApproved=false; noSemVerBump.
       Registry is owner (registryPreferred; silentHashRouting=
-      false; explicitPinAllowed; oneOwnerPerSession). pin_map /
-      find SHALL NOT span backends. Truncation flags survive.
+      false; explicitPinAllowed; oneOwnerPerSession). pin_map
+      SHALL NOT span backends. Truncation flags survive.
       Incomplete if any backend clipped or unreachable. Owner
       down is loud. Snapshot dir per backend. No silent migrate.
       No import_slice(from_url). Cousin of #47
@@ -2568,7 +2589,8 @@ package MemNetVerification {
       MN-REQ-13.1 — two-operator cut (math skeleton; leftover goldfish).
       Honesty: operatorCount == 2; hostSearchInsideSystem == false;
       Commit.oneGate == true; RSV nested under Commit (implemented);
-      PinMapShapedRead true / BoundedMatchFind true (#73 seed-only find);
+      PinMapShapedRead true / BoundedMatchFind true (#73; the pin-map cue
+      list since #376);
       Layer leftover retire-from-wheel (leftoverLayerDeleteThisPr == false;
       leftoverFogNested == false; leftoverArchiveOffLoad; ProductGqlGate
       rejectLayer). leftover_* parts live on MemNetArchive, off this load.
@@ -2616,7 +2638,7 @@ package MemNetVerification {
   verification def MN_VER_13_S02_RecallDoesNotAbsorb {
     doc /*
       MN-REQ-13.2 / MN-REQ-04.8 — Recall SHALL NOT absorb. RelativeSeed /
-      find emit Q honestly; CueConflict on shaped emit when |Q|>1 (Q listed,
+      the pin-map cue list emit Q honestly; CueConflict on shaped emit when |Q|>1 (Q listed,
       cardinality visible; not a product command). Same name is a candidate
       only. SameThingAbsorb MAY collapse under Commit after that mark,
       distinct from ImportAbsorb. operatorCount stays 2. Neo4j cabinet
@@ -2675,7 +2697,7 @@ package MemNetVerification {
           and system.mcp.tools.leftoverMergeCommandNested == false
           and system.mcp.tools.leftoverAbsorbCommandNested == false
           and system.core.cli.leftoverNameConflictCommandNested == false
-          and system.core.cli.find.cueConflict.productCommand == false
+          and system.core.cli.pinMap.cueConflict.productCommand == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .commit.sameThing.afterCueConflictVisible == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -3524,17 +3546,15 @@ package MemNetVerification {
       placeholders and equality stays exact text
       (tests/test_range_type_refusal.py::test_kept_unknown_is_not_found,
       ::test_number_literal_skips_placeholders,
-      ::test_equality_is_exact_text); typed-walk --where refuses the same
-      way (tests/test_range_type_refusal.py::test_typed_walk_quoted_number_refused,
-      ::test_typed_walk_mismatch_refused;
-      tests/test_typed_walk_where.py::test_three_valued_string_vs_numeric_field_refused);
+      ::test_equality_is_exact_text) (typed-walk --where was a WHERE
+      surface too until it was removed in 1.0, #376);
       agent MATCH ... RETURN stays product-gated
       (tests/test_range_where.py::test_range_return_refused_product_gate); the CLI mutate path
       honours a range (::test_run_argv_mutate_range_where). A stored rowRev
       such as '000124' is numeric, so it compares with a number literal
       (n.rowRev > 123); a quoted operand is refused where_type_mismatch
-      (tests/test_typed_walk_where.py::test_main_use_row_rev_number_operand,
-      ::test_main_use_row_rev_quoted_operand_is_refused). A non-finite
+      (tests/test_range_type_refusal.py::test_row_rev_compares_with_a_number_literal,
+      ::test_quoted_number_cli_exact_line). A non-finite
       field still matches through a true OR sibling and never under AND
       (tests/test_range_where_nonfinite_or.py::test_non_finite_hit_through_true_or_sibling,
       ::test_non_finite_under_and_with_true_sibling_no_match).
@@ -3577,50 +3597,28 @@ package MemNetVerification {
 
   verification def MN_VER_14_S03_TypedDirectedWalks {
     doc /*
-      MN-REQ-14.3 (implemented; owner issue #247 items 1-3) — memnet query
-      typed-walk / typed_walk.typed_walk walks one edge type from a start
-      node in direction out, in or both, 1..k hops (k <= 10), with a
-      WHERE on the end node, in a stated order, every bound enforced, over
-      an adjacency index kept across every write, rollback and load.
-      Behaviour: TypedWalk. Part: TypedWalk.
-      Start lookup by the id index: tests/test_typed_walk.py::test_start_not_found,
-      ::test_start_cue_conflict, ::test_start_no_anchor,
-      ::test_start_edge_nickname_is_not_a_start,
-      ::test_start_hid_is_not_accepted, ::test_start_uses_id_index,
-      ::test_no_hid_in_output_and_anon_node_shows_no_id.
-      Fold: tests/test_typed_walk.py::test_spelling_folds,
-      ::test_in_session_stored_folded_and_walked,
-      ::test_snake_lower_is_not_folded, ::test_unknown_valid_type_refused,
-      ::test_invalid_relation_refused;
-      tests/test_walk_index.py::test_legacy_raw_relation_spelling_is_indexed_standard.
-      Out / in / both: tests/test_typed_walk.py::test_one_hop_in_far_nodes_with_id_and_every_property,
-      ::test_one_hop_out_and_engine_result, ::test_one_hop_in_backward_step_flag,
-      ::test_one_hop_both_merges_by_edge_insert_order,
-      ::test_default_direction_is_out, ::test_other_types_not_followed,
-      ::test_self_loop_gives_no_row, ::test_parallel_edges_one_row_first_edge,
-      ::test_edge_to_missing_endpoint_is_skipped.
-      WHERE: tests/test_typed_walk_where.py::test_where_operators,
-      ::test_leading_where_keyword_is_stripped, ::test_three_valued,
-      ::test_non_finite_field_is_unknown,
-      ::test_non_finite_matches_through_true_or_sibling,
-      ::test_non_finite_and_true_sibling_does_not_match,
-      ::test_range_on_id_refused, ::test_other_variable_refused,
-      ::test_bad_where_refused_not_internal,
-      ::test_where_filters_rows_not_traversal,
-      ::test_limit_counts_matching_rows,
-      ::test_main_use_row_rev_number_operand,
-      ::test_main_use_row_rev_quoted_operand_is_refused,
-      ::test_three_valued_string_vs_numeric_field_refused.
-      1..k and cycles: tests/test_typed_walk.py::test_chain_of_12_at_max_10,
-      ::test_chain_walked_backwards, ::test_cycle_ends,
-      ::test_min_hops_skips_rows_but_expands, ::test_shortest_path_wins_bfs.
-      Order and rollback: tests/test_typed_walk.py::test_order_is_insertion_not_id,
-      ::test_order_follows_edge_insert_not_node_insert,
-      ::test_order_survives_rename, ::test_order_ignores_property_values,
-      ::test_order_hop_major_then_parent_order, ::test_save_load_keeps_output,
-      ::test_cli_session_save_load_keeps_output;
-      tests/test_walk_index.py::test_refused_batch_rollback_is_order_exact,
-      ::test_refused_batch_rollback_keeps_walk_rows_from_both_ends.
+      MN-REQ-14.3 (removed in 1.0, #376; built for owner issue #247 items
+      1-3) — memnet query typed-walk and MCP typed_walk are gone: the CLI
+      verb exits 2 and the MCP tool list has no typed_walk
+      (tests/test_bounded_match_find.py::test_find_verbs_are_gone).
+      pin-map is the one read; a caller that walked one edge type sends
+      pin_map with a cue and depth instead. What stays and is still
+      checked: the store's adjacency index, kept across every write,
+      rollback, load and restore and never written to a snapshot.
+      Adjacency index (kept): tests/test_walk_index.py::test_typed_edges_by_type_and_direction,
+      ::test_adj_after_create_delete_and_relationship_set,
+      ::test_adj_after_detach_delete, ::test_adj_after_rename_and_rename_merge,
+      ::test_adj_after_same_thing_absorb,
+      ::test_verify_flags_in_place_endpoint_edit_and_reindex_repairs,
+      ::test_adj_after_snapshot_save_load, ::test_adj_after_checkpoint_restore,
+      ::test_adj_after_bypass_import_over_line_cap,
+      ::test_adj_after_bypass_guard_rollback,
+      ::test_adj_survives_copy_deepcopy_pickle,
+      ::test_index_is_never_written_to_a_snapshot,
+      ::test_seeded_random_op_sequence_keeps_adjacency,
+      ::test_legacy_raw_relation_spelling_is_indexed_standard,
+      ::test_refused_batch_rollback_is_order_exact,
+      ::test_refused_batch_rollback_keeps_hops_from_both_ends.
       Refused update batch undo by pre-batch snapshots, never rename_id
       (any id spelling, merge=true onto a free id, real refusal code,
       only #@IDHW: may differ):
@@ -3635,46 +3633,20 @@ package MemNetVerification {
       ::test_cli_update_refused_batch_rolls_back,
       ::test_undo_failure_is_loud_and_leaves_indexes_consistent,
       ::test_refused_update_batch_rollback_fuzz (25 fixed seeds).
-      Each bound: tests/test_typed_walk.py::test_hops_out_of_range,
-      ::test_max_hops_ten_is_allowed, ::test_invalid_direction,
-      ::test_limit_out_of_range, ::test_limit_500_is_allowed,
-      ::test_limit_exact_is_not_truncated,
-      ::test_limit_one_short_is_truncated_prefix,
-      ::test_examined_budget_truncates_to_prefix, ::test_reply_bytes_truncates;
-      tests/test_typed_walk_perf.py::test_default_caps_never_trip_the_budget.
-      Reply and surface: tests/test_typed_walk.py::test_reply_lines_exact,
-      ::test_reply_forward_two_hops_shape,
-      ::test_intermediate_nodes_are_kind_and_id_only,
-      ::test_result_cursor_is_none, ::test_empty_walk_reply,
-      ::test_return_still_product_gated_beside_the_verb,
-      ::test_one_mcp_typed_walk_tool, ::test_leftover_query_walk_unchanged.
-      Index and examined: tests/test_walk_index.py::test_typed_edges_by_type_and_direction,
-      ::test_adj_after_create_delete_and_relationship_set,
-      ::test_adj_after_detach_delete, ::test_adj_after_rename_and_rename_merge,
-      ::test_adj_after_same_thing_absorb,
-      ::test_verify_flags_in_place_endpoint_edit_and_reindex_repairs,
-      ::test_adj_after_snapshot_save_load, ::test_adj_after_checkpoint_restore,
-      ::test_adj_after_bypass_import_over_line_cap,
-      ::test_adj_after_bypass_guard_rollback,
-      ::test_adj_survives_copy_deepcopy_pickle,
-      ::test_index_is_never_written_to_a_snapshot,
-      ::test_seeded_random_op_sequence_keeps_adjacency;
-      tests/test_typed_walk.py::test_examined_reads_only_typed_edges;
-      tests/test_typed_walk_perf.py::test_examined_is_exact_for_one_hop,
-      ::test_examined_never_exceeds_type_bucket_at_default_limit,
-      ::test_walk_never_scans_other_edges, ::test_ten_hop_chain_examined_bound,
-      ::test_one_hop_walk_is_linear_in_matching_edges.
-      Before (4b8ed16) there was no typed walk: neighbors was untyped and
-      undirected.
-      Runtime tests: tests/test_typed_walk.py, tests/test_typed_walk_where.py,
-      tests/test_walk_index.py, tests/test_typed_walk_perf.py.
+      Node handles (h_ + MAC, still taken by query follow) moved to
+      memnet.handles: tests/test_handles.py::test_handle_is_opaque_and_resolves_in_its_session,
+      ::test_handle_from_other_session_is_stale,
+      ::test_deleted_node_handle_is_stale,
+      ::test_handle_stable_across_save_and_load.
+      Runtime tests: tests/test_walk_index.py, tests/test_handles.py,
+      tests/test_bounded_match_find.py.
     */
     attribute verificationId : String = "MN-VER-14-S03";
 
     subject system : MemNetSystem;
 
     objective atelierBoardS03 {
-      doc /* Implemented: tests/test_typed_walk.py, tests/test_typed_walk_where.py, tests/test_walk_index.py and tests/test_typed_walk_perf.py assert the typed-walk rules. */
+      doc /* Removed in 1.0 (#376): tests/test_bounded_match_find.py asserts the verb is gone; tests/test_walk_index.py and tests/test_handles.py assert what stays. */
       verify typedDirectedWalksReq;
     }
   }
@@ -3688,7 +3660,7 @@ package MemNetVerification {
       (tests/test_id_index.py::test_index_after_create through
       ::test_seeded_random_op_sequence_keeps_index); a lookup through it
       returns the same rows in the same order as a full scan, duplicate
-      nicknames included, and find by an id locator gives the same result
+      nicknames included, and a pin-map cue by an id locator gives the same result
       as the old walk (::test_find_by_id_locator_uses_index); the field
       cap is decided without a row walk
       (::test_single_line_mutate_does_not_walk_rows_for_field_cap,
@@ -3975,24 +3947,37 @@ package MemNetVerification {
 
   verification def MN_VER_14_S13_PagingCursor {
     doc /*
-      MN-REQ-14.13, run by tests/test_paging_cursor.py. Cases: (a) typed-walk
-      and find pages, joined, equal the unpaged rows once and in order, and
-      the last page carries no cursor (an exact fit too); (b) the token is
-      "c_" plus base32, its payload (the bytes before the trailing HMAC) holds
-      no nickname or hid, and a changed byte, a
-      foreign session's token, the other verb's token or text that is not a
-      token is bad_cursor; (c) a changed type, direction, hops, where, start,
-      kind, locator or keyword with a cursor is cursor_mismatch while a
-      changed limit is accepted and row numbers continue; (d) any write
-      since the page makes the cursor stale_cursor, while reads (walk, find,
-      pin-map) do not; (e) a walk page cut by the reply-byte cap resumes at
-      the first dropped row and the pages join without a gap; a page cut by
-      the edge-read budget returns no cursor; (f) walk --json-handles carries
-      the token in stats.cursor and MCP typed_walk adds next_cursor, with no
-      real id in the reply; MCP find pages the same; (g) back-compat: find
-      without --paged or --cursor, a walk without --limit or --cursor and an
-      MCP typed_walk without limit or cursor return the bytes they returned
-      before. Behaviour: PagedRead. Part: PagingCursor.
+      MN-REQ-14.13, run by tests/test_paging_cursor.py; since 1.0 (#376)
+      it pages the pin-map cue list (find and typed walks, which it paged
+      before, are removed). Cases: (a) pin-map --paged pages of a
+      kind / locator / keyword cue, joined, list every seed once and in
+      order, and the last page ends @STAT: pin_map_cursor|-|- (an exact
+      fit too) (::test_pages_cover_all_hits_once_in_order,
+      ::test_exact_fit_last_page_has_no_cursor); (b) the token is "c_"
+      plus base32, its payload holds no nickname or hid, and a changed
+      byte, a foreign session's token, another query kind's token or text
+      that is not a token is bad_cursor (::test_cursor_is_opaque_and_carries_no_id,
+      ::test_cursor_mac_bytes_matching_a_nick_are_not_an_id_leak,
+      ::test_cursor_roundtrip_in_paging_module,
+      ::test_malformed_cursor_is_bad_cursor, ::test_forged_cursor_is_bad_cursor,
+      ::test_cursor_from_another_session_is_bad_cursor,
+      ::test_cursor_of_another_query_kind_is_bad_cursor); (c) the
+      fingerprint comes from the cue, not the page size: a changed kind,
+      locator or keyword with a cursor is cursor_mismatch, while a changed
+      --max-rows is accepted and --cursor alone implies paging
+      (::test_changed_cue_with_cursor_is_cursor_mismatch,
+      ::test_cursor_implies_paged_and_page_size_may_change); (d) any
+      write since the page makes the cursor stale_cursor, while reads do
+      not (::test_cursor_stale_after_change,
+      ::test_reads_do_not_stale_a_cursor); (e) a one-node hit, an empty
+      cue (outline), a nickname cue and a cue miss end with
+      pin_map_cursor|-|- (::test_single_hit_has_dash_cursor,
+      ::test_outline_nickname_and_miss_have_dash_cursor); (f) MCP pin_map
+      takes paged / cursor the same way (::test_mcp_pin_map_pages);
+      (g) back-compat: pin-map without --paged or --cursor returns the
+      bytes it returned before, with no stat line
+      (::test_backcompat_bytes_unchanged_without_paging).
+      Behaviour: PagedRead. Part: PagingCursor.
     */
     attribute verificationId : String = "MN-VER-14-S13";
 
@@ -4006,60 +3991,23 @@ package MemNetVerification {
 
   verification def MN_VER_14_S14_BoundedGqlRead {
     doc /*
-      MN-REQ-14.14, run by tests/test_gql_read.py. Cases: (a) the Datumleaf
-      lookup (spec records for a parameter under a condition, ordered by
-      value) returns the expected rows in order, ASC and DESC, with
-      missing values last; (b) count(*), count(v), count(v.key) and
-      count(DISTINCT v.key) group by the other items, and a count over no
-      rows with no other item is one row of 0; DISTINCT drops repeats;
-      (c) property-to-property WHERE (a.lo < a.hi, a.k = b.k) matches,
-      a number against text is unknown, and the same WHERE stays refused
-      on mutate and typed-walk --where; (d) an equality join of two
-      unrelated sets reads far fewer candidates than the cross product;
-      (e) relationship properties (attrs pairs and note) and the three
-      directions; one edge is never matched twice; (f) every refusal is
-      named (parse_error, unsupported_clause, no_limit, limit_out_of_range,
-      unsupported_pattern, unsupported_return, unsupported_order,
-      unsupported_predicate, unknown_variable, unknown_tag,
-      unknown_relation, read_too_wide, parameter_unsupported, read_budget,
-      bad_cursor),
-      and quoted keywords are not clauses; (g) a plain lookup stops at its
-      limit; the byte cap returns a cursor; pages join, and a changed
-      statement or a write gives cursor_mismatch or stale_cursor; (h) the
-      CLI reply lines and refusals, and the MCP gql_read envelope; mutate
-      RETURN is still refused. Behaviour: BoundedGqlReadAction. Part:
-      BoundedGqlRead.
+      MN-REQ-14.14 (removed in 1.0, #376; built for issue #341) — memnet
+      query gql-read and MCP gql_read are gone: the CLI verb exits 2 and
+      the MCP tool list has no gql_read
+      (tests/test_bounded_match_find.py::test_find_verbs_are_gone).
+      pin-map is the one read. What stays: agent MATCH ... RETURN is
+      still refused by the product gate
+      (tests/test_range_where.py::test_range_return_refused_product_gate),
+      a property on the right of a WHERE is still refused
+      unsupported_predicate (tests/test_range_where.py::test_range_bad_operand_refused),
+      and the WHERE size bound holds on mutate (MN-VER-14-S15).
     */
     attribute verificationId : String = "MN-VER-14-S14";
 
     subject system : MemNetSystem;
 
     objective atelierBoardS14 {
-      doc /*
-        Implemented: tests/test_gql_read.py. Cited tests: (a)
-        tests/test_gql_read.py::test_specs_for_parameter_under_condition_ordered_by_value,
-        tests/test_gql_read.py::test_order_by_desc_reverses_and_puts_missing_first;
-        (b) tests/test_gql_read.py::test_count_forms,
-        tests/test_gql_read.py::test_count_with_no_match_is_one_zero_row_and_grouped_is_none,
-        tests/test_gql_read.py::test_distinct_rows;
-        (c) tests/test_gql_read.py::test_where_property_to_property_on_one_node,
-        tests/test_gql_read.py::test_number_against_text_property_is_unknown,
-        tests/test_gql_read.py::test_property_on_the_right_stays_refused_on_other_surfaces;
-        (d) tests/test_gql_read.py::test_join_uses_a_hash_index_not_the_cross_product;
-        (e) tests/test_gql_read.py::test_relationship_properties_and_directions,
-        tests/test_gql_read.py::test_one_edge_is_not_matched_twice_in_a_pattern;
-        (f) tests/test_gql_read.py::test_refusals,
-        tests/test_gql_read.py::test_quoted_keywords_and_properties_do_not_split_clauses,
-        tests/test_gql_read.py::test_budget_refuses_rather_than_a_partial_count;
-        (g) tests/test_gql_read.py::test_plain_lookup_stops_at_its_limit,
-        tests/test_gql_read.py::test_reply_byte_cap_cuts_rows_and_keeps_a_cursor,
-        tests/test_gql_read.py::test_pages_join_into_the_unpaged_rows,
-        tests/test_gql_read.py::test_cursor_mismatch_and_stale;
-        (h) tests/test_gql_read.py::test_cli_reply_lines_and_nothing_written,
-        tests/test_gql_read.py::test_cli_refusal_and_paging,
-        tests/test_gql_read.py::test_mutate_return_stays_product_gated,
-        tests/test_gql_read.py::test_mcp_gql_read_envelope.
-      */
+      doc /* Removed in 1.0 (#376): tests/test_bounded_match_find.py asserts the verb is gone. */
       verify boundedGqlReadReq;
     }
   }
@@ -4069,9 +4017,10 @@ package MemNetVerification {
       MN-REQ-14.15, run by tests/test_where_size_bound.py. Cases: (a) a
       WHERE at the bounds (32 nested parentheses; 256 terms as an OR
       chain, an AND chain and a NOT chain) is parsed and filters as
-      before on mutate, query typed-walk --where and query gql-read;
+      before on mutate (query typed-walk --where and query gql-read were
+      WHERE surfaces too until both were removed in 1.0, #376);
       (b) one past either bound, and the issue's 3000 levels and 3000
-      terms, are refused where_too_complex on all three surfaces, with
+      terms, are refused where_too_complex, with
       nothing written and never internal; (c) an inline WHERE does not
       count its node pattern's parenthesis, a relationship WHERE is
       bounded too; (d) brackets and AND / OR inside quoted strings and
@@ -4088,13 +4037,9 @@ package MemNetVerification {
       doc /*
         Implemented: tests/test_where_size_bound.py. Cited tests: (a)
         tests/test_where_size_bound.py::test_at_bound_parses,
-        tests/test_where_size_bound.py::test_mutate_at_bound_filters,
-        tests/test_where_size_bound.py::test_typed_walk_at_bound_filters,
-        tests/test_where_size_bound.py::test_gql_read_at_bound_filters;
+        tests/test_where_size_bound.py::test_mutate_at_bound_filters;
         (b) tests/test_where_size_bound.py::test_over_bound_refused_before_parse,
         tests/test_where_size_bound.py::test_mutate_over_bound_refused,
-        tests/test_where_size_bound.py::test_typed_walk_over_bound_refused,
-        tests/test_where_size_bound.py::test_gql_read_over_bound_refused,
         tests/test_where_size_bound.py::test_mutate_cli_named_refusal_not_internal;
         (c) tests/test_where_size_bound.py::test_mutate_inline_where_bound,
         tests/test_where_size_bound.py::test_mutate_relationship_where_bound;

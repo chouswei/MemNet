@@ -11,7 +11,7 @@ Agents keep conflating two moves. They are not the same invent. **tip≠face.** 
 | **Nest** | `MemNetLanMcpFront.clusterRoute` | `SliceHandCarry` |
 | **One diagram** | `MemNetTwoMoves` (both children) | same |
 | **Live hop?** | No. MCP forwards to the **owning** serve | No. A **file** leaves one serve |
-| **`pin_map` / `find`** | Owning serve only. MUST NOT span backends | After absorb, **dest** session only |
+| **`pin_map`** | Owning serve only. MUST NOT span backends | After absorb, **dest** session only |
 | **`import_slice`** | Not this move | ONLY when both sessions are on the **SAME** serve |
 | **Cross-host path** | Optional same-sid relocate: `session_save` → copy → `session_load` → update registry | `export_pin_map` or `session_save` → LAN file copy → dest `import` / `session_load` |
 | **`import_slice(from_url)`** | Not shipped | Not shipped |

@@ -84,7 +84,10 @@ def test_in_process_verbs_counted(tally, tmp_path):
     sid = _open()
     _mutate(sid)
     assert (
-        run_memnet(["query", "find", "--kind", "CST", "--limit", "5"], session=sid).exit_code == 0
+        run_memnet(
+            ["query", "pin-map", "--kind", "CST", "--depth", "0", "--max-rows", "5"], session=sid
+        ).exit_code
+        == 0
     )
     assert run_memnet(["query", "pin-map", "--cue", "CST_A"], session=sid).exit_code == 0
     snap = str(tmp_path / "s.snap")
@@ -95,11 +98,12 @@ def test_in_process_verbs_counted(tally, tmp_path):
     v = verb_usage.snapshot()
     assert v["since"] == "process_start"
     ops = v["ops"]
-    for op in ("session open", "mutate", "query find", "query pin-map", "session save"):
+    for op in ("session open", "mutate", "session save"):
         assert ops[op]["n"] == 1, op
         assert ops[op]["errors"] == 0, op
+    assert ops["query pin-map"]["n"] == 2 and ops["query pin-map"]["errors"] == 0
     assert ops["session load"]["n"] == 1
-    for op in ("mutate", "query find", "query pin-map", "session save", "session load"):
+    for op in ("mutate", "query pin-map", "session save", "session load"):
         assert isinstance(ops[op]["rows_touched"], int) and ops[op]["rows_touched"] >= 1, op
     assert v["n"] == sum(r["n"] for r in ops.values())
     assert v["errors"] == 0

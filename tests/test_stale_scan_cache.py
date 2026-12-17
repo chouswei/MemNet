@@ -129,8 +129,8 @@ def test_warnings_identical_through_cli_commands(memnet_temp, monkeypatch):
 
     steps = [
         ["mutate", "--stdin", "--session", sid],
-        ["query", "find", "--kind", "PRT", "--limit", "9", "--session", sid],
-        ["query", "find", "--kind", "PRT", "--limit", "9", "--session", sid],
+        ["query", "pin-map", "--kind", "PRT", "--depth", "0", "--max-rows", "9", "--session", sid],
+        ["query", "pin-map", "--kind", "PRT", "--depth", "0", "--max-rows", "9", "--session", sid],
     ]
     _add(ss, "@PRT: P1|a|r|persistent", "@PRT: P2|b|r|delete_on_settle")
     for argv in steps[1:]:
@@ -433,11 +433,11 @@ def test_read_command_time_flat_in_session_size(memnet_temp, monkeypatch):
         "stdout"
     ]
     sid = sid.split("\n")[0].split("|")[0].replace("@SESSION: ", "").strip()
-    argv = ["query", "find", "--limit", "1", "--locator", "id=P00037", "--session", sid]
+    argv = ["query", "pin-map", "--locator", "id=P00037", "--depth", "0", "--session", sid]
     _grow(sid, run_argv, 0, _SMALL)
     small = _best_ms(run_argv, argv)
     _grow(sid, run_argv, _SMALL, _LARGE)
     large = _best_ms(run_argv, argv)
     assert large <= small * _MAX_RATIO, (
-        f"find at {_LARGE} rows {large:.2f} ms vs {small:.2f} ms at {_SMALL} rows"
+        f"pin-map seed at {_LARGE} rows {large:.2f} ms vs {small:.2f} ms at {_SMALL} rows"
     )

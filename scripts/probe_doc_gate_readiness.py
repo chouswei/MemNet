@@ -1132,18 +1132,18 @@ def item_e14_lists(svc: ServeProc) -> ItemResult:
         "has_cite": "USR_cite" in leftover.stdout or "paper" in leftover.stdout,
         "errs": err_lines(leftover.stderr),
     }
-    find_kw = svc.find(sid, kind="USR", keyword="k")
-    cases["find_keyword_k"] = {
-        "exit": find_kw.exit_code,
-        "errs": err_lines(find_kw.stderr),
-        "has_cite": "k" in find_kw.stdout,
+    seed_kw = svc.seeds(sid, kind="USR", keyword="k")
+    cases["seed_keyword_k"] = {
+        "exit": seed_kw.exit_code,
+        "errs": err_lines(seed_kw.stderr),
+        "has_cite": "k" in seed_kw.stdout,
     }
 
     svc.close(sid)
     notes = [
         "GQL parser accepts [a, b] lists; _value_to_store json.dumps them into a string field. "
         "pin_map re-parses JSON-looking [ ] on emit.",
-        "pin_map / find locators are KEY=VAL exact equality. leftover "
+        "pin_map locators are KEY=VAL exact equality. leftover "
         "read list --where is field=value with * ? glob on the JSON string.",
         "MATCH WHERE 'k' IN p.citeKeys SET honours membership; a miss is not SET.",
     ]
@@ -1747,7 +1747,7 @@ def item_e17(
     *,
     n: int,
     warmup: int,
-    find_limit: int = 50,
+    seed_limit: int = 50,
     rare_kw: str = "Part 1500",
 ) -> ItemResult:
     """GQL WHERE n.text CONTAINS is not a product filter; keyword/glob are."""
@@ -1788,20 +1788,20 @@ def item_e17(
         "SET n.status = 'e17_ignored'",
     )
     # pin_map --cue walks neighbours; the first shaped line may not be SEC_0003.
-    check = svc.find(sid, kind="SEC", locator="id=SEC_0003", limit=1)
+    check = svc.seeds(sid, kind="SEC", locator="id=SEC_0003", limit=1)
     after = shaped_node_props(check.stdout) or {}
     where_ignored = unique_miss["exit"] == 0 and after.get("status") == "e17_ignored"
     form_results["unique_match_where_miss_still_sets"] = {
         **unique_miss,
         "status_after": after.get("status"),
         "where_ignored": where_ignored,
-        "find_exit": check.exit_code,
+        "seed_exit": check.exit_code,
     }
 
     caps = mutate_byte_cap_report()
     common_kw = "测例"
-    common_find = svc.find(sid, kind="USR", keyword=common_kw, limit=find_limit)
-    rare_find = svc.find(sid, kind="SEC", keyword=rare_kw, limit=find_limit)
+    common_seeds = svc.seeds(sid, kind="USR", keyword=common_kw, limit=seed_limit)
+    rare_seeds = svc.seeds(sid, kind="SEC", keyword=rare_kw, limit=seed_limit)
     leftover = svc.read_list(sid, tag="USR", where=f"value=*{common_kw}*")
     leftover_err = err_lines(leftover.stderr)
     wires.extend(leftover_err[:1])
@@ -1810,8 +1810,8 @@ def item_e17(
     def _count_shaped(stdout: str) -> int:
         return sum(1 for ln in stdout.splitlines() if ln.startswith("(:"))
 
-    common_n = _count_shaped(common_find.stdout)
-    rare_n = _count_shaped(rare_find.stdout)
+    common_n = _count_shaped(common_seeds.stdout)
+    rare_n = _count_shaped(rare_seeds.stdout)
     leftover_n = sum(
         1 for ln in leftover.stdout.splitlines() if ln.strip() and not ln.startswith("@")
     )
@@ -1821,9 +1821,9 @@ def item_e17(
     total = warmup + n
     for i in range(total):
         dt_c, r_c = _time_call(
-            lambda: svc.find(sid, kind="USR", keyword=common_kw, limit=find_limit)
+            lambda: svc.seeds(sid, kind="USR", keyword=common_kw, limit=seed_limit)
         )
-        dt_r, r_r = _time_call(lambda: svc.find(sid, kind="SEC", keyword=rare_kw, limit=find_limit))
+        dt_r, r_r = _time_call(lambda: svc.seeds(sid, kind="SEC", keyword=rare_kw, limit=seed_limit))
         if i >= warmup:
             common_samples.append(dt_c)
             rare_samples.append(dt_r)
@@ -1838,7 +1838,7 @@ def item_e17(
     )
     starts_same = any("cue_conflict" in e for e in form_results["starts_with"]["errs"])
     regex_same = any("cue_conflict" in e for e in form_results["regex"]["errs"])
-    keyword_ok = common_find.exit_code == 0 and common_n > 0 and rare_find.exit_code == 0
+    keyword_ok = common_seeds.exit_code == 0 and common_n > 0 and rare_seeds.exit_code == 0
     notes = [
         f"cpu_model={cpu}",
         "GQL MATCH … WHERE n.value CONTAINS '…' RETURN n is refused "
@@ -1849,16 +1849,16 @@ def item_e17(
         "Needle escaping is GQL string rules only (\\\\ \\' \\\" \\n \\r \\t). "
         "CJK and $ need no escape. Both '…' and \"…\" parse for the CONTAINS "
         "operand.",
-        "Keyword substring: query find --keyword / pin_map --keyword "
-        "(casefold haystack; explicit --limit / --max-rows). leftover "
+        "Keyword substring: pin_map --keyword (casefold haystack; "
+        "explicit --max-rows; --depth 0 for seeds only). leftover "
         "read list --where field=*glob* works on a small graph; listing "
         "1500 fat USR values can hit the 4 MiB serve frame.",
-        "Latency below is find --keyword on the warm fulldoc.",
+        "Latency below is pin_map --keyword --depth 0 on the warm fulldoc.",
     ]
     if where_ignored:
         gaps.append("unique MATCH WHERE CONTAINS miss still SET (WHERE ignored)")
     if not keyword_ok:
-        gaps.append("find --keyword did not return seeds")
+        gaps.append("pin_map --keyword did not return seeds")
     where_honoured = not where_ignored
     if where_honoured and ret_gate and keyword_ok:
         verdict = "yes"
@@ -1877,20 +1877,20 @@ def item_e17(
             "gql_escapes": caps["gql_escapes"],
             "forms": form_results,
             "where_ignored_on_unique_match": where_ignored,
-            "find_limit": find_limit,
+            "seed_limit": seed_limit,
             "common_keyword": common_kw,
             "rare_keyword": rare_kw,
-            "common_find_exit": common_find.exit_code,
-            "common_find_shaped": common_n,
-            "rare_find_exit": rare_find.exit_code,
-            "rare_find_shaped": rare_n,
+            "common_seeds_exit": common_seeds.exit_code,
+            "common_seeds_shaped": common_n,
+            "rare_seeds_exit": rare_seeds.exit_code,
+            "rare_seeds_shaped": rare_n,
             "leftover_glob_exit": leftover.exit_code,
             "leftover_glob_lines": leftover_n,
             "leftover_glob_err": leftover_err,
             "pin_map_keyword_exit": pin_kw.exit_code,
             "pin_map_keyword_truncation": _truncation_lines(pin_kw.stdout),
-            "common_find_latency": common_sum,
-            "rare_find_latency": rare_sum,
+            "common_seeds_latency": common_sum,
+            "rare_seeds_latency": rare_sum,
             "starts_with_same_as_contains": starts_same,
             "regex_same_as_contains": regex_same,
             "contains_is_product_filter": contains_filters,

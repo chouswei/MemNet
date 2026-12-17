@@ -28,7 +28,7 @@ def serve(memnet_temp, tmp_path, schema_file):
 
 
 def _shape(serve: Serve, sids: list[str]) -> dict[str, list[str]]:
-    return {sid: serve.find(sid) for sid in sids}
+    return {sid: serve.seeds(sid) for sid in sids}
 
 
 def _verify(serve: Serve, client, before: Path) -> subprocess.CompletedProcess[str]:

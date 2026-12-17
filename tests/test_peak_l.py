@@ -191,31 +191,3 @@ def test_two_peaks_cue_miss_not_cue_conflict(memnet_temp):
     assert "## CueMiss" in loc_miss.stdout
     assert "## Peak_L" in loc_miss.stdout
     assert "|Q|=2" in loc_miss.stdout
-
-
-def test_find_codebook_miss_does_not_peak(memnet_temp):
-    sid = _open(memnet_temp, _CODING_MAP)
-    _add(
-        sid,
-        "CREATE (:TSK {id: 'TSK_hub', goal: 'hub', status: 'in_progress'})\n"
-        "CREATE (:MOD {id: 'MOD_a', path: 'a.py', summary: 'a', status: 'active'})\n"
-        "MATCH (t {id: 'TSK_hub'}), (m {id: 'MOD_a'})\n"
-        "CREATE (t)-[:owns {id: 'NEW'}]->(m)\n",
-    )
-    found = runner.invoke(
-        app,
-        [
-            "query",
-            "find",
-            "--kind",
-            "TSK",
-            "--keyword",
-            "zzznosuchcue018",
-            "--limit",
-            "5",
-            "--session",
-            sid,
-        ],
-    )
-    assert found.exit_code == 0, found.stderr
-    assert found.stdout.strip() == ""

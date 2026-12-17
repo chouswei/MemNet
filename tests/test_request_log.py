@@ -211,17 +211,17 @@ def test_nodes_touched_counts_write_and_read(served):
     )
     line = f"CREATE (:CST {{id: 'CST_A', name: '{SECRET_TEXT}', role: 'person'}})"
     assert send_command(["mutate", line, "--session", sid], port=port)["exit_code"] == 0
-    find = ["query", "find", "--kind", "CST", "--limit", "5", "--session", sid]
-    assert send_command(find, port=port)["exit_code"] == 0
+    listed = ["read", "list", "--tag", "CST", "--session", sid]
+    assert send_command(listed, port=port)["exit_code"] == 0
     pin = ["query", "pin-map", "--cue", "CST_A", "--session", sid]
     assert send_command(pin, port=port)["exit_code"] == 0
     send_command(["version"], port=port)
     time.sleep(0.2)
     by_op = {r["op"]: r for r in _lines(log)}
-    for op in ("mutate", "query find", "query pin-map"):
+    for op in ("mutate", "read list", "query pin-map"):
         assert isinstance(by_op[op]["nodes_touched"], int), op
         assert by_op[op]["nodes_touched"] >= 1, op
-    assert by_op["query find"]["nodes_touched"] == 1  # one record in the reply, not bytes
+    assert by_op["read list"]["nodes_touched"] == 1  # one record in the reply, not bytes
     assert by_op["version"]["nodes_touched"] is None  # no row hook: unmeasured, not 0
     raw = log.read_text(encoding="utf-8")
     assert sid not in raw and SECRET_TEXT not in raw and "mn_" not in raw
@@ -306,16 +306,27 @@ def test_send_ms_counts_a_blocked_reply_send(served):
     client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
     worker = threading.Thread(target=_Handler, args=(server_end, "ipc", None), daemon=True)
     worker.start()
-    find = ["query", "find", "--kind", "CST", "--limit", "300", "--session", sid]
+    seeds = [
+        "query",
+        "pin-map",
+        "--kind",
+        "CST",
+        "--depth",
+        "0",
+        "--max-rows",
+        "300",
+        "--session",
+        sid,
+    ]
     with client:
-        client.sendall(_frame({"args": find}))
+        client.sendall(_frame({"args": seeds}))
         time.sleep(0.4)  # hold off reading while the reply is ready
         reply = _read_reply(client)
     worker.join(5)
     server_end.close()
     assert reply["exit_code"] == 0
     rec = _lines(log)[-1]
-    assert rec["op"] == "query find"
+    assert rec["op"] == "query pin-map"
     assert rec["bytes_out"] > 32 * 1024
     assert rec["send_ms"] >= 200
     assert rec["queue_wait_ms"] < 200

@@ -16,7 +16,7 @@
     MN-REQ-02.8        GraphElement identity; optional nickname; leftover mint/store-key
     MN-REQ-02.9        MUST NOT copy cousin store-key / unique-name / embedding Recall
     MN-REQ-04.8        Cue |Q|>1 stays RelativeSeed bounded + honest; CueConflict
-                       on find/pin_map emit; same name is a candidate only
+                       on pin_map emit; same name is a candidate only
     MN-REQ-04.9        Empty-q session outline: Recall census of S (kinds +
                        LIMIT exemplars); leftover empty-seed skip not TARGET
     MN-REQ-04.10       Peak_L last-resort residual cue on codebook miss;
@@ -63,10 +63,10 @@
     MN-REQ-11.17.4     Caller gone or wait exceeded: named refuse; rollback
     MN-REQ-11.17.5     Repeat Snap of the same model identity replaces, not doubles
     MN-REQ-14          Atelier-board engine asks (PROPOSAL, 2026-11-02; Atelier Keeper
-                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.3, 14.4, 14.9-14.15 implemented; 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
+                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.4, 14.9-14.13, 14.15 implemented; 14.3 and 14.14 removed in 1.0 (#376); 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
     MN-REQ-14.1        WHERE range comparisons < > <= >= on SET / DELETE WHERE, never on id; a quoted number or a quoted string against a stored number is refused where_type_mismatch (implemented; tests/test_range_where.py, test_range_type_refusal.py)
     MN-REQ-14.2        Paged reads past the 50-row cap (PARKED: Elon review; since-filter note)
-    MN-REQ-14.3        Typed directed walks: query typed-walk, one edge type, out/in/both, 1..10 hops (implemented; tests/test_typed_walk.py, test_walk_index.py)
+    MN-REQ-14.3        Typed directed walks: query typed-walk / MCP typed_walk (removed in 1.0, #376: pin-map is the one read; the adjacency index stays, tests/test_walk_index.py)
     MN-REQ-14.4        Nickname id index and linear session load (implemented; tests/test_id_index.py, test_id_index_perf.py)
     MN-REQ-14.5        Per-session opt-in raised record cap, MEMNET_MAX_ROWS_RAISED ceiling (amended from process-wide; 14.4 implemented)
     MN-REQ-14.6        Id design: UUIDv7 minted, never reused, tombstoned (PROPOSAL; traced to 14.4)
@@ -76,9 +76,9 @@
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, CLI delete/prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
-    MN-REQ-14.13       Opaque paging cursor for find and typed walks: limit + cursor in, next cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
-    MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (implemented; tests/test_gql_read.py)
-    MN-REQ-14.15       WHERE size bound on every WHERE surface: nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
+    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
+    MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read (removed in 1.0, #376: pin-map is the one read)
+    MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
@@ -339,7 +339,7 @@ package MemNetRequirements {
           copy of the live source: same hids, nicknames, write order,
           id high-water, properties in their stored order, labels,
           relations, tag map, cap overrides, product label and ACL
-          (bind included). Reads on the copy (pin_map, find, walk)
+          (bind included). Reads on the copy (pin_map, walk)
           SHALL equal the source, order included; the build SHALL NOT
           go through snapshot text. The copy gets a fresh TTL clock from
           the source's ttl_minutes, no eviction mark and empty
@@ -465,7 +465,7 @@ package MemNetRequirements {
           properties; an edge is type + end elements. HiddenStoreHandle
           stays inside the store -- not a property, not on the wire, not
           a business key. Agent wire SHALL NOT require NicknameIdProperty.
-          Create, find, and pin_map MAY omit it. When present, id is a
+          Create and pin_map MAY omit it. When present, id is a
           nickname only -- not identity. SHALL NOT invent a replacement
           application store key (locator-as-PK, qname-as-PK, minted
           string-as-PK). Id-exists / not-found (MN-REQ-03.1 / 03.2)
@@ -563,8 +563,8 @@ package MemNetRequirements {
         as cue/pattern seed (MN-REQ-04.6; shipped seed-only). Dark session
         empty q is session outline (MN-REQ-04.9) — census of S, not a
         neighbourhood and not leftover skip. 0.5 names this family
-        Recall(q) (MN-REQ-13); pin_map and leftover find are the same
-        operator with different seed rules. Nickname id is optional.
+        Recall(q) (MN-REQ-13); pin_map seeds by nickname or by a
+        bounded cue list (the former find, folded in by #376). Nickname id is optional.
         Engine fixed-law rows (often LAW01-LAW05) are a current
         realisation, not the contract identity.
       */
@@ -620,9 +620,14 @@ package MemNetRequirements {
         doc /*
           When no nickname id is known, or when pin_map caps dropped a
           needed row, the agent surface SHOULD offer a bounded MATCH find:
-          label and/or property/locator predicates with LIMIT required
-          (hard); optional max_rows aligned with MN-REQ-04.3; emit the same
-          shaped subgraph family as pin_map / mutate (MN-REQ-08.9).
+          label and/or property/locator predicates with a hard LIMIT; emit
+          the same shaped subgraph family as pin_map / mutate (MN-REQ-08.9).
+          Since 1.0 this is the pin-map cue list (find folded in, #376):
+          pin_map with a kind / locator / keyword cue lists the matching
+          seeds as CueConflict when |Q| > 1 (max_rows hits a page, the true
+          count shown, opt-in paging by MN-REQ-14.13), and depth 0 gives
+          the seed node(s) with no neighbourhood. query find / MCP find
+          are removed (unused in the 2026-12-16 usage audit).
           SHALL NOT: binding-table RETURN as primary emit; missing LIMIT;
           unbounded MATCH; variable-length path as default; teach full
           openCypher (WITH / UNWIND / CALL / subqueries / ORDER BY).
@@ -631,10 +636,10 @@ package MemNetRequirements {
           pin_map k-hop, not copy-id then --anchor.
           Limit refusals (#350, one naming on every verb): a missing limit
           SHALL refuse no_limit and a limit value outside its range SHALL
-          refuse limit_out_of_range, on find, Peak_L, typed-walk
-          (MN-REQ-14.3), gql-read (MN-REQ-14.14) and session set-limits
-          (MN-REQ-05.6, MN-REQ-14.5). bad_limit is retired, not aliased:
-          one refusal line carries one code.
+          refuse limit_out_of_range, on the cue list (BoundedMatchFind),
+          Peak_L and session set-limits (MN-REQ-05.6, MN-REQ-14.5).
+          bad_limit is retired, not aliased: one refusal line carries one
+          code.
         */
         attribute requirementId : String = "MN-REQ-04.6";
       }
@@ -656,8 +661,9 @@ package MemNetRequirements {
           require a store-key anchor. Peak_L is a last-resort residual
           cue on codebook miss (MN-REQ-04.10), not this MATCH_L mechanism
           and not default goldfish. leftover 0.9 require_anchor / by_id /
-          copied-id is leftover, not TARGET law. BoundedMatchFind / CmdFind
-          realize RelativeSeed; PinMapShapedRead / CmdPinMap realize
+          copied-id is leftover, not TARGET law. BoundedMatchFind (the
+          pin-map cue list; CmdFind removed in 1.0, #376) realizes
+          RelativeSeed; PinMapShapedRead / CmdPinMap realize
           ShapeWalk (and empty-q outline). Peak_L nests under RelativeSeed.
           Still ONE Recall operator (MN-REQ-13.1).
         */
@@ -675,8 +681,8 @@ package MemNetRequirements {
           Re-cue with a tighter token is the product move. Same name (or
           any shared cue) is a candidate only — not a find hit that
           collapses, not silent MERGE-by-name, not an LLM merge inside
-          Recall. RelativeSeed / find SHALL emit Q honestly when |Q| > 1
-          and SHALL NOT absorb. The existing find / pin_map shaped emit
+          Recall. RelativeSeed SHALL emit Q honestly when |Q| > 1
+          and SHALL NOT absorb. The pin_map shaped emit
           SHALL point the conflict out: Q listed, cardinality visible,
           CueConflict mark (usual case: shared name property; any shared
           cue that yields several roots is the same signal). SHALL NOT
@@ -847,7 +853,7 @@ package MemNetRequirements {
 
           State (checked at 0.19.25 source). Session-scoped CLI commands
           call _load_session, which calls ss.touch(). So the MCP reads
-          pin_map, find, query_walk, read_list, export_pin_map,
+          pin_map, query_walk, read_list, export_pin_map,
           housekeep_stats and session_current already touch today, and so do
           the CLI-only reads (session_resume calls ss.touch() itself). The
           in-process get_session() only extends the TTL and does NOT touch:
@@ -891,22 +897,18 @@ package MemNetRequirements {
           the MCP tools and the CLI-only surfaces. READ-SURFACES is MCP read
           tools, CLI-only reads
           (session_resume, tagmap_show, relations_list, query_neighbors,
-          query_path, query_context, query_typed_walk (14.3),
+          query_path, query_context,
           housekeep_stale, housekeep_orphans,
           housekeep_dangling, housekeep_recyclable, query_follow (15)) and the in-process
-          get_session. The bounded read (14.14) is the MCP tool gql_read; its
-          CLI command query gql-read is the same surface. Every session-scoped CLI command in cli.py is a read,
+          get_session. find, typed walks and the bounded GQL read were removed
+          in 1.0 (#376); pin_map is the one read. Every session-scoped CLI command in cli.py is a read,
           a non-touch read, a maintenance save, or a non-read; the sync test fails
           on any other.
 
           READ-SURFACES-BEGIN
           get_session
           pin_map
-          find
           query_walk
-          query_typed_walk
-          typed_walk
-          gql_read
           read_list
           export_pin_map
           housekeep_stats
@@ -1354,7 +1356,7 @@ package MemNetRequirements {
           One owner: each session lives on exactly one serve.
           SHALL NOT merge graphs across backends. Commit / mutate
           SHALL stay the owning serve's one gate.
-          Recall: pin_map and find SHALL NOT span sessions on
+          Recall: pin_map SHALL NOT span sessions on
           different backends in one call. Relocating where the
           SAME session lives MAY use SnapshotHandCarry
           (session_save then load, then update the registry).
@@ -1416,7 +1418,7 @@ package MemNetRequirements {
           serve gate after absorb. Neo4j shared graph DB is
           retired (#189) and SHALL NOT be the pipe. Distinct
           from MN-REQ-06.9 (ClusterRoute: where the session
-          lives; pin_map / find SHALL NOT span backends).
+          lives; pin_map SHALL NOT span backends).
           inventOnly; implemented=false; codeApproved=false;
           no SemVer bump. Public operator text: InkMirage only.
         */
@@ -1927,7 +1929,7 @@ package MemNetRequirements {
           (memnet/serve_retry.py): a READ allowlist (version,
           guide, examples, map show and fields, relations list,
           session current, list, resume and expire-status, read
-          list, query pin-map, warm, find, walk, typed-walk,
+          list, query pin-map, warm, walk,
           neighbors, path and context, housekeep stats, stale,
           orphans, dangling and recyclable, export pin-map without
           --out, admin usage-report). Every other request is a
@@ -2152,8 +2154,8 @@ package MemNetRequirements {
           (4) Rows touched in one request: each MemStore upsert, each
           successful delete and each snapshot bulk-load row on the
           write path, each snapshot row written by a save; each
-          record in a pin_map, find, read list, query walk, typed
-          walk or query follow reply on the read path (records, not
+          record in a pin_map, read list, query walk or query
+          follow reply on the read path (records, not
           bytes). The request value is max(writes, reads), so a
           record both written and emitted is not counted twice. A
           ContextVar integer per request; never parsed from stdin or
@@ -2392,9 +2394,9 @@ package MemNetRequirements {
           SHALL expose a TARGET generic MCP/CLI tool surface (same two
           operators: Recall + Commit): session_open / current / save / load /
           list / close
-          (session handle is not a graph store key); find (bounded MATCH by
-          kind / labels / properties / keyword, hard LIMIT — the cue when
-          no nickname exists); pin_map as a shaped neighbourhood walk from
+          (session handle is not a graph store key); a pin_map cue list
+          (bounded MATCH by kind / labels / properties / keyword, hard
+          LIMIT — the cue when no nickname exists; find folded in, #376); pin_map as a shaped neighbourhood walk from
           a cue/pattern (labels+props; optional nickname id if the agent
           set one — SHALL NOT require a store-key anchor); mutate as one
           Commit of GQL (CREATE () legal; MERGE/SET/DELETE by
@@ -2441,7 +2443,7 @@ package MemNetRequirements {
       requirement def MN_REQ_07_5_NoStoreKeyToolSurface {
         doc /*
           TARGET agent/CLI/MCP I/O SHALL NOT key tools on a store-key id.
-          Optional NicknameIdProperty MAY seed find/pin_map/mutate when
+          Optional NicknameIdProperty MAY seed pin_map/mutate when
           the agent set one — it is not identity (MN-REQ-02.8).
           HiddenStoreHandle / elementId SHALL NOT be taught on the wire.
           Leftover 0.9 read_get(id), NEW / IdAllocator as a product verb,
@@ -2586,15 +2588,15 @@ package MemNetRequirements {
           The canonical parser SHALL reject invalid wire rather than silently
           mis-split fields. A bare $name parameter (openCypher parameter
           syntax) in a property map, SET, or honoured WHERE value, including
-          query typed-walk --where, SHALL refuse parameter_unsupported
+          a mutate MATCH ... WHERE, SHALL refuse parameter_unsupported
           ("parameter $name is not supported; write the value as a
           literal") and SHALL apply nothing. There is no parameter binding.
           A quoted '$name' is a string. Existing rows that already hold the
           literal text $name SHALL still load, match when quoted, patch,
           and round-trip. A range RHS $param stays unsupported_predicate
           (MN-REQ-14.1 rule 2). Evidence: tests/test_gql_codec.py,
-          tests/test_typed_walk_where.py::test_parameter_in_where_is_refused.
-          Verify: MN-VER-09-S02.
+          tests/test_gql_codec.py::test_parameters_are_refused (its WHERE
+          case). Verify: MN-VER-09-S02.
         */
         attribute requirementId : String = "MN-REQ-09.2";
       }
@@ -2621,7 +2623,7 @@ package MemNetRequirements {
           grammar front), then run a separate MemNet product gate that rejects
           Layer / Tier A and free WITH / UNWIND / CALL / unbounded MATCH…RETURN
           even when GraphGlot parses them. Goldfish bounds stay (pin_map +
-          mutate / bounded find). SHALL NOT claim TCK compliance. SHALL NOT
+          mutate / bounded pin-map cue). SHALL NOT claim TCK compliance. SHALL NOT
           vendor GraphGlot source. implemented=true only when Python actually
           calls graphglot on the accept path.
         */
@@ -2669,7 +2671,7 @@ package MemNetRequirements {
           (dependency goldfishTrace_<leaf>, requirement to assumption):
           memory lives in the session, not in chat: MN-REQ-10.1;
           bounded reads: MN-REQ-10.2, MN-REQ-04.3, MN-REQ-04.6,
-          MN-REQ-05.2, MN-REQ-14.14;
+          MN-REQ-05.2;
           stable identity: MN-REQ-02.8, MN-REQ-14.4;
           disk-backed sessions: MN-REQ-01.4, MN-REQ-01.9, MN-REQ-06.17,
           MN-REQ-06.20.
@@ -3318,7 +3320,7 @@ package MemNetRequirements {
           world-things SHALL remain two (two "First National Bank"s stay
           two) and SHALL appear on Recall as CueConflict (two roots), not
           as one merged node. Collapse SHALL wait until the agent has
-          seen that conflict on find / pin_map emit. Name is a handle, not the thing: a name-change SHALL NOT
+          seen that conflict on pin_map emit. Name is a handle, not the thing: a name-change SHALL NOT
           mint a second thing-node; optional aka (or name tokens pointing
           at one element) is enough; name-token history is optional.
           CHANGED between two thing-nodes only if the world actually split.
@@ -3343,19 +3345,22 @@ package MemNetRequirements {
         total-bytes cap (14.10), block MemNet as an Atelier board store.
         An eleventh (14.11) makes the write paths that bypass the mutate
         gate enforce the same caps. A twelfth (14.12) makes the byte-budget
-        check incremental. A thirteenth (14.13) pages find and typed walks
-        by an opaque cursor. A fourteenth (14.14) adds a bounded tabular
-        GQL read (issue #341). A fifteenth (14.15) bounds the size of a
-        WHERE on every surface (issue #348).
-        Implemented with runtime tests: leaves 14.1, 14.3, 14.4 and 14.9 to
-        14.15 (test files named in each leaf's doc). The rest are target
+        check incremental. A thirteenth (14.13) pages reads by an opaque
+        cursor (pin-map cue lists since 1.0). A fourteenth (14.14) added a
+        bounded tabular GQL read (issue #341). A fifteenth (14.15) bounds
+        the size of a WHERE on every surface (issue #348). Leaves 14.3
+        (typed walks) and 14.14 (bounded GQL read) were built and then
+        removed in 1.0 (#376): pin-map is the one read.
+        Implemented with runtime tests: leaves 14.1, 14.4 and 14.9 to
+        14.13 and 14.15 (test files named in each leaf's doc). The rest are target
         only: leaves 14.5 to 14.8 are PROPOSAL, and leaf 14.2 is PARKED
         until Elon reviews it (scope note r00002195). Leaf 14.3 was
-        un-parked by owner issue #247 (items 1-3) and built. A target-only
+        un-parked by owner issue #247 (items 1-3), built, and removed in
+        1.0 (#376). A target-only
         leaf is never counted as verified. Defects found on the way are
         recorded in MN-VER-14-D01 and MN-VER-14-D02, not as requirements.
-        Line refs in 14.1, 14.4 and 14.6 are at the #245 head (gql.py:388
-        and the 14.3 refs are at the typed-walks head); other refs below
+        Line refs in 14.1, 14.4 and 14.6 are at the #245 head (gql.py:388);
+        other refs below
         are at bb4a4dc, parts/common/memnet/memnet/.
       */
       attribute requirementId : String = "MN-REQ-14";
@@ -3408,9 +3413,9 @@ package MemNetRequirements {
           combining (gql.py:347-356), so the refusal does not depend on
           sibling order, and one numeric row refuses the whole statement.
           The refusal is exit 1 like other WHERE refusals and covers node
-          and relationship WHERE, SET and DELETE, inline WHERE and query
-          typed-walk --where (an inline WHERE refusal is not retried as a
-          relationship MATCH, gql.py:993-996). Kept as no match, not an
+          and relationship WHERE, SET and DELETE and inline WHERE (an
+          inline WHERE refusal is not retried as a relationship MATCH,
+          gql.py:993-996; query typed-walk --where was removed in 1.0, #376). Kept as no match, not an
           error: a missing property or an empty value; a number literal
           against a non-numeric value ('abc', '-', 'NaN', ' 5'); a
           non-finite numeric field against a number literal. Equality is
@@ -3431,9 +3436,7 @@ package MemNetRequirements {
           A quoted operand (n.rowRev > '000123') is refused
           where_type_mismatch under rule (5). Evidence: tests/test_range_where.py,
           tests/test_id_opaque_range.py, tests/test_range_where_nonfinite_or.py,
-          tests/test_range_type_refusal.py,
-          tests/test_typed_walk_where.py::test_main_use_row_rev_number_operand,
-          ::test_main_use_row_rev_quoted_operand_is_refused.
+          tests/test_range_type_refusal.py.
           Verify: MN-VER-14-S01. Behaviour: BoardWakeRead, RangeWhereCompare.
         */
         attribute requirementId : String = "MN-REQ-14.1";
@@ -3467,123 +3470,16 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_3_TypedDirectedWalks {
         doc /*
-          Status: implemented (owner issue #247 items 1-3; paging stays
-          14.2). Un-parked by the owner's ask; the in-run architect decided
-          the shape (skill v3.10.0). The earlier proposal (type and direction
-          arguments on neighbors / the leftover query_walk) is superseded and
-          not built. Line refs at the typed-walks head,
-          parts/common/memnet/memnet/.
-          (1) Surface. A read verb, not GQL: memnet query typed-walk --from
-          <id> --type <T> [--dir out|in|both] [--min-hops N] [--max-hops N]
-          [--where "<pred on n>"] [--limit N] [--session S] [--caller C]
-          (cli.py:1948-2000), defaults dir out, hops 1..1, limit 50; read
-          ACL as pin_map (cli.py:1983), run under the session lock. Engine
-          for in-process callers: typed_walk.typed_walk(store, ...)
-          (typed_walk.py:103-196). Products reach the verb through serve and
-          the product gateway (MN-REQ-06.12), argv unchanged. There is no
-          MCP tool: an MCP reply must not carry real ids, and the reply rows
-          are ids, so MCP exposure waits for the 14.7 handles. Agent MATCH
-          ... RETURN stays product-gated (gql_parse_front.py:34). The
-          leftover query walk, the MCP query_walk tool, MemStore.neighbors
-          and context_walk_hops are unchanged.
-          (2) Fold. --type goes through config.normalize_relation
-          (config.py:51-54): an invalid name is refused invalid_relation,
-          then all-upper snake folds to lowerCamel (PART_OF -> partOf,
-          IN_SESSION -> inSession) and any other valid name only has a
-          leading capital lowered (PartOf -> partOf). part_of is not folded
-          and does not match partOf. Stored edges are indexed under their
-          standard spelling, so a legacy raw spelling still matches. A
-          valid type with no edges returns 0 rows. The reply header echoes
-          the folded type.
-          (3) Semantics. --from is a nickname id resolved through the id
-          index (match_nickname, EDG rows excluded; typed_walk.py:94-100):
-          empty is refused no_anchor, 0 hits not_found, more than 1
-          cue_conflict. Hids are never accepted or emitted. Traversal is BFS
-          on one edge type in direction out, in or both: each node reached
-          at hop d with min <= d <= max is one row carrying the first
-          shortest path to it. A node is reached at most once and the start
-          never, so cycles end, a self-loop gives no row and parallel edges
-          give one row (the first edge). Nodes below min-hops are expanded
-          but not emitted. An edge whose far end is not stored is skipped
-          but counted as examined. All-paths enumeration is not offered.
-          (4) WHERE. --where is a predicate on n, the row's end node,
-          parsed by gql.parse_where_clause (gql.py:153) and evaluated by
-          gql.eval_where (gql.py:321) with the MN-REQ-14.1 rules unchanged:
-          three-valued, a missing, empty or non-finite field, or a number
-          literal against a non-numeric value, is UNKNOWN and UNKNOWN is no
-          match; a quoted number, or a quoted string against a stored
-          number, is refused where_type_mismatch; a range on n.id is refused
-          unsupported_predicate (equality on n.id works); a variable other
-          than n is refused unsupported_predicate. WHERE filters rows, not
-          traversal. rowRev: compare with a number literal
-          (--where "n.rowRev > 123" matches rowRev '000124'); a quoted
-          operand (n.rowRev > '000123') is refused where_type_mismatch.
-          (5) Order (walk-only). Rows go in hop order; within a hop, in the
-          parents' BFS order; for each parent, its type-T edges in edge
-          first-insert sequence (RecordTable _seq; for both, out and in
-          merged by that sequence; mem_store.py:205-224). No id value, id
-          order or id sequence, no hid and no property value feeds the
-          order. It survives an id rename, snapshot save / load, checkpoint
-          restore and a refused mutate batch (the rollback is order-exact,
-          see (7)). A truncated reply is a prefix of the untruncated order.
-          pin_map's Recall Shape order is a different rule and is unchanged.
-          (6) Bounds (typed_walk.py:28-33, read at call time; checks
-          :115-127). Hops 1 <= min <= max <= 10, else refused
-          hops_out_of_range. Direction out, in or both, else refused
-          invalid_direction. Limit 1..500 (default 50), else refused
-          limit_out_of_range; a full page with one more qualifying row sets
-          truncated limit, exactly limit rows with the walk exhausted sets
-          none. At most 20,000 typed edge reads per call; past it the walk
-          stops and returns the rows so far with truncated budget (this one
-          budget bounds visited and frontier). Reply at most 1,048,576
-          UTF-8 bytes (lines plus newlines, header and stats included):
-          emit_walk stops before the row that would pass it, flag bytes
-          (typed_walk.py:240-263). The first bound hit wins.
-          (7) Index. An adjacency index (node hid, standard relation, out |
-          in) -> edge hids lives inside RecordTable (mem_store.py:34-57,
-          kept in _index :75-83 and _unindex_adj :85-97), with an indexed
-          (src, dist, relation) snapshot per edge for unindexing; every dict
-          mutator keeps it, MemStore._index_edge re-reads the row so an
-          in-place endpoint edit reaches it (mem_store.py:781-790), and
-          verify_indexes() reports "adjacency index differs" on a mismatch
-          (mem_store.py:689-699). A hop reads only the type-T bucket(s)
-          (MemStore.typed_edges, mem_store.py:609-617), never other edges;
-          WalkResult.examined counts those reads. It is never written to a
-          snapshot and is rebuilt on load. A refused mutate batch is rolled
-          back order-exact: deletes are journalled (mutate_gate.py:675) and
-          restored under their first-insert seq and write_order index
-          (MutateGate._roll_back mutate_gate.py:813-856; mem_store.py:745-783
-          and RecordTable.restore :268-288; the legacy add pipe path
-          restores live rows in place, mutate_gate.py:1320-1326), so write_order,
-          RecordTable order, walk output and snapshot text equal the state
-          before the batch. Undo SHALL NOT go through a validating write
-          path: before a write changes a stored row in place or deletes it
-          (SET, MERGE, DELETE, SameThingAbsorb, an id rename and a
-          merge=true rename, including the edges a merge retargets), the
-          gate keeps a pre-batch snapshot of that row (first touch wins);
-          on a refusal it deletes the rows the batch added and puts the
-          snapshots back. So any stored id spelling (p-1 from CREATE, an id
-          only load accepts) rolls back, a merge=true onto a free id (applied
-          as a plain rename) rolls back, the refusal code is the real cause
-          (e.g. limit_exceeded line_bytes, not invalid_id or id_occupied), and
-          the session stays saveable. Only the #@IDHW: high-water may differ
-          (a refused batch's ids are burnt, MN-REQ-14.6). An undo step that
-          fails (a defect, not a refusal) does not stop the others; the
-          indexes are rebuilt from the rows and the call is refused internal
-          (rollback_incomplete|code).
-          (8) Reply (typed_walk.py:199-263). One line each:
-          @WALK: type=<folded>|dir=<d>|hops=<min>..<max>|limit=<n>; then
-          @PATH: <row>|<hops>|<shaped path> per row (start and intermediate
-          nodes kind + id only, the END node with all its properties, edges
-          -[:<type> {id:'E1'}]-> forward or <-[:<type> {id:'E1'}]- backward;
-          a node or edge without a nickname shows no id); then
-          @STAT: walk_rows|<rows>|<limit>, @STAT: walk_truncated|none, limit,
-          budget or bytes|- and @STAT: walk_cursor|-|-. walk_cursor (and
-          WalkResult.cursor, always None) is the reserved slot for paging
-          (14.2, issue #247 item 4); no other line changes then.
-          Evidence: tests/test_typed_walk.py, tests/test_typed_walk_where.py,
-          tests/test_walk_index.py, tests/test_typed_walk_perf.py.
-          Verify: MN-VER-14-S03. Behaviour: TypedWalk.
+          Status: removed in 1.0 (#376). The typed directed walk (memnet
+          query typed-walk, MCP typed_walk: one edge type, out / in / both,
+          1..10 hops, BFS, handle-only MCP reply) was built for owner issue
+          #247 items 1-3 and is gone: it was unused in the 2026-12-16 usage
+          audit, and MemNet is a data service engine whose one read is
+          pin-map (product and memory-policy logic stays in the caller).
+          Callers send pin_map with a cue (and depth) instead. Kept: the
+          store's adjacency index (MemStore.typed_edges; tests/test_walk_index.py)
+          and the node handle helpers PROXY follow takes (memnet/handles.py;
+          tests/test_handles.py).
         */
         attribute requirementId : String = "MN-REQ-14.3";
       }
@@ -3601,7 +3497,7 @@ package MemNetRequirements {
           (mem_store.py:34), the store's hid -> record dict, which updates
           the index on every write, rollback included, and is never stored
           in the snapshot. Lookups through the index (match_nickname,
-          resolve_one, match_nodes by id, find by id locator;
+          resolve_one, match_nodes by id, the pin-map id locator;
           mem_store.py:423, :512, :523, pin_map_composer.py:494-512) SHALL
           return the same rows in the same order as the scan did. A
           snapshot SHALL load in time linear in records (load_records,
@@ -3710,7 +3606,7 @@ package MemNetRequirements {
           surface; real ids on a developer surface, 14.8). On the MCP
           surface agents get handles only; the engine maps each handle back
           to the real id. No reply of any MCP tool SHALL carry a real id:
-          find, read, walk, error text, and also pin_map, export_pin_map,
+          read, walk, error text, and also pin_map, export_pin_map,
           snap_model, import_slice, session_save and session_load. Handle
           lifetime: a handle is process-unique (never reused within the
           process) or carries its session, and is persisted in its session's
@@ -3891,39 +3787,42 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_13_PagingCursor {
         doc /*
-          Status: implemented (owner issue #247 item 4). Cursor paging for
-          find (query find, MCP find) and typed walks (query typed-walk, MCP
-          typed_walk); serve proxies the same argv. It does not open agent
-          RETURN and does not un-park 14.2, the general read past the 50-row
-          cap (see the Elon NOTE on 14.2: his call for that leaf is a
-          since-filter; the owner asked for a cursor on these two verbs).
-          Request: limit (walk 1..500 as 14.3; find as before) and an
-          optional cursor. Reply: the next cursor while rows remain, else
-          none. CLI walk: walk_cursor stat; CLI find: a last line
-          "@STAT: find_cursor|<token>|-" ("-" when none); MCP typed_walk:
-          next_cursor (also stats.cursor), absent when paging was not asked,
-          null when no more; MCP find: the same stat line in its stdout.
+          Status: implemented (owner issue #247 item 4; pin-map since 1.0,
+          #376). Cursor paging for the pin-map cue list (query pin-map, MCP
+          pin_map); serve proxies the same argv. find and the typed walk,
+          which it paged before, were removed in 1.0 (#376). It does not
+          open agent RETURN and does not un-park 14.2, the general read past
+          the 50-row cap (see the Elon NOTE on 14.2: his call for that leaf
+          is a since-filter).
+          Request: --paged (MCP paged=true) or a cursor, beside the usual
+          cue; max_rows is the page size. Reply: the last line is
+          "@STAT: pin_map_cursor|<token>|-", the token is the next cursor
+          while hits remain and "-" when none (the CLI stat, also in the MCP
+          pin_map stdout). What pages: the CueConflict seed list of a kind /
+          locator / keyword cue (BoundedMatchFind with an offset); the true
+          count |Q| shows on every page. A cue that hits one node, a codebook
+          miss (Peak_L), a nickname cue and the empty-cue outline always
+          give "-".
           Token. Opaque: "c_" plus base32 of a payload and a MAC. The payload
           holds a format version, the query kind, the resume position (a row
           count into the result, never an id or id order), the store
           change_count (mem_store.py change_count) and a fingerprint of the
-          query parameters; the MAC is HMAC-SHA256 under the session id.
-          Callers never compare tokens; none is built or read by hand.
+          cue (kind, locators, keyword, nickname cues); the MAC is
+          HMAC-SHA256 under the session id. Callers never compare tokens;
+          none is built or read by hand.
           Refusals, in this order: bad_cursor (not a token, forged, issued
-          by another session or for the other verb); cursor_mismatch (a
-          query parameter changed; limit is not one and may change between
-          pages); stale_cursor (change_count differs: any write since the
-          page; reads never bump it). The cursor resumes by re-running the
-          query and skipping the rows already given, so pages join without
-          a gap or repeat while the session is unchanged. A walk page cut by
-          the reply-byte cap (14.3) still returns a cursor at the first
-          dropped row; a page cut by the 20,000 edge-read budget returns
-          none (a re-run would hit the same budget). Ranks, hop order and
-          first-insert order are those of 14.3; no id value or hid sets any
-          order.
-          Back-compat. Paging is opt-in: walk by an explicit limit or a
-          cursor, find by --paged or a cursor. A request that asks for none
-          of these gets the reply bytes it got before (tests pin them).
+          by another session or for another query kind); cursor_mismatch
+          (the cue changed; max_rows, depth and view are not part of it and
+          may change between pages); stale_cursor (change_count differs:
+          any write since the page; reads never bump it). The cursor
+          resumes by re-running the cue and skipping the hits already
+          given, so pages join without a gap or repeat while the session is
+          unchanged. Ranks are the observable rank; no id value or hid sets
+          any order. The MCP pin_map tool has no next_cursor field: the
+          token rides in the stat line.
+          Back-compat. Paging is opt-in: --paged or a cursor. A request that
+          asks for neither gets the reply bytes it got before (tests pin
+          them).
           Evidence: tests/test_paging_cursor.py.
           Verify: MN-VER-14-S13. Behaviour: PagedRead.
         */
@@ -3932,48 +3831,15 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_14_BoundedGqlRead {
         doc /*
-          Status: implemented (owner issue #341; Datumleaf gate MN-GQL-READ).
-          A separate lookup verb, query gql-read (MCP gql_read; serve proxies
-          the same argv), answers one bounded tabular read such as "spec
-          records for parameter X under condition Y, ordered by value"
-          without the caller pulling the session and joining by hand.
-          pin_map stays the primary goldfish read, and agent RETURN on the
-          mutate path stays product_gate: this leaf opens neither.
-          Statement: MATCH, optional WHERE, RETURN [DISTINCT], optional
-          ORDER BY, LIMIT n (1..500, required: no_limit,
-          limit_out_of_range), in that order, one statement. Pattern:
-          comma-separated chains of node patterns (one label, inline
-          property map) and typed one-hop relationships (->, <-, undirected),
-          at most 5 node patterns and 4 relationships (read_too_wide); a
-          repeated variable joins chains. WHERE: the mutate WHERE rules plus
-          a property on the right (a.lo < a.hi, a.k = b.k); unknown (no
-          match) when a side is missing, numbers compared as numbers only
-          when both sides are numbers, text as text only when neither is.
-          RETURN: v.key [AS a], count(*), count(v), count(v.key),
-          count(DISTINCT v.key); with a count the other items group. ORDER
-          BY: up to 4 keys, ASC / DESC, numbers before text, missing last;
-          never on id (unsupported_order), since ids are opaque. Refused
-          with a named code: SKIP, WITH, UNWIND, CALL and every write clause
-          (unsupported_clause), variable length or several types
-          (unsupported_pattern), RETURN of a whole node or of hid, src,
-          dist or attrs (unsupported_return), an unknown label (unknown_tag)
-          or relationship type (unknown_relation), parameters
-          (parameter_unsupported).
-          Bounds: at most 20,000 candidate reads per call (nodes scanned,
-          adjacency edges read, join probes); over that the read is refused
-          read_budget, never a partial count or order. An equality between
-          two unrelated node sets is a hash join, not a cross product. A
-          lookup without ORDER BY, DISTINCT or a count stops once its page
-          is full. Reply bytes capped at 1,048,576 (truncated=bytes, with a
-          cursor at the first dropped row). Without ORDER BY rows come in
-          the base order: candidates in observable rank order, then
-          first-insert edge order; no id value or hid sets any order.
-          Paging: the 14.13 cursor (opt-in by --paged or a cursor;
-          bad_cursor / cursor_mismatch / stale_cursor). Read only: nothing
-          written, change_count unchanged; ACL as pin_map.
-          Property-on-the-right stays refused on mutate and typed-walk.
-          Evidence: tests/test_gql_read.py.
-          Verify: MN-VER-14-S14. Behaviour: BoundedGqlReadAction.
+          Status: removed in 1.0 (#376). The bounded tabular GQL read
+          (memnet query gql-read, MCP gql_read: MATCH .. WHERE .. RETURN
+          properties, count, ORDER BY, LIMIT, property-to-property WHERE)
+          was built for owner issue #341 and is gone: it was unused in the
+          2026-12-16 usage audit, and MemNet is a data service engine whose
+          one read is pin-map (tabular joins and ordering stay in the
+          caller). Agent RETURN on the mutate path stays product_gate, and
+          a property on the right of a WHERE comparison is refused
+          unsupported_predicate everywhere.
         */
         attribute requirementId : String = "MN-REQ-14.14";
       }
@@ -3989,8 +3855,9 @@ package MemNetRequirements {
           WHERE of at most WHERE_MAX_DEPTH = 32 nested brackets and at most
           WHERE_MAX_TERMS = 256 boolean operators. The surfaces are mutate
           (MATCH ... WHERE ... SET / DELETE, inline MATCH (n:T WHERE ...)
-          and relationship WHERE), query typed-walk --where (14.3) and the
-          bounded read query gql-read / gql_read (14.14). (2) Depth is the
+          and relationship WHERE); query typed-walk --where (14.3) and
+          query gql-read (14.14) were WHERE surfaces too until both were
+          removed in 1.0 (#376). (2) Depth is the
           deepest nesting of round, square and curly brackets inside the
           WHERE, counted from the WHERE keyword (an inline WHERE does not
           count the node pattern's own parenthesis); brackets inside a quoted string or a
@@ -4018,7 +3885,7 @@ package MemNetRequirements {
           bracket or AND / OR word inside a comment neither moves a WHERE
           span nor counts. This does not accept comments: MemNet's own
           WHERE parser still refuses a comment inside a WHERE
-          unsupported_predicate on every surface.
+          unsupported_predicate.
           Evidence: tests/test_where_size_bound.py.
           Verify: MN-VER-14-S15.
         */
@@ -4048,7 +3915,7 @@ package MemNetRequirements {
         target is blank. A write does not require the target to exist and
         does not look it up. A PROXY is a normal node for edges inside its
         own session; it cannot be an edge.
-        Existing reads (pin_map, find, typed walk, walk and the others) stay
+        Existing reads (pin_map, walk and the others) stay
         inside one session and show a PROXY as a plain node with its target
         fields; they do not auto-follow.
         Follow: one new read verb, CLI query follow (MCP follow_proxy),
@@ -4085,7 +3952,7 @@ package MemNetRequirements {
         half-live session. An older build refuses a PROXY write or a PROXY
         row unknown_tag and writes nothing corrupt; that whole session is
         then unavailable on 0.20.8 until it is opened on this build again.
-        Out of scope: multi-hop, auto-follow in pin_map / find / walk,
+        Out of scope: multi-hop, auto-follow in pin_map / walk,
         follow-result caching, session roots, converting snap_model locator
         stubs, a general cross-session join.
         Evidence: tests/test_proxy_nodes.py, tests/test_proxy_mcp.py,
@@ -4902,11 +4769,6 @@ package MemNetRequirements {
   }
   dependency goldfishTrace_05_2
     from MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps
-    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
-    doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
-  }
-  dependency goldfishTrace_14_14
-    from MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead
     to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
     doc /* Traces to MN-ASM-01 (goldfish caller): bounded read. */
   }

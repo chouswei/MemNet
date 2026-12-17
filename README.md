@@ -78,9 +78,11 @@ This walk-through starts a local server, opens a session, writes three rows, and
 5. Find the task, then read its neighbourhood:
 
    ```bash
-   memnet query find --session "$SID" --kind TSK --limit 8
+   memnet query pin-map --session "$SID" --kind TSK --depth 0 --max-rows 8
    memnet query pin-map --session "$SID" --kind TSK --depth 2
    ```
+
+   `--depth 0` lists only the seed nodes. When more nodes match than `--max-rows`, they are listed under `## CueConflict`; add `--paged` and pass the token from the `@STAT: pin_map_cursor|<token>|-` line back with `--cursor` for the next page (`-` means no more).
 
    The pin map is shaped GQL:
 
@@ -106,7 +108,7 @@ Call `pin_map` only when a turn needs something from memory, and give it a real 
 
 A `PROXY` node points at one node in a session, which can be a different session. It has the properties `target_session` and `target`, and an optional `target_backend`. The target does not need to exist when you write the `PROXY`.
 
-`pin_map`, `find`, and walks never follow a `PROXY`. They show it as a plain node. To follow it one hop, run `memnet query follow --id <nickname>` or call the MCP tool `follow_proxy`. There are three results:
+`pin_map` and walks never follow a `PROXY`. They show it as a plain node. To follow it one hop, run `memnet query follow --id <nickname>` or call the MCP tool `follow_proxy`. There are three results:
 
 - `@STAT: follow|ok`, then the target node.
 - `@STAT: follow|dangling|reason=target_missing`: the target session is on this server but the node is not.

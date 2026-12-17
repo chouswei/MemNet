@@ -168,11 +168,12 @@ def test_tcp_forward_matches_serve_reply_and_stays_light(tcp_port, schema_file):
 
     reads = [
         ["session", "list"],
-        ["query", "find", "--session", sid, "--cue", "Thin"],
+        ["query", "pin-map", "--session", sid, "--keyword", "Thin", "--depth", "0"],
         ["query", "pin-map", "--session", sid, "--anchor", "PLR1"],
         ["housekeep", "stats", "--session", sid],
-        ["query", "find", "--session", "mn_doesnotexist", "--cue", "x"],
-        ["query", "find", "--bogus-flag"],
+        ["query", "pin-map", "--session", "mn_doesnotexist", "--cue", "x"],
+        ["query", "pin-map", "--bogus-flag"],
+        ["query", "find", "--kind", "PLR"],
         ["no-such-verb"],
         ["--help"],
     ]
@@ -191,7 +192,7 @@ def test_tcp_forward_session_list_and_error(tcp_port):
     env = _env(tcp_port)
     code, out, err, loaded = _run(NEW_ENTRY, ["session", "list"], env)
     assert (code, loaded) == (0, []), err
-    code, out, err, loaded = _run(NEW_ENTRY, ["query", "find", "--session", "mn_nope"], env)
+    code, out, err, loaded = _run(NEW_ENTRY, ["query", "pin-map", "--session", "mn_nope"], env)
     assert loaded == []
     assert code != 0 and err.startswith("@ERR: "), (code, err)
 

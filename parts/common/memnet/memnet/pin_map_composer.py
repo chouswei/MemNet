@@ -3,7 +3,7 @@
 Emits openCypher-family node and relationship lines (gql-wire-profile §5).
 Nickname property ``id`` stays off this emit (``include_nickname=False``).
 Store-identity keys (``hid`` / ``_memnet_hid`` / ``elementId``) are dropped by
-``gql.SHAPE_DROP_KEYS`` on every GQL emit. Cue / find / match_nickname may
+``gql.SHAPE_DROP_KEYS`` on every GQL emit. Cue / match_nickname may
 still look up a nickname.
 Optional ``view=`` grain: ``shell`` / ``interior`` taught; ``flowchart`` /
 ``parts`` / ``statechart`` accepted with soft shell caps.
@@ -219,6 +219,10 @@ class PinMapComposer:
 
     def __init__(self, session_store) -> None:
         self.ss = session_store
+        # After compose: offset of the next CueConflict page of a kind / locator /
+        # keyword cue, or None (one hit, a miss, a nickname cue, the outline, or the
+        # last page). Paging (MN-REQ-14.13) reads it; the reply never shows it.
+        self.next_offset: int | None = None
 
     def compose(
         self,
@@ -229,6 +233,7 @@ class PinMapComposer:
         locators: list[tuple[str, str]] | None = None,
         keyword: str | None = None,
         limit: int | None = None,
+        offset: int = 0,
         depth: int = DEFAULT_QUERY_DEPTH,
         max_rows: int = DEFAULT_QUERY_MAX_ROWS,
         active_only: bool = True,
@@ -238,9 +243,15 @@ class PinMapComposer:
         caller: str | None = None,
         agent: str | None = None,
     ) -> tuple[list[Record], str]:
-        """Return (records, shaped GQL text)."""
+        """Return (records, shaped GQL text).
+
+        ``offset`` skips that many ranked hits of a kind / locator / keyword cue
+        (the CueConflict list page); it does not touch a nickname cue or the
+        outline. ``depth=0`` gives the seed node(s) with no neighbourhood.
+        """
         from memnet.acl import check_permission
 
+        self.next_offset = None
         del law_prepend  # store.context_pack already prepends laws
         check_permission(
             getattr(self.ss, "acl", None),
@@ -264,18 +275,20 @@ class PinMapComposer:
         Q: list[Record] = []
         honesty_prefix = ""
         if cue_on:
+            page = limit or max(1, max_rows)
             found = bounded_match_find(
                 self.ss.store,
                 kind=kind,
                 locators=list(locators or []),
                 keyword=keyword,
-                limit=limit or max(1, max_rows),
+                limit=page,
+                offset=offset,
             )
             Q = list(found.seeds)
-            if found.total > len(Q):
-                # MATCH_L listed Q; cardinality is the true hit count
-                pass
             if found.conflict:
+                # MATCH_L lists one page of Q; cardinality is the true hit count.
+                if offset + page < found.total:
+                    self.next_offset = offset + page
                 seeds = ranked(found.seeds, resolve=self.ss.store.resolve_one)
                 text = emit_cue_conflict(seeds, cardinality=found.total, store=self.ss.store)
                 return seeds, text
@@ -500,12 +513,13 @@ def bounded_match_find(
     limit: int,
     offset: int = 0,
 ) -> FindResult:
-    """Seed-only codebook find (BoundedMatchFind). No k-hop. Hard LIMIT.
+    """Seed-only codebook match (BoundedMatchFind): the pin-map cue list. Hard LIMIT.
 
-    ``offset`` skips that many ranked hits (paging); ``total`` stays all hits.
+    pin_map seeds from it (MATCH_L); |Q| > 1 is the CueConflict list. ``offset``
+    skips that many ranked hits (paging); ``total`` stays all hits.
     """
     if limit < 1:
-        raise MemNetError("limit_out_of_range", "find --limit must be >= 1")
+        raise MemNetError("limit_out_of_range", "pin-map cue limit must be >= 1")
     kind_u = kind.upper() if kind else None
     id_val = next((val for key, val in locators if key == "id"), "")
     by_hid = getattr(store, "_by_hid", None)

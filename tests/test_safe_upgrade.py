@@ -386,6 +386,12 @@ def test_tcp_restart_restores_same_sessions(memnet_temp, monkeypatch, tmp_path, 
             port=port,
         )
         assert granted["exit_code"] == 0, granted
+        reader = send_command(
+            ["session", "acl-grant", "--caller", "probe", "--session", sid],
+            host="127.0.0.1",
+            port=port,
+        )
+        assert reader["exit_code"] == 0, reader
         bound = send_command(
             [
                 "session",
@@ -435,7 +441,20 @@ def test_tcp_restart_restores_same_sessions(memnet_temp, monkeypatch, tmp_path, 
         assert detail["bind_mission"] == "mission-demo"
         assert detail["product"] == "gateapp"
         found = send_command(
-            ["query", "find", "--kind", "TSK", "--limit", "5", "--session", sid],
+            [
+                "query",
+                "pin-map",
+                "--kind",
+                "TSK",
+                "--depth",
+                "0",
+                "--max-rows",
+                "5",
+                "--caller",
+                "probe",
+                "--session",
+                sid,
+            ],
             host="127.0.0.1",
             port=port,
         )
@@ -451,7 +470,20 @@ def test_tcp_restart_restores_same_sessions(memnet_temp, monkeypatch, tmp_path, 
     proc = start()
     try:
         replayed = send_command(
-            ["query", "find", "--kind", "TSK", "--limit", "5", "--session", sid],
+            [
+                "query",
+                "pin-map",
+                "--kind",
+                "TSK",
+                "--depth",
+                "0",
+                "--max-rows",
+                "5",
+                "--caller",
+                "probe",
+                "--session",
+                sid,
+            ],
             host="127.0.0.1",
             port=port,
         )

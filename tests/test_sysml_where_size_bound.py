@@ -32,7 +32,7 @@ def test_14_15_leaf_states_the_bound():
     assert "Status: implemented" in d and 'requirementId : String = "MN-REQ-14.15"' in d
     assert f"WHERE_MAX_DEPTH = {gql.WHERE_MAX_DEPTH}" in d
     assert f"WHERE_MAX_TERMS = {gql.WHERE_MAX_TERMS}" in d
-    for word in ("where_too_complex", "typed-walk", "gql-read", "GraphGlot", "#348"):
+    for word in ("where_too_complex", "#376", "GraphGlot", "#348"):
         assert word in d, word
     assert "tests/test_where_size_bound.py" in d and "MN-VER-14-S15" in d
     assert "replaced by true" in d

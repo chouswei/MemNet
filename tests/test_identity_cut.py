@@ -47,7 +47,7 @@ def test_two_same_nickname_stay_two(memnet_temp):
     assert hits[0].hid != hits[1].hid
 
 
-def test_find_cue_conflict_when_q_gt_1(memnet_temp):
+def test_pin_map_cue_conflict_when_q_gt_1(memnet_temp):
     del memnet_temp
     sid = _open()
     batch = "\n".join(
@@ -59,7 +59,10 @@ def test_find_cue_conflict_when_q_gt_1(memnet_temp):
     )
     add = runner.invoke(app, ["add", "--stdin", "--session", sid], input=batch + "\n")
     assert add.exit_code == 0, add.stderr
-    r = runner.invoke(app, ["query", "find", "--kind", "TSK", "--limit", "2", "--session", sid])
+    r = runner.invoke(
+        app,
+        ["query", "pin-map", "--kind", "TSK", "--depth", "0", "--max-rows", "2", "--session", sid],
+    )
     assert r.exit_code == 0, r.stderr
     assert "CueConflict" in r.stdout
     assert "|Q|=" in r.stdout

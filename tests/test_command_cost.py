@@ -186,12 +186,14 @@ def test_stale_warnings_one_pass_same_lines(memnet_temp, monkeypatch):
 
 
 # 5 — a session-loading CLI command runs no categorising pass.
-def test_query_find_does_not_categorise(memnet_temp, monkeypatch):
+def test_query_pin_map_seed_does_not_categorise(memnet_temp, monkeypatch):
     from memnet.in_process_engine import run_argv
 
     ss = _stale_session()
     sid = ss.meta.session_id
     calls = _spy_categorise(monkeypatch)
-    resp = run_argv(["query", "find", "--kind", "PRT", "--limit", "5", "--session", sid])
+    resp = run_argv(
+        ["query", "pin-map", "--kind", "PRT", "--depth", "0", "--max-rows", "5", "--session", sid]
+    )
     assert resp["exit_code"] == 0, resp["stderr"]
     assert calls[0] == 0, f"_categorise called {calls[0]} times"

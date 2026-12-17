@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from typing import Any
 
@@ -27,7 +26,6 @@ from memnet.config import (
 )
 from memnet.exceptions import MemNetError
 from memnet.serve import probe, send_command
-from memnet.typed_walk import ID_MASK, is_handle
 from memnet_mcp.client import MemNetResponse, _gateway_call, _transport, run_memnet
 from memnet_mcp.http_transport import (
     DEFAULT_MCP_HTTP_HOST,
@@ -510,6 +508,8 @@ async def _pin_map(
     kind: str | None = None,
     locators: list[str] | None = None,
     keyword: str | None = None,
+    cursor: str | None = None,
+    paged: bool = False,
 ) -> str:
     argv = [
         "query",
@@ -539,6 +539,10 @@ async def _pin_map(
         argv.extend(["--view", view])
     if caller:
         argv.extend(["--caller", caller])
+    if cursor is not None:
+        argv.extend(["--cursor", cursor])
+    elif paged:
+        argv.append("--paged")
     return await _run(argv, session=session)
 
 
@@ -555,8 +559,10 @@ async def pin_map(
     caller: str | None = None,
     anchor: str | None = None,
     anchors: list[str] | None = None,
+    cursor: str | None = None,
+    paged: bool = False,
 ) -> str:
-    """Live pin map: bounded shaped GQL neighbourhood.
+    """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
     Call only when this turn actually needs something from memory, and
     always with a real cue (``kind`` / ``locators`` / ``keyword`` /
@@ -577,6 +583,16 @@ async def pin_map(
     Optional ``view``: ``shell`` | ``interior`` (teach); ``flowchart`` | ``parts`` |
     ``statechart`` accepted with soft shell caps (grain filters deferred).
     Optional ``caller``: CapsPolicy ACL who-check when session ACL is enabled.
+    ``depth=0`` gives the seed node(s) only, no neighbourhood.
+
+    Paging (opt-in): ``paged=true`` or a ``cursor`` ends the reply with
+    ``@STAT: pin_map_cursor|<token>|-``. A kind / locators / keyword cue that
+    lists CueConflict pages it, ``max_rows`` hits a page; the token is ``-`` on
+    the last page and when the cue hits one node, misses, is a nickname ``cue``
+    or is empty. Pass the token as ``cursor`` with the same cue (``max_rows``
+    may change). The token is opaque: never parse or build one. Refused
+    ``bad_cursor``, ``cursor_mismatch`` (cue changed) or ``stale_cursor``
+    (session changed since the page).
     """
     return await _pin_map(
         cue,
@@ -590,43 +606,9 @@ async def pin_map(
         kind,
         locators,
         keyword,
+        cursor,
+        paged,
     )
-
-
-@mcp.tool()
-async def find(
-    limit: int,
-    kind: str | None = None,
-    locators: list[str] | None = None,
-    keyword: str | None = None,
-    session: str | None = None,
-    cursor: str | None = None,
-    paged: bool = False,
-) -> str:
-    """Bounded MATCH find: seed nodes only (hard LIMIT).
-
-    When |Q|>1 emit CueConflict (do not copy-id).
-    At least one of kind / locators (KEY=VAL) / keyword. Not rag_query.
-    SHALL NOT absorb.
-
-    Paging: ``paged=true`` or a ``cursor`` ends the reply with
-    ``@STAT: find_cursor|<token>|-`` (``-`` when no hits remain). Pass the token
-    as ``cursor`` with the same cues (``limit`` may change). The token is opaque:
-    never parse or build one. Refused ``bad_cursor``, ``cursor_mismatch`` (cues
-    changed) or ``stale_cursor`` (session changed since the page).
-    """
-    argv = ["query", "find", "--limit", str(limit)]
-    if kind:
-        argv.extend(["--kind", kind])
-    for loc in locators or []:
-        argv.extend(["--locator", loc])
-    if keyword:
-        argv.extend(["--keyword", keyword])
-    if cursor is not None:
-        argv.extend(["--cursor", cursor])
-    elif paged:
-        argv.append("--paged")
-    return await _run(argv, session=session)
 
 
 @mcp.tool()
@@ -640,7 +622,7 @@ async def query_walk(
     """leftover hop debug (not goldfish): ``@WALK: src -[relation]-> dst``.
 
     Product read is cue then ``pin_map``. leftover ``anchor`` is a leftover
-    nickname alias. Prefer ``find`` then ``pin_map``. Not ``require_anchor``.
+    nickname alias. Prefer ``pin_map``. Not ``require_anchor``.
     """
     nick = cue or anchor or ""
     argv = [
@@ -656,166 +638,13 @@ async def query_walk(
     return await _run(argv, session=session)
 
 
-_WALKJSON = "@WALKJSON: "
-_RE_HID = re.compile(r"_el\d+")
-
-
-def _scrub(text: str, start: str) -> str:
-    """Mask a nickname ``start`` and any ``_elN`` hid in error text."""
-    if start and not is_handle(start):
-        text = re.sub(rf"(?<![\w-]){re.escape(start)}(?![\w-])", ID_MASK, text)
-    return _RE_HID.sub(ID_MASK, text)
-
-
-def _walk_reply(resp: MemNetResponse, start: str, *, paging: bool = False) -> str:
-    """Envelope for ``typed_walk``: parsed walk JSON, or a scrubbed error; no raw wire."""
-    out: dict = {"ok": False, "exit_code": resp.exit_code, "session_id": resp.session_id}
-    line = next((ln for ln in resp.stdout.splitlines() if ln.startswith(_WALKJSON)), None)
-    if resp.exit_code == 0 and line is not None:
-        out.update(ok=True, errors=[], **json.loads(line[len(_WALKJSON) :]))
-        if paging:
-            out["next_cursor"] = out["stats"]["cursor"]
-        return json.dumps(out, ensure_ascii=False)
-    errors = [_scrub(e, start) for e in resp.errors] or ["@ERR: no_walk|typed walk gave no reply"]
-    code, _, message = errors[0].removeprefix("@ERR: ").partition("|")
-    out.update(errors=errors, error={"code": code, "message": message})
-    return json.dumps(out, ensure_ascii=False)
-
-
-@mcp.tool()
-async def typed_walk(
-    start: str,
-    edge_type: str,
-    direction: str = "out",
-    min_hops: int = 1,
-    max_hops: int = 1,
-    where: str | None = None,
-    limit: int | None = None,
-    session: str | None = None,
-    caller: str | None = None,
-    cursor: str | None = None,
-) -> str:
-    """Typed walk over one edge type (MN-REQ-14.3 / 14.7): BFS, handles only.
-
-    ``start``: a node handle (``h_...``) from a previous walk row, or a nickname
-    from ``find``. Handles are opaque and session-keyed: never parse, build or
-    carry them to another session (refused ``stale_handle``, as is a handle of a
-    deleted node). ``direction`` out | in | both; hops 1 <= min <= max <= 10;
-    ``where`` is a predicate on ``n``, the row's end node. ``limit`` 1..500
-    (default 50; passing it, or a ``cursor``, turns paging on); 20,000 typed
-    edge reads and 1,048,576 reply bytes per call.
-    An edge type no edge in the session has is refused ``unknown_relation``.
-
-    Reply: ``ok``, ``walk``, ``rows`` (each: ``start``, ``steps`` of edge + node
-    refs; the END node carries ``props``) and ``stats`` (``rows``,
-    ``truncated`` none | limit | budget | bytes). To continue, pass a row's end
-    node handle as ``start``. No real id appears in the reply.
-
-    Paging: when ``limit`` or ``cursor`` is passed and rows remain, the reply
-    carries ``next_cursor`` (also in ``stats.cursor``); absent or null when
-    there are no more. Pass it as ``cursor`` with the same query params
-    (``limit`` may change); row numbers continue. The token is opaque: never
-    parse or build one. Refused ``bad_cursor``, ``cursor_mismatch`` (params
-    changed) or ``stale_cursor`` (session changed since the page).
-    """
-    argv = [
-        "query",
-        "typed-walk",
-        "--json-handles",
-        "--from",
-        start,
-        "--type",
-        edge_type,
-        "--dir",
-        direction,
-        "--min-hops",
-        str(min_hops),
-        "--max-hops",
-        str(max_hops),
-    ]
-    if limit is not None:
-        argv.extend(["--limit", str(limit)])
-    if cursor is not None:
-        argv.extend(["--cursor", cursor])
-    if where:
-        argv.extend(["--where", where])
-    if caller:
-        argv.extend(["--caller", caller])
-    resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv, session=session))
-    return _walk_reply(resp, start, paging=limit is not None or cursor is not None)
-
-
-def _read_reply(resp: MemNetResponse, *, paging: bool = False) -> str:
-    """Envelope for ``gql_read``: columns + row objects + stats, or the error."""
-    from memnet.gql_read import parse_reply
-
-    out: dict = {"ok": False, "exit_code": resp.exit_code, "session_id": resp.session_id}
-    parsed = parse_reply(resp.stdout) if resp.exit_code == 0 else None
-    if parsed is not None:
-        out.update(ok=True, errors=[], **parsed)
-        if paging:
-            out["next_cursor"] = parsed["stats"].get("cursor")
-        return json.dumps(out, ensure_ascii=False)
-    errors = list(resp.errors) or ["@ERR: no_read|bounded read gave no reply"]
-    code, _, message = errors[0].removeprefix("@ERR: ").partition("|")
-    out.update(errors=errors, error={"code": code, "message": message})
-    return json.dumps(out, ensure_ascii=False)
-
-
-@mcp.tool()
-async def gql_read(
-    query: str,
-    session: str | None = None,
-    caller: str | None = None,
-    cursor: str | None = None,
-    paged: bool = False,
-) -> str:
-    """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
-
-    A lookup beside ``find`` and ``typed_walk``, not the memory read (that stays
-    ``pin_map``). One statement::
-
-        MATCH <pattern> [WHERE <pred>] RETURN [DISTINCT] <items>
-        [ORDER BY <keys>] LIMIT n
-
-    Pattern: up to 5 node patterns ``(v:Label {k: 'v'})`` and 4 typed one-hop
-    relationships ``-[r:TYPE]->`` / ``<-[:TYPE]-`` / ``-[:TYPE]-``; comma-separated
-    chains join on shared variables, e.g.
-    ``MATCH (s:Spec)-[:forParam]->(:Param {id: 'X'}), (s)-[:underCond]->(:Cond {id: 'Y'})
-    RETURN s.id, s.value ORDER BY s.value LIMIT 20``. WHERE takes the mutate rules
-    plus a property on the right (``a.lo < a.hi``, ``a.key = b.key``). Items:
-    ``v.key [AS a]``, ``count(*)``, ``count(v)``, ``count(v.key)``,
-    ``count(DISTINCT v.key)``; with a count the other items group. ORDER BY a
-    column or (no count) a ``v.key`` [ASC|DESC]; never ``id`` (ids are opaque).
-    LIMIT 1..500 is required. No SKIP: page with ``cursor``.
-
-    Reply: ``ok``, ``columns``, ``rows`` (one object per row; a missing property is
-    null), ``stats`` (``rows``, ``truncated`` none | limit | bytes, ``cursor``).
-    Over 20,000 candidate reads is refused ``read_budget`` (never a partial count
-    or order): narrow the pattern.
-
-    Paging: ``paged=true`` or a ``cursor`` gives ``next_cursor`` while rows remain
-    (null when none). Pass it as ``cursor`` with the same statement (LIMIT may
-    change). Refused ``bad_cursor``, ``cursor_mismatch`` or ``stale_cursor``.
-    """
-    argv = ["query", "gql-read", "--query", query]
-    if cursor is not None:
-        argv.extend(["--cursor", cursor])
-    elif paged:
-        argv.append("--paged")
-    if caller:
-        argv.extend(["--caller", caller])
-    resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv, session=session))
-    return _read_reply(resp, paging=paged or cursor is not None)
-
-
 @mcp.tool()
 async def follow_proxy(
     id: str,
     session: str | None = None,
     caller: str | None = None,
 ) -> str:
-    """Follow a PROXY node one hop (pin_map, find and walks never follow one).
+    """Follow a PROXY node one hop (pin_map and walks never follow one).
 
     A PROXY (``CREATE (:PROXY {target_session: '<sid>', target: '<node id>'})``)
     points at a node in a session; the target need not exist when it is

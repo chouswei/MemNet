@@ -25,11 +25,7 @@ runner = CliRunner()
 READ_SURFACES = (
     "get_session",
     "pin_map",
-    "find",
     "query_walk",
-    "query_typed_walk",
-    "typed_walk",
-    "gql_read",
     "read_list",
     "export_pin_map",
     "housekeep_stats",
@@ -75,16 +71,6 @@ CLI_READ_ARGV = {
     "query_neighbors": ("query", "neighbors", "PLR01", "--session", "{sid}"),
     "query_path": ("query", "path", "PLR01", "TEC01", "--session", "{sid}"),
     "query_context": ("query", "context", "--session", "{sid}"),
-    "query_typed_walk": (
-        "query",
-        "typed-walk",
-        "--from",
-        "PLR01",
-        "--type",
-        "binds",
-        "--session",
-        "{sid}",
-    ),
     "housekeep_stale": ("housekeep", "stale", "--session", "{sid}"),
     "housekeep_orphans": ("housekeep", "orphans", "--session", "{sid}"),
     "housekeep_dangling": ("housekeep", "dangling", "--session", "{sid}"),
@@ -133,8 +119,6 @@ CLI_SURFACE_ALIAS = {
     "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
     "prune_stale_cmd": "prune_stale",
-    "query_find": "find",
-    "query_gql_read": "gql_read",
     "query_pin_map": "pin_map",
     "release_cmd": "release",
     "reserve_cmd": "reserve",
@@ -146,10 +130,7 @@ CLI_ONLY_NON_READ = frozenset(
 
 # Arguments beyond the session for the MCP caller reads that need them.
 _READ_ARGS = {
-    "find": {"limit": 5, "kind": "PLR"},
     "query_walk": {"cue": "PLR01"},
-    "typed_walk": {"start": "PLR01", "edge_type": "binds"},
-    "gql_read": {"query": "MATCH (p:PLR) RETURN count(*) AS n LIMIT 1"},
     "read_list": {"tag": "PLR"},
     "follow_proxy": {"id": "PX_EVICT"},
 }

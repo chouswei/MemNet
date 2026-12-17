@@ -124,7 +124,7 @@ The **0.9 engine** still runs leftover invented store. Numbered extras start at 
 | `by_id` **is** the graph | GraphElement is identity; hidden handle off the wire |
 | `gql.py` NEW / require ground `id` / `CREATE ()` illegal | `CREATE ()` legal; MERGE/SET/DELETE by labels+properties; emit does not require `{id}` |
 | MCP/CLI `pin_map --anchor`; `require_anchor` as product | `pin_map` from cue; no `require_anchor` as product |
-| `find` teaches copy-id then `--anchor` | Seed \(Q\), then `pin_map` from labels+props. When \(|Q|>1\), emit **CueConflict** (do not pick one root; do not absorb) |
+| `find` teaches copy-id then `--anchor` | Seed \(Q\) (the `pin_map` cue list since `find` was folded in, #376), then `pin_map` from labels+props. When \(|Q|>1\), emit **CueConflict** (do not pick one root; do not absorb) |
 | SCHEMA `id_first` | SCHEMA not `id_first` |
 | import keep = MERGE-by-id | ImportAbsorb keep = pattern MERGE (labels+props / type+ends) |
 | ingest `allocate_from_locator` | Locators are properties, not a PK |
@@ -228,6 +228,7 @@ Local single-agent may still use in-process stdio when no shared graph is needed
 |------|----------|
 | Teach **GQL (openCypher-shaped)** as the **only** agent wire ([`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md); family authority = openCypher CIP / oC9) | Teach Layer / Tier A as wire, peer, or accept path |
 | Redefine **Write = display** as **bounded shaped GQL subgraph** via `pin_map`-class tool | Ship unbounded tabular `MATCH`/`RETURN` as primary goldfish read |
+| Keep **`pin_map` as the one read** for 1.0: a cue lists its seeds (`--depth 0` = seeds only) and pages a long list opt-in (`--paged` / `--cursor`, `@STAT: pin_map_cursor`). `find`, `typed-walk` and `gql-read` were removed (#376) | Add a second product read beside `pin_map` |
 | Do **not** restore Layer / Tier A sources into `docs/` | Invent a third peer dialect |
 
 Decision SSOT: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md) (supersession: no Layer).
@@ -255,7 +256,7 @@ Decision SSOT: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md) 
 |------|----------|
 | Keep retrieve / generate / remember unfused. Goldfish = serial cue then `pin_map` | Add `rag_query` (or equivalent) to `memnet-mcp` |
 | Host search MAY propose **locators** into MutateGate / ingest; skip is valid | Store embeddings or chunk bodies as the memory surface |
-| [#73](https://github.com/chouswei/MemNet/issues/73) `find` is **graph** lookup (seed nodes only; then `pin_map` from labels+props), not corpus RAG. Do **not** teach copy-id then `--anchor`. When \(|Q|>1\), CueConflict on emit (0.10) | Run HippoRAG PPR / Graphiti RRF / OpenIE / ANN **inside** the engine |
+| [#73](https://github.com/chouswei/MemNet/issues/73) `find` (since #376 the `pin_map` cue list; `--depth 0` = seed nodes only) is **graph** lookup (then `pin_map` from labels+props), not corpus RAG. Do **not** teach copy-id then `--anchor`. When \(|Q|>1\), CueConflict on emit (0.10) | Run HippoRAG PPR / Graphiti RRF / OpenIE / ANN **inside** the engine |
 
 Design (retired): [`extras/memnet-host-search-nest.md`](extras/memnet-host-search-nest.md). Math: [`grammar/math-skeleton.md`](grammar/math-skeleton.md). Research: [#77](https://github.com/chouswei/MemNet/issues/77).
 

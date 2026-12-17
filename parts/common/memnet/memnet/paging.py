@@ -1,12 +1,12 @@
-"""Opaque paging cursor (issue #247 item 4; find and typed-walk).
+"""Opaque paging cursor (issue #247 item 4; pin-map cue lists, #376).
 
 A cursor is ``c_`` plus lowercase base32 of a small payload and a MAC. The
 payload holds a format version, the query kind, the resume position (a row
 count into this result, never an id or an id's order), the store change counter
 and a fingerprint of the query parameters. The MAC is HMAC-SHA256 under the
 session id, so a cursor is forged or foreign only if the MAC fails: it never
-resolves in another session. ``limit`` is not in the fingerprint, so the page
-size may change between pages.
+resolves in another session. The page size (pin-map ``max_rows``) is not in
+the fingerprint, so it may change between pages.
 
 Refusals: ``bad_cursor`` (malformed, forged, foreign session or other query
 kind), ``cursor_mismatch`` (query parameters differ) and ``stale_cursor``

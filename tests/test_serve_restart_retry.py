@@ -23,7 +23,7 @@ from memnet.serve_retry import RequestKind, argv_kind, draining_retry_after, req
 HOST = "127.0.0.1"
 OK = {"exit_code": 0, "stdout": "@STAT: ok|1\n", "stderr": ""}
 DRAINING = {"exit_code": 2, "stdout": "", "stderr": "@ERR: serve_draining|retry_after_s=5\n"}
-READ_ARGS = ["query", "find", "--kind", "TSK", "--session", "mn_x"]
+READ_ARGS = ["query", "pin-map", "--kind", "TSK", "--session", "mn_x"]
 WRITE_ARGS = ["mutate", "--stdin", "--session", "mn_x"]
 
 # One reply per accepted connection: a dict is sent back, "drop" reads the whole frame
@@ -239,8 +239,7 @@ def test_retry_off_by_env(monkeypatch: pytest.MonkeyPatch):
     [
         ["version"],
         ["query", "pin-map", "--cue", "TSK_a", "--session", "s"],
-        ["query", "find", "--kind", "TSK"],
-        ["query", "typed-walk", "--start", "x"],
+        ["query", "pin-map", "--kind", "TSK", "--paged"],
         ["query", "walk"],
         ["read", "list"],
         ["housekeep", "stats"],

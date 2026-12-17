@@ -24,7 +24,7 @@ Regression: `tests/test_catalog_snap.py` (`test_cross_cut_satisfy_is_catalog_loc
 | `PinMapComposer` MATCH_L `total>1` | Still `## CueConflict \|Q\|=N`. Not Peak_L. leftover nickname multi-hit unchanged. |
 | `PinMapComposer` codebook miss (kind / locator / keyword; MATCH empty) | `## CueMiss MATCH_L=0` + `## Peak_L \|Q\|=N`. **MUST NOT** emit CueConflict. `npeak>1` lists Peak_L seeds (no ShapeWalk). `npeak=1` prefixes banners then ShapeWalk. `npeak=0` banners only. |
 | CLI `query pin-map` / MCP `pin_map` | Same composer text. |
-| `query find` / MCP `find` | Still seed-only; codebook miss stays empty skip (no Peak_L). CueConflict only when `total>1`. |
+| `query find` / MCP `find` (removed in 1.0, #376; now `pin-map --depth 0`) | Still seed-only; codebook miss stays empty skip (no Peak_L). CueConflict only when `total>1`. |
 | `export_pin_map` `conflict=` | Still true only when body contains `## CueConflict`. Peak_L miss is not `conflict=1`. |
 | `write_snapshot` / `session_save` | **0.19.10:** `@WRN: snapshot_schema_drop` when RAM locator keys (`qname`, `path`, `requirementId`, `skill_id`) are absent from SCHEMA columns; extras vanished. **Later honesty `c` (MN-REQ-01.9):** extras persist by widening the snapshot SCHEMA; live SCHEMA unchanged; `snapshot_schema_drop` remains only for fixed-tag extras that cannot persist. |
 
@@ -90,7 +90,7 @@ Regression: `tests/test_pin_map_truncation.py`. Hid regression remains `tests/te
 | Surface | Result |
 |---------|--------|
 | `PinMapComposer` / CLI `query pin-map` | Nickname `id` already off (0.19.4). Store-identity keys now dropped by `SHAPE_DROP_KEYS` even if present in `Record.fields`. |
-| Outline, CueConflict, `query find` / MCP `find` | Same composer / `emit_gql` / `record_to_gql_line` path. PASS after drop. |
+| Outline, CueConflict, `query find` / MCP `find` (removed in 1.0, #376) | Same composer / `emit_gql` / `record_to_gql_line` path. PASS after drop. |
 | `export_pin_map` / CLI `export pin-map` / MCP `export_pin_map` | Body is composer text. PASS. |
 | MCP `pin_map` JSON envelope | `stdout` is CLI pin-map. PASS (regression in `tests/test_honesty_c_wire.py`). |
 | Mutate / GQL ack | `emit_item(..., as_mutate=True)` may echo nickname `id` the agent wrote. Hid / `_elN` / `_memnet_hid` / `elementId` stripped via `_emit_props`. |

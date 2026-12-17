@@ -40,7 +40,7 @@ class RecordTable(dict):
 
     Indexes: nick -> hids, hid -> indexed (nick, tag, keys), hid -> first-insert
     seq (dict order), raw tag -> Counter(field key), per-prefix id high-water,
-    and the typed-walk adjacency (node hid, standard relation, "out"|"in") ->
+    and the adjacency (node hid, standard relation, "out"|"in") ->
     edge hids, with edge hid -> indexed (src, dist, relation).
     Unindexing uses the indexed snapshot, never the record's current fields, so
     an in-place edit followed by a write (or ``reindex``) stays consistent.

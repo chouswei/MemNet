@@ -5,9 +5,9 @@ A WHERE of about 3000 nested parentheses or a 3000-term OR chain used to end in
 (mutate accept path) recurse. Every WHERE surface now takes at most
 ``WHERE_MAX_DEPTH`` (32) nested brackets and ``WHERE_MAX_TERMS`` (256)
 AND / OR / NOT / XOR words, and refuses past that with ``where_too_complex``
-before anything recursive runs. Surfaces: mutate (MATCH ... WHERE ... SET /
-DELETE, inline and relationship WHERE), ``query typed-walk --where`` and the
-bounded read ``query gql-read``.
+before anything recursive runs. Surface: mutate (MATCH ... WHERE ... SET /
+DELETE, inline and relationship WHERE); ``query typed-walk --where`` and
+``query gql-read`` were removed in 1.0 (#376).
 """
 
 from __future__ import annotations
@@ -17,8 +17,6 @@ import re
 import pytest
 
 from memnet import gql
-from memnet import gql_read as gr
-from memnet import typed_walk as tw
 from memnet.exceptions import MemNetError
 from memnet.in_process_engine import run_argv
 from memnet.mutate_gate import MutateGate
@@ -228,98 +226,6 @@ def test_mutate_cli_named_refusal_not_internal(board, name):
     assert _state(board) == before
 
 
-# ----- query typed-walk --where -----------------------------------------------------
-
-
-def _walk_cli(ss, where: str) -> dict:
-    return run_argv(
-        [
-            "query",
-            "typed-walk",
-            "--from",
-            "A1",
-            "--type",
-            "PART_OF",
-            "--dir",
-            "in",
-            "--where",
-            where,
-            "--session",
-            ss.session_id,
-        ]
-    )
-
-
-@pytest.mark.parametrize("name", sorted(AT_BOUND))
-def test_typed_walk_at_bound_filters(board, name):
-    res = tw.typed_walk(
-        board.store, start="A1", relation="PART_OF", direction="in", where=AT_BOUND[name]
-    )
-    assert [p.end.fields["id"] for p in res.paths] == ["N1"]
-    out = _walk_cli(board, AT_BOUND[name])
-    assert out["exit_code"] == 0, out["stderr"]
-    assert out["stdout"].count("@PATH: ") == 1
-
-
-@pytest.mark.parametrize("name", sorted(OVER_BOUND))
-def test_typed_walk_over_bound_refused(board, name):
-    with pytest.raises(MemNetError) as ei:
-        tw.typed_walk(
-            board.store, start="A1", relation="PART_OF", direction="in", where=OVER_BOUND[name]
-        )
-    assert ei.value.code == "where_too_complex"
-    out = _walk_cli(board, OVER_BOUND[name])
-    assert out["exit_code"] != 0
-    assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
-    assert "internal" not in out["stderr"]
-    assert "@PATH" not in out["stdout"]
-
-
-# ----- query gql-read ------------------------------------------------------------------
-
-
-def _read_text(where: str) -> str:
-    return f"MATCH (n:T) WHERE {where} RETURN n.id AS id LIMIT 10"
-
-
-def _read(ss, text: str) -> gr.ReadResult:
-    from memnet.cli import _read_tag_of
-
-    return gr.bounded_read(ss.store, text, tag_of=_read_tag_of(ss), session_id=ss.session_id)
-
-
-@pytest.mark.parametrize("name", sorted(AT_BOUND))
-def test_gql_read_at_bound_filters(board, name):
-    res = _read(board, _read_text(AT_BOUND[name]))
-    assert [list(r) for r in res.rows] == [["N1"]]
-    out = run_argv(
-        ["query", "gql-read", "--query", _read_text(AT_BOUND[name]), "--session", board.session_id]
-    )
-    assert out["exit_code"] == 0, out["stderr"]
-    assert out["stdout"].count("@ROW: ") == 1
-
-
-@pytest.mark.parametrize("name", sorted(OVER_BOUND))
-def test_gql_read_over_bound_refused(board, name):
-    with pytest.raises(MemNetError) as ei:
-        _read(board, _read_text(OVER_BOUND[name]))
-    assert ei.value.code == "where_too_complex"
-    out = run_argv(
-        [
-            "query",
-            "gql-read",
-            "--query",
-            _read_text(OVER_BOUND[name]),
-            "--session",
-            board.session_id,
-        ]
-    )
-    assert out["exit_code"] != 0
-    assert "@ERR: where_too_complex|" in out["stderr"], out["stderr"]
-    assert "internal" not in out["stderr"]
-    assert "@ROW" not in out["stdout"]
-
-
 # ----- non-ASCII letters outside quotes: the scanner skips them -----------------------
 # Refusal codes are master's (before the size scanner existed): the downstream parser
 # decides, the scanner never raises an internal error.
@@ -343,12 +249,9 @@ def test_mutate_non_ascii_refused_like_master(board, stmt, code):
 
 
 @pytest.mark.parametrize("where", NON_ASCII_WHERE)
-def test_typed_walk_and_gql_read_non_ascii_refused_like_master(board, where):
-    with pytest.raises(MemNetError) as ei:
-        tw.typed_walk(board.store, start="A1", relation="PART_OF", direction="in", where=where)
-    assert ei.value.code == "unsupported_predicate"
-    with pytest.raises(MemNetError) as ei:
-        _read(board, _read_text(where))
+def test_where_parser_non_ascii_refused_like_master(where):
+    with pytest.raises(gql.ParseError) as ei:
+        gql.parse_where_clause(where)
     assert ei.value.code == "unsupported_predicate"
 
 

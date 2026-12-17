@@ -94,7 +94,7 @@
   lives. One MCP catalogue in front of N LAN memnet serve backends.
   SessionOwnerRegistry is owner (explicit pin allowed; silent hash
   is not sole routing). One owner per session; no cross-backend
-  graph merge. pin_map / find SHALL NOT span backends. Distinct
+  graph merge. pin_map SHALL NOT span backends. Distinct
   from SliceHandCarry (MN-REQ-06.10 / #47 cousin). tip≠face;
   inventOnly; no SemVer. Sibling MemNetProductGateway (MN-REQ-06.12,
   MN-REQ-06.22) is the shipped memnet-mcp cut and THE front desk for
@@ -319,7 +319,7 @@ package MemNet {
       Tier A and free WITH / UNWIND / CALL / unbounded MATCH…RETURN even when
       GraphGlot accepts them. A bare $name value is refused
       parameter_unsupported (gql.py _parse_value; MN-REQ-09.2). Goldfish
-      bounds stay (pin_map + mutate / bounded find). MUST NOT invent a
+      bounds stay (pin_map + mutate / bounded pin-map cue). MUST NOT invent a
       store key. Module: memnet.gql_parse_front gate_programs +
       memnet.gql._accept_parse.
     */
@@ -556,11 +556,12 @@ package MemNet {
       0.10, not TARGET. Peak_L is a last-resort residual cue (0.18) when
       MATCH_L is empty and q is a non-empty codebook token — not a third
       operator, not empty-q outline, not default goldfish. leftover 0.9:
-      seed = {node id}; copy find id then pin_map(anchor=id); require_anchor.
-      BoundedMatchFind / CmdFind realize this part.
+      seed = {node id}; copy a listed id then pin_map(anchor=id);
+      require_anchor. BoundedMatchFind / CmdPinMap (cue list) realize
+      this part.
       SHALL emit Q honestly when |Q| > 1. SHALL NOT absorb, SHALL NOT
       silent MERGE-by-name, SHALL NOT call an LLM to collapse inside Recall.
-      Same name is a candidate only. The find / pin_map emit SHALL carry
+      Same name is a candidate only. The pin_map emit SHALL carry
       CueConflict (Q listed, cardinality visible). SHALL NOT silently
       pick one root.
     */
@@ -823,8 +824,11 @@ package MemNet {
       keyword, hard LIMIT L) → Q of graph elements. SHALL NOT copy a
       store-key id into pin_map --anchor. Distinct from leftover mutate
       MATCH (n {id}) SET. Nested under Recall / AgentShapedRead beside
-      PinMapShapedRead. Shipped: CLI query find / MCP find (#73).
-      MUST NOT claim find is pin_map or a k-hop walk.
+      PinMapShapedRead. Shipped as CLI query find / MCP find (#73);
+      folded into the pin_map cue list in 1.0 (#376): the reply lists Q
+      under CueConflict, pages it (--paged / cursor, page = max_rows),
+      and --depth 0 gives the seed(s) only. query find / MCP find are
+      removed. MUST NOT claim the cue list is a k-hop walk.
       When |Q| > 1 SHALL emit CueConflict (Q listed, cardinality visible).
       SHALL NOT silently pick one root. SHALL NOT be a name_conflict command.
     */
@@ -856,8 +860,8 @@ package MemNet {
 
   part def AgentShapedRead {
     doc /*
-      Honesty nest under Recall so pin_map shipped cannot be misread as
-      find shipped.       Mechanism: RelativeSeed (Q) → seedToWalk → ShapeWalk
+      Honesty nest under Recall so the pin_map walk cannot be misread as
+      its cue list.       Mechanism: RelativeSeed (Q) → seedToWalk → ShapeWalk
       (X̃); empty q → SessionOutline (census of S); codebook miss →
       RelativeSeed.Peak_L last-resort then ShapeWalk (never default
       goldfish). Peak_L lives only under RelativeSeed — this nest uses
@@ -913,7 +917,7 @@ package MemNet {
 
   part def CueConflict {
     doc /*
-      Emit mark on the existing find / pin_map shaped subgraph when a
+      Emit mark on the existing pin_map shaped subgraph when a
       cue yields |Q| > 1. Usual case: shared name. Any shared cue with
       several roots is the same signal — including two Peak_L residual
       local maxima. Q listed; cardinality visible.
@@ -948,7 +952,7 @@ package MemNet {
       Name-change: optional aka on the same node; SHALL NOT mint a second
       thing-node. CHANGED between two thing-nodes only if the world split.
       Collapse SHALL wait until Recall has pointed CueConflict out on
-      find / pin_map emit. SHALL NOT be a product command.
+      pin_map emit. SHALL NOT be a product command.
       Modelled; engine cut not this PR.
     */
     attribute implemented : Boolean = false;
@@ -1913,31 +1917,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
   }
 
-  part def CmdFind {
-    doc /*
-      TARGET command realizing RelativeSeed: MATCH_L by kind / labels /
-      properties / keyword (hard LIMIT). SHALL NOT require a store-key
-      id. SHALL NOT teach copy-id then pin_map(anchor=id).
-      When |Q| > 1 the emit SHALL carry CueConflict. SHALL NOT nest
-      name_conflict / merge / absorb as a product command.
-    */
-    port cueIn : CueInPort;
-    port seedOut : SeedSetOutPort;
-    attribute requiresStoreKeyId : Boolean = false;
-    attribute implemented : Boolean = true;
-    attribute productCommand : Boolean = true;
-    attribute limitRequired : Boolean = true;
-    attribute cueByLabelsAndProps : Boolean = true;
-    attribute cueByKeyword : Boolean = true;
-    attribute hardLimit : Boolean = true;
-    part seed : RelativeSeed;
-    part cueConflict : CueConflict;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_7_RelativeSeedThenShapeWalk;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_8_CueMultiRootHonest;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
-  }
-
   part def CmdPinMap {
     doc /*
       TARGET command realizing ShapeWalk from seed set Q (not a required
@@ -1945,7 +1924,15 @@ package MemNet {
       S), not leftover skip and not view=shell. leftover_require_anchor
       is leftover engine. When |Q| > 1 the emit SHALL carry CueConflict.
       SHALL NOT nest name_conflict / merge / absorb as a product command.
+      The one read since 1.0 (#376): it also realizes RelativeSeed MATCH_L
+      by kind / labels / properties / keyword (hard LIMIT = max_rows),
+      which the removed query find / MCP find did. The CueConflict seed
+      list pages opt-in (CLI --paged / --cursor, MCP paged / cursor;
+      reply ends @STAT: pin_map_cursor|<token>|-; MN-REQ-14.13), and
+      --depth 0 returns the seed node(s) only. Without the paging flags
+      the reply bytes are unchanged.
     */
+    port cueIn : CueInPort;
     port seedIn : SeedSetInPort;
     attribute requiresStoreKeyId : Boolean = false;
     attribute requireAnchorId : Boolean = false;
@@ -1954,6 +1941,13 @@ package MemNet {
     attribute productCommand : Boolean = true;
     attribute emptyCueIsOutline : Boolean = true;
     attribute viewShellIsOutline : Boolean = false;
+    attribute cueByLabelsAndProps : Boolean = true;
+    attribute cueByKeyword : Boolean = true;
+    attribute hardLimit : Boolean = true;
+    attribute pagesCueList : Boolean = true;
+    attribute pagingOptIn : Boolean = true;
+    attribute depthZeroIsSeedOnly : Boolean = true;
+    part seed : RelativeSeed;
     part walk : ShapeWalk;
     part outline : SessionOutline;
     part cueConflict : CueConflict;
@@ -1961,7 +1955,9 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_7_RelativeSeedThenShapeWalk;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_8_CueMultiRootHonest;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_9_SessionOutlineEmptyCue;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_6_BoundedMatchFind;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor;
   }
 
   part def CmdPinMapExport {
@@ -2089,7 +2085,7 @@ package MemNet {
     doc /*
       Agent/human CLI. Presents GQL wire on stdio (target / product path).
       TARGET commands are cue/pattern only (MN-REQ-07.1 / 07.5): session
-      open/current/save/load, session list, session close, find, pin_map, mutate/Commit,
+      open/current/save/load, session list, session close, pin_map, mutate/Commit,
       Path-B ingest, pin-map export, Path-B import, catalog Snap. MUST NOT nest
       leftover_read_get, leftover_NEW_mint,
       leftover_AssignedIdMap, leftover_by_id, leftover_MERGE_by_id,
@@ -2127,7 +2123,6 @@ package MemNet {
     part sessionCopy : CmdSessionCopy;
     part sessionList : CmdSessionList;
     part sessionClose : CmdSessionClose;
-    part find : CmdFind;
     part pinMap : CmdPinMap;
     part mutate : CmdMutate;
     part ingest : CmdPathBIngest;
@@ -2140,6 +2135,9 @@ package MemNet {
     part checkpointVerify : CmdAdminCheckpointVerify;
     attribute leftoverReadGetNested : Boolean = false;
     attribute leftoverUpdateNested : Boolean = false;
+    attribute leftoverFindNested : Boolean = false;
+    attribute leftoverGqlReadNested : Boolean = false;
+    attribute leftoverTypedWalkNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -2208,7 +2206,7 @@ package MemNet {
     doc /*
       Generic FastMCP tools. TARGET commands are cue/pattern only
       (MN-REQ-07.1 / 07.5): session_open / current / save / load,
-      session_list, session_close, find, pin_map, mutate/Commit, Path-B ingest,
+      session_list, session_close, pin_map, mutate/Commit, Path-B ingest,
       pin-map export, Path-B import, catalog Snap. MUST NOT nest
       leftover_read_get, leftover_NEW_mint, leftover_AssignedIdMap,
       leftover_by_id, leftover_MERGE_by_id, leftover_require_anchor,
@@ -2231,7 +2229,6 @@ package MemNet {
     part sessionCopy : CmdSessionCopy;
     part sessionList : CmdSessionList;
     part sessionClose : CmdSessionClose;
-    part find : CmdFind;
     part pinMap : CmdPinMap;
     part mutate : CmdMutate;
     part ingest : CmdPathBIngest;
@@ -2240,6 +2237,9 @@ package MemNet {
     part catalogSnap : CmdCatalogSnap;
     attribute leftoverReadGetNested : Boolean = false;
     attribute leftoverUpdateNested : Boolean = false;
+    attribute leftoverFindNested : Boolean = false;
+    attribute leftoverGqlReadNested : Boolean = false;
+    attribute leftoverTypedWalkNested : Boolean = false;
     attribute leftoverNewNested : Boolean = false;
     attribute leftoverAssignedIdMapNested : Boolean = false;
     attribute leftoverByIdNested : Boolean = false;
@@ -3886,7 +3886,7 @@ package MemNet {
       Named move A (#191 / MN-REQ-06.9): where the session lives.
       Realised by MemNetLanMcpFront. SHALL NOT duplicate that nest
       (no second SessionOwnerRegistry / ServeBackend here).
-      One owner per session. pin_map / find SHALL NOT span backends.
+      One owner per session. pin_map SHALL NOT span backends.
       Loud incomplete if a backend is down or clipped. Commit stays
       the owning serve's one gate. Optional SnapshotHandCarry
       relocates the SAME sid (still this move). Copying atoms into
@@ -4130,7 +4130,7 @@ package MemNet {
       bound to that host) and from SliceHandCarry (MN-REQ-06.10 /
       #47 cousin: explicit copy into another session).
       Named move: ClusterRoute — where the session lives.
-      pin_map / find SHALL NOT span backends. Truncation flags
+      pin_map SHALL NOT span backends. Truncation flags
       survive routing. Rate cap stays per-session; per-backend
       overlay is optional ops. One serve already hosts many
       sessions (singleServeHostsManySessions); this nest makes

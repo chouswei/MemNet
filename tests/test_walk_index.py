@@ -1,14 +1,13 @@
-"""Adjacency index (node, type, direction) for typed walks: exact on every write.
+"""Adjacency index (node, type, direction): exact on every write.
 
-Red-first for symphony typed-walks (M1, node P-index; score §1 D3, D6, D8).
-Pinned interface (lands in ENG):
+Built for typed walks (M1, node P-index; score §1 D3, D6, D8); the walks were
+removed in 1.0 (#376) and the store index stays. Pinned interface:
 ``MemStore.typed_edges(node_hid, relation, direction) -> list[Record]``
 (relation already standard; "out" = src is the node, "in" = dist is the node,
 "both" = out and in merged, a self-loop once; order = edge first-insert
 sequence, which is the RecordTable dict order). ``verify_indexes()`` also checks
-the adjacency index (``adjacency index differs: ...``). ``memnet.typed_walk``
-holds ``typed_walk`` and ``WalkResult``. The index is never written to a
-snapshot, and a refused batch rolls back order-exact.
+the adjacency index (``adjacency index differs: ...``). The index is never
+written to a snapshot, and a refused batch rolls back order-exact.
 
 New names are looked up inside test bodies so collection never fails on 4b8ed16.
 """
@@ -121,6 +120,19 @@ def _nicks(recs) -> list[str]:
     return [r.fields.get("id") for r in recs]
 
 
+def _one_hop(store, nick: str, direction: str) -> list[str]:
+    """Far-end hids one partOf hop from ``nick`` (each once, the start never)."""
+    rec = store.resolve_one(nick)
+    if rec is None:
+        return []
+    out: list[str] = []
+    for edge in store.typed_edges(rec.hid, "partOf", direction):
+        for end in (edge.fields.get("src"), edge.fields.get("dist")):
+            if end and end != rec.hid and end not in out and end in store._by_hid:
+                out.append(end)
+    return out
+
+
 # --- typed_edges basics ---------------------------------------------------------
 
 
@@ -197,18 +209,16 @@ def test_adj_after_create_delete_and_relationship_set(star):
 
 
 def test_adj_after_detach_delete(star):
-    from memnet.typed_walk import typed_walk
-
     store = star.store
     _apply(star, "MATCH (n {id: 'A'}) DETACH DELETE n")
     assert store.match_nickname("A") == []
     _assert_adj(store)  # whatever edges stay stored stay indexed, nothing more
-    rows = typed_walk(store, start="X", relation="partOf", direction="out").paths
-    assert [p.end.fields.get("id") for p in rows] == ["B", "C"]
+    rows = _one_hop(store, "X", "out")
+    assert [store._by_hid[h].fields.get("id") for h in rows] == ["B", "C"]
     _apply(star, "MATCH (n {id: 'X'}) DETACH DELETE n")
     _assert_adj(store)
-    assert typed_walk(store, start="D", relation="partOf", direction="both").paths == ()
-    assert typed_walk(store, start="B", relation="partOf", direction="in").paths == ()
+    assert _one_hop(store, "D", "both") == []
+    assert _one_hop(store, "B", "in") == []
 
 
 def test_adj_after_rename_and_rename_merge(star):
@@ -409,26 +419,15 @@ def test_refused_batch_rollback_is_order_exact(star, case):
     assert after[0] == before[0], "write_order changed by a refused batch"
     assert after[1] == before[1], "RecordTable dict order changed by a refused batch"
     assert after[2] == before[2], "snapshot text changed by a refused batch"
-    from memnet.typed_walk import typed_walk
-
     assert _nicks(store.typed_edges(x, "partOf", "out")) == want_edges
-    res = typed_walk(store, start="X", relation="partOf", direction="out")
-    assert [p.end.fields.get("id") for p in res.paths] == ["A", "B", "C"]
-    assert [p.steps[0].edge.fields.get("id") for p in res.paths] == ["E_A", "E_B", "E_C"]
+    ends = _one_hop(store, "X", "out")
+    assert [store._by_hid[h].fields.get("id") for h in ends] == ["A", "B", "C"]
     _assert_adj(store)
 
 
-def test_refused_batch_rollback_keeps_walk_rows_from_both_ends(star):
-    from memnet.typed_walk import typed_walk
-
+def test_refused_batch_rollback_keeps_hops_from_both_ends(star):
     store = star.store
-    rows = {
-        (n, d): [
-            p.end.hid for p in typed_walk(store, start=n, relation="partOf", direction=d).paths
-        ]
-        for n in "XAD"
-        for d in _DIRS
-    }
+    rows = {(n, d): _one_hop(store, n, d) for n in "XAD" for d in _DIRS}
     with pytest.raises(MemNetError):
         _apply(
             star,
@@ -438,8 +437,7 @@ def test_refused_batch_rollback_keeps_walk_rows_from_both_ends(star):
             _OVER_FIELDS,
         )
     for (n, d), want in rows.items():
-        got = [p.end.hid for p in typed_walk(store, start=n, relation="partOf", direction=d).paths]
-        assert got == want, (n, d)
+        assert _one_hop(store, n, d) == want, (n, d)
     _assert_adj(store)
 
 

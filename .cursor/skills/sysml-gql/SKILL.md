@@ -24,7 +24,7 @@ token_guardrails: |
 
 | Step | Action |
 |------|--------|
-| 1 | Cue `TSK_model_<short>` (`find` if unknown). Warm miss → mint via `mutate` |
+| 1 | Cue `TSK_model_<short>` (`pin_map` `depth=0` if unknown). Warm miss → mint via `mutate` |
 | 2 | `pin_map(kind='TSK', locators=['goal=TSK_model_<short>'], depth=2, max_rows=50)` |
 | 3 | `Read` at `SYM.line`; edit `sysml-models/models/*.sysml` (or the live root) |
 | 4 | Validate until pass |

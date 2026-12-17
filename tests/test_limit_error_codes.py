@@ -33,18 +33,22 @@ def _out(result) -> str:
     return (result.stdout or "") + (result.stderr or "")
 
 
-@pytest.mark.parametrize("limit", ["0", "-3"])
-def test_find_limit_below_one_refuses_limit_out_of_range(memnet_temp, limit):
+@pytest.mark.parametrize("limit", [0, -3])
+def test_cue_list_limit_below_one_refuses_limit_out_of_range(memnet_temp, limit):
+    """The pin-map cue list (BoundedMatchFind; find folded in, #376) refuses limit < 1."""
+    from memnet.pin_map_composer import bounded_match_find
+
     sid = _open(memnet_temp)
-    r = runner.invoke(app, ["query", "find", "--kind", "PRT", "--limit", limit, "--session", sid])
-    assert r.exit_code != 0
-    assert "@ERR: limit_out_of_range|" in _out(r)
-    assert "bad_limit" not in _out(r)
+    store = get_session(sid).store
+    with pytest.raises(MemNetError) as exc:
+        bounded_match_find(store, kind="PRT", locators=[], keyword=None, limit=limit)
+    assert exc.value.code == "limit_out_of_range"
+    assert "bad_limit" not in exc.value.message
 
 
-def test_find_without_limit_still_refuses_no_limit(memnet_temp):
+def test_set_limits_without_a_limit_refuses_no_limit(memnet_temp):
     sid = _open(memnet_temp)
-    r = runner.invoke(app, ["query", "find", "--kind", "PRT", "--session", sid])
+    r = runner.invoke(app, ["session", "set-limits", "--session", sid])
     assert r.exit_code != 0
     assert "@ERR: no_limit|" in _out(r)
 

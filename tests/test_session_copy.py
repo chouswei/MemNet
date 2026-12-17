@@ -83,7 +83,7 @@ def _reads(sid: str, anchors: list[str]) -> list[str]:
     out = []
     for kind in ("PRT", "TSK"):
         out.append(_ok("query", "pin-map", "--kind", kind, "--max-rows", "500", "--session", sid))
-        out.append(_ok("query", "find", "--kind", kind, "--limit", "500", "--session", sid))
+        out.append(_ok("query", "pin-map", "--kind", kind, "--depth", "0", "--session", sid))
     for cue in anchors:
         out.append(_ok("query", "pin-map", "--cue", cue, "--session", sid))
         out.append(_ok("query", "walk", "--anchor", cue, "--depth", "3", "--session", sid))

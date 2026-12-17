@@ -19,10 +19,10 @@
 | **One dialect** | Agent teach and wire = **GQL (openCypher-shaped)** only. |
 | **Three GQL elements** | ISO/IEC 39075 names: **node** (synonym **vertex**), **edge** (synonym **relationship**), **property**. Labels name kinds; they are not a fourth element. Ports, law, `id`, locators are **property** values — not a fourth graph-element kind. |
 | **No store key** | GraphElement is the identity. `CREATE ()` is legal; properties MAY be empty. MATCH/MERGE = labels + properties; edge = type + ends. **MUST NOT** invent an application store key. Optional `id` = nickname only. Hidden store handle stays in the store, off the wire — not a property, not a business key. Official BNF has no store-key production. |
-| **pin_map order** | Emitted `pin_map` sequence is a function of Shape observables (kind + remaining payload; edges: type + endpoint observables). Hid / `_elN` and nickname `id` are **not** ranking keys. CREATE order is not a ranking key. Hid stays off the emit. Nickname property `id` **MUST NOT** appear on `pin_map` emit (nodes or edges). Cue / find / `match_nickname` MAY still look up a nickname. |
+| **pin_map order** | Emitted `pin_map` sequence is a function of Shape observables (kind + remaining payload; edges: type + endpoint observables). Hid / `_elN` and nickname `id` are **not** ranking keys. CREATE order is not a ranking key. Hid stays off the emit. Nickname property `id` **MUST NOT** appear on `pin_map` emit (nodes or edges). The cue / `match_nickname` MAY still look up a nickname. |
 | **No Layer** | Do **not** teach, accept, or dual-path MemNet Layer / Tier A as agent wire. Those sources are **dropped** from `docs/` — not product doctrine. |
 | **Write = display (redefined)** | Primary agent read = **bounded shaped subgraph** in the same openCypher-family graph shapes used for mutate — not raw tabular `RETURN`. |
-| **Shaped-read option** | **B with A’s emit shape:** keep a `pin_map`-class tool (optional nickname, depth, view budget) that wraps GQL internally and emits a shaped subgraph. Goldfish seeds from cue/pattern (`find`) first. |
+| **Shaped-read option** | **B with A’s emit shape:** keep a `pin_map`-class tool (optional nickname, depth, view budget) that wraps GQL internally and emits a shaped subgraph. Goldfish seeds from cue/pattern (the `pin_map` cue list) first. |
 | **MemNet buffer** | Sessions, budgets, Multitask graph owner stay MemNet. Thin Cypher-relay-only is out. |
 | **Not the corpus** | MemNet is working memory, not RAG / GraphRAG. Host search MAY propose locators; in-session recall is serial cue then `pin_map`. |
 
@@ -75,9 +75,9 @@ Agents **MUST** read via the MemNet **`pin_map`-class** tool (MCP `pin_map` / CL
 
 | Input | Meaning | Default / notes |
 |-------|---------|-----------------|
-| cue / `find` | Recall seed: label + properties (bounded MATCH) | Primary goldfish entry; not `--anchor` as law |
+| cue (`kind` / `locators` / `keyword`) | Recall seed: label + properties (bounded MATCH, at most `max_rows` seeds; §1.5) | Primary goldfish entry; not `--anchor` as law |
 | `anchor` | leftover nickname `id` when one exists | leftover alias for product `cue`; omit when no nickname; leftover engine may still accept it |
-| `depth` | Hop budget from the seed | Typical `2` |
+| `depth` | Hop budget from the seed | Typical `2`; `0` = the seed node(s) only |
 | `view` | Grain budget **inside one session** | Omit → shell-safe default; teach `shell` / `interior` first **on a seed**. Not session outline (0.11). Not a second session ([`memnet-session-strata.md`](../extras/memnet-session-strata.md)) |
 | `max_rows` | Hard row / element cap | Engine default (e.g. 50) |
 
@@ -87,7 +87,7 @@ Runtime **MAY** compile the envelope to internal `MATCH` / path patterns. Agents
 
 **Emit:** shaped subgraph (§5) — openCypher-family **node / edge / property** patterns (or equivalent structured graph), neighbourhood-bounded and view-filtered. Emit **MUST NOT** include nickname property `{id:'…'}` (hid already stays off). Cue by nickname remains a leftover/product cue, not identity.
 
-**Honesty:** SysML nests `BoundedMatchFind` beside `PinMapShapedRead` under `Recall` / `AgentShapedRead` (parent `RecallCommit`). Same Recall operator; seed rule is cue/pattern first, optional leftover nickname for a later walk. Find emits **hit nodes only** (`query find` / MCP `find`); then `pin_map` walks. Do **not** teach MATCH…RETURN as goldfish. Product math: [`math-skeleton.md`](math-skeleton.md). leftover `PinMapComposer.require_anchor` / `by_id` — leftoverIssue, not TARGET.
+**Honesty:** SysML nests `BoundedMatchFind` beside `PinMapShapedRead` under `Recall` / `AgentShapedRead` (parent `RecallCommit`). Same Recall operator; seed rule is cue/pattern first, optional leftover nickname for a later walk. `pin_map --depth 0` emits the **hit nodes only** (the former `query find` / MCP `find`, removed in 1.0, #376); a deeper `pin_map` walks from them. Do **not** teach MATCH…RETURN as goldfish. Product math: [`math-skeleton.md`](math-skeleton.md). leftover `PinMapComposer.require_anchor` / `by_id` — leftoverIssue, not TARGET.
 
 ### 1.2 Mutate — openCypher-shaped writes (gated)
 
@@ -103,7 +103,7 @@ Allowed **agent mutate** clause shapes (session-scoped; MutateGate / MCP `mutate
 | Rename an id | `MATCH (n {id:'A'}) SET n.id = 'B'`, or `… SET n.id = 'B', n.merge = true` | Edges follow the renamed node. A taken `B` refuses `id_occupied` unless `n.merge = true`, which folds `A` onto `B` and retargets its edges (warning `merged\|A->B`). On mutate since #369 (was leftover `update` only) |
 | Delete | `MATCH (n:Label {…}) DETACH DELETE n`, or `MATCH (a {id:'A'})-[r:TYPE]->(b {id:'B'}) DELETE r` | Settle / recycle policy elsewhere. **0.20 leftover:** relationship DELETE resolves ends by nickname `id` only; label or property ends refuse `parse_error`. Pinned in `tests/test_gql_codec.py` |
 | Filter (WHERE) | `MATCH (n:Label) WHERE n.k >= 5 SET …` / `DELETE n`; `MATCH ()-[r:TYPE]-() WHERE r.k < 'b' SET …` / `DELETE r` | Honoured: `true`/`false`, `=` `<>` `!=`, `CONTAINS`, `STARTS WITH`, `ENDS WITH`, `=~`, `'k' IN n.list`, range `<` `>` `<=` `>=`, with `AND`/`OR`/`NOT`. Range RHS is a number literal or a quoted string only; number vs numeric field compares numerically, string vs non-numeric field by code point. A quoted number (`n.k > '123'`) refuses `@ERR: where_type_mismatch\|WHERE > on n.k: quoted number '123'; use a number literal`; a quoted string vs a stored number (non-finite included) refuses `@ERR: where_type_mismatch\|WHERE < on n.k: stored number vs quoted string; use a number literal`, whatever the `AND`/`OR` sibling order. Missing or empty fields, a number literal vs a non-numeric field, and a non-finite field vs a number literal never match (no error). Equality is exact text: `n.rowRev = 124` does not match `'000124'`; use `n.rowRev = '000124'` or a range (see `docs/cap-contract.md` MATCH WHERE). Node SET/DELETE and rel DELETE need exactly one match; rel SET updates every match. Other forms: `@ERR: unsupported_predicate\|WHERE {name} is not honoured` |
-| WHERE size (MN-REQ-14.15) | Any WHERE: mutate (separate, inline, relationship), `query typed-walk --where`, `query gql-read` | At most **32** nested brackets `(` `[` `{` (counted from the `WHERE` keyword; an inline WHERE does not count its node pattern's parenthesis) and at most **256** `AND` / `OR` / `NOT` / `XOR` words. Brackets and words inside quoted strings or backtick names, and names such as `n.or`, do not count. Past either bound the statement is refused before it is parsed: `@ERR: where_too_complex\|WHERE nesting depth {d} > 32` or `@ERR: where_too_complex\|WHERE has {t} AND/OR/NOT/XOR > 256`; nothing written. Fixed, not an environment setting. GraphGlot never parses a WHERE body (§0) |
+| WHERE size (MN-REQ-14.15) | Any WHERE: mutate (separate, inline, relationship) | At most **32** nested brackets `(` `[` `{` (counted from the `WHERE` keyword; an inline WHERE does not count its node pattern's parenthesis) and at most **256** `AND` / `OR` / `NOT` / `XOR` words. Brackets and words inside quoted strings or backtick names, and names such as `n.or`, do not count. Past either bound the statement is refused before it is parsed: `@ERR: where_too_complex\|WHERE nesting depth {d} > 32` or `@ERR: where_too_complex\|WHERE has {t} AND/OR/NOT/XOR > 256`; nothing written. Fixed, not an environment setting. GraphGlot never parses a WHERE body (§0) |
 | Range on id | `MATCH (n) WHERE n.id < 'P2' SET …` | Refused: `@ERR: unsupported_predicate\|WHERE < on id is not honoured` (any range op, node or rel, under `AND`/`OR`/`NOT`). Ids are opaque: no meaning from value, order or sequence |
 
 **Leftover invented store (not TARGET):** leftover_by_id / leftover_NEW_mint / leftover_id_first / leftover_MERGE_by_id / leftover_allocate_from_locator / leftover_ingestIsIdRule. **0.9 engine still does this.** Do not teach it as identity. Do not replace it with another application PK.
@@ -137,39 +137,27 @@ The engine accepts only the shapes below. Anything else refuses. Shape refusals 
 | Property values | string, number, `true`/`false`, `null`, list, map | — (store keeps text; round trip not specified here) |
 | Rel DELETE ends | Nickname `id` ends | Label or property ends → `parse_error` |
 | Parameters | none | `$name` → `parameter_unsupported` (no binding; write the literal) |
-| Read clauses | none in `mutate` (use `pin_map`; bounded lookups: §1.5) | `RETURN`, `WITH`, `UNWIND`, `CALL` → `product_gate` |
+| Read clauses | none in `mutate` (use `pin_map`; §1.5) | `RETURN`, `WITH`, `UNWIND`, `CALL` → `product_gate` |
 
 Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NEW'` is accepted silently on CREATE (leftover sugar, stripped).
 
-### 1.5 Bounded read — lookups with RETURN (issue #341)
+### 1.5 Pin-map cue list and paging (`find` folded in, #376)
 
-A separate read verb, not the goldfish read: `pin_map` stays the memory read and `mutate` still refuses `RETURN` (`product_gate`). `memnet query gql-read --query '…'` (MCP `gql_read`) answers one bounded, tabular lookup, such as "spec records for parameter X under condition Y, ordered by value", without pulling the session into the caller. Engine: `parts/common/memnet/memnet/gql_read.py` (MN-REQ-14.14).
+`pin_map` is the one read. A cue by `kind` / `locators` / `keyword` is a bounded MATCH (`BoundedMatchFind`, MN-REQ-04.6): at most `max_rows` seed nodes; when more than one matches, the reply lists them under `## CueConflict |Q|=n` (n is the total) and walks from the listed page.
 
-```
-MATCH (s:Spec)-[:forParam]->(:Param {id: 'X'}), (s)-[:underCond]->(:Cond {id: 'Y'})
-WHERE s.lo < s.hi
-RETURN s.id AS spec, s.value AS value
-ORDER BY value DESC
-LIMIT 20
-```
+| Ask | CLI | MCP `pin_map` |
+|-----|-----|---------------|
+| Seed node(s) only, no neighbourhood | `--depth 0` | `depth=0` |
+| Page the seed list | `--paged`, then `--cursor <token>` with the same cue | `paged=true`, then `cursor=<token>` |
 
-| Part | Accepted | Refused |
-|------|----------|---------|
-| Clauses | `MATCH`, optional `WHERE`, `RETURN [DISTINCT]`, optional `ORDER BY`, `LIMIT n`, in that order, one statement | `SKIP` (page with the cursor), `WITH`, `UNWIND`, `CALL`, `CREATE`, `MERGE`, `SET`, `DELETE`, `OPTIONAL`, `UNION` → `unsupported_clause`; a missing `LIMIT` → `no_limit`; `LIMIT` outside 1..500 → `limit_out_of_range` |
-| Pattern | Comma-separated chains of node patterns `(v:Label {k: 'v'})` and typed one-hop relationships `-[r:TYPE {k: 'v'}]->`, `<-[:TYPE]-`, `-[:TYPE]-`; a repeated node variable joins chains. At most 5 node patterns and 4 relationships | Variable length, several types, an untyped `-->`, an inline `WHERE`, two labels → `unsupported_pattern`; more patterns → `read_too_wide`; a type no edge has → `unknown_relation`; an unknown label → `unknown_tag` |
-| WHERE | The §1.2 rules on any node or relationship variable, plus a property on the right: `a.lo < a.hi`, `a.key = b.key`. A property comparison is unknown (no match) when a side is missing; `=` / `<>` compare the stored text; `<` `>` `<=` `>=` compare numbers when both sides are numbers and text when neither is, else unknown | `=~` against a property, a range against `id` → `unsupported_predicate`; an undeclared variable → `unknown_variable`. Past the §1.2 size bound → `where_too_complex`. A property on the right stays refused on mutate and `typed_walk` |
-| RETURN | `v.key [AS a]`, `count(*)`, `count(v)`, `count(v.key)` (rows where it is set), `count(DISTINCT v.key)`; with a count, the other items group the rows (no rows and no other item: one row of 0) | `RETURN v` (use its properties, or `pin_map`), other functions, a repeated column, hid / `src` / `dist` / `attrs` keys → `unsupported_return` |
-| ORDER BY | A RETURN column (alias or text) or, without a count, any `v.key`, `ASC` / `DESC`, up to 4 keys. Numbers sort numerically before text; a missing value sorts last ascending (`DESC` reverses all of it); ties keep the base order | `id` (ids are opaque) and, with a count, anything that is not a column → `unsupported_order` |
+- The page size is `max_rows` and may change between pages; the cursor's fingerprint is the cue (kind, locators, keyword, nickname cues).
+- A paged reply ends `@STAT: pin_map_cursor|<token>|-`; the token is `-` when no seeds remain, and always `-` for a one-node hit, an empty cue (outline), a nickname cue or a cue miss.
+- Refusals: `bad_cursor` (malformed, forged, another session's or another query kind's token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since; reads do not count). MN-REQ-14.13.
+- Without `--paged` / `--cursor` the reply bytes are unchanged.
 
-Without `ORDER BY` rows come in the base order: the start variable's candidates in observable rank order, then each relationship's first-insert order; never by id value or hid. A relationship's properties are its `attrs` pairs plus `note` (the bare part of `attrs`) and its own fields; one edge is never matched twice in one pattern.
+**Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), `memnet query typed-walk` / MCP `typed_walk` and `memnet query gql-read` / MCP `gql_read` (MN-REQ-14.3 and MN-REQ-14.14). Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).
 
-The limit codes are the same on every verb (#350): a missing limit refuses `no_limit` and a limit outside its range refuses `limit_out_of_range`, on `find`, Peak_L, `typed_walk`, this read and `session set-limits`. `bad_limit` is retired.
-
-**Bounds.** At most 20,000 candidate reads per call (nodes scanned, edges read from the adjacency index, join probes). Over that the read is refused `read_budget`: never a partial count or a partial order. A lookup without `ORDER BY`, `DISTINCT` or a count stops as soon as its page is full. An equality between two unrelated node sets is a hash join, not a cross product. Reply bytes are capped at 1,048,576 (`truncated=bytes`).
-
-**Reply.** CLI: `@READ: columns=[…]|limit=n`, one `@ROW: <n>|<json object>` per row (a missing property is `null`), then `@STAT: read_rows|k|n`, `@STAT: read_truncated|none\|limit\|bytes|-` and `@STAT: read_cursor|<token or ->|-`. MCP `gql_read`: `ok`, `columns`, `rows` (objects), `stats`, plus `next_cursor` when paging was asked. Nothing is written; reads do not bump `change_count`.
-
-**Paging** (MN-REQ-14.13 rules): `--paged` / `paged=true` or a `--cursor` turns it on; pass the token back with the same statement (`LIMIT` may change). `bad_cursor`, `cursor_mismatch`, `stale_cursor` as for find and typed walks.
+The limit codes are the same on every verb (#350): a missing limit refuses `no_limit` and a limit outside its range refuses `limit_out_of_range`, on Peak_L and `session set-limits`. `bad_limit` is retired.
 
 ---
 
@@ -250,7 +238,7 @@ GQL has one relationship primitive. MemNet preserves **two endpoint grains** via
 **MUST**
 
 - Teach **GQL only** as the agent wire: **node** (vertex), **edge** (relationship), **property**. GraphElement is the identity; grammar has no store key. `CREATE ()` is legal.
-- Seed goldfish from cue/pattern (`find`); use **`pin_map`-class** walks (depth / view / max_rows). Nickname `anchor` is optional.
+- Seed goldfish from cue/pattern (the `pin_map` cue list); use **`pin_map`-class** walks (depth / view / max_rows). Nickname `anchor` is optional.
 - Emit **shaped subgraph** for primary agent read (same family as mutate). `pin_map` **MUST NOT** emit nickname `{id:'…'}`.
 - Treat MATCH/MERGE as labels + properties (edge = type + ends), not a PK. Optional `id` = nickname. leftover_NEW_mint is leftover sugar.
 - Encode bind as `:bind` + `fromPort`/`toPort`; law on node.
@@ -296,7 +284,7 @@ Shaped subgraph = ordered openCypher-family lines (or isomorphic structured grap
 **Rules:**
 
 - Include the seed neighbourhood and in-budget neighbours only (depth / view / max_rows).
-- **MUST NOT** emit nickname `{id:'…'}` on nodes or edges. Match the next mutate by labels + observable properties. Cue / find MAY still accept a nickname the agent already holds.
+- **MUST NOT** emit nickname `{id:'…'}` on nodes or edges. Match the next mutate by labels + observable properties. The cue MAY still accept a nickname the agent already holds.
 - **MUST NOT** emit store-identity keys `hid` / `_memnet_hid` / `elementId` (`SHAPE_DROP_KEYS`). Cabinet MERGE may keep `_memnet_hid` off this wire.
 - Hide recyclable / out-of-budget neighbours (MN-REQ-04).
 - When a hard cap clips the neighbourhood (`max_rows` \(M\), hop \(k\) vs `max_depth`, fan-out, or `view=shell` grain), the emit **MUST** carry a **Truncation** mark (`## Truncation truncated=true M=… omitted=… reason=…`) in the same honesty family as CueConflict / Reserves. Caps stay hard. SHALL NOT silent-clip. When the offer fits, omit the mark.

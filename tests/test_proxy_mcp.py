@@ -1,4 +1,4 @@
-"""MCP follow_proxy (MN-REQ-15): additive on the 29 current tools (plus live-limits)."""
+"""MCP follow_proxy (MN-REQ-15): additive on the current tools (plus live-limits)."""
 
 from __future__ import annotations
 
@@ -20,9 +20,7 @@ BASE_TOOLS = frozenset(
         "session_load",
         "session_save",
         "pin_map",
-        "find",
         "query_walk",
-        "typed_walk",
         "mutate",
         "add",
         "import_slice",
@@ -49,14 +47,13 @@ def test_follow_proxy_is_the_one_new_tool(monkeypatch):
 
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert len(BASE_TOOLS) == 28
+    assert len(BASE_TOOLS) == 26
     assert names == BASE_TOOLS | {
         "follow_proxy",
         "serve_load_report",
         "session_limits",
         "session_set_limits",
         "session_copy",
-        "gql_read",
     }
     tool = next(t for t in tools if t.name == "follow_proxy")
     props = (tool.inputSchema or {}).get("properties") or {}

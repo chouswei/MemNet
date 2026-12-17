@@ -159,7 +159,7 @@ def gate_programs(programs: list[Expression]) -> str | None:
     joined = ", ".join(hit)
     return (
         f"agent surface forbids {joined} (GraphGlot parsed; MemNet product gate). "
-        "Use pin_map / bounded find / gated mutate — not free WITH / UNWIND / CALL / "
+        "Use pin_map / gated mutate — not free WITH / UNWIND / CALL / "
         "unbounded MATCH…RETURN"
     )
 

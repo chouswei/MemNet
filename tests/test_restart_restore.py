@@ -48,8 +48,10 @@ def _mutate(sid: str, text: str) -> None:
     assert raw["exit_code"] == 0, raw["stderr"]
 
 
-def _find(sid: str) -> str:
-    raw = run_argv(["query", "find", "--kind", "TSK", "--limit", "20", "--session", sid])
+def _seeds(sid: str) -> str:
+    raw = run_argv(
+        ["query", "pin-map", "--kind", "TSK", "--depth", "0", "--max-rows", "20", "--session", sid]
+    )
     assert raw["exit_code"] == 0, raw["stderr"]
     return raw["stdout"]
 
@@ -148,7 +150,7 @@ def test_field_case_retired_legacy_prepare_and_newer_checkpoint_restores_checkpo
     back = get_entry(guarded.session_id)
     assert back.acl is not None and back.acl.enabled is True
     assert back.acl.callers["caller-demo"].can_pin_map is True
-    assert "late-fact" in _find(plain.session_id)
+    assert "late-fact" in _seeds(plain.session_id)
     assert f"@STAT: restore_source|checkpoint|{ckpt_stamp}" in out.out
     assert f"@STAT: restore_source|checkpoint|{ckpt_stamp}" in out.err
     written = _read_json(state / RESTORE_NAME)
@@ -199,8 +201,8 @@ def test_tie_goes_to_upgrade(state, schema_file):
     assert report.ok == 1
     assert getattr(report, "source", None) == "upgrade"
     assert getattr(report, "timestamp", None) == stamp
-    assert "t-one" in _find(sid)
-    assert "checkpoint-only" not in _find(sid)
+    assert "t-one" in _seeds(sid)
+    assert "checkpoint-only" not in _seeds(sid)
 
 
 def test_corrupt_newest_checkpoint_falls_back_to_upgrade_loudly(state, schema_file, capsys):
@@ -241,8 +243,8 @@ def test_corrupt_newest_checkpoint_falls_back_to_upgrade_loudly(state, schema_fi
     assert "@WARN: restore_fallback|checkpoint|upgrade_checksum|" in out.err
     assert "@STAT: restore_source|upgrade|" in out.out
     assert get_entry(sid).meta.expires_at == expires
-    assert "c-one" in _find(sid)
-    assert "checkpoint-only" not in _find(sid)
+    assert "c-one" in _seeds(sid)
+    assert "checkpoint-only" not in _seeds(sid)
     written = _read_json(state / RESTORE_NAME)
     assert written.get("source") == "upgrade"
     assert [r["code"] for r in written.get("rejected") or []] == ["upgrade_checksum"]
@@ -406,15 +408,30 @@ class _Serve:
             if line.startswith("@SESSION: ")
         }
 
-    def find(self, sid: str) -> dict:
-        return self.cmd(["query", "find", "--kind", "TSK", "--limit", "20", "--session", sid])
+    def seeds(self, sid: str) -> dict:
+        return self.cmd(
+            [
+                "query",
+                "pin-map",
+                "--kind",
+                "TSK",
+                "--depth",
+                "0",
+                "--max-rows",
+                "20",
+                "--caller",
+                "probe",
+                "--session",
+                sid,
+            ]
+        )
 
     def restore_report(self) -> dict:
         return _read_json(self.state / RESTORE_NAME)
 
 
 def _shape(serve: _Serve, probe_dir: Path) -> dict[str, dict]:
-    """Per session: rows, edges, node ids (from a fresh checkpoint) and the find listing."""
+    """Per session: rows, edges, node ids (from a fresh checkpoint) and the TSK seed listing."""
     probe_dir.mkdir()
     manifest = serve.checkpoint(probe_dir)
     shape: dict[str, dict] = {}
@@ -425,13 +442,13 @@ def _shape(serve: _Serve, probe_dir: Path) -> dict[str, dict]:
             hit = _RECORD.match(line)
             if hit and hit.group(1) not in {"SNAP", "REL"}:
                 ids.add((hit.group(1), hit.group(2)))
-        found = serve.find(row["session_id"])
+        found = serve.seeds(row["session_id"])
         assert found["exit_code"] == 0, found
         shape[row["session_id"]] = {
             "rows": row["rows"],
             "edges": row["edges"],
             "ids": ids,
-            "find": sorted(found["stdout"].splitlines()),
+            "seeds": sorted(found["stdout"].splitlines()),
         }
     return shape
 
@@ -460,6 +477,8 @@ def _seed_three(serve: _Serve) -> tuple[list[str], str]:
         serve.mutate(sids[idx], "\n".join(lines) + "\n")
     guarded = sids[2]
     got = serve.cmd(["session", "acl-enable", "--session", guarded])
+    assert got["exit_code"] == 0, got
+    got = serve.cmd(["session", "acl-grant", "--caller", "probe", "--session", guarded])
     assert got["exit_code"] == 0, got
     return sids, guarded
 
@@ -507,7 +526,7 @@ def test_real_restart_newer_checkpoint_beats_older_prepare(serve, tmp_path):
     serve.stop(signal.SIGKILL)
 
     serve.start()
-    found = serve.find(sid)
+    found = serve.seeds(sid)
     assert found["exit_code"] == 0, f"session gone after restart: {found}"
     assert "late-fact" in found["stdout"]
     assert "early-fact" in found["stdout"]
@@ -524,7 +543,7 @@ def test_real_restart_newer_prepare_beats_older_checkpoint(serve, tmp_path):
     serve.stop(signal.SIGTERM)
 
     serve.start()
-    found = serve.find(sid)
+    found = serve.seeds(sid)
     assert found["exit_code"] == 0, found
     assert "late-fact" in found["stdout"]
     report = serve.restore_report()

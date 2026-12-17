@@ -328,22 +328,9 @@ def _reads(ss, cues: list[str]) -> list[str]:
         for d in ("1", "2", "3"):
             argvs.append(["query", "pin-map", "--cue", cue, "--depth", d, "--session", sid])
     argvs += [
-        ["query", "find", "--kind", "PRT", "--limit", "50", "--session", sid],
-        ["query", "find", "--keyword", "n", "--limit", "20", "--session", sid],
-        [
-            "query",
-            "typed-walk",
-            "--from",
-            cues[0],
-            "--type",
-            "links",
-            "--dir",
-            "both",
-            "--max-hops",
-            "3",
-            "--session",
-            sid,
-        ],
+        ["query", "pin-map", "--kind", "PRT", "--depth", "0", "--max-rows", "50", "--session", sid],
+        ["query", "pin-map", "--keyword", "n", "--max-rows", "20", "--session", sid],
+        ["query", "walk", "--anchor", cues[0], "--depth", "3", "--session", sid],
     ]
     for argv in argvs:
         r = run_argv(argv)
