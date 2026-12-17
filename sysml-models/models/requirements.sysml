@@ -55,6 +55,7 @@
     MN-REQ-06.23       Serve load report: read-only session-less `session load-report`; counts and caps only, headroom derived; no session id or content (implemented)
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
+    MN-REQ-06.26       MCP reply lists @WRN lines in warnings beside errors (#19; implemented)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
@@ -2349,6 +2350,29 @@ package MemNetRequirements {
           idempotent. No verification yet.
         */
         attribute requirementId : String = "MN-REQ-06.25";
+      }
+
+      requirement def MN_REQ_06_26_McpWarningsList {
+        doc /*
+          Status: implemented (#19). Advisory @WRN lines (near_cap,
+          ttl_expiring, stale_in_store and the rest) went only to
+          stderr, and agents that read the parsed reply missed them.
+          (1) Every memnet-mcp tool reply (the JSON envelope) SHALL
+          carry warnings: a list of the @WRN lines on stderr, each
+          stripped, in stderr order, empty when there are none,
+          parsed the same way errors lists the @ERR lines.
+          (2) stderr SHALL stay unchanged and SHALL still hold every
+          line; warnings and errors are views of it, not a second wire.
+          (3) A chained reply (session open then seed) SHALL list the
+          warnings of both calls, as errors does.
+          (4) The CLI wire is unchanged: @WRN stays on stderr, and
+          stdout stays shaped GQL (ADR-001).
+          (5) A near_cap or near_cap_critical hint SHALL NOT name a
+          removed verb (#375): for rows and law it says to delete rows
+          with mutate; for relations it says few relation types are left.
+          Verify: MN-VER-06-S29. Evidence: tests/test_mcp_warnings.py.
+        */
+        attribute requirementId : String = "MN-REQ-06.26";
       }
     }
 

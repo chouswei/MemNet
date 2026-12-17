@@ -9,14 +9,14 @@ import os
 import select
 import socket
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
 from memnet.in_process_engine import run_argv
 from memnet.serve import send_command
 from memnet.serve_retry import RequestKind, argv_kind
-from memnet_mcp.parse import extract_errors, extract_session_id
+from memnet_mcp.parse import extract_errors, extract_session_id, extract_warnings
 
 _SERVE_REQUIRED = "@ERR: serve_required|run memnet serve in another terminal first"
 
@@ -28,6 +28,8 @@ class MemNetResponse:
     stderr: str
     session_id: str | None
     errors: list[str]
+    # The @WRN lines of stderr, so an agent sees advisories without reading stderr (#19).
+    warnings: list[str] = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(
@@ -37,6 +39,7 @@ class MemNetResponse:
                 "stderr": self.stderr,
                 "session_id": self.session_id,
                 "errors": self.errors,
+                "warnings": self.warnings,
             },
             ensure_ascii=False,
         )
@@ -58,6 +61,7 @@ class MemNetResponse:
             stderr=stderr,
             session_id=sid,
             errors=errors,
+            warnings=extract_warnings(stderr),
         )
 
     @classmethod
@@ -87,6 +91,7 @@ class MemNetResponse:
             stderr=stderr,
             session_id=primary.session_id or follow.session_id,
             errors=primary.errors + follow.errors,
+            warnings=primary.warnings + follow.warnings,
         )
 
 

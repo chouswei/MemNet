@@ -77,7 +77,8 @@ package MemNetImplementation {
       transport and for --help (tests/test_mcp_extra_missing.py).
       Streamable-http is stateless with JSON replies (FastMCP
       stateless_http, json_response; MN-REQ-06.19): a restart drops no
-      MCP session.
+      MCP session. Every tool reply lists the @ERR lines in errors and
+      the @WRN lines in warnings (MN-REQ-06.26, #19).
       Tip/ops engine face. MUST NOT be taught as product invent face
       (tipIsFace=false).
     */
@@ -92,6 +93,8 @@ package MemNetImplementation {
     attribute everyTransportNeedsExtra : Boolean = true;
     attribute statelessHttp : Boolean = true;
     attribute jsonResponse : Boolean = true;
+    attribute replyListsErrors : Boolean = true;
+    attribute replyListsWarnings : Boolean = true;
     attribute tipIsFace : Boolean = false;
     attribute implemented : Boolean = true;
     attribute inThisRepo : Boolean = true;
@@ -99,6 +102,7 @@ package MemNetImplementation {
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_18_McpExtraFailFast;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_19_RestartSafeTransport;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_26_McpWarningsList;
   }
 
   part def MemNetLlmWheel {

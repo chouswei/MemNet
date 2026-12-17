@@ -270,7 +270,7 @@ TCP `memnet serve` (`127.0.0.1:18765`) is the Multitask / LAN fallback.
 | `SET` / `DELETE` after CueConflict | Narrow the cue until one node matches |
 | Settled but `recycle=persistent` | Set `delete_on_settle` on settle |
 | New undeclared key refused `@ERR: limit_exceeded\|line_bytes <n>/<max> <TAG> nick=<nick>` | The key adds a column to every row of the tag and the named row would overflow. Shorten that row or drop the key |
-| Ignoring stderr `@WRN:` | Read warnings (caps, staleness, TTL) |
+| Ignoring stderr `@WRN:` | Read warnings (caps, staleness, TTL). In MCP they are also in the reply's `warnings` list |
 | Layer / `@TAG` pipe / Tier A | GQL only: [`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md) |
 | Unbounded tabular `MATCH` / `RETURN` as memory read | Shaped `pin_map` only |
 | Chat or graph dump as handoff | Session id + cue; receiver runs `pin_map` |

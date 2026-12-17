@@ -7,6 +7,7 @@ import re
 
 _SESSION_RE = re.compile(r"^@SESSION:\s*(\S+)")
 _ERR_RE = re.compile(r"^@ERR:\s*(.+)$")
+_WRN_RE = re.compile(r"^@WRN:\s*(.+)$")
 
 
 def extract_session_id(stdout: str, stderr: str) -> str | None:
@@ -28,3 +29,12 @@ def extract_errors(stderr: str) -> list[str]:
         if m:
             errors.append(line.strip())
     return errors
+
+
+def extract_warnings(stderr: str) -> list[str]:
+    """The advisory ``@WRN`` lines of stderr, stripped, in order (#19)."""
+    warnings: list[str] = []
+    for line in stderr.splitlines():
+        if _WRN_RE.match(line.strip()):
+            warnings.append(line.strip())
+    return warnings
