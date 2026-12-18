@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** the root `README.md` is rewritten from scratch as graph memory for LLMs with several features. The intro pitches high speed, lightweight and extendable, each backed by a repo fact (0.20.8 write timings, the 0.22.5 wheel size, maps, PROXY, MCP and the gateway). A Features section follows, led by the working-memory slice loop (read a bounded slice, carry it out as shaped GQL, commit the delta, split into sessions, link across sessions); then sessions with `mutate`, `pin_map` and the session outline; caps; PROXY nodes and follow; session copy; snapshots; save on expire; live persist; shared sessions for several agents; MCP over stdio and streamable HTTP; the gateway front desk; usage counters and reports; working memory for SysML modelling. Then install, a quickstart run by the operator, the ways to reach MemNet, configuration, durability, known limits, the model working copy, contributing and licence. No code, wire or version change.
+
 ## [0.22.5] - 2026-12-18
 
 Upgrading from 0.22.4: no snapshot or persist format change; snapshots from 0.22.x load unchanged. With `MEMNET_MCP_TRANSPORT=gateway`, `serve_status` now answers through the gateway (#383) and lists every backend while keeping the top-level `persist` key (#419), and a gateway backend may set an optional `memory_budget_bytes` that weighs placement (#420). Removed, so callers must switch: the `ingest` and `snap` command groups (the SysML reader), the `update`, `find`, `typed-walk` and `gql-read` verbs (use `mutate` and `pin_map`), `import-slice`, neighbourhood reserves, and the unused verbs and housekeep prune verbs listed below. A removed verb gets click's usage error (exit 2).
