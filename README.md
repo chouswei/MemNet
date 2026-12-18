@@ -12,7 +12,19 @@ MemNet is not a vector store, not RAG and not a notepad inside the chat. Your ho
 
 ## Features
 
-### Sessions with one sparse write and one bounded read
+### Working-memory slice loop (the core loop)
+
+An agent works with memory one bounded slice at a time:
+
+1. **Read a bounded slice.** `pin_map` (`memnet query pin-map --session "$SID" --kind TSK --depth 2`) returns the neighbourhood of a cue, clipped by depth and row caps. With no cue it returns the session outline, worth asking for once at the start of a job.
+2. **Carry a slice out as shaped GQL.** `export_pin_map` (`memnet export pin-map --session "$SID" --kind TSK`) writes the slice out in the same GQL you write with, so it can be handed to another agent or session as a file.
+3. **Commit only the delta back.** `mutate` (`memnet mutate --session "$SID" --stdin`) writes just what changed.
+4. **Split the haystack into sessions.** Keep each sub-unit in its own session (session strata, `memnet session list` lists the live ones). `session_copy` (`memnet session copy --from "$SID"`) starts a new session from a copy of a live one.
+5. **Link slices across sessions.** A `PROXY` node points at a node in another session, and `follow_proxy` (`memnet query follow --session "$SID" --id P_spec`) follows it one hop.
+
+The model names the exported slice `WorkingMemorySlice` (`sysml-models/models/connections.sysml`); there is no import verb for a slice, so a carried slice goes back in with `mutate`. More: [`docs/extras/memnet-session-strata.md`](docs/extras/memnet-session-strata.md), [`docs/operations/cluster-route-vs-slice-hand-carry.md`](docs/operations/cluster-route-vs-slice-hand-carry.md), [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+
+### Sessions
 
 A session is one graph with a TTL, a row cap and a byte cap. Open it with a map that declares the node kinds and their fields, and you get an opaque id. Whoever holds the id can read and write the session, so treat it like a key.
 
@@ -86,10 +98,6 @@ See [`docs/operations/one-front-desk.md`](docs/operations/one-front-desk.md) and
 ### Usage counters and reports
 
 `memnet session verb-usage` prints the per-verb usage counters of the serve process as one JSON line (calls, errors, rows touched, server time buckets). `memnet session load-report` prints session, row and byte counts against the caps. Both are counts only and carry no session ids. `serve_status` includes the verb counters outside the gateway transport.
-
-### Pin-map export
-
-`memnet export pin-map --session "$SID" --kind TSK` writes a pin map out as shaped GQL.
 
 ### Working memory for SysML modelling
 
