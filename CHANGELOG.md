@@ -8,6 +8,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 ## [Unreleased]
 
 - **Changed:** docs only. Dropped two stale docs: `docs/operations/honesty-c-wire-audit.md` (a 0.19.10 audit of the removed Path-B SysML reader and `snap_model`) and `docs/extras/memnet-efficiency-gap.md` (an unshipped 0.19.c plan built on the removed `find`, `snap_model` and cabinet). Links to them are removed. No code, wire or version change.
+- **Docs:** the root `README.md` is rewritten from scratch as graph memory for LLMs with several features. The intro pitches high speed, lightweight and extendable, each backed by a repo fact (0.20.8 write timings, the 0.22.5 wheel size, maps, PROXY, MCP and the gateway). A Features section follows, led by the working-memory slice loop (read a bounded slice, carry it out as shaped GQL, commit the delta, split into sessions, link across sessions); then sessions with `mutate`, `pin_map` and the session outline; caps; PROXY nodes and follow; session copy; snapshots; save on expire; live persist; shared sessions for several agents; MCP over stdio and streamable HTTP; the gateway front desk; usage counters and reports; working memory for SysML modelling. Then install, a quickstart run by the operator, the ways to reach MemNet, configuration, durability, known limits, the model working copy, contributing and licence. No code, wire or version change.
 
 ## [0.22.5] - 2026-12-18
 
