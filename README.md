@@ -118,7 +118,7 @@ The full agent playbook (the read-write loop, the error table, the MCP tools) is
 
 `memnet --help` and `memnet <command> --help` list the flags, but they need a reachable server and otherwise exit 2 with `@ERR: serve_required|...`. `memnet serve --help`, `memnet version`, `memnet guide` and `memnet-mcp --help` work without one.
 
-Both MCP HTTP faces and the server refuse a non-loopback bind unless you opt in (`MEMNET_SERVE_ALLOW_REMOTE=1`, `MEMNET_MCP_ALLOW_REMOTE=1`). The gateway allows loopback and Tailscale addresses, and refuses other addresses unless `MEMNET_GATEWAY_ALLOW_PUBLIC=1`. `memnet serve` has no login of its own: bind a loopback or tailnet address and firewall the rest.
+`memnet serve` and the streamable-HTTP server refuse a non-loopback bind unless you opt in (`MEMNET_SERVE_ALLOW_REMOTE=1`, `MEMNET_MCP_ALLOW_REMOTE=1`). The gateway allows loopback and Tailscale addresses, and refuses other addresses unless `MEMNET_GATEWAY_ALLOW_PUBLIC=1`. `memnet serve` has no login of its own: bind a loopback or tailnet address and firewall the rest.
 
 More:
 - MCP tools, transports and HTTP settings: [`parts/memnet-mcp/README.md`](parts/memnet-mcp/README.md)
