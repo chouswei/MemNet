@@ -135,6 +135,8 @@ stderr gets `MEMNET_SESSION=<new session id>`. The copy runs the same checks as 
 
 Live persist is off by default. With `MEMNET_PERSIST=full`, the server writes a snapshot of each session to disk after the session changes, and restores from those files on restart. Sessions larger than `MEMNET_PERSIST_FULL_MAX_ROWS` (default 20,000 rows) are skipped and rely on checkpoints. After each save, a session waits `MEMNET_PERSIST_SAVE_GAP_FACTOR` (default 99) times the duration of that save before its next save. This spacing limits the time spent saving one busy session to about 1% at the default. A value of `0` saves on every tick. A shutdown drain (SIGTERM or SIGINT) saves every changed session immediately. Operations and trade-offs are in [`docs/operations/live-persist.md`](docs/operations/live-persist.md).
 
+With `MEMNET_MCP_TRANSPORT=gateway`, MCP `serve_status` lists every backend of the product under `backends` (id, `running`, persist counts, or the gateway error for a backend that is down). The top-level flags sum them, and the top-level `persist` key stays, with the counts of the one backend or, with several, merged across them. A desk that predates this answers for one serve and reports `backends: null`.
+
 ### Several agents on one session
 
 Parallel workers need a shared server, not the in-process default. Access control (CapsPolicy ACL) is off until you run `memnet session acl-enable`. To bring a bounded neighbourhood from a member session into the lead session, export it with `memnet export pin-map` and send the GQL to `mutate` on the lead session. The operating rules are in [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
