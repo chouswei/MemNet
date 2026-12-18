@@ -59,7 +59,7 @@ _TRUNCATED_REPLY = (
     f"## Truncation truncated=true M=2 omitted=3 reason=max_rows\n{_SMITH}\n{_HERO}\n"
 )
 
-# Written by memnet 0.22.4 ``snapshot_text`` while llm_id=coder_a held lease R1 on PLR01
+# Written by memnet 0.22.5 ``snapshot_text`` while llm_id=coder_a held lease R1 on PLR01
 # (``reserve(..., anchor="PLR01", depth=1, ttl_s=3600)``). 0.22.x never wrote reserve
 # lines into a snapshot, so the file is plain graph state.
 _RELATIONS = """

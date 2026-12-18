@@ -14,8 +14,8 @@ MemNet needs Python 3.11 or later. The PyPI package is `memnet-llm`. It installs
 
 ```bash
 pip install memnet-llm
-# or pin a release
-pip install memnet-llm==0.22.4
+# or pin this release
+pip install memnet-llm==0.22.5
 ```
 
 Add the `mcp` extra on any host that runs `memnet-mcp`:
