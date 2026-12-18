@@ -150,17 +150,26 @@ class _Proxy:
     auth: str | None
 
 
+class _UnusableProxy(ValueError):
+    """A proxy variable is set but cannot be used; the call fails closed (#407)."""
+
+
 def _gateway_proxy(scheme: str, host: str, port: int | None) -> _Proxy | None:
     """The proxy for this gateway address, by urllib's rule (MN-REQ-06.22 (2), #398).
 
     HTTP_PROXY for an http URL, HTTPS_PROXY for an https one, none when NO_PROXY
     matches the host. Credentials in the proxy URL become Basic Proxy-Authorization.
+    ALL_PROXY is not read, as in urllib. A set proxy that cannot be used (a scheme
+    other than http or https, no host, a bad port) raises ``_UnusableProxy``, so the
+    call fails closed and never goes direct (#407). The message names the variable
+    and the scheme, never the proxy's credentials.
     """
     raw = getproxies().get(scheme)
     if not raw:
         return None
     if proxy_bypass(f"{host}:{port}" if port else host):
         return None
+    var = f"{scheme.upper()}_PROXY"
     if "://" not in raw:
         raw = "http://" + raw
     try:
@@ -169,9 +178,11 @@ def _gateway_proxy(scheme: str, host: str, port: int | None) -> _Proxy | None:
         p_host = parts.hostname or ""
         p_port = parts.port
     except ValueError:
-        return None
-    if p_scheme not in ("http", "https") or not p_host:
-        return None
+        raise _UnusableProxy(f"{var} is not a usable proxy URL") from None
+    if p_scheme not in ("http", "https"):
+        raise _UnusableProxy(f"{var} scheme {p_scheme} is not supported (http or https only)")
+    if not p_host:
+        raise _UnusableProxy(f"{var} names no proxy host")
     auth = None
     if parts.username is not None:
         user_pass = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
@@ -190,6 +201,9 @@ def _gateway_conn(
     key = (scheme, host, port, proxy)
     conns: dict = getattr(_gateway_conns, "conns", None) or {}
     _gateway_conns.conns = conns
+    # A changed proxy: close the connection kept for this gateway under the old one (#407).
+    for old in [k for k in conns if k[:3] == key[:3] and k != key]:
+        conns.pop(old).close()
     conn = conns.get(key)
     if conn is not None and _peer_closed(conn.sock):
         conn.close()
@@ -239,7 +253,8 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
     A reused connection the gateway has since closed is retried once on a new one
     when the request cannot have run (the send failed) or the call only reads, the
     same rule as the serve pool (MN-REQ-06.19); a write is never sent twice.
-    HTTP_PROXY, HTTPS_PROXY and NO_PROXY apply as in urllib (#398).
+    HTTP_PROXY, HTTPS_PROXY and NO_PROXY apply as in urllib (#398); a set proxy
+    that cannot be used fails the call closed (#407).
     """
     url = os.environ.get("MEMNET_GATEWAY_URL", "").strip()
     token = os.environ.get("MEMNET_GATEWAY_TOKEN", "").strip()
@@ -258,7 +273,11 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     body = json.dumps({"args": argv, "stdin": stdin}).encode("utf-8")
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-    proxy = _gateway_proxy(scheme, host, port)
+    try:
+        proxy = _gateway_proxy(scheme, host, port)
+    except _UnusableProxy as exc:
+        err = f"@ERR: gateway_unreachable|{exc}"
+        return {"exit_code": 2, "stdout": "", "stderr": err + "\n"}
     if proxy is not None and scheme == "http":
         # A plain-HTTP proxy is asked for the absolute URL (no tunnel), as urllib does.
         netloc = f"[{host}]" if ":" in host else host

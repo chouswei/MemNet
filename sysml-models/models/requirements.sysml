@@ -2198,8 +2198,16 @@ package MemNetRequirements {
           credentials in the proxy URL are sent as Basic
           Proxy-Authorization, and a host matched by NO_PROXY is
           reached directly. With no proxy set it connects directly.
+          A proxy variable that is set but cannot be used (a scheme
+          other than http or https, such as socks5, or a URL with no
+          host or a bad port) SHALL fail the call closed with
+          gateway_unreachable naming the variable and the scheme,
+          never the proxy's credentials; it SHALL NOT fall back to a
+          direct connection (#407). ALL_PROXY is not read: only the
+          gateway scheme's own variable applies, as in urllib (#407).
           The kept-alive connection (one per thread) is per gateway
-          address and proxy, so a changed proxy opens a new one.
+          address and proxy, so a changed proxy opens a new one and
+          closes the one kept under the old proxy (#407).
           serve_status (#383): with MEMNET_MCP_TRANSPORT=gateway the
           tool SHALL NOT probe or contact a serve directly and SHALL
           NOT read MEMNET_SERVE_HOST or MEMNET_SERVE_PORT. It asks

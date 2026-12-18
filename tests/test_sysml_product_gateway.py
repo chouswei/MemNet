@@ -136,3 +136,27 @@ def test_ops_docs_never_suggest_a_gateway_per_product_host():
             assert phrase not in text
         assert "do not run a gateway on each product's host" in text
     assert "round trip" in desk and "round trip" in contract
+
+
+def test_one_front_desk_records_the_proxy_follow_ups():
+    """#407: unusable proxy fails closed, ALL_PROXY unread, old proxy connection closed."""
+    req = (DEPLOY.parent / "requirements.sysml").read_text(encoding="utf-8")
+    start = req.index("requirement def MN_REQ_06_22_OneFrontDesk")
+    block = req[start : req.index('attribute requirementId : String = "MN-REQ-06.22";', start)]
+    for phrase in (
+        "SHALL NOT fall back to a",
+        "ALL_PROXY is not read",
+        "closes the one kept under",
+    ):
+        assert phrase in block
+    gw = _part_block(DEPLOY.read_text(encoding="utf-8"), "MemNetProductGateway")
+    for attr in (
+        "gatewayClientUnusableProxyFailsClosed : Boolean = true;",
+        "gatewayClientReadsAllProxy : Boolean = false;",
+        "gatewayClientClosesOldProxyConn : Boolean = true;",
+    ):
+        assert f"attribute {attr}" in gw
+    verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
+    s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
+    assert "desk.gatewayClientUnusableProxyFailsClosed == true" in s26
+    assert "::test_unsupported_proxy_scheme_fails_closed" in s26
