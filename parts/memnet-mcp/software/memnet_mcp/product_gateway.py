@@ -77,6 +77,9 @@ class Backend:
     id: str
     host: str
     port: int
+    # Optional memory budget for placement (#388, MN-REQ-06.24): free slots are
+    # scaled by the share of this budget the serve's reported rss leaves.
+    memory_budget_bytes: int | None = None
 
 
 @dataclass
@@ -128,7 +131,8 @@ class ProductGateway:
     counts: dict[str, Counts] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _ver_cache: dict[str, tuple[float, str | None]] = field(default_factory=dict)
-    _load_cache: dict[str, tuple[float, int | None]] = field(default_factory=dict)
+    # backend id -> (read at, free slots or None when unknown, memory share left)
+    _load_cache: dict[str, tuple[float, int | None, float]] = field(default_factory=dict)
     _httpd: ThreadingHTTPServer | None = field(default=None, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
     # Open client connections. A kept-alive connection outlives ``shutdown()``, so
@@ -571,17 +575,20 @@ class ProductGateway:
         return None, unreachable or _gateway("backend_unreachable", "none", http=502)
 
     def _roomiest(self, live: list[Backend]) -> Backend:
-        """MN-REQ-06.24: rank by reported free session slots.
+        """MN-REQ-06.24: rank by reported room.
 
-        Reported room above zero first (most wins, ties keep list order), then
-        unknown reports in list order, then reported zero room in list order
-        (placing there evicts, MN-REQ-05.5). One live backend needs no probe.
+        Room is the free session slots, scaled by the share of the backend's
+        memory budget its rss leaves when a budget is set (#388). Reported room
+        above zero first (most wins, ties keep list order), then unknown reports
+        in list order, then reported zero room in list order (placing there
+        evicts, MN-REQ-05.5, or goes over the memory budget). One live backend
+        needs no probe.
         """
         if len(live) == 1:
             return live[0]
         room = self._headrooms(live)
 
-        def rank(i: int) -> tuple[int, int, int]:
+        def rank(i: int) -> tuple[int, float, int]:
             r = room[i]
             if r is None:
                 return (1, 0, i)
@@ -598,14 +605,14 @@ class ProductGateway:
         with self._lock:
             hit = self._load_cache.get(backend.id)
             if hit is not None and hit[1] is not None:
-                self._load_cache[backend.id] = (hit[0], max(hit[1] - 1, 0))
+                self._load_cache[backend.id] = (hit[0], max(hit[1] - 1, 0), hit[2])
 
-    def _headrooms(self, live: list[Backend]) -> list[int | None]:
+    def _headrooms(self, live: list[Backend]) -> list[float | None]:
         """Free slots per backend: cache first, then every miss probed in parallel.
 
         A cold cache costs about one ``load_probe_timeout_s``, not one per backend.
         """
-        room: list[int | None] = [None] * len(live)
+        room: list[float | None] = [None] * len(live)
         misses: list[int] = []
         for i, backend in enumerate(live):
             fresh, cached = self._cached_headroom(backend)
@@ -624,7 +631,7 @@ class ProductGateway:
                     room[i] = value
         return room
 
-    def _cached_headroom(self, backend: Backend) -> tuple[bool, int | None]:
+    def _cached_headroom(self, backend: Backend) -> tuple[bool, float | None]:
         """``(fresh, room)``. A good report lives ``version_cache_s``; a failed one
         (room None) lives ``min(load_fail_cache_s, version_cache_s)``."""
         now = time.monotonic()
@@ -636,13 +643,17 @@ class ProductGateway:
         if hit[1] is None:
             ttl = min(self.load_fail_cache_s, self.version_cache_s)
         if ttl > 0 and (now - hit[0]) < ttl:
-            return True, hit[1]
+            return True, None if hit[1] is None else hit[1] * hit[2]
         return False, None
 
-    def _probe_headroom(self, backend: Backend) -> int | None:
-        """Ask ``session load-report`` with the short load-probe timeout; cache the answer."""
+    def _probe_headroom(self, backend: Backend) -> float | None:
+        """Ask ``session load-report`` with the short load-probe timeout; cache the answer.
+
+        The room is the free session slots times the memory share left (#388).
+        """
         now = time.monotonic()
         room: int | None = None
+        share = 1.0
         try:
             raw = send_command(
                 ["session", "load-report"],
@@ -652,14 +663,16 @@ class ProductGateway:
                 retry_s=0.0,
             )
             if isinstance(raw, dict) and raw.get("exit_code") == 0:
-                value = json.loads(raw.get("stdout") or "")["headroom"]["sessions"]
+                report = json.loads(raw.get("stdout") or "")
+                value = report["headroom"]["sessions"]
                 if isinstance(value, int) and not isinstance(value, bool):
                     room = value
+                    share = _memory_share(backend, report.get("rss_bytes"))
         except (OSError, ValueError, KeyError, TypeError):
             room = None
         with self._lock:
-            self._load_cache[backend.id] = (now, room)
-        return room
+            self._load_cache[backend.id] = (now, room, share)
+        return None if room is None else room * share
 
     def _named_backend(
         self,
@@ -956,6 +969,17 @@ def _hex64(value: str, *, what: str) -> str:
     return text
 
 
+def _memory_share(backend: Backend, rss: Any) -> float:
+    """Share of the backend's memory budget its rss leaves, 0 to 1 (#388).
+
+    1 with no budget, or when the serve did not report rss (counted by slots alone).
+    """
+    budget = backend.memory_budget_bytes
+    if budget is None or not isinstance(rss, int) or isinstance(rss, bool) or rss < 0:
+        return 1.0
+    return max(0.0, 1.0 - rss / budget)
+
+
 def _parse_backends(raw: Any) -> dict[str, Backend]:
     if not isinstance(raw, dict) or not raw:
         raise GatewayConfigError("backends must be a non-empty object")
@@ -972,7 +996,14 @@ def _parse_backends(raw: Any) -> dict[str, Backend]:
             raise GatewayConfigError(f"backend {key} needs port") from exc
         if port < 1 or port > 65535:
             raise GatewayConfigError(f"backend {key} port out of range")
-        out[key] = Backend(id=key, host=host, port=port)
+        budget = row.get("memory_budget_bytes")
+        if budget is not None and (
+            not isinstance(budget, int) or isinstance(budget, bool) or budget < 1
+        ):
+            raise GatewayConfigError(
+                f"backend {key} memory_budget_bytes must be a positive integer"
+            )
+        out[key] = Backend(id=key, host=host, port=port, memory_budget_bytes=budget)
     return out
 
 

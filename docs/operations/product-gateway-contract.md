@@ -105,14 +105,22 @@ Each product has `pinned_version` (sample below, `0.20.0`). Before a forward, th
 
 ## Placement probes
 
-For a new unpinned session with more than one live backend, the gateway asks each live, pin-matching backend for `session load-report` (MN-REQ-06.24). Two keys bound what that costs:
+For a new unpinned session with more than one live backend, the gateway asks each live, pin-matching backend for `session load-report` (MN-REQ-06.24). Two keys bound what that costs, and one optional key on a backend weighs its memory:
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `load_probe_timeout_s` | the smaller of `1` and `backend_timeout_s` | Timeout for one load-report probe. Must be above `0`. It applies only to these probes; forwarded calls and `version` checks keep `backend_timeout_s`. |
 | `load_fail_cache_s` | `5` | How long a failed or missing report is remembered as unknown, capped by `version_cache_s`. `0` turns it off, so every placement asks that backend again. Must not be negative. |
+| `backends.<id>.memory_budget_bytes` | unset | Optional memory budget for that backend's serve, in bytes (#388). When it is set and the report gives `rss_bytes`, the backend's room is its free slots times `max(0, 1 - rss_bytes / memory_budget_bytes)`, so a serve at or over its budget ranks with the full ones. Unset, or a report with no `rss_bytes`, counts free slots alone. Must be a positive integer. It only ranks backends; it never refuses a placement or evicts. |
 
-The load reports are probed in parallel, so a cold cache costs about one `load_probe_timeout_s`, not one per backend. The `version` checks before them stay serial, because the last candidate's pause through a serve restart (MN-REQ-06.19) depends on list order. A good report is cached for `version_cache_s`. Backends that reported free slots rank first (most slots wins, a tie keeps list order), then backends whose report is unknown, in list order, then backends that reported no free slots, in list order, since placing there evicts a session (MN-REQ-05.5). Each placement takes one slot off the chosen backend's cached report, so a burst inside one cache window spreads.
+The load reports are probed in parallel, so a cold cache costs about one `load_probe_timeout_s`, not one per backend. The `version` checks before them stay serial, because the last candidate's pause through a serve restart (MN-REQ-06.19) depends on list order. A good report is cached for `version_cache_s`. Backends that reported room rank first (most room wins, a tie keeps list order; room is free slots, weighed by memory where a budget is set), then backends whose report is unknown, in list order, then backends that reported no free slots, in list order, since placing there evicts a session (MN-REQ-05.5). Each placement takes one slot off the chosen backend's cached report, keeping its memory share, so a burst inside one cache window spreads. That count is kept per gateway process, so a second gateway or a restart starts again from the next report. The load report itself stays a whole-serve count, as MN-REQ-06.23 says.
+
+```json
+"backends": {
+  "a": {"host": "127.0.0.1", "port": 18790, "memory_budget_bytes": 2147483648},
+  "b": {"host": "127.0.0.1", "port": 18791}
+}
+```
 
 ## Admin counts
 

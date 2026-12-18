@@ -3783,8 +3783,12 @@ package MemNet {
       version probes stay serial for the MN-REQ-06.19 restart pause.
       A failed report is cached as unknown for
       min(load_fail_cache_s, version_cache_s), default 5 s.
-      Headroom is free session slots only. A placement decrements the
-      chosen backend's cached free slots (burst spread). Moves nothing
+      Headroom is free session slots, weighed by an optional
+      per-backend memory_budget_bytes (#388): room = slots *
+      max(0, 1 - rss_bytes / budget) when both are known, else slots.
+      The budget ranks only; it never refuses or evicts. A placement
+      decrements the chosen backend's cached free slots (burst
+      spread) and keeps the cached memory share. Moves nothing
       (relocation is MN-REQ-06.25, LATER).
     */
     attribute placementPolicy : String = "most_headroom";
@@ -3797,6 +3801,9 @@ package MemNet {
     attribute rankUnknownBeforeFull : Boolean = true;
     attribute decrementsCachedRoomOnPlace : Boolean = true;
     attribute cachesFailedReport : Boolean = true;
+    attribute weighsMemoryBudget : Boolean = true;
+    attribute memoryBudgetDefaultSet : Boolean = false;
+    attribute memoryBudgetRefusesPlacement : Boolean = false;
     attribute movesExistingSessions : Boolean = false;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement;

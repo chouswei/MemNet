@@ -2471,7 +2471,8 @@ package MemNetVerification {
     doc /*
       MN-REQ-06.24 — most headroom wins; reported room ranks before
       unknown, unknown before zero room; short parallel load probes;
-      short negative cache; burst spread; owner stickiness.
+      short negative cache; burst spread; owner stickiness; optional
+      per-backend memory budget (#388).
       tests/test_gateway_placement.py::test_new_session_goes_to_most_headroom,
       ::test_unknown_report_ranks_after_reported_room,
       ::test_fallback_when_report_fails_on_every_backend,
@@ -2488,7 +2489,12 @@ package MemNetVerification {
       ::test_load_probe_uses_its_own_timeout,
       ::test_load_probe_config_defaults,
       ::test_load_probe_config_validation,
-      ::test_single_live_backend_skips_the_load_probe.
+      ::test_single_live_backend_skips_the_load_probe,
+      ::test_memory_budget_scales_free_slots,
+      ::test_over_memory_budget_ranks_with_full_backends,
+      ::test_memory_budget_without_rss_counts_slots_alone,
+      ::test_burst_with_a_memory_budget_still_spreads,
+      ::test_memory_budget_config_validation.
     */
     attribute verificationId : String = "MN-VER-06-S28";
 
@@ -2504,6 +2510,9 @@ package MemNetVerification {
           and placement.parallelLoadProbes == true
           and placement.serialVersionProbes == true
           and placement.cachesFailedReport == true
+          and placement.weighsMemoryBudget == true
+          and placement.memoryBudgetDefaultSet == false
+          and placement.memoryBudgetRefusesPlacement == false
           and placement.loadFailCacheS <= placement.loadCacheS
           and placement.loadProbeTimeoutS <= 1.0
           and placement.movesExistingSessions == false

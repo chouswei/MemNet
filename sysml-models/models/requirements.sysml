@@ -2275,10 +2275,14 @@ package MemNetRequirements {
           The engine only reports; it holds no placement policy.
           Headroom counts free session slots only (max_sessions
           minus live). Rows, bytes and rss are reported but not
-          counted in headroom; weighted headroom is LATER.
+          counted in the engine's headroom; the gateway may weigh
+          rss against a memory budget when it places (MN-REQ-06.24,
+          #388).
           On a shared serve the report shows whole-serve counts to
           any authenticated product bearer. It carries no session
-          id and no owner data.
+          id and no owner data. Decided by the owner 2026-12-18
+          (#388): the report stays a whole-serve count and is not
+          narrowed per product.
           The report SHALL NOT take any session's lock and SHALL NOT
           run a byte-ledger sync or a row or byte recount (#387). It
           sums per-session row and byte counts that each session
@@ -2309,7 +2313,16 @@ package MemNetRequirements {
           engine reports. A known session SHALL still go only to
           its owner. `session load-report` is allowed session-less
           through the gateway.
-          Headroom here is free session slots only (see 06.23).
+          Headroom here is free session slots (see 06.23), weighed
+          by memory when a backend has a budget (#388): a backend
+          MAY set memory_budget_bytes (a positive integer; unset by
+          default). When it is set and the report gives rss_bytes,
+          room is free slots times max(0, 1 - rss_bytes / budget),
+          so a backend at or over its budget has zero room and
+          ranks with the full ones. With no budget, or no rss in
+          the report, room is free slots alone, as before. The
+          budget only ranks backends; it SHALL NOT refuse a
+          placement or evict.
           Ranking: backends that reported room above zero rank
           first, most room wins, ties keep list order; then
           backends whose report is unknown (verb missing, report
@@ -2337,6 +2350,9 @@ package MemNetRequirements {
           cached reported room, the gateway SHALL decrement that
           backend's cached free slots, so new sessions in one cache
           window spread by room instead of herding on one backend.
+          The memory share read with the report stays as cached.
+          The decrement lives in one gateway process: a second
+          gateway or a restart starts from the next report.
           Verify: MN-VER-06-S28. Part: CapacityPlacement.
         */
         attribute requirementId : String = "MN-REQ-06.24";
