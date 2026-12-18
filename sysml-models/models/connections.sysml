@@ -123,7 +123,7 @@ package MemNetConnections {
     attribute sourceSessionId : String;
     attribute anchors : String;
     attribute depth : Integer;
-    attribute view : String;
+    attribute 'view' : String;
   }
 
   item def CatalogSessionLocator {
@@ -596,7 +596,7 @@ package MemNetConnections {
       content, node text, or locators. productLabel is optional
       gate-side hint (empty when unset).
     */
-    attribute alias : String;
+    attribute 'alias' : String;
     attribute productLabel : String;
     attribute rows : Integer;
     attribute rowsMax : Integer;
