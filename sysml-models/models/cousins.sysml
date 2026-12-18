@@ -234,6 +234,10 @@ package MemNetCousinContrast {
       pin_map (graphIsNotSsot = not MemNet SSOT).
       This MemNet engine repo is repo-based: git sysml-models/ is
       model SSOT here (gitModelPathIsSsot; thisRepoHasProductFace=false).
+      The SysMLEdge desk memnet is this repo's working copy: changes
+      are staged and checked there, a desk Save needs the owner's own
+      yes, and an export PR into sysml-models/models/ keeps repo and
+      desk level. The desk label working_ssot=graph does not apply here.
       Downstream SysMLEdgePrj-* AND bound (working_ssot=graph for
       this projectId): the desk graph is working model SSOT
       (downstreamBoundDeskIsWorkingModelSsot); git sysml-models/ is
