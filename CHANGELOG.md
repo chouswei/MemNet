@@ -7,7 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
-- **Docs:** the root `README.md` is rewritten from scratch for a new user or agent author: what MemNet is, install, a quickstart run by the operator, core concepts, the faces (CLI, `memnet serve`, MCP stdio and streamable-http, the gateway), configuration, durability, known limits, the model working copy, contributing and licence. Detail moved to links into `docs/`. Commands, flags and defaults were checked against the code and the operator's run. No code, wire or version change.
+- **Docs:** the root `README.md` is rewritten from scratch as graph memory for LLMs with several features. The intro pitches high speed, lightweight and extendable, each backed by a repo fact (0.20.8 write timings, the 0.22.5 wheel size, maps, PROXY, MCP and the gateway). A Features section follows: sessions with `mutate`, `pin_map` and the session outline; caps; PROXY nodes and follow; session copy; snapshots; save on expire; live persist; shared sessions for several agents; MCP over stdio and streamable HTTP; the gateway front desk; usage counters and reports; pin-map export; working memory for SysML modelling. Then install, a quickstart run by the operator, the ways to reach MemNet, configuration, durability, known limits, the model working copy, contributing and licence. No code, wire or version change.
 
 ## [0.22.5] - 2026-12-18
 

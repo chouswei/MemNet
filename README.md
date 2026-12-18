@@ -1,12 +1,99 @@
 # MemNet
 
-MemNet is an external knowledge graph that gives an LLM long-lived memory. The model does not hold the whole job in its context window. It writes what matters into a graph of nodes and edges, then reads back one small piece at a time, only when a turn needs it. A model drifts even within one session, so a short, bounded read from a stable store beats a long chat history.
+MemNet is **graph memory for LLMs**: an external knowledge graph that gives a model long-lived memory, read piece by piece. The model does not hold the whole job in its context window. It writes what matters into a graph of nodes and edges, then reads back one small bounded piece at a time, only when a turn needs it. A model drifts even within one session, so a short read from a stable store beats a long chat history.
 
-- **Lightweight.** A Python package with a command-line tool. No database to install.
+- **High speed.** Measured on synthetic 100k-row sessions, a node write took 0.14 ms and an id-less edge write 0.20 ms, down from 4.9 ms and 45.5 ms in 0.20.7 ([`CHANGELOG.md`](CHANGELOG.md), 0.20.8).
+- **Lightweight.** A Python package (`py3-none-any` wheel, 269,819 bytes on PyPI for 0.22.5) with a command-line tool and no database to install. The graph lives in memory.
+- **Extendable.** You define your own node kinds and fields in a session map (`SCHEMA` lines). `PROXY` nodes link one session to a node in another. Agents connect through MCP over stdio or streamable HTTP, and the gateway front desk puts several products, each with its own token, in front of several `memnet serve` backends.
 - **You run it yourself.** On your own machine, or across your own machines over Tailscale. There is no hosted service.
-- **Sessions expire from RAM but can stay on disk.** The live graph is in memory. A session has a time to live (TTL, 60 minutes by default). With snapshots or live persist switched on, the data outlives the TTL and the server. See [Durability](#durability).
+- **Sessions expire from RAM but can stay on disk.** A session has a time to live (TTL, 60 minutes by default). With snapshots, save-on-expire or live persist switched on, the data outlives the TTL and the server. See [Durability](#durability).
 
 MemNet is not a vector store, not RAG and not a notepad inside the chat. Your host keeps the documents and runs its own search. MemNet holds the working set for one job: tasks, decisions, and locators that point into your documents. The design reasoning is in [`docs/SHAPE.md`](docs/SHAPE.md).
+
+## Features
+
+### Sessions with one sparse write and one bounded read
+
+A session is one graph with a TTL, a row cap and a byte cap. Open it with a map that declares the node kinds and their fields, and you get an opaque id. Whoever holds the id can read and write the session, so treat it like a key.
+
+- **Open:** `memnet session open --map-file map.txt`. The id goes to stderr as `MEMNET_SESSION=...`.
+- **Write, `mutate`:** send only what changed, as gated `CREATE`, `MERGE`, `SET` and `DELETE` statements in openCypher-shaped GQL: `memnet mutate --session "$SID" --stdin`. See the [wire profile](docs/grammar/gql-wire-profile.md).
+- **Read, `pin_map`:** give a cue (a kind, a field value or a keyword) and get a bounded neighbourhood around the matches: `memnet query pin-map --session "$SID" --kind TSK --depth 2`. `--depth 0` gives the seeds alone, and `--paged` pages a long reply.
+- **Session outline:** `pin_map` with no cue returns the session outline, worth asking for once at the start of a job:
+
+  ```text
+  ## outline LIMIT=3 kinds=NPC,TSK
+  (:NPC {name: 'Ana', status: 'active'})
+  (:TSK {goal: 'Write the test report', status: 'in_progress'})
+  ```
+
+Playbook: [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+
+### Caps
+
+Hard limits on rows, bytes, depth and fan-out keep every reply small. `memnet session limits --session "$SID"` shows a session's TTL and caps with current use, and `memnet session set-limits` changes them. When a cap clips a reply, the reply says so. See [`docs/cap-contract.md`](docs/cap-contract.md).
+
+### PROXY nodes and cross-session follow
+
+A `PROXY` node points at one node in a session, possibly another session. `pin_map` never follows it and shows it as a plain node; `memnet query follow --session "$SID" --id P_spec` follows it one hop:
+
+```text
+@STAT: follow|ok
+(:TSK {goal: 'Write the spec', status: 'todo'})
+```
+
+Write one with `CREATE (:PROXY {id: 'P_spec', target_session: '<session id>', target: '<node nickname>'})`. See "PROXY nodes" in [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+
+### Session copy
+
+`memnet session copy --from "$SID"` copies a live session in memory under a new id, with the same graph and a fresh TTL. No file is written.
+
+### Snapshots
+
+`memnet session save --session "$SID" --file snap.snap` writes a snapshot file, and `memnet session load --file snap.snap` reads it back as a session. Backups: [`docs/operations/backup.md`](docs/operations/backup.md).
+
+### Save on expire
+
+With `MEMNET_SAVE_ON_EXPIRE=1` on `memnet serve`, a session is written to disk when its TTL ends. With `MEMNET_RELOAD_EXPIRED=1` it comes back under the same id when it is next used (the reply carries `@WRN: session_reloaded|expire_snap`). `MEMNET_EXPIRE_SNAPSHOT_DIR` sets where the snapshots go.
+
+### Live persist
+
+With `MEMNET_PERSIST=full` on `memnet serve`, the server writes each changed session to disk and restores the sessions on restart. `memnet mutate --durable` then replies only once the write is on disk. See [`docs/operations/live-persist.md`](docs/operations/live-persist.md).
+
+### Shared sessions for several agents
+
+One `memnet serve` owns the sessions, so several agents or processes that hold the same session id read and write the same graph. The server binds `127.0.0.1:18765` by default; on Tailscale, bind a tailnet address and firewall the rest. An optional per-session access control (CapsPolicy ACL) is off until you turn it on with `memnet session acl-enable` and grant callers with `memnet session acl-grant`. See [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
+
+### MCP tools over stdio and streamable HTTP
+
+`memnet-mcp` gives agents the same operations as MCP tools (`session_open`, `mutate`, `pin_map`, `follow_proxy`, `session_copy`, `serve_status` and others; install the `mcp` extra).
+
+- **stdio:** `memnet-mcp`. One agent on one machine; the engine runs inside the MCP process.
+- **Streamable HTTP:** `memnet-mcp --transport streamable-http`. Binds `127.0.0.1:18766`, path `/mcp`, by default.
+
+See [`parts/memnet-mcp/README.md`](parts/memnet-mcp/README.md).
+
+### Gateway front desk
+
+`memnet-mcp --transport gateway` with `MEMNET_GATEWAY_CONFIG=<file>` is one authenticated HTTP front for several products and several `memnet serve` backends. The JSON config lists the backends and, per product, its backends, a pinned version and its credentials as SHA-256 digests; callers send `Authorization: Bearer <product token>`. A new session is placed on one of the product's backends, and an optional `memory_budget_bytes` on a backend weighs that placement. `serve_status` on the gateway transport lists every backend of the product:
+
+```json
+{"transport": "gateway", "running": true, "host": null, "port": null, "verbs": null, "sessions_evicted": null, "sessions_unsaveable_held": null, "last_evicted_product": null, "backends": [{"backend": "a", "running": true, "save_on_expire": false, "expire_snapshot_dir_set": false, "expire_snapshot_failed": 0}, {"backend": "b", "running": true, "save_on_expire": false, "expire_snapshot_dir_set": false, "expire_snapshot_failed": 0}], "save_on_expire": false, "expire_snapshot_dir_set": false, "expire_snapshot_failed": 0}
+```
+
+See [`docs/operations/one-front-desk.md`](docs/operations/one-front-desk.md) and [`docs/operations/product-gateway-contract.md`](docs/operations/product-gateway-contract.md).
+
+### Usage counters and reports
+
+`memnet session verb-usage` prints the per-verb usage counters of the serve process as one JSON line (calls, errors, rows touched, server time buckets). `memnet session load-report` prints session, row and byte counts against the caps. Both are counts only and carry no session ids. `serve_status` includes the verb counters outside the gateway transport.
+
+### Pin-map export
+
+`memnet export pin-map --session "$SID" --kind TSK` writes a pin map out as shaped GQL.
+
+### Working memory for SysML modelling
+
+MemNet keeps no SysML reader: a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. This repo's own model lives in `sysml-models/`; see [Model working copy](#model-working-copy).
 
 ## Install
 
@@ -94,17 +181,6 @@ This walk-through starts a local server, opens a session, writes two nodes and a
 The server keeps running until you stop it (Ctrl+C in terminal 1). Run `memnet guide` for a short overview. It needs no server.
 
 A single agent can skip the server: `memnet-mcp` on stdio runs the engine inside its own process. Use `memnet serve` when more than one process must see the same graph.
-
-## Core concepts
-
-- **Session.** One graph with a TTL, a row cap and a byte cap. You open it with a map and get an opaque id. Whoever holds the id can read and write the session, so treat it like a key. To hand work to another agent, pass the id, not the graph.
-- **Map.** The node kinds and fields a session allows (`SCHEMA ...` lines).
-- **`mutate`.** The one write: gated `CREATE`, `MERGE`, `SET` and `DELETE` statements in openCypher-shaped GQL ([wire profile](docs/grammar/gql-wire-profile.md)). Send only what changed.
-- **`pin_map`.** The one read: a cue (a kind, a field value, or a keyword) and a bounded neighbourhood around the matches. Call it only when a turn needs memory, give it a real cue, and drop earlier maps from the prompt first. An empty cue returns the session outline, which is worth asking for once at the start of a job.
-- **Caps.** Hard limits on rows, bytes, depth and fan-out. When a cap clips a reply, the reply says so. See [`docs/cap-contract.md`](docs/cap-contract.md).
-- **`PROXY` nodes.** A node that points at a node in another session. `pin_map` never follows it; `memnet query follow` follows it one hop. See [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
-
-The full agent playbook (the read-write loop, the error table, the MCP tools) is [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
 
 ## The ways to reach MemNet
 
