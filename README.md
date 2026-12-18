@@ -210,7 +210,7 @@ You do not need to start a server for the tests. Most run in-process, and a few 
 - Keep the full git history. The cross-version upgrade test builds 0.20.4 from an old commit and skips on a shallow clone.
 - Expect a full run to take several minutes. Two expiry tests each wait about a minute for a session to expire.
 
-CI runs the same checks on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
+CI runs the same checks on pull requests on Python 3.11, and on pushes to `master` and version tags (`v*`) on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Licence
 
