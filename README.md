@@ -22,7 +22,7 @@ An agent works with memory one bounded slice at a time:
 4. **Split the haystack into sessions.** Keep each sub-unit in its own session (session strata, `memnet session list` lists the live ones). `session_copy` (`memnet session copy --from "$SID"`) starts a new session from a copy of a live one.
 5. **Link slices across sessions.** A `PROXY` node points at a node in another session, and `follow_proxy` (`memnet query follow --session "$SID" --id P_spec`) follows it one hop.
 
-The model names the exported slice `WorkingMemorySlice` (`sysml-models/models/connections.sysml`); there is no import verb for a slice, so a carried slice goes back in with `mutate`. More: [`docs/extras/memnet-session-strata.md`](docs/extras/memnet-session-strata.md), [`docs/operations/cluster-route-vs-slice-hand-carry.md`](docs/operations/cluster-route-vs-slice-hand-carry.md), [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
+The model names the slice `LivePinMap`, carried on the `LivePinMapOutPort` and `LivePinMapInPort` ports (`sysml-models/models/connections.sysml`); there is no import verb for a slice, so a carried slice goes back in with `mutate`. More: [`docs/extras/memnet-session-strata.md`](docs/extras/memnet-session-strata.md), [`docs/operations/cluster-route-vs-slice-hand-carry.md`](docs/operations/cluster-route-vs-slice-hand-carry.md), [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md).
 
 ### Sessions
 
