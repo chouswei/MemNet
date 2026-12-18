@@ -1354,7 +1354,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S02";
 
     subject system : MemNetSystem;
-    subject dashboard : MemNetUsageDashboard;
+    ref dashboard : MemNetUsageDashboard;
 
     objective usageLookOnly {
       verify humanUsageLookReq;
@@ -1403,9 +1403,9 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S03";
 
     subject system : MemNetSystem;
-    subject fleet : MemNetOpsFleet;
-    subject mcp : MemNetMcpServer;
-    subject core : MemNetCoreLibrary;
+    ref fleet : MemNetOpsFleet;
+    ref mcp : MemNetMcpServer;
+    ref core : MemNetCoreLibrary;
 
     objective deviceFleetOneDropletMcp {
       verify deviceServicesOneDropletMcpReq;
@@ -1446,10 +1446,10 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S04";
 
     subject wheel : MemNetLlmWheel;
-    subject mcpMod : McpServerMod;
-    subject absent : CousinSysMLEdgeNotInRepo;
-    subject fleet : MemNetOpsFleet;
-    subject tracker : ImplementationTracker;
+    ref mcpMod : McpServerMod;
+    ref absent : CousinSysMLEdgeNotInRepo;
+    ref fleet : MemNetOpsFleet;
+    ref tracker : ImplementationTracker;
 
     objective ssotToCodeAllocate {
       verify ssotToCodeAllocateReq;
@@ -1497,7 +1497,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S05";
 
     subject system : MemNetSystem;
-    subject portal : TipMemNetAccessPortal;
+    ref portal : TipMemNetAccessPortal;
 
     objective tipMemNetAccessPortal {
       verify tipMemNetAccessPortalReq;
@@ -1567,7 +1567,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S07";
 
     subject system : MemNetSystem;
-    subject front : MemNetLanMcpFront;
+    ref front : MemNetLanMcpFront;
 
     objective lanMcpFrontSeveralServes {
       verify lanMcpFrontSeveralServesReq;
@@ -1642,9 +1642,9 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S08";
 
     subject system : MemNetSystem;
-    subject twoMoves : MemNetTwoMoves;
-    subject slice : SliceHandCarry;
-    subject cluster : ClusterRoute;
+    ref twoMoves : MemNetTwoMoves;
+    ref slice : SliceHandCarry;
+    ref cluster : ClusterRoute;
 
     objective clusterRouteVsSliceHandCarry {
       verify lanMcpFrontSeveralServesReq;
@@ -1712,11 +1712,11 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S09";
 
     subject system : MemNetSystem;
-    subject tcp : TcpServeBridge;
-    subject report : AdminUsageReport;
-    subject mcp : McpFacade;
-    subject cli : CliFacade;
-    subject openCmd : CmdSessionOpen;
+    ref tcp : TcpServeBridge;
+    ref report : AdminUsageReport;
+    ref mcp : McpFacade;
+    ref cli : CliFacade;
+    ref openCmd : CmdSessionOpen;
 
     objective adminServeUsageReport {
       verify adminServeUsageReportReq;
@@ -1824,8 +1824,8 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S12";
 
     subject tcp : TcpServeBridge;
-    subject cli : CliFacade;
-    subject upgradeMod : SafeUpgradeMod;
+    ref cli : CliFacade;
+    ref upgradeMod : SafeUpgradeMod;
 
     objective safeServeUpgrade {
       verify safeServeUpgradeReq;
@@ -1875,7 +1875,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S13";
 
     subject tcp : TcpServeBridge;
-    subject cli : CliFacade;
+    ref cli : CliFacade;
 
     objective serveCheckpoint {
       verify serveCheckpointReq;
@@ -1933,7 +1933,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S15";
 
     subject upgradeMod : SafeUpgradeMod;
-    subject tcp : TcpServeBridge;
+    ref tcp : TcpServeBridge;
 
     objective restartRestoreNewestSet {
       doc /* Implemented: tests/test_restart_restore.py asserts the restore choice in process and in a real serve. */
@@ -1978,7 +1978,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S16";
 
     subject mcpMod : McpServerMod;
-    subject wheel : MemNetLlmWheel;
+    ref wheel : MemNetLlmWheel;
 
     objective mcpExtraFailFast {
       doc /* Implemented: tests/test_mcp_extra_missing.py runs memnet_mcp with the extra blocked. */
@@ -2044,7 +2044,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S17";
 
     subject retryMod : ServeRetryMod;
-    subject mcpMod : McpServerMod;
+    ref mcpMod : McpServerMod;
 
     objective restartSafeTransport {
       doc /* Implemented: fake serve on loopback with a fake clock; two memnet-mcp processes on one port. */
@@ -2249,7 +2249,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S22";
 
     subject upgrade : SafeServeUpgrade;
-    subject worker : PersistWorker;
+    ref worker : PersistWorker;
 
     objective restoreFromLive {
       doc /* Implemented (PR 4): runtime tests named in the def doc. */
@@ -2431,27 +2431,18 @@ package MemNetVerification {
           and desk.gatewayClientTransportImplemented == true
           and desk.serveStatusBypassesGateway == false
       }
-    }
-
-    objective serveStatusEachBackend {
       doc /* #391: probe verbs can ask every backend; serve_status lists each by id. */
       verify requirement oneFrontDeskEachBackendReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
         desk.probeEachBackend == true
           and desk.serveStatusListsEachBackend == true
       }
-    }
-
-    objective plainMcpHttpAuthIsProduct {
       doc /* MCP HTTP listener bearer = products.plain-mcp; env token deprecated. */
       verify requirement oneFrontDeskReq2 : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
         desk.plainMcpHttpAuthIsProduct == true
           and desk.legacyHttpTokenDeprecated == true
       }
-    }
-
-    objective gatewayClientProxyRules {
       doc /* #407: an unusable proxy fails closed, ALL_PROXY is not read, a changed proxy closes the old connection. */
       verify requirement oneFrontDeskReq3 : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
@@ -2490,9 +2481,6 @@ package MemNetVerification {
           and report.readOnly == true
           and report.sessionLess == true
       }
-    }
-
-    objective loadReportTakesNoSessionLock {
       doc /* Sums published per-session counts: no session lock, sync or recount. */
       verify requirement loadReportLockFreeReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport;
       require constraint {
@@ -2580,7 +2568,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-06-S23";
 
     subject tally : VerbUsageTally;
-    subject verbUsageMod : VerbUsageMod;
+    ref verbUsageMod : VerbUsageMod;
 
     objective perVerbUsageCounters {
       doc /* Implemented: in-process, in-process MCP and a loopback serve. */
@@ -2898,7 +2886,7 @@ package MemNetVerification {
     attribute verificationId : String = "MN-VER-01-S03";
 
     subject system : MemNetSystem;
-    subject dashboard : MemNetUsageDashboard;
+    ref dashboard : MemNetUsageDashboard;
 
     objective expireSaveConfigurable {
       verify sessionTtlAndCapsReq;

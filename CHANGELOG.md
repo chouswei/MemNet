@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** model only, so every case in `verify.sysml` has one `subject` and at most one `objective` (validateModel on the SysMLEdge desk reported 15 `validateCaseDefinitionOnlyOneSubject` and 2 `validateCaseDefinitionOnlyOneObjective` errors). In MN-VER-06-S02, S03, S04, S05, S07, S08, S09, S12, S13, S15, S16, S17, S22, S23 and MN-VER-01-S03 the first `subject` stays and the others are now `ref` usages of the same type and name, so the constraints read them unchanged. MN-VER-06-S26 and S27 each fold their objectives into one, keeping every `verify requirement` link, doc and `require constraint`. No code, wire or version change.
+
 - **Changed:** CI. Pull requests now run the `test` job on Python 3.11 only (check `test (3.11)`); pushes to `master`/`main` and version tags (`v*`, a new trigger: tags ran no CI before) run both 3.11 and 3.12. Steps are unchanged. README says so. No code, wire or version change.
 - **Docs:** the root `README.md` now names the SysMLEdge desk `memnet` as the working copy of the model, in a short "Model working copy" section that matches `AGENTS.md` rule 6. Git `sysml-models/` stays the model SSOT. No code, wire or version change.
 - **Docs:** the SysMLEdge desk `memnet` is now the working copy of this repo's model. Git `sysml-models/` stays the model SSOT; changes are staged and checked on the desk, a desk Save needs the owner's own yes and is followed by an export PR into `sysml-models/models/` only, and a repo change merged first is restaged on the desk. `AGENTS.md` rule 6, the repo skill, the Cursor rule and the `CousinSysMLEdge` doc say so. The `modelbasedPrj-*` rule is unchanged. No code, wire or version change.
