@@ -2384,6 +2384,8 @@ package MemNetVerification {
       ::test_each_backend_refused_with_a_pin_or_on_other_verbs,
       ::test_serve_status_lists_each_backend,
       ::test_serve_status_sums_flags_across_backends,
+      ::test_serve_status_keeps_top_level_persist_with_one_backend,
+      ::test_serve_status_merges_top_level_persist_across_backends,
       ::test_serve_status_old_desk_reports_one_serve.
       (7) the gateway client honours HTTP_PROXY, HTTPS_PROXY and
       NO_PROXY (#398, MN-REQ-06.22 (2)):

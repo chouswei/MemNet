@@ -183,6 +183,45 @@ def test_serve_status_sums_flags_across_backends(status, cluster):
     assert out["error"].startswith("@ERR: gateway_backend_unreachable|none")
 
 
+PERSIST_A = (
+    "@STAT: persist|mode|full|sessions|3|dirty|1|lag_ms_max|40\n"
+    "@STAT: persist_flush|count|10|last_ms|5|fail|0|last_fail|-\n"
+    "@STAT: persist_health|failed_sessions|0|complete|1\n"
+)
+
+
+def test_serve_status_keeps_top_level_persist_with_one_backend(status, cluster):
+    """docs/operations/live-persist.md: serve_status key `persist` stays at the top."""
+    cluster.stat["a"] = _stat(True, True, 0) + PERSIST_A
+    cluster.down.update({"b", "c"})
+    out = status()
+    assert out["persist"] == {
+        "persist": {"mode": "full", "sessions": "3", "dirty": "1", "lag_ms_max": "40"},
+        "persist_flush": {"count": "10", "last_ms": "5", "fail": "0", "last_fail": "-"},
+        "persist_health": {"failed_sessions": "0", "complete": "1"},
+    }
+    assert out["persist"] == out["backends"][1]["persist"]
+    # Persist off on the only answering backend: the key is absent, as before.
+    cluster.stat["a"] = _stat(True, True, 0)
+    assert "persist" not in status()
+
+
+def test_serve_status_merges_top_level_persist_across_backends(status, cluster):
+    cluster.stat["a"] = _stat(True, True, 0) + PERSIST_A
+    cluster.stat["b"] = (
+        _stat(True, True, 0)
+        + "@STAT: persist|mode|full|sessions|4|dirty|2|lag_ms_max|90\n"
+        + "@STAT: persist_health|failed_sessions|1|complete|0\n"
+    )
+    out = status()  # c has persist off and adds nothing
+    assert out["persist"]["persist"] == {
+        "mode": "full", "sessions": "7", "dirty": "3", "lag_ms_max": "90",
+    }
+    assert out["persist"]["persist_health"] == {"failed_sessions": "1", "complete": "0"}
+    assert out["persist"]["persist_flush"]["count"] == "10"
+    assert [b["backend"] for b in out["backends"]] == ["b", "a", "c"]
+
+
 def test_serve_status_old_desk_reports_one_serve(monkeypatch):
     """A desk without each_backend answers one envelope; that serve is reported."""
     monkeypatch.setenv("MEMNET_MCP_TRANSPORT", "gateway")

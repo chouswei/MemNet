@@ -2232,7 +2232,13 @@ package MemNetRequirements {
           and expire_snapshot_dir_set are false when any answering
           backend says false, null when any is unknown, else true;
           expire_snapshot_failed is the sum over answering backends,
-          null when any is unknown. A desk without each_backend
+          null when any is unknown. The top-level `persist` key
+          (docs/operations/live-persist.md) SHALL stay: with one
+          answering backend it is that backend's persist counts
+          unchanged; with several it merges them (largest for *_max
+          and last_* fields, smallest for complete, sum of other
+          integers, "mixed" for unequal text), and it is absent when
+          no answering backend has persist on. A desk without each_backend
           answers one envelope; serve_status then reports that one
           serve with `backends` null. A flag whose @STAT line the reply
           lacks (save_on_expire, expire_snapshot_dir_set,

@@ -140,7 +140,11 @@ def _gateway_status() -> dict[str, Any]:
                 _first_err(raw.get("stderr")) or "@ERR: gateway_unreachable|no status"
             )
             return payload
-        payload.update(_sum_flags([b for b in backends if b["running"]]))
+        up = [b for b in backends if b["running"]]
+        payload.update(_sum_flags(up))
+        persist = _merge_persist([b.get("persist") or {} for b in up])
+        if persist:
+            payload["persist"] = persist
         return payload
     payload["backends"] = None
     if not payload["running"]:
@@ -186,6 +190,37 @@ def _sum_flags(running: list[dict[str, Any]]) -> dict[str, bool | int | None]:
         out[key] = False if False in values else None if None in values else True
     counts = [b["expire_snapshot_failed"] for b in running]
     out["expire_snapshot_failed"] = None if None in counts else sum(counts)
+    return out
+
+
+def _merge_persist(parts: list[dict[str, dict[str, str]]]) -> dict[str, dict[str, str]]:
+    """Top-level ``persist`` over the answering backends (#391).
+
+    One backend's ``persist`` passes through unchanged. With several, per field:
+    ``*_max`` and ``last_*`` take the largest, ``complete`` the smallest, other
+    integers are summed, and any other value is kept when all agree, else "mixed".
+    A backend with persist off adds nothing.
+    """
+    parts = [p for p in parts if p]
+    if len(parts) <= 1:
+        return parts[0] if parts else {}
+    out: dict[str, dict[str, str]] = {}
+    for line in dict.fromkeys(k for p in parts for k in p):
+        fields = [p[line] for p in parts if line in p]
+        merged: dict[str, str] = {}
+        for key in dict.fromkeys(k for f in fields for k in f):
+            vals = [f[key] for f in fields if key in f]
+            if all(v.lstrip("-").isdigit() for v in vals):
+                nums = [int(v) for v in vals]
+                if key.endswith("_max") or key.startswith("last_"):
+                    merged[key] = str(max(nums))
+                elif key == "complete":
+                    merged[key] = str(min(nums))
+                else:
+                    merged[key] = str(sum(nums))
+            else:
+                merged[key] = vals[0] if len(set(vals)) == 1 else "mixed"
+        out[line] = merged
     return out
 
 
