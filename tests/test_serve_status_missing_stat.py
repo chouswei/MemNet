@@ -59,7 +59,7 @@ def _gateway_reply(monkeypatch, stdout: str) -> dict:
     monkeypatch.setattr(
         server,
         "_gateway_call",
-        lambda argv, stdin: {"exit_code": 0, "stdout": stdout, "stderr": ""},
+        lambda argv, stdin, extra=None: {"exit_code": 0, "stdout": stdout, "stderr": ""},
     )
     return json.loads(asyncio.run(server.serve_status()))
 

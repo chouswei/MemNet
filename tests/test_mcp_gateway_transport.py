@@ -176,6 +176,9 @@ def test_serve_status_goes_through_gateway(desk) -> None:
     assert out["running"] is True
     assert out["verbs"] is None and out["host"] is None and out["port"] is None
     assert "save_on_expire" in out
+    # #391: the desk asked its one backend and named it.
+    assert [b["backend"] for b in out["backends"]] == ["a"]
+    assert out["backends"][0]["running"] is True
     assert gw.counts_public()["products"]["plain-mcp"]["requests"] == before + 1
     assert PLAIN not in json.dumps(out)
 

@@ -111,17 +111,18 @@ def _serve_verbs() -> dict[str, Any] | None:
 
 
 def _gateway_status() -> dict[str, Any]:
-    """serve_status through the front desk: its session-less ``session expire-status``.
+    """serve_status through the front desk: ``session expire-status`` on every backend.
 
-    Verb usage and eviction counters are serve-wide and not reachable through the desk,
-    so they are null, never the local empty store (#383).
+    The desk asks each backend of the product (``each_backend``, #391); each is listed
+    by id, and the top level sums them. Verb usage and eviction counters are
+    serve-wide and not reachable through the desk, so they are null, never the local
+    empty store (#383). A desk that predates ``each_backend`` answers for one serve;
+    that serve is reported and ``backends`` is null.
     """
-    raw = _gateway_call(["session", "expire-status"], None)
-    stdout = raw.get("stdout") or ""
-    running = raw.get("exit_code") == 0
+    raw = _gateway_call(["session", "expire-status"], None, {"each_backend": True})
     payload: dict[str, Any] = {
         "transport": "gateway",
-        "running": running,
+        "running": raw.get("exit_code") == 0,
         "host": None,
         "port": None,
         "verbs": None,
@@ -129,18 +130,98 @@ def _gateway_status() -> dict[str, Any]:
         "sessions_unsaveable_held": None,
         "last_evicted_product": None,
     }
-    if not running:
-        errs = [ln for ln in (raw.get("stderr") or "").splitlines() if ln.startswith("@ERR")]
-        payload["error"] = errs[0] if errs else "@ERR: gateway_unreachable|no status"
+    entries = raw.get("backends")
+    if isinstance(entries, list):
+        backends = [_backend_status(e) for e in entries if isinstance(e, dict)]
+        payload["backends"] = backends
+        payload["running"] = any(b["running"] for b in backends)
+        if not payload["running"]:
+            payload["error"] = (
+                _first_err(raw.get("stderr")) or "@ERR: gateway_unreachable|no status"
+            )
+            return payload
+        up = [b for b in backends if b["running"]]
+        payload.update(_sum_flags(up))
+        persist = _merge_persist([b.get("persist") or {} for b in up])
+        if persist:
+            payload["persist"] = persist
         return payload
-    flags = _expire_flags_from_stat(stdout)
-    payload["save_on_expire"] = flags["save_on_expire"]
-    payload["expire_snapshot_dir_set"] = flags["expire_snapshot_dir_set"]
-    payload["expire_snapshot_failed"] = flags["expire_snapshot_failed"]
+    payload["backends"] = None
+    if not payload["running"]:
+        payload["error"] = _first_err(raw.get("stderr")) or "@ERR: gateway_unreachable|no status"
+        return payload
+    stdout = raw.get("stdout") or ""
+    payload.update(_expire_flags_from_stat(stdout))
     persist = _persist_from_stat(stdout)
     if persist:
         payload["persist"] = persist
     return payload
+
+
+def _first_err(stderr: Any) -> str | None:
+    errs = [ln for ln in str(stderr or "").splitlines() if ln.startswith("@ERR")]
+    return errs[0] if errs else None
+
+
+def _backend_status(entry: dict[str, Any]) -> dict[str, Any]:
+    """One backend's line of a gateway serve_status (#391): id, flags, persist, error."""
+    stdout = entry.get("stdout") or ""
+    running = entry.get("exit_code") == 0
+    out: dict[str, Any] = {"backend": entry.get("backend"), "running": running}
+    if running:
+        out.update(_expire_flags_from_stat(stdout))
+        persist = _persist_from_stat(stdout)
+        if persist:
+            out["persist"] = persist
+    else:
+        out["error"] = _first_err(entry.get("stderr")) or "@ERR: gateway_unreachable|no status"
+    return out
+
+
+def _sum_flags(running: list[dict[str, Any]]) -> dict[str, bool | int | None]:
+    """Top-level flags over the backends that answered (#391).
+
+    A boolean is false when any backend says false, null when any is unknown, else
+    true. The failed-snapshot count is the sum, null when any count is unknown.
+    """
+    out: dict[str, bool | int | None] = {}
+    for key in ("save_on_expire", "expire_snapshot_dir_set"):
+        values = [b[key] for b in running]
+        out[key] = False if False in values else None if None in values else True
+    counts = [b["expire_snapshot_failed"] for b in running]
+    out["expire_snapshot_failed"] = None if None in counts else sum(counts)
+    return out
+
+
+def _merge_persist(parts: list[dict[str, dict[str, str]]]) -> dict[str, dict[str, str]]:
+    """Top-level ``persist`` over the answering backends (#391).
+
+    One backend's ``persist`` passes through unchanged. With several, per field:
+    ``*_max`` and ``last_*`` take the largest, ``complete`` the smallest, other
+    integers are summed, and any other value is kept when all agree, else "mixed".
+    A backend with persist off adds nothing.
+    """
+    parts = [p for p in parts if p]
+    if len(parts) <= 1:
+        return parts[0] if parts else {}
+    out: dict[str, dict[str, str]] = {}
+    for line in dict.fromkeys(k for p in parts for k in p):
+        fields = [p[line] for p in parts if line in p]
+        merged: dict[str, str] = {}
+        for key in dict.fromkeys(k for f in fields for k in f):
+            vals = [f[key] for f in fields if key in f]
+            if all(v.lstrip("-").isdigit() for v in vals):
+                nums = [int(v) for v in vals]
+                if key.endswith("_max") or key.startswith("last_"):
+                    merged[key] = str(max(nums))
+                elif key == "complete":
+                    merged[key] = str(min(nums))
+                else:
+                    merged[key] = str(sum(nums))
+            else:
+                merged[key] = vals[0] if len(set(vals)) == 1 else "mixed"
+        out[line] = merged
+    return out
 
 
 @mcp.tool()
