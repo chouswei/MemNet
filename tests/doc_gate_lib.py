@@ -34,7 +34,6 @@ MEM_STORE_PY = _ENGINE / "mem_store.py"
 TAG_MAP_PY = _ENGINE / "tag_map.py"
 GQL_PY = _ENGINE / "gql.py"
 MUTATE_GATE_PY = _ENGINE / "mutate_gate.py"
-PIN_MAP_INGEST_PY = _ENGINE / "pin_map_ingest.py"
 PIN_MAP_COMPOSER_PY = _ENGINE / "pin_map_composer.py"
 CONFIG_PY = _ENGINE / "config.py"
 OUTPUT_PY = _ENGINE / "output.py"
@@ -53,12 +52,12 @@ FULLDOC_EDGE_TYPES = ("inSection", "cites", "refersTo")
 HUB_SEC = "SEC_0001"
 E16_P95_BAR_MS = 300.0
 
-# Needles that must remain in docs/cap-contract.md on 0.19.18.
+# Needles that must remain in docs/cap-contract.md on 0.19.18
+# (the ingest_budget needle went with the SysML reader, #377).
 CAP_CONTRACT_NEEDLES = (
     "CLI / serve",
     r"@ERR: {code}\|{message}",
     "exit_code`, `stdout`, `stderr`, `session_id`, `errors`",
-    r"@ERR: ingest_budget\|pin budget exceeded (max_nodes={N})",
     "@ERR: limit_exceeded|rows",
     "## Truncation truncated=true M={max_rows} omitted={n} reason=max_rows",
     "snap_missing",
@@ -471,7 +470,6 @@ def shaped_node_props(stdout: str) -> dict[str, Any] | None:
 def snapshot_load_cap_report() -> dict[str, Any]:
     """What session_load is bound by. Do not change the engine."""
     snap = SNAPSHOT_PY.read_text(encoding="utf-8")
-    ingest = PIN_MAP_INGEST_PY.read_text(encoding="utf-8")
     store = MEM_STORE_PY.read_text(encoding="utf-8")
     load_fn = "def load_snapshot_text"
     load_body = snap[snap.find(load_fn) : snap.find("\ndef ", snap.find(load_fn) + 1)]
@@ -485,14 +483,12 @@ def snapshot_load_cap_report() -> dict[str, Any]:
         and "self.upsert(rec, relations=relations)" in store
         and "self.effective_max_rows()" in bulk_body,
         "load_mentions_ingest_budget": "ingest_budget" in snap,
-        "ingest_budget_in_pin_map_ingest": "ingest_budget" in ingest,
         "upsert_checks_row_count_non_law": "row_count_non_law()" in store
         and "limit_exceeded" in store,
         "code_path": (
             "cli.session_load -> snapshot.load_snapshot -> load_snapshot_text "
             "(parse_line + MemStore.load_snapshot_rows, upsert's caps). "
-            "ingest_budget is Path-B only "
-            "(pin_map_ingest / catalog_snap), not this path."
+            "No load path raises ingest_budget: MemNet has no SysML reader (#377)."
         ),
     }
 

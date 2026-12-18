@@ -41,9 +41,7 @@
 | pinMapToMod | `…shapedRead.pinMap` | `pinMapMod` | `parts/common/memnet/memnet/pin_map_composer.py` | `memnet.pin_map_composer` | true |
 | findToMod | `…shapedRead.find` | `pinMapMod` | `parts/common/memnet/memnet/pin_map_composer.py` | `memnet.pin_map_composer` | true |
 | peakLToMod | `…recall.seed.peak` | `peakLMod` | `parts/common/memnet/memnet/peak_l.py` | `memnet.peak_l` | true |
-| ingestToMod | `memNetSystem.pinMaps` | `ingestMod` | `parts/common/memnet/memnet/pin_map_ingest.py` | `memnet.pin_map_ingest` | true |
 | exportToMod | `memNetSystem.pinMaps.export` | `exportMod` | `parts/common/memnet/memnet/pin_map_export.py` | `memnet.pin_map_export` | true |
-| catalogToMod | `memNetSystem.pinMaps.catalog` | `catalogMod` | `parts/common/memnet/memnet/catalog_snap.py` | `memnet.catalog_snap` | true |
 | mcpToolsToMod | `memNetSystem.mcp.tools` | `mcpFacadeMod` | `parts/memnet-mcp/software/memnet_mcp/server.py` | `memnet_mcp.server` | true |
 | mcpToolsToServer | `memNetSystem.mcp.tools` | `wheel.mcp` | `parts/memnet-mcp/software/memnet_mcp/server.py` | `memnet_mcp.server` | true |
 | mcpBridgeToMod | `memNetSystem.mcp.bridge` | `mcpBridgeMod` | `parts/memnet-mcp/software/memnet_mcp/client.py` | `memnet_mcp.client` | true |

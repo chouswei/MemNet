@@ -70,7 +70,6 @@ CLI_READ_ARGV = {
 MCP_NON_READ_TOOLS = frozenset(
     {
         "add",
-        "ingest_sysml",
         "mutate",
         "session_acl_bind",
         "session_acl_enable",
@@ -81,7 +80,6 @@ MCP_NON_READ_TOOLS = frozenset(
         "session_open",
         "session_save",
         "session_set_limits",
-        "snap_model",
     }
 )
 # CLI function name -> surface name, where the CLI function is named differently
@@ -89,7 +87,6 @@ MCP_NON_READ_TOOLS = frozenset(
 CLI_SURFACE_ALIAS = {
     "add_cmd": "add",
     "export_pin_map_cmd": "export_pin_map",
-    "ingest_sysml_cmd": "ingest_sysml",
     "mutate_cmd": "mutate",
     "query_pin_map": "pin_map",
 }

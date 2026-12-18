@@ -46,11 +46,13 @@ Kinds: [sysml-memnet-patterns.md](../sysml-memnet-documentation/references/sysml
 ```text
 0. MCP in catalog? If no → .sysml only
 1. pin_map cue TSK_model_<short>
-   first fill: ingest_sysml or snap_model (catalog) — locators, no leftover NEW
+   first fill: mutate locators (qname=, path=); no leftover NEW
 2. edit models/*.sysml
 3. validate
 4. mutate delta + SYM.line; session_save
 ```
+
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 
 Nested interiors: [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md). Tools: [mcp-memnet](../mcp-memnet/SKILL.md).
 

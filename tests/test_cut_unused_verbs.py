@@ -1,8 +1,10 @@
-"""#375: unused 1.0 verbs are gone from the CLI and the MCP tool list.
+"""#375 and #377: unused 1.0 verbs are gone from the CLI and the MCP tool list.
 
 ingest codebase / pcba / skills, query path / context / neighbors, delete and
 session resume were removed in 1.0 (the 2026-12-16 usage audit found no caller).
-The kept neighbours (ingest sysml, query walk, query follow, mutate) still answer.
+ingest sysml and snap model went in #377: SysMLEdge maps SysML itself and writes
+with mutate, so MemNet keeps no SysML reader and the whole ingest and snap groups
+are gone. The kept neighbours (query walk, query follow, mutate) still answer.
 """
 
 from __future__ import annotations
@@ -37,24 +39,27 @@ def _mcp_tool_names() -> set[str]:
     return {t.name for t in asyncio.run(server.mcp.list_tools())}
 
 
-@pytest.mark.parametrize("domain", ["codebase", "pcba", "skills"])
-def test_ingest_domain_verbs_are_gone(memnet_temp, tmp_path, domain):
+@pytest.mark.parametrize("domain", ["sysml", "codebase", "pcba", "skills"])
+def test_ingest_verbs_are_gone(memnet_temp, tmp_path, domain):
     sid = _sid()
-    _assert_no_such_command(["ingest", domain, "--path", str(tmp_path), "--session", sid], domain)
+    _assert_no_such_command(["ingest", domain, "--path", str(tmp_path), "--session", sid], "ingest")
 
 
-def test_ingest_domain_mcp_tools_are_gone(memnet_temp):
+def test_snap_model_verb_is_gone(memnet_temp, tmp_path):
+    _assert_no_such_command(["snap", "model", "--root", str(tmp_path)], "snap")
+
+
+def test_ingest_and_snap_mcp_tools_are_gone(memnet_temp):
     names = _mcp_tool_names()
-    assert "ingest_sysml" in names
-    assert not names & {"ingest_codebase", "ingest_pcba", "ingest_skills"}
+    gone = {"ingest_sysml", "ingest_codebase", "ingest_pcba", "ingest_skills", "snap_model"}
+    assert not names & gone
 
 
-def test_ingest_sysml_stays():
-    r = runner.invoke(app, ["ingest", "--help"])
-    assert r.exit_code == 0
-    assert "sysml" in r.stdout
-    for gone in ("codebase", "pcba", "skills"):
-        assert gone not in r.stdout
+def test_sysml_reader_modules_are_gone():
+    import importlib.util
+
+    for mod in ("memnet.pin_map_ingest", "memnet.catalog_snap"):
+        assert importlib.util.find_spec(mod) is None, mod
 
 
 @pytest.mark.parametrize(

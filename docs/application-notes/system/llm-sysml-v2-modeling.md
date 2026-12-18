@@ -1,6 +1,6 @@
 # LLM SysML v2 modeling
 
-> **Dialect:** GQL only — [`docs/grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Product shape: [`docs/SHAPE.md`](../../SHAPE.md). Shared contract: [`docs/application-notes/README.md`](../README.md). Do **not** teach Layer / Tier A. Map: `schema.sysml.example.txt` plus `schema.coding.example.txt`.
+> **Dialect:** GQL only — [`docs/grammar/gql-wire-profile.md`](../../grammar/gql-wire-profile.md). Product shape: [`docs/SHAPE.md`](../../SHAPE.md). Shared contract: [`docs/application-notes/README.md`](../README.md). Do **not** teach Layer / Tier A. Map: the SysML tool's own map plus `schema.coding.example.txt`. MemNet ships no SysML map (#377).
 
 MemNet is **shared working memory**. The project-name prefix picks the model host:
 
@@ -32,7 +32,7 @@ A clipped Shape spends the budget on the wrong rows. Copying an already-built su
 
 Two `pin_map` tools exist (MemNet, product). MUST NOT substitute one for the other. This engine repo has no SysMLEdge product face.
 
-Kinds. Each must be in the open map, or `mutate` fails `unknown_tag`: add `SCHEMA` lines to `map_lines` first. Both example maps define `TSK` and `USR` (same fields): concatenating them fails `@ERR: duplicate_tag`. Drop `TSK` / `USR` from the coding file, keep `CFG`, `MOD`, `SYM`, `DEC`.
+Kinds. Each must be in the open map, or `mutate` fails `unknown_tag`: add `SCHEMA` lines to `map_lines` first. If the SysML map also defines `TSK` and `USR`, concatenating it with the coding map fails `@ERR: duplicate_tag`. Drop `TSK` / `USR` from the coding file, keep `CFG`, `MOD`, `SYM`, `DEC`.
 
 | Kind | Role |
 |------|------|
@@ -41,15 +41,14 @@ Kinds. Each must be in the open map, or `mutate` fails `unknown_tag`: add `SCHEM
 | `MOD` / `SYM` | Locators into `.sysml` and code |
 | `DEC` / short `TSK` | Transient (`recycle:'delete_on_settle'`) |
 
-`:CON` is a **node** kind (`connectionDef` / `connectionUsage` / `linkUsage`); wire ends are edges (`connects`, `hasPort`, `typedBy`). Path-B honesty: [`docs/operations/honesty-c-wire-audit.md`](../../operations/honesty-c-wire-audit.md).
+`:CON` is a **node** kind (`connectionDef` / `connectionUsage` / `linkUsage`); wire ends are edges (`connects`, `hasPort`, `typedBy`). Earlier Path-B notes: [`docs/operations/honesty-c-wire-audit.md`](../../operations/honesty-c-wire-audit.md) (reader removed in 1.0, #377).
 
 Relations: `:declaredIn`, `:typedBy`, `:inFile`, `:owns`, `:contains`, `:satisfies` (default vocabulary). `:about` is not: it needs `allow_new_relation=true`, else `unknown_relation`. Electrical `:CST` / `:bind` / `law`: [`llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md). Write nodes with `CREATE`, never `id:'NEW'`.
 
-## 3. Session stack (one model Snap)
+## 3. Session stack
 
-- `ingest_sysml`: one path into the current session.
-- **Model Snap** (`memnet snap model --root …` / MCP `snap_model`): one load tree into a catalog session plus interior sessions. Grain: package, then kind-band or nested package. Never one session per leaf. A second Snap of the same root replaces the live stack after the new one commits.
-- **M** = `pin_map` `max_rows` (default 50). A subtree **fits** when `pin_map` of its parent returns all direct children with no truncation mark. Cut at a package first; recurse at a part / requirement group / nested package while a subtree still does not fit. Defs and usages are two interiors of the same Snap.
+- MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. It builds the stack as one catalog session plus interior sessions. Grain: package, then kind-band or nested package. Never one session per leaf.
+- **M** = `pin_map` `max_rows` (default 50). A subtree **fits** when `pin_map` of its parent returns all direct children with no truncation mark. Cut at a package first; recurse at a part / requirement group / nested package while a subtree still does not fit. Defs and usages are two interiors of the same stack.
 
 | Session | Holds |
 |---------|-------|
@@ -59,18 +58,17 @@ Relations: `:declaredIn`, `:typedBy`, `:inFile`, `:owns`, `:contains`, `:satisfi
 
 - One session per generate. Cross-cut `satisfy` / `allocate`: take a second look, or `export_pin_map` a neighbourhood and `mutate` it into this session.
 - **Fit test, not slicer.** A subtree fits whole or you cut it into its own session. The parent shell lists **all direct** children (name + `session=` if cut away or already built). Never a clipped depth-2 walk.
-- **Already built.** If a nested type already has a session, do not Snap it again. Shell = usage **name** + `:typedBy` + that `session=`. Keep configuration deltas (`subsets`, extra nested parts) on the usage pin.
+- **Already built.** If a nested type already has a session, do not open another one for it. Shell = usage **name** + `:typedBy` + that `session=`. Keep configuration deltas (`subsets`, extra nested parts) on the usage pin.
 - **Look loop.** Catalog → interior → child interior, one `pin_map` per generate:
 
 ```text
 pin_map(catalog)   → pick session=
 pin_map(interior)  → child has session=?  yes → drop this map, pin_map(child) next generate
                    → repeat until this brace fits M whole
-edit .sysml of THAT cut → re-Snap THAT interior
+edit .sysml of THAT cut → mutate THAT interior
 ```
 
 - **Parallel sub-units.** Only when the parent shell is already clear in `.sysml` (children named, ports typed, `session=` assigned): the parent mints one `TSK_*` per sub-unit, passes that interior session id and ends the turn. Workers `pin_map` only their interior (TCP, IPC or streamable-http: [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)). If the parent nest is still being invented, stay serial: write the shell first. Cross-cut `satisfy` / `allocate` waits until both interiors exist. MUST NOT put two workers on the same interior, brace or overlapping `MOD_*`; serialise them.
-- **Known ingest gaps.** `ingest_sysml` misses `interface` usages, `subsets` / `redefines`, multiplicity and attributes; named `connection` / `link` project as `CON`. Do not treat clipped output as complete. Join only rows that have an `id`; otherwise `pin_map` the child session.
 
 ## 4. One turn
 
@@ -82,7 +80,7 @@ MCP arg is `session`. In-process for a single agent; Multitask needs TCP / IPC /
 4. **Relatives.** `pin_map` that one interior: parent + all direct children. If a child `session=` is the cue, drop this map and `pin_map` the child next generate. Never depth-2 a package; never stack maps.
 5. **Edit the model host.** repo-based: narrow Read at `SYM.line`, write the nest in `.sysml`. SysMLEdge-based: `propose` (the desk Save is human; do not wait for it). Optional: one code or doc window at the same locator.
 6. **Validate.** Run the repo's SysML check if the project names one; otherwise state "validate: none available" and continue.
-7. **Re-Snap this subtree.** If it no longer fits M, cut the child. If that `qname=` already has a `session=`, reuse it. The parent keeps name + `typedBy` / `session=`, not the child's interior.
+7. **Refresh this subtree.** `mutate` the interior. If it no longer fits M, cut the child. If that `qname=` already has a `session=`, reuse it. The parent keeps name + `typedBy` / `session=`, not the child's interior.
 8. **Mission delta.** Sparse `mutate`: refresh `SYM.line`; optional `:about`. Do not `CREATE` the nest into the mission. Drop the prior `pin_map`. Settle transients (`pin_map` hides recyclable rows; `mutate` a `DETACH DELETE` to remove one for good).
 9. **End.** Reply with changed paths and session ids.
 
@@ -93,7 +91,6 @@ MCP arg is `session`. In-process for a single agent; Multitask needs TCP / IPC /
 | `serve_required` | Serve is down: start it or report; do not retry in a loop |
 | `no_map` | Pass `map_lines` / `map_file` to `session_open` |
 | `unknown_tag` | Add the `SCHEMA` line; re-send once |
-| `ingest_budget` | Snap a smaller subtree; do not raise `max_nodes` to the whole tree |
 | `session_expired` | Report to the parent; do not reopen |
 | `## CueConflict`, `@ERR: cue_conflict` or a truncation mark | Treat the Shape as incomplete; tighten the cue |
 
@@ -123,7 +120,7 @@ part def PduController {
 part def SenseAmp { port vin : AnalogIn; port vout : AnalogOut; }
 ```
 
-`ingest_sysml` gives `sense` a `:contains` edge from `PduController` but no `:typedBy` (only `CON` nodes get one); the type stays in the `.sysml`, or add `:typedBy` with `mutate`. If `SenseAmp` has a session, present it. Else if this interior exceeds M, mint a session for it. The parent shell keeps the usage **name**, not `vin` / `vout`.
+Write `sense` with a `:contains` edge from `PduController`, and add `:typedBy` to `SenseAmp` with `mutate`. If `SenseAmp` has a session, present it. Else if this interior exceeds M, mint a session for it. The parent shell keeps the usage **name**, not `vin` / `vout`.
 
 ```cypher
 CREATE (:TSK {id:'TSK_model_pdu', goal:'Model 6U CubeSat PDU', phase:'model', status:'in_progress'})
@@ -135,12 +132,11 @@ CREATE (:SYM {id:'SYM_PDUController', name:'PDUController', kind:'partDef', path
 | Mistake | Fix |
 |---------|-----|
 | Paste the load tree or `WebShopArchitecture.sysml` | Laws 1 and 2: relatives of the part, then `SYM.line` |
-| Clip `max_rows` / ingest mid-brace | Refuse; cut sessions; complete Shape |
+| Clip `max_rows` / write mid-brace | Refuse; cut sessions; complete Shape |
 | Kind-based sessions (`S_part`, `S_req`, `S_port`) | Cut by fit on the nest |
-| One `ingest_sysml` per file as a Snap | One model Snap |
 | One session per leaf / exploded `[4..5]` | One usage pin |
 | Paste C1 into C2 because C2 `subsets` C1 | Delta + locator |
-| Re-Snap a type that has a session | Present the existing `session=` |
+| Open a new session for a type that has one | Present the existing `session=` |
 | Depth-2 to a nested port | Parent shell, then re-anchor |
 | `Peak_L` as the default cue | Cue `qname=` |
 | `rag_query`, `id:'NEW'`, `anchor=` | `pin_map` + `mutate` |

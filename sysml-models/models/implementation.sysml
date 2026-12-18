@@ -364,17 +364,11 @@ package MemNetImplementation {
   }
   // ImportAbsorbMod (memnet.import_absorb) and CheapLlmImportGuardMod
   // (memnet.cheap_llm_import_guard) were deleted with import-slice in 1.0 (#375).
-  part def PinMapIngestMod {
-    attribute path : String = "parts/common/memnet/memnet/pin_map_ingest.py";
-    attribute pyName : String = "memnet.pin_map_ingest";
-  }
+  // PinMapIngestMod (memnet.pin_map_ingest) and CatalogSnapMod
+  // (memnet.catalog_snap) were deleted in 1.0 (#377): MemNet keeps no SysML reader.
   part def PinMapExportMod {
     attribute path : String = "parts/common/memnet/memnet/pin_map_export.py";
     attribute pyName : String = "memnet.pin_map_export";
-  }
-  part def CatalogSnapMod {
-    attribute path : String = "parts/common/memnet/memnet/catalog_snap.py";
-    attribute pyName : String = "memnet.catalog_snap";
   }
   part def SchemaRegistryMod {
     attribute path : String = "parts/common/memnet/memnet/tag_map.py";
@@ -462,9 +456,7 @@ package MemNetImplementation {
   part pinMapMod : PinMapComposerMod;
   part peakLMod : PeakLMod;
   part sameThingMod : SameThingAbsorbMod;
-  part ingestMod : PinMapIngestMod;
   part exportMod : PinMapExportMod;
-  part catalogMod : CatalogSnapMod;
   part schemaMod : SchemaRegistryMod;
   part snapMod : SnapshotStoreMod;
   part housekeepMod : HousekeepSettleMod;
@@ -630,17 +622,9 @@ package MemNetImplementation {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.seed.peak;
     end code ::> peakLMod;
   }
-  allocation ingestToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.pinMaps;
-    end code ::> ingestMod;
-  }
   allocation exportToMod : SoftwareAllocate {
     end logical ::> memNetSystem.pinMaps.export;
     end code ::> exportMod;
-  }
-  allocation catalogToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.pinMaps.catalog;
-    end code ::> catalogMod;
   }
   allocation mcpToolsToMod : SoftwareAllocate {
     end logical ::> memNetSystem.mcp.tools;

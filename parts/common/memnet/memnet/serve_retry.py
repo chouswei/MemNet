@@ -71,8 +71,6 @@ _SUBCOMMAND_VERBS = frozenset(v for v, sub in _READ_VERBS if sub is not None) | 
     "session",
     "admin",
     "export",
-    "ingest",
-    "snap",
 }
 
 

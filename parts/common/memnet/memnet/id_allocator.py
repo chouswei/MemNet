@@ -1,7 +1,6 @@
-"""IdAllocator — mint NEW for goldfish mutate; pin-key path for ingest.
+"""IdAllocator — mint NEW for goldfish mutate.
 
 Goldfish: LLM writes [NEW] / NEW; engine allocates session-scoped ids.
-Pin-map ingest: use allocate_from_locator (deterministic); never client NEW.
 """
 
 from __future__ import annotations
@@ -48,7 +47,6 @@ class IdAllocator:
         same ids as ``IdAllocator(every stored id | extra_ids)``: a stored id of
         that prefix never exceeds the mark, so the old full set only ever held
         ids below the first candidate. Cost O(prefixes + extra_ids), not O(store).
-        Not for ``allocate_from_locator`` (its "already used" check needs every id).
         """
         alloc = cls(set(extra_ids))
         for prefix, n in high_water.items():
@@ -72,15 +70,6 @@ class IdAllocator:
             n += 1
         self._seq[prefix] = n
         rid = f"{prefix}{n}"
-        self._used.add(rid)
-        return rid
-
-    def allocate_from_locator(self, kind: str, locator_key: str) -> str:
-        """Deterministic id for pin-map ingest (MN-REQ-11.16)."""
-        safe = re.sub(r"[^A-Za-z0-9_]+", "_", locator_key).strip("_")
-        rid = f"{kind}_{safe}" if safe else self.mint(kind)
-        if rid in self._used:
-            return rid
         self._used.add(rid)
         return rid
 

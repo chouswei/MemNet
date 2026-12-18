@@ -57,9 +57,7 @@ def guide_text(*, loose: bool = False) -> str:
             "Product Commit: memnet mutate --stdin (GQL CREATE/MERGE/SET/DELETE; no NEW mint).",
             "Rename an id: MATCH (n {id: 'A'}) SET n.id = 'B' (n.merge = true folds onto B).",
             "leftover add remains a leftover façade (do not teach as TARGET).",
-            "Pin-map ingest: locators (path=, qname=, refdes=, skill_id=); no client NEW.",
             "Pin-map export: memnet export pin-map (cue GQL write-out; empty cue = outline).",
-            "Catalog Snap: memnet snap model --root … ; look = pin_map.",
             "Transport: MCP in-process first; TCP serve fallback.",
             "leftover @TAG pipe still accepted as import-once; Layer/Tier A retired from accept.",
             "MCP LawSeedHelper: GQL LAW01–LAW05 by default (pipe only to match pipe seed_lines).",
@@ -75,7 +73,6 @@ Doctrine:
   Live pin map = bounded shaped subgraph (query pin-map)
   leftover id:'NEW' mint is leftover; product mutate does not mint NEW
   Pin-map export: memnet export pin-map (shaped GQL of cue pin_map; empty cue = outline)
-  Catalog Snap: snap model → catalog + interiors; look = pin_map
   Goldfish caller: pin_map(q) only when the turn needs memory (real cue;
     outline once at job start); drop prior maps; sparse Δ; env blobs in harness
   Transport: in-process MCP first; serve/TCP
@@ -85,8 +82,7 @@ Quick start (CLI sessions still need serve today):
   memnet session open --map-file schema.example.txt
   memnet mutate --file workflow.example.txt   # GQL Commit; leftover add is leftover
   memnet query pin-map --kind TSK          # cue; leftover --anchor = leftover nickname
-  memnet export pin-map --kind TSK --out slice.gql   # write-out; ingest is not export
-  memnet snap model --root sysml-models/models       # catalog + interiors; look = pin_map
+  memnet export pin-map --kind TSK --out slice.gql   # write-out
 
 GQL sketch:
   CREATE (:TSK {goal: 'Clear warehouse', status: 'in_progress'})

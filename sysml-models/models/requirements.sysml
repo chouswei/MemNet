@@ -56,7 +56,8 @@
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-06.26       MCP reply lists @WRN lines in warnings beside errors (#19; implemented)
-    MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15)
+    MN-REQ-11.16       Path-B pin ingest (ingest sysml): removed in 1.0 (#377)
+    MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15); 11.17 to 11.17.5 removed in 1.0 (#377)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
                        pin_map is a different tool (not this catalog)
     MN-REQ-11.17.2     Snap session grain is package / kind-band / nested
@@ -882,7 +883,7 @@ package MemNetRequirements {
           read SHALL set SessionMeta.modified_at through SessionStore.touch().
           The caller read surfaces are the READ-SURFACES block below; the
           reads that are NOT touches are the NON-TOUCH-READS block below.
-          Writes (mutate, add, ingest_sysml) are touches.
+          Writes (mutate, add) are touches.
           Load (session_load) is a touch with a fresh TTL. Saves SHALL NOT
           touch: session_save, expire-save, admin checkpoint and evict-save
           (the MAINTENANCE-SAVES block below) SHALL leave modified_at and
@@ -2746,7 +2747,10 @@ package MemNetRequirements {
         swallowing the whole source. Selective projection means pin map, not
         a bulky corpus dump. Not session-file persistence (see MN-REQ-01.4
         through MN-REQ-01.6). The codebase, PCBA and skills/rules ingests
-        were removed in 1.0 (#375); only the SysML ingest ships.
+        were removed in 1.0 (#375), and the SysML ingest and catalog Snap
+        in #377: MemNet keeps no SysML reader. A caller builds its own pins
+        and writes them with mutate. MN-REQ-11.13 still holds for the
+        pin-map export.
       */
       attribute requirementId : String = "MN-REQ-11";
 
@@ -2812,9 +2816,10 @@ package MemNetRequirements {
         doc /*
           Allocated to SysMLEdge, not MemNet (#66, closed not planned).
           SysML round-trip (SysML text to pins and back) is SysMLEdge's job.
-          MemNet keeps one direction only: Path-B ingest of .sysml into
-          pins (PinMapIngest_Sysml, MN-REQ-11.16). No MemNet part SHALL
-          satisfy this requirement.
+          MemNet keeps no SysML direction at all: Path-B ingest of .sysml
+          (PinMapIngest_Sysml, MN-REQ-11.16) was removed in 1.0 (#377), so
+          MemNet keeps no SysML reader. No MemNet part SHALL satisfy this
+          requirement.
         */
         attribute requirementId : String = "MN-REQ-11.5";
         attribute traceMode : String = "doc-only: allocated to SysMLEdge (#66); no MemNet part satisfies it";
@@ -2956,6 +2961,10 @@ package MemNetRequirements {
 
       requirement def MN_REQ_11_16_PinIngestDeterministicIds {
         doc /*
+          Removed in 1.0 (#377): MemNet no longer ships the SysML ingest
+          (ingest sysml); SysMLEdge maps its models to nodes and edges itself
+          and writes them with mutate. No MemNet part satisfies this
+          requirement. Kept as a record.
           Pin-map ingest (SysML; the codebase, PCBA/.ato and skills ingests
           were removed in 1.0, #375) SHALL Commit create of GraphElement
           from the source. Locators (path, qname, requirementId, and
@@ -2972,10 +2981,15 @@ package MemNetRequirements {
           SysML v2 parser and has no grammar.
         */
         attribute requirementId : String = "MN-REQ-11.16";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
       }
 
       requirement def MN_REQ_11_17_CatalogModelSnap {
         doc /*
+          Removed in 1.0 (#377) with its children 11.17.1 to 11.17.5:
+          MemNet no longer ships catalog Snap (snap model) and keeps no
+          SysML reader. No MemNet part satisfies these requirements. Kept as
+          a record.
           0.15 Catalog Snap + session strata + model Snap. SHALL Snap one
           SysML load tree into a catalog session plus package interiors
           (optional kind band or child package when an interior exceeds
@@ -2988,10 +3002,11 @@ package MemNetRequirements {
           per requirement def; invent a store key; put HiddenStoreHandle
           on the wire. SHALL NOT thicken Recall/Commit into a third
           operator (Snap is Commit of locators; Absorb stays Path-B).
-          ingest_sysml 1-path-into-current-session remains Path-B as-is.
-          Cross-cut satisfy: MN-REQ-11.17.1.
+          ingest_sysml 1-path-into-current-session was Path-B as-is
+          (also removed, #377). Cross-cut satisfy: MN-REQ-11.17.1.
         */
         attribute requirementId : String = "MN-REQ-11.17";
+        attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
 
         requirement def MN_REQ_11_17_1_CrossCutSatisfyLocators {
           doc /*
@@ -3011,6 +3026,7 @@ package MemNetRequirements {
             generate; join remains Path-B slice.
           */
           attribute requirementId : String = "MN-REQ-11.17.1";
+          attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
         }
 
         requirement def MN_REQ_11_17_2_SnapSessionGrain {
@@ -3033,6 +3049,7 @@ package MemNetRequirements {
             interior fits 2M remains TARGET, not this leaf.
           */
           attribute requirementId : String = "MN-REQ-11.17.2";
+          attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
         }
 
         requirement def MN_REQ_11_17_3_SnapBudgetPrecheck {
@@ -3049,6 +3066,7 @@ package MemNetRequirements {
             Caps defaults SHALL NOT change.
           */
           attribute requirementId : String = "MN-REQ-11.17.3";
+          attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
         }
 
         requirement def MN_REQ_11_17_4_SnapCallerGoneRollback {
@@ -3064,6 +3082,7 @@ package MemNetRequirements {
             SHALL NOT return an error while sessions keep appearing.
           */
           attribute requirementId : String = "MN-REQ-11.17.4";
+          attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
         }
 
         requirement def MN_REQ_11_17_5_SnapReplaceByModelIdentity {
@@ -3079,6 +3098,7 @@ package MemNetRequirements {
             first; replace still holds when they do not.
           */
           attribute requirementId : String = "MN-REQ-11.17.5";
+          attribute traceMode : String = "doc-only: removed in 1.0 (#377); no MemNet part satisfies it";
         }
       }
     }
@@ -3086,8 +3106,8 @@ package MemNetRequirements {
     // ----- Multitask Mode (as-is 0.4.x agent operating model) -----
     // Enforceable parent/worker doctrine over a shared session.
     // CapsPolicy ACL is shipped when enabled per session. Neighbourhood
-    // reserve is removed in 1.0 (#375). Path-B PinMapIngest_Sysml is shipped (the other
-    // domains were removed in 1.0, #375). Full private/shared/open +
+    // reserve is removed in 1.0 (#375). Path-B pin ingest is gone: the other
+    // domains were removed in 1.0 (#375), SysML in #377. Full private/shared/open +
     // session_token modes remain design-only. Pin-map export (#66) is 0.19
     // cue GQL write-out; re-ingest not claimed.
 
@@ -3097,8 +3117,8 @@ package MemNetRequirements {
         SHALL be operated as a shared mission store with a parent coordinator
         and scoped workers. Chat is never mission SSOT. As-is product
         constraints for 0.4.x include the shipped, per-session CapsPolicy ACL
-        cut; Path-B PinMapIngest_Sysml shipped (RSV removed in 1.0,
-        #375); full
+        cut; Path-B pin ingest removed (RSV and the other domains in 1.0,
+        #375; SysML in #377); full
         private/shared/open + session_token modes deferred.
       */
       attribute requirementId : String = "MN-REQ-12";
@@ -3179,9 +3199,9 @@ package MemNetRequirements {
           As-is NOW: the CapsPolicy ACL cut IS shipped (engineAclShipped=true)
           when session ACL is enabled. Neighbourhood reserve (RSV,
           MN-REQ-12.13) is removed in 1.0 (#375); agents MUST NOT expect it.
-          Path-B PinMapIngest_Sysml IS shipped (MN-REQ-11.13, 11.16; issue #31; CLI/MCP
-          ingest sysml); the codebase, PCBA and skills domains were removed in
-          1.0 (#375). Agents MUST NOT assume the full
+          Path-B pin ingest is gone: the codebase, PCBA and skills domains
+          were removed in 1.0 (#375) and ingest sysml and snap model in #377;
+          agents write their own pins with mutate. Agents MUST NOT assume the full
           private/shared/open + session_token modes until those ship. Agents
           MUST NOT expect SysML v2 text export or round-trip from MemNet:
           MN-REQ-11.1–11.3 and 11.5 are allocated to SysMLEdge (#66), and
@@ -3615,10 +3635,10 @@ package MemNetRequirements {
           a UUIDv7 (RFC 9562), with no saved counter and no pool. A UUIDv7
           is unique with high probability through its random bits; it is
           not unique by construction, and the clock can go backwards after
-          a crash or restore. The real guarantee is (4). Pin-ingested
-          elements are created by Commit and get a minted UUIDv7 like any
-          write; their locators stay properties, not identity and not a
-          store key (pinIngestDeterministicIdsReq, MN-REQ-11.16).
+          a crash or restore. The real guarantee is (4). Elements a
+          caller writes with locators (path=, qname=) get a minted UUIDv7
+          like any write; their locators stay properties, not identity and
+          not a store key.
           (2) Ids are never reused or changed: a deleted id is retired
           forever (tombstoned), because outside references (rows, links,
           logs, other products) may still hold it. A lookup of a deleted id
@@ -3657,7 +3677,7 @@ package MemNetRequirements {
           surface agents get handles only; the engine maps each handle back
           to the real id. No reply of any MCP tool SHALL carry a real id:
           read, walk, error text, and also pin_map, export_pin_map,
-          snap_model, session_save and session_load. Handle
+          session_save and session_load. Handle
           lifetime: a handle is process-unique (never reused within the
           process) or carries its session, and is persisted in its session's
           snapshot; it stays valid across evict, restore, save and load. A
@@ -4004,8 +4024,7 @@ package MemNetRequirements {
         row unknown_tag and writes nothing corrupt; that whole session is
         then unavailable on 0.20.8 until it is opened on this build again.
         Out of scope: multi-hop, auto-follow in pin_map / walk,
-        follow-result caching, session roots, converting snap_model locator
-        stubs, a general cross-session join.
+        follow-result caching, session roots, a general cross-session join.
         Evidence: tests/test_proxy_nodes.py, tests/test_proxy_mcp.py,
         tests/test_product_gateway.py, tests/test_mixed_version_clients.py.
         Verify: MN-VER-15-S01 to MN-VER-15-S04. Behaviour: WriteProxy,

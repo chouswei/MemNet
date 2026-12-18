@@ -370,7 +370,6 @@ def test_snapshot_load_not_ingest_budget_in_source():
     assert report["load_calls_parse_line"] is True
     assert report["load_calls_upsert"] is True
     assert report["load_mentions_ingest_budget"] is False
-    assert report["ingest_budget_in_pin_map_ingest"] is True
 
 
 def test_max_rows_count_report_nodes_and_edges():

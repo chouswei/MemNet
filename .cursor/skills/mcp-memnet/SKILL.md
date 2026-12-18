@@ -1,9 +1,9 @@
 ---
 name: mcp-memnet
 description: >-
-  MemNet MCP tools: cue then pin_map, GQL mutate, session, ingest, snap_model,
-  export_pin_map. Triggers: memnet mcp, MCP pin_map, MCP mutate,
-  session_open, ingest_sysml, snap_model, export_pin_map.
+  MemNet MCP tools: cue then pin_map, GQL mutate, session, export_pin_map.
+  Triggers: memnet mcp, MCP pin_map, MCP mutate, session_open,
+  export_pin_map.
 metadata:
   pattern: tool-wrapper
   version: "7.3"
@@ -48,13 +48,14 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 
 | Job | `map_file` |
 |-----|------------|
-| SysML ingest / Snap | `parts/common/memnet/memnet/examples/schema.sysml.example.txt` |
-| Coding memory | `…/schema.coding.example.txt` |
+| Coding memory | `parts/common/memnet/memnet/examples/schema.coding.example.txt` |
 | Codebase MOD/SYM (mutate) | `…/schema.codebase.example.txt` |
 | Tech docs | `…/schema.techdocs.example.txt` |
 | Skills / rules | `…/schema.skills.example.txt` |
 | PCBA ATO | `…/schema.pcba.example.txt` |
 | Game / toy | `…/schema.example.txt` — not SysML |
+
+SysML: MemNet keeps no SysML reader and ships no SysML map (#377). A SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 
 ## Product tools
 
@@ -69,8 +70,6 @@ session_open(map) → cue → pin_map → reason → mutate → pin_map
 | `follow_proxy` | Follow a `PROXY` node one hop (`pin_map` / walks never follow); `ok`, `dangling`, or `not_reachable` + `@FOLLOW:` |
 | `pin_map` | The one read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline. `depth=0` = seeds only; `paged` / `cursor` page the seed list. `find`, `typed_walk`, `gql_read` removed in 1.0 (#376) |
 | `mutate` | Product Commit |
-| `snap_model` | One load tree → catalog + interiors (`session=` + `qname=`). Look: nested-sessions |
-| `ingest_sysml` | Path-B SysML locators into **this** session (1→1). Not Snap. Not export. (`ingest_codebase` / `ingest_pcba` / `ingest_skills` were removed in 1.0, #375) |
 | `export_pin_map` | Write out a cue `pin_map` as GQL. Not ingest. Not Absorb. Not `.sysml` reverse |
 | `read_list` | Enumerate by kind / where |
 | `housekeep_stats` | Caps |
@@ -92,5 +91,5 @@ Args: [references/tool-parameters.md](references/tool-parameters.md). Policy: [r
 
 - `rag_query` / ANN of \(S\) / dump \(S\) / stack \(N\) nested maps in one generate.
 - Invent ids already on the map. Pipe `@TAG` / Layer / TOON as agent I/O.
-- Treat ingest as pin-map export or as `.sysml` reverse.
+- Treat `export_pin_map` as a `.sysml` reverse. Teach `ingest_*` or `snap_model` (removed in 1.0, #375 and #377).
 - Restore novel-writer tools.

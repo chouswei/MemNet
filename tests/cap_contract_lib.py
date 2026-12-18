@@ -13,11 +13,8 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from memnet.acl import check_permission
-from memnet.catalog_snap import snap_model
 from memnet.cli import app
 from memnet.config import (
-    DEFAULT_INGEST_MAX_EDGES,
-    DEFAULT_INGEST_MAX_NODES,
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
     DEFAULT_SERVE_MAX_FRAME_BYTES,
@@ -28,10 +25,8 @@ from memnet.exceptions import MemNetError
 from memnet.mutate_gate import MutateGate
 from memnet.output import format_err
 from memnet.pin_map_composer import PinMapComposer
-from memnet.pin_map_ingest import ingest_sysml
 from memnet.session import (
     _seed_relations,
-    count_sessions,
     get_session,
     open_session,
     purge_expired,
@@ -45,7 +40,6 @@ from memnet.walk_query import WalkQuery
 runner = CliRunner()
 _SID_RE = re.compile(r"mn_[0-9a-fA-F]+")
 _TINY_MAP = ["SCHEMA CST ; fields=id name role"]
-_SYSML_MAP = Path("parts/common/memnet/memnet/examples/schema.sysml.example.txt")
 
 
 def redact(text: str) -> str:
@@ -140,9 +134,6 @@ def defaults_record() -> dict[str, str | int]:
         "max_depth": caps.max_depth,
         "max_fanout": caps.max_fanout,
         "lock_timeout_ms": caps.lock_timeout_ms,
-        "ingest_max_nodes": DEFAULT_INGEST_MAX_NODES,
-        "ingest_max_edges": DEFAULT_INGEST_MAX_EDGES,
-        "ingest_max_files": 64,
         "query_max_rows": DEFAULT_QUERY_MAX_ROWS,
         "query_depth": DEFAULT_QUERY_DEPTH,
         "ttl_minutes": default_ttl_minutes(),
@@ -153,72 +144,6 @@ def defaults_record() -> dict[str, str | int]:
         "warn_budget": 12,
         "outline_exemplar_limit": 3,
     }
-
-
-def case_ingest_node_budget(tmp_path: Path) -> Case:
-    _clean()
-    path = tmp_path / "nodes.sysml"
-    path.write_text("package P {\n  part def A;\n  part def B;\n}\n", encoding="utf-8")
-    with env_caps():
-        try:
-            ingest_sysml(None, path, max_nodes=1, dry_run=True)
-            raise AssertionError("expected ingest_budget")
-        except MemNetError as exc:
-            wire = format_err(exc.code, exc.message)
-            return Case(
-                name="ingest_node_budget",
-                kind="hard_refuse",
-                default="2000",
-                knob="--max-nodes / MCP max_nodes (DEFAULT_INGEST_MAX_NODES)",
-                library_code=exc.code,
-                library_message=exc.message,
-                wire=wire,
-                extra={"committed": "false", "rollback": "project refuses before commit"},
-            )
-
-
-def case_ingest_edge_budget(tmp_path: Path) -> Case:
-    _clean()
-    path = tmp_path / "edges.sysml"
-    path.write_text(
-        "package P {\n  part def A;\n  part def B { satisfy A; }\n}\n",
-        encoding="utf-8",
-    )
-    try:
-        ingest_sysml(None, path, max_edges=1, dry_run=True)
-        raise AssertionError("expected ingest_budget")
-    except MemNetError as exc:
-        return Case(
-            name="ingest_edge_budget",
-            kind="hard_refuse",
-            default="2000",
-            knob="--max-edges / MCP max_edges (DEFAULT_INGEST_MAX_EDGES)",
-            library_code=exc.code,
-            library_message=exc.message,
-            wire=format_err(exc.code, exc.message),
-            extra={"committed": "false", "rollback": "project refuses before commit"},
-        )
-
-
-def case_ingest_file_budget(tmp_path: Path) -> Case:
-    _clean()
-    root = tmp_path / "many"
-    root.mkdir()
-    for i in range(3):
-        (root / f"p{i}.sysml").write_text(f"package P{i} {{ part def A; }}\n", encoding="utf-8")
-    try:
-        ingest_sysml(None, root, max_files=2, dry_run=True)
-        raise AssertionError("expected ingest_budget")
-    except MemNetError as exc:
-        return Case(
-            name="ingest_file_budget",
-            kind="hard_refuse",
-            default="64",
-            knob="--max-files / MCP max_files",
-            library_code=exc.code,
-            library_message=exc.message,
-            wire=format_err(exc.code, exc.message),
-        )
 
 
 def case_session_row_cap() -> Case:
@@ -701,39 +626,6 @@ def case_session_count() -> Case:
             )
 
 
-def case_snap_session_precheck(tmp_path: Path) -> Case:
-    _clean()
-    root = tmp_path / "snap_pre"
-    root.mkdir()
-    (root / "root.sysml").write_text(
-        "package DemoRoot {\n  private import PkgA::*;\n}\n",
-        encoding="utf-8",
-    )
-    (root / "a.sysml").write_text("package PkgA { part def P1 { } }\n", encoding="utf-8")
-    with env_caps(MEMNET_MAX_SESSIONS="1"):
-        open_session(map_file=str(_SYSML_MAP), caps=Caps())
-        before = count_sessions()
-        try:
-            snap_model(root, map_file=_SYSML_MAP, caps=Caps())
-            raise AssertionError("expected snap session refuse")
-        except MemNetError as exc:
-            after = count_sessions()
-            return Case(
-                name="snap_model_session_precheck",
-                kind="hard_refuse",
-                default="1 catalog + N interiors (never per leaf)",
-                knob="MEMNET_MAX_SESSIONS; snap_model max_nodes / max_edges",
-                library_code=exc.code,
-                library_message=exc.message,
-                wire=format_err(exc.code, exc.message),
-                extra={
-                    "sessions_before": str(before),
-                    "sessions_after": str(after),
-                    "rollback": "nothing-created" if after == before else "partial",
-                },
-            )
-
-
 def case_ttl_and_expire(tmp_path: Path) -> list[Case]:
     _clean()
     out: list[Case] = []
@@ -1113,51 +1005,8 @@ def case_warn_budget() -> Case:
     )
 
 
-def case_ingest_vs_row_cap(tmp_path: Path) -> Case:
-    _clean()
-    if not _SYSML_MAP.is_file():
-        return Case(
-            name="ingest_commit_row_cap",
-            kind="skipped",
-            default="",
-            knob="",
-            extra={"reason": "sysml example map missing"},
-        )
-    path = tmp_path / "house.sysml"
-    parts = "\n".join(f"  part def P{i:04d};" for i in range(8))
-    path.write_text(f"package House {{\n{parts}\n}}\n", encoding="utf-8")
-    with env_caps(MEMNET_MAX_ROWS="3"):
-        ss = open_session(map_file=str(_SYSML_MAP), caps=Caps())
-        before = ss.store.row_count_non_law()
-        try:
-            ingest_sysml(ss, path, max_nodes=2000, max_edges=2000)
-            raise AssertionError("expected row cap on ingest commit")
-        except MemNetError as exc:
-            after = ss.store.row_count_non_law()
-            return Case(
-                name="ingest_commit_row_cap",
-                kind="hard_refuse",
-                default="session MEMNET_MAX_ROWS still applies after ingest_budget",
-                knob="MEMNET_MAX_ROWS during Path-B commit",
-                library_code=exc.code,
-                library_message=exc.message,
-                wire=format_err(exc.code, exc.message),
-                extra={
-                    "rows_before": str(before),
-                    "rows_after": str(after),
-                    "rollback": "all-or-nothing" if after == before else "PARTIAL",
-                },
-                bug=""
-                if after == before
-                else "ingest commit left partial rows after session row cap",
-            )
-
-
 def collect_all(tmp_path: Path) -> list[Case]:
     cases: list[Case] = [
-        case_ingest_node_budget(tmp_path),
-        case_ingest_edge_budget(tmp_path),
-        case_ingest_file_budget(tmp_path),
         case_session_row_cap(),
         case_row_cap_batch_rollback(),
         case_relation_cap_safe(),
@@ -1174,14 +1023,12 @@ def collect_all(tmp_path: Path) -> list[Case]:
         case_outline_clip(),
         case_cue_list_conflict(),
         case_session_count(),
-        case_snap_session_precheck(tmp_path),
         *case_ttl_and_expire(tmp_path),
         *case_acl(),
         *case_where_and_snapshot_honesty(),
         case_frame_too_large(),
         case_lock_timeout_unused(),
         case_warn_budget(),
-        case_ingest_vs_row_cap(tmp_path),
     ]
     return cases
 

@@ -34,7 +34,7 @@ token_guardrails: |
 
 1. Install: `pip install 'memnet-llm[mcp]'` (pin `'memnet-llm[mcp]==0.22.4'`). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
 2. MemNet tools in the catalog. If absent: edit `.sysml` only.
-3. SysML map: `parts/common/memnet/memnet/examples/schema.sysml.example.txt`.
+3. SysML map: the canonical map in [sysml-memnet-patterns.md](references/sysml-memnet-patterns.md). MemNet keeps no SysML reader and ships no SysML map (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 
 ## When
 

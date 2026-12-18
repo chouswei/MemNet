@@ -128,6 +128,7 @@ package MemNetConnections {
 
   item def CatalogSessionLocator {
     doc /*
+      Removed in 1.0 (#377); record only. Was:
       0.15 catalog pin: session= + qname= properties naming an interior
       of one model Snap. Look = pin_map that session. Join = Absorb a
       slice. Not a store key; HiddenStoreHandle stays off the wire.
@@ -742,6 +743,7 @@ package MemNetConnections {
 
   port def CatalogSessionLocatorOutPort {
     doc /*
+      Removed in 1.0 (#377); record only. Was:
       Emit catalog session= + qname= locator pins (0.15). Not PinMapProjection.
       Not a store key. HiddenStoreHandle stays off the wire.
     */
@@ -749,6 +751,7 @@ package MemNetConnections {
   }
   port def CatalogSessionLocatorInPort {
     doc /*
+      Removed in 1.0 (#377); record only. Was:
       Accept catalog session= locator pins (list / look). Look remains pin_map
       of that session. SHALL NOT ANN-rank sessions.
     */
@@ -1109,6 +1112,7 @@ package MemNetConnections {
 
   connection def CatalogSessionLocatorFlow {
     doc /*
+      Removed in 1.0 (#377); record only. Was:
       0.15 catalog Snap emits session= + qname= locator pins into the list
       surface (CmdSessionList). Look = pin_map of that session. (Join by
       Absorb of a slice went with import-slice, #375.) SHALL NOT convey PinMapProjection; SHALL NOT ANN-rank;

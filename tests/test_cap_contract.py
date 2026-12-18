@@ -31,9 +31,6 @@ def test_defaults_match_library():
     assert d["max_depth"] == 4
     assert d["max_fanout"] == 256
     assert d["lock_timeout_ms"] == 2000
-    assert d["ingest_max_nodes"] == 2000
-    assert d["ingest_max_edges"] == 2000
-    assert d["ingest_max_files"] == 64
     assert d["query_max_rows"] == 50
     assert d["query_depth"] == 2
     assert d["ttl_minutes"] == 60
@@ -48,20 +45,6 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     del memnet_temp
     cases = collect_all(tmp_path)
     by_name = {c.name: c for c in cases}
-
-    ingest_n = by_name["ingest_node_budget"]
-    assert ingest_n.library_code == "ingest_budget"
-    assert ingest_n.library_message == "pin budget exceeded (max_nodes=1)"
-    assert ingest_n.wire == "@ERR: ingest_budget|pin budget exceeded (max_nodes=1)"
-
-    ingest_e = by_name["ingest_edge_budget"]
-    assert ingest_e.library_code == "ingest_budget"
-    assert "max_edges=1" in ingest_e.library_message
-    assert ingest_e.wire.startswith("@ERR: ingest_budget|edge budget exceeded")
-
-    ingest_f = by_name["ingest_file_budget"]
-    assert ingest_f.library_code == "ingest_budget"
-    assert ingest_f.wire == ("@ERR: ingest_budget|too many .sysml files (3 > max_files=2)")
 
     rows = by_name["session_row_cap"]
     assert rows.library_code == "limit_exceeded"
@@ -157,12 +140,6 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     sess = by_name["max_sessions"]
     assert sess.wire == "@ERR: limit_exceeded|all sessions are in use"
 
-    snap_pre = by_name["snap_model_session_precheck"]
-    assert snap_pre.library_code == "limit_exceeded"
-    assert snap_pre.wire.startswith("@ERR: limit_exceeded|sessions")
-    assert snap_pre.extra["rollback"] == "nothing-created"
-    assert snap_pre.extra["sessions_after"] == snap_pre.extra["sessions_before"]
-
     expired = by_name["ttl_expire_unsaved"]
     assert expired.library_code == "session_expired"
     assert expired.library_message == "snap_missing"
@@ -205,10 +182,6 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     assert wrn.extra["emitted"] == "12"
     assert wrn.extra["dropped"] == "8"
 
-    ingest_row = by_name["ingest_commit_row_cap"]
-    assert ingest_row.library_code == "limit_exceeded"
-    assert ingest_row.extra["rollback"] == "all-or-nothing"
-
     proof = render_proof(cases, defaults=defaults_record())
     assert _SID_RE.search(proof) is None
     proof_default = str(tmp_path / "cap-contract-proof.log")
@@ -226,8 +199,6 @@ def test_doc_lists_live_defaults_and_wires():
         "5000",
         "MEMNET_MAX_RELATIONS",
         "200",
-        "ingest_budget",
-        "pin budget exceeded (max_nodes=",
         "@ERR: limit_exceeded|rows",
         "## Truncation truncated=true",
         "snap_missing",
@@ -239,8 +210,6 @@ def test_doc_lists_live_defaults_and_wires():
         "Never treat a clipped read as complete",
         "Never retry a hard refuse unchanged",
         "serve_timeout",
-        "snap_model",
-        "1 catalog + N interiors",
         "MEMNET_MAX_VALUE_BYTES",
         "unsupported_predicate",
         "parameter_unsupported",

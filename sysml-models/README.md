@@ -14,7 +14,7 @@ Design authority: rebuilt requirements + ADR-001 (GQL agent wire) + `docs/gramma
 4. **Lead imports member working memory** — **happy path A** shared session → re-`pin_map` (no second store; **no ImportGuard**). Path B (`WorkingMemorySlice` → optional `ImportGuard` → `ImportAbsorb`, verb `import-slice`) was **removed in 1.0 (#375)**; the model keeps those parts as a record (`implemented=false`). To move records between sessions use `session save` / `session load`, or `export pin-map` then `mutate`. Colloquial "session merge" means this import only (no SessionMerge* types). Distinct from Cypher `MERGE` and micro id re-id `merge=true`.
 5. **CapsPolicy ACL cut** — **as-is shipped** when session ACL is enabled: who, pin_map-vs-mutate, WorkerWriteScope hard reject, and optional SessionBind. `engineAclShipped=true`; ACL remains off by default.
 
-**Sequence:** M1 (done) → M2 (done) → **M2.5** (0.7 adapter + operator round trip, no runtime caller; later removed) → **M3** (0.8 in-repo playbook/app-note GQL rewrite, done). **1.0** = claim of 0.5–0.8. Design: **Snap this product model** (`ProjectMemNet`) into **multiple sessions** (catalog + package interiors); goldfish one interior. Not one ingest of the tree, not one session per file. [`docs/extras/memnet-session-strata.md`](../docs/extras/memnet-session-strata.md).
+**Sequence:** M1 (done) → M2 (done) → **M2.5** (0.7 adapter + operator round trip, no runtime caller; later removed) → **M3** (0.8 in-repo playbook/app-note GQL rewrite, done). **1.0** = claim of 0.5–0.8. Design: **Snap this product model** (`ProjectMemNet`) into **multiple sessions** (catalog + package interiors); goldfish one interior. Not one ingest of the tree, not one session per file. The SysML tool builds that stack with `mutate`; MemNet keeps no SysML reader (#377). [`docs/extras/memnet-session-strata.md`](../docs/extras/memnet-session-strata.md).
 
 ## Packages
 
@@ -68,7 +68,7 @@ IMPLEMENTATION     MemNetImplementation — SoftwareAllocate SSOT → live modul
 - **MCP / CLI:** LLM ↔ MemNet only
 - **Durable:** file snapshot only; the AgensGraph cabinet client is removed (`durableCabinetShipped=false`); Neo4j retired to archive (#187)
 - **Multitask:** nested lead handoff + AsyncTaskDispatch + WorkerPool; MN-REQ-12 (Path-B import spine removed, #375)
-- **Path-B PinMapIngest:** all domains shipped (`memnet.pin_map_ingest`; CLI/MCP `ingest sysml|codebase|pcba|skills`). **CatalogSnap** 0.15: `memnet snap model` / MCP `snap_model` + `session_list` (`sessions|n/max`) + `session_close`. **PinMapExport** 0.19: cue `pin_map` GQL write-out (`memnet export pin-map`). Re-ingest / `.sysml` reverse (#66) not claimed.
+- **Path-B PinMapIngest and CatalogSnap:** removed in 1.0 (#375, #377). MemNet keeps no SysML reader: a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Session strata stay: `session_list` (`sessions|n/max`) + `session_close`. **PinMapExport** 0.19: cue `pin_map` GQL write-out (`memnet export pin-map`). `.sysml` reverse (#66) not claimed.
 - **Optional soft policy:** the `ImportGuard` nest (path B, `ImportGuardHook`, `CheapLlmImportGuard`) was removed in 1.0 (#375); happy path A = re-pin without guard
 - **WorkerWriteScope:** CapsPolicy / MutateGate hard-rejects out-of-scope mutate when session ACL is enabled; overlap: serialise (RSV leases removed in 1.0, #375)
 - **CapsPolicy ACL (as-is):** who / pin_map-vs-mutate / WorkerWriteScope hard reject / optional bind are shipped (`engineAclShipped=true`); MutateGate, PinMapShapedRead, and SessionHandoffEmit consult; ACL is off by default
@@ -84,7 +84,7 @@ IMPLEMENTATION     MemNetImplementation — SoftwareAllocate SSOT → live modul
 | `WorkerWriteScope` | HARD reject on out-of-scope mutate |
 | Optional `SessionBind` | Shipped; missionId + lease match, with documented in-process skip-bind |
 
-All Path-B `PinMapIngest_*` domains are shipped; neighbourhood reserve (RSV) is removed in 1.0 (#375);
+All Path-B `PinMapIngest_*` domains are removed in 1.0 (#375, #377); neighbourhood reserve (RSV) is removed in 1.0 (#375);
 full private/shared/open `session_token` modes remain deferred. `sessionId` is a
 secret capability and MUST NOT be dumped. No Dock nest is introduced.
 

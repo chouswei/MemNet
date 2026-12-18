@@ -12,13 +12,12 @@ import pytest
 from typer.testing import CliRunner
 
 from memnet.cli import app
-from memnet.config import examples_dir
 from memnet.exceptions import MemNetError
 from memnet.peak_l import peak_l
 from memnet.session import get_session
 
 runner = CliRunner()
-_MAP = examples_dir() / "schema.sysml.example.txt"
+_MAP = Path(__file__).resolve().parent / "fixtures" / "schema.pkg-tree.txt"
 _SRC = Path(__file__).resolve().parents[1] / "parts"
 
 

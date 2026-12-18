@@ -4,8 +4,8 @@ description: >-
   Nested MemNet sessions: catalog then one interior per generate; sub-unit
   in another session; already-built session= locator; look loop; parallel
   TSK when the parent shell is already clear. Triggers: nested session,
-  session in session, look loop, sub-unit session, session stack, snap_model
-  catalog, session strata, already-built interior, parallel interiors.
+  session in session, look loop, sub-unit session, session stack,
+  catalog session, session strata, already-built interior, parallel interiors.
 metadata:
   pattern: pipeline
   version: "1.3"
@@ -26,7 +26,7 @@ Chat is never SSOT. Goldfish is **one** \(S\) per generate. Do not revive Layer 
 | 1 | **Relatives of one cue** — complete Shape of **this** parent, then one brace at `SYM.line`. |
 | 2 | **Sub-unit in a separate session** — over \(M\), or **already built**, is cut away. Parent shell: **name** + `session=`. Do not walk that other \(S\) in this generate. |
 
-Look = `pin_map` with MCP arg **`session=`** that id (catalog pins also carry locator `session=`). Cross-cut `satisfies` is a **catalog locator** (`session=` on both ends), not a dangling node in the source interior and not a merge of two \(S\). To join a **neighbourhood** into another session, `export_pin_map` it and `mutate` the GQL there; not a second Snap and not a paste of the nested tree.
+Look = `pin_map` with MCP arg **`session=`** that id (catalog pins also carry locator `session=`). Cross-cut `satisfies` is a **catalog locator** (`session=` on both ends), not a dangling node in the source interior and not a merge of two \(S\). To join a **neighbourhood** into another session, `export_pin_map` it and `mutate` the GQL there; not a second session of the same model and not a paste of the nested tree.
 
 ## Look loop (session in session)
 
@@ -34,16 +34,16 @@ Look = `pin_map` with MCP arg **`session=`** that id (catalog pins also carry lo
 pin_map(S_cat)     → pick session=
 pin_map(session=S_i) → child has session=?  yes → drop map, next generate pin_map(S_child)
                    → … until this brace fits M whole
-edit SSOT of THAT cut → re-Snap THAT interior (reuse session= if qname= already has one)
+edit SSOT of THAT cut → `mutate` THAT interior (reuse session= if qname= already has one)
 ```
 
 Not \(N\) maps stacked in one prompt.
 
-Mint the stack with **`snap_model`** (catalog + interiors) or Path-B **`ingest_*`** into **one** current session (1→1 — that is not catalog Snap). The stack **stays live** (look is one \(S\) per generate). Default cap **1024** (`MEMNET_MAX_SESSIONS`). `session_list` emits `sessions|n/max`; `session_close` that id (does not dump \(S\)) when a stratum is finished so later Snap can mint.
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. The caller mints the stack the same way: one `session_open` for the catalog, one per interior, each filled with `mutate`. The stack **stays live** (look is one \(S\) per generate). Default cap **1024** (`MEMNET_MAX_SESSIONS`). `session_list` emits `sessions|n/max`; `session_close` that id (does not dump \(S\)) when a stratum is finished so a later interior can open.
 
 ## Already built
 
-If the nested type already presents in another minted session: **present** it. Shell = usage name + `typedBy` + existing `session=`. Configuration **delta** (`subsets`, extra nested pin) stays on the usage. Do not Snap a twin of the same `qname=`.
+If the nested type already presents in another minted session: **present** it. Shell = usage name + `typedBy` + existing `session=`. Configuration **delta** (`subsets`, extra nested pin) stays on the usage. Do not open a twin session of the same `qname=`.
 
 ## Parallel sub-units
 

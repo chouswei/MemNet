@@ -8,7 +8,7 @@ Cursor (stdio) → memnet-mcp
 
 - Product **0.22.4**. Cue then `pin_map`. Write **`mutate`**. leftover `add`/`update` / `anchor=` named leftover.
 - Multitask **MUST NOT** use in-process MCP for a shared session.
-- No durable cabinet: the 0.7 AgensGraph client is removed; `session_save` is the durable copy. Neo4j is retired (#187). Path-B ingest + `snap_model` + `export_pin_map` shipped. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
+- No durable cabinet: the 0.7 AgensGraph client is removed; `session_save` is the durable copy. Neo4j is retired (#187). `export_pin_map` shipped. Path-B ingest and `snap_model` were removed in 1.0 (#375, #377): MemNet keeps no SysML reader. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
 - Novel-writer MCP is dropped.
 
 ## mcp.json (this repo / local)
@@ -24,7 +24,7 @@ Do **not** set serve host/port unless `MEMNET_MCP_TRANSPORT=tcp`. This repo vend
 
 ## Tools (product)
 
-`serve_status`, `session_open` / `list` / `close` / `save` / `load` / `current`, `pin_map`, `mutate`, `snap_model`, `ingest_*`, `export_pin_map`, `read_list`, `housekeep_stats`, CapsPolicy `session_acl_*` opt-in.
+`serve_status`, `session_open` / `list` / `close` / `save` / `load` / `current`, `pin_map`, `mutate`, `export_pin_map`, `read_list`, `housekeep_stats`, CapsPolicy `session_acl_*` opt-in.
 
 leftover: `add`, `update`, `query_walk`. No `read_get`.
 

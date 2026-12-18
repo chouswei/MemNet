@@ -100,20 +100,20 @@ In downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** repos: adopt via doc 
 
 Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **repo-based** (`mustNotInventUploadBind`). **MUST NOT** copy a SysMLEdge host onto a `modelbasedPrj-*` tree. Recommended order when both model and code change: **SysML worker first**, then **code worker**. Full pattern: MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
 
-Path-B: **`ingest_*`** into the current session (locator ids; **no** leftover NEW). Catalog Snap: **`snap_model`**. Export: **`export_pin_map`**. Ingest is **not** export.
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with **`mutate`**. Export: **`export_pin_map`**.
 
 ## Shipped vs still design (package 0.22.4)
 
 | Capability | Status |
 |------------|--------|
 | Neighbourhood RSV | **Removed in 1.0** (#375) |
-| Path-B ingest | **Shipped** |
+| Path-B ingest / catalog Snap | **Removed in 1.0** (#375, #377) |
 | CapsPolicy ACL | **Shipped opt-in** (`session_acl_enable`) |
 | AgensGraph cabinet | **Removed** (0.7 client had no runtime caller); `session_save` is the durable copy |
 | Neo4j | **Retired** (#187). `MEMNET_NEO4J_*` ignored |
 | HostSearch locators | Host's own search; locators via mutate (0.17 hook code removed; no `rag_query`) |
 | Peak_L | Extra **0.18** (last-resort; not default goldfish) |
-| Pin-map export / catalog Snap | Extra **0.19** / **0.15** |
+| Pin-map export | Extra **0.19** |
 | Session ACL modes / `session_token` | **Design** — `docs/extras/memnet-security-multi-agent.md` |
 | N-server | **Research** #47 |
 | Overlapping writes | Last-write-wins; serialise them |

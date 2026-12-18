@@ -3,7 +3,7 @@
   Session lifecycle; goldfish loop (RelativeSeed → ShapeWalk → Commit);
   TARGET mutate is pattern Commit (CREATE () legal; MERGE/SET/DELETE
   by labels+props); leftover_NEW_mint is leftover 0.9 only;
-  pin-map ingest roadmap;
+  no pin-map ingest (removed in 1.0, #375 and #377);
   SessionHandoffById (pass session id, not graph dump);
   SessionImportReceive (removed in 1.0 with import-slice, #375; record only);
   Multitask Mode for relevant tasks only (MN-REQ-12).
@@ -161,32 +161,6 @@ package MemNetBehaviour {
       Agent-gated Commit collapse of two live elements judged the same
       world-thing. Pattern match labels+properties. Not Recall. Distinct
       from ImportAbsorb. Same name is a candidate only.
-    */
-  }
-  attribute def EvPinMapSelect {
-    doc /* Begin selective pin projection (MN-REQ-11). */
-  }
-  attribute def EvPinMapCommit {
-    doc /* Commit projected NODE|EDGE pins into GraphStore. */
-  }
-  attribute def EvPinMapDone {
-    doc /* Pin-map ingest/export finished or cancelled. */
-  }
-  attribute def EvCatalogSnap {
-    doc /*
-      0.15 Snap(model): mint catalog + package interiors; Commit locators.
-      Look remains pin_map. Join remains Path-B Absorb slice. Not Layer.
-      Pre-check session and ingest budgets before mint (MN-REQ-11.17.3).
-      Grain is package / kind-band / nested package (MN-REQ-11.17.2).
-      Same root replaces after commit (MN-REQ-11.17.5).
-    */
-  }
-  attribute def EvCallerGone {
-    doc /*
-      Serve peer closed, or client wait exceeded, while Catalog
-      Snap is still minting. Stop; roll back sessions this call created
-      (MN-REQ-11.17.4). Named refuse: caller_gone on serve, serve_timeout
-      on the client envelope.
     */
   }
   attribute def EvHandoffSessionId {
@@ -726,78 +700,13 @@ package MemNetBehaviour {
       then idle;
   }
 
-  // --- 4. Pin-map ingest (as-is domains) ---
+  // --- 4. Pin-map ingest (removed in 1.0, #377) ---
 
-  state def PinMapIngestCycle {
-    doc /*
-      Path-B MN-REQ-11 selective pin ingest. As-is: Sysml (#31); the
-      Codebase / PcbaAto / SkillsRules domains were removed in 1.0 (#375).
-      Catalog Snap (0.15) is a sibling
-      transition from pinIdle (EvCatalogSnap → projecting); it SHALL NOT
-      replace EvPinMapSelect → selectingPins. Not SnapshotStore. Pin-map
-      export (0.19 / #66) is a separate cue GQL write-out — not this ingest
-      cycle. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5)
-      are allocated to SysMLEdge, not MemNet (#66).
-    */
-    entry;
-    then pinIdle;
-
-    state pinIdle {
-      doc /* No pin-map job running. */
-    }
-    transition pin_start
-      first pinIdle
-      accept EvPinMapSelect
-      then selectingPins;
-    transition pin_catalog
-      first pinIdle
-      accept EvCatalogSnap
-      then projecting;
-
-    state selectingPins {
-      doc /* Choose short anchors/locators - not corpus dump. */
-    }
-    transition pins_to_project
-      first selectingPins
-      accept EvPinMapCommit
-      then projecting;
-    transition pins_cancel
-      first selectingPins
-      accept EvPinMapDone
-      then pinIdle;
-    transition pins_error
-      first selectingPins
-      accept EvError
-      then pinIdle;
-
-    state projecting {
-      doc /*
-        TARGET Path-B: Commit create of GraphElement; locators (refdes, net,
-        pin, path, qname, skill_id) are properties, not PK. Pattern match
-        by labels+properties. leftover_allocate_from_locator / MERGE-by-id
-        is leftover 0.9 engine, not a TARGET command (MN-REQ-07.5 / 11.16).
-        Reject client NEW / [NEW] for source elements.
-        Catalog Snap: plan interiors, pre-check budgets, then mint;
-        on EvError or EvCallerGone close every session this call minted.
-      */
-    }
-    transition project_commit
-      first projecting
-      accept EvCommitOk
-      then pinIdle;
-    transition project_done
-      first projecting
-      accept EvPinMapDone
-      then pinIdle;
-    transition project_error
-      first projecting
-      accept EvError
-      then pinIdle;
-    transition project_caller_gone
-      first projecting
-      accept EvCallerGone
-      then pinIdle;
-  }
+  // PinMapIngestCycle (Path-B pin ingest and catalog Snap) was removed in
+  // 1.0 (#377): MemNet keeps no SysML reader, and no ingest domain ships
+  // (Codebase / PcbaAto / SkillsRules went in #375). A SysML tool maps its
+  // model to nodes and edges itself and writes them with mutate. Pin-map
+  // export (0.19 / #66) is a cue GQL write-out, not an ingest cycle.
 
   // --- 5. Parent-owned MissionTaskPin lifecycle (TSK_*; MN-REQ-12.3) ---
 
@@ -994,8 +903,8 @@ package MemNetBehaviour {
       delegated, or asynchronous parallel work. Composes
       ParentTaskLifecycle + WorkerScopedTurn + AsyncTaskDispatch.
       Hosted by MultitaskOperatingModel. The shipped CapsPolicy ACL enforces
-      who/permission/scope/bind when session ACL is enabled; the Path-B
-      PinMapIngest_Sysml domain shipped; RSV removed in 1.0 (#375). Full ACL modes deferred.
+      who/permission/scope/bind when session ACL is enabled; Path-B
+      SysML ingest is removed in 1.0 (#377); RSV removed in 1.0 (#375). Full ACL modes deferred.
       Trivial one-shots take
       EvTrivialSingleAgent and stay on GoldfishLoop.
     */

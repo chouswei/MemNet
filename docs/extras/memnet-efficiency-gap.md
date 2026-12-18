@@ -55,11 +55,11 @@ Cites are `file:function` under `parts/common/memnet/memnet/` unless noted.
 | Leftover lower | `gql.py` `parse` then `parse_statement` | Second, hand parser that actually yields `NodeRec` / `EdgeRec`. Every Commit statement is parsed **twice**. |
 | Pattern scan | `MutateGate._pattern_hits` | Hid shortcut, else `store.match_nodes` (kind index then property loop). Absorb retargets via `list_records("EDG")` of **all** edges. |
 
-Path-B ingest pays the same Commit stack: `pin_map_ingest.py` `PinMapIngestBase.commit` builds GQL then `MutateGate.apply(..., mode="add")`.
+Path-B ingest paid the same Commit stack: `pin_map_ingest.py` `PinMapIngestBase.commit` built GQL then `MutateGate.apply(..., mode="add")` (removed in 1.0, #377).
 
-### 2.3 Snap — session mint + ingest-as-mutate
+### 2.3 Snap (removed)
 
-`catalog_snap.py` `snap_model`: one `open_session` for the catalog, then **one `open_session` per interior**, then `PinMapIngest_Sysml.commit` (full GQL mutate of projected CREATE/MATCH lines). Interiors stay **live** in the registry (rollback closes only on exception). Look is later `pin_map` with `session=`. Join is slice absorb, not Absorb of whole \(S\).
+`catalog_snap.py` `snap_model` (removed in 1.0, #377) did one `open_session` for the catalog, then **one `open_session` per interior**, then a full GQL mutate of projected lines. MemNet keeps no SysML reader now: a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Look is `pin_map` with `session=`. Join is slice absorb, not Absorb of whole \(S\).
 
 `Caps.max_sessions` default **1024**. TTL default 60 minutes, **sliding on every `get_session`** (`session.py`).
 
@@ -106,7 +106,7 @@ Leftover tools are **token / teach noise** on the goldfish turn if the model lis
 | **P0-b** | GraphGlot `parse_program` then leftover `parse_statement` per Commit line | One parse that gates **and** lowers; ProductGqlGate still forbids WITH/UNWIND/CALL/RETURN | **`c`** if CREATE / MATCH…SET / DELETE wire is unchanged |
 | **P0-c** | Edge emit re-resolves endpoints; shell cap after BFS | Cache endpoint records in `emit_gql`; apply shell caps **during** BFS | **`c`** — still one bounded Shape |
 | **P0-d** | `find` / outline / Peak_L linear-scan \(S\) | Kind/locator indexes; outline stops after per-kind LIMIT | **`c`** if empty-q stays outline and find stays seed-only |
-| **P1-a** | `snap_model`: 1+N `open_session` + ingest via `MutateGate` GQL | Reuse map parse; commit interiors through the store without a second GQL parse; interiors still `session=` look | **`c`** if Snap API and look loop stay the same |
+| **P1-a** | Dropped: `snap_model` removed in 1.0 (#377, §2.3) | — | — |
 | **P1-b** | Dropped — cabinet code removed (§2.4) | — | — |
 | **P1-c** | Absorb lists all EDG | Use incident-edge indexes already on the store | **`c`** — absorb stays agent-gated (0.12) |
 | **P2-a** | Leftover MCP `add` / `update` / `query_walk` / `read_list` still registered | Teach: product-first descriptions; benches aim at `pin_map`+`mutate` | **`c`** if tools remain callable |
@@ -122,9 +122,9 @@ Leftover tools are **token / teach noise** on the goldfish turn if the model lis
 
 Measure first, then cheapest **same-loop** wins. Do not implement from this note until M0 numbers exist.
 
-1. **M0 (must first).** Time in-process `pin_map` + `mutate` + second `pin_map` on a fixture session (and one `snap_model` separately). Optional: same loop via MCP argv vs direct bind. Optional: leftover tool-list tokens vs product-only. MN-REQ-00 dump vs Shape+Flash may be measured **without** shipping dump.
+1. **M0 (must first).** Time in-process `pin_map` + `mutate` + second `pin_map` on a fixture session. Optional: same loop via MCP argv vs direct bind. Optional: leftover tool-list tokens vs product-only. MN-REQ-00 dump vs Shape+Flash may be measured **without** shipping dump.
 2. **P0** — if M0 shows façade or parse on the goldfish path: **P0-a** (MCP bind), **P0-b** (single parse), **P0-c** (emit/walk), **P0-d** (MATCH_L indexes). Pick by measured share, not by this guess order.
-3. **P1** — only if interiors are on the timed path: **P1-a** Snap mint/ingest, **P1-c** absorb edges (**P1-b** dropped with the cabinet).
+3. **P1** — only if interiors are on the timed path: **P1-c** absorb edges (**P1-a** dropped with Snap, **P1-b** dropped with the cabinet).
 4. **P2** — leftover teach/bench honesty (**P2-a**). Do **not** unregister leftover tools in this cut (**P2-x**).
 
 Package remains **0.19.3** until a later `c` that actually ships code. This extras note is the plan, not the bump.

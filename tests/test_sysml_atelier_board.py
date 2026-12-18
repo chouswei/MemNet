@@ -383,12 +383,14 @@ def test_n4_no_pin_ingest_deterministic_id_carve_out():
         assert "keeps its deterministic ids" not in low, (
             f"{where}: pin ingest still keeps deterministic ids"
         )
-        assert re.search(r"pin[- ]ingest\w*[^.;]*(commit|minted)", low), (
-            f"{where}: pin-ingested elements are created by Commit and get a minted UUIDv7"
-        )
+        # #377: MemNet has no pin ingest; locator writes get a minted id.
+        assert re.search(r"locators?[^.;]*minted", low) or re.search(
+            r"minted[^.;]*locators?", low
+        ), f"{where}: writes with locators get a minted UUIDv7"
         assert "locator" in low, f"{where}: locators stay properties (11.16)"
     g = re.search(r"\(g\)(.*?)(\(h\)|Behaviour:)", s06)
-    assert g and "UUIDv7" in g.group(1), "S06(g) must say pin-ingested elements get a minted UUIDv7"
+    assert g and "UUIDv7" in g.group(1), "S06(g) must say a locator write gets a minted UUIDv7"
+    assert "no pin ingest" in g.group(1), "S06(g) must say MemNet has no pin ingest (#377)"
 
 
 def test_n5_at_budget_means_total_at_or_over_budget():
