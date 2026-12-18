@@ -2204,9 +2204,29 @@ package MemNetRequirements {
           tool SHALL NOT probe or contact a serve directly and SHALL
           NOT read MEMNET_SERVE_HOST or MEMNET_SERVE_PORT. It asks
           the front desk for the session-less `session expire-status`
-          (already a probe verb of the gateway) and reports running,
-          the expire-save flags and persist counts from that reply,
-          with transport "gateway". A flag whose @STAT line the reply
+          (already a probe verb of the gateway) with each_backend set,
+          and reports running, the expire-save flags and persist
+          counts from that reply, with transport "gateway".
+          Every backend (#391): with each_backend true on a probe verb
+          (version, session expire-status, session load-report) the
+          desk SHALL ask every backend of the product, in parallel and
+          without the restart pause, and answer with one envelope per
+          backend under `backends`, in the product's list order, each
+          naming its backend id. A backend that is down or off the
+          version pin SHALL be listed with its gateway error, never
+          left out. The reply's exit_code is 0 when any backend
+          answered, else 2 with gateway_backend_unreachable.
+          each_backend with house or backend, or on any other verb, is
+          gateway_bad_request. serve_status SHALL list each backend
+          (backend id, running, the three expire-save flags, persist
+          counts, error) under `backends`, and sum them at the top:
+          running is true when any backend answered; save_on_expire
+          and expire_snapshot_dir_set are false when any answering
+          backend says false, null when any is unknown, else true;
+          expire_snapshot_failed is the sum over answering backends,
+          null when any is unknown. A desk without each_backend
+          answers one envelope; serve_status then reports that one
+          serve with `backends` null. A flag whose @STAT line the reply
           lacks (save_on_expire, expire_snapshot_dir_set,
           expire_snapshot_failed) SHALL be reported as null, never
           filled from the MCP process's own settings (#392); the tcp
@@ -2215,9 +2235,8 @@ package MemNetRequirements {
           local eviction counters are not reachable through the
           desk and are reported as null, never as the local empty
           store. When the desk is unreachable or refuses, it reports
-          running false with the gateway error code. The reply names
-          the one backend the desk chose; per-backend status is
-          LATER. Other transports behave as before.
+          running false with the gateway error code. Other
+          transports behave as before.
           (3) The shared team serve MAY be listed as a backend of
           the plain-mcp product: the owner lifted the earlier
           prohibition on a shared-team serve under a desk product

@@ -136,3 +136,20 @@ def test_ops_docs_never_suggest_a_gateway_per_product_host():
             assert phrase not in text
         assert "do not run a gateway on each product's host" in text
     assert "round trip" in desk and "round trip" in contract
+
+
+def test_one_front_desk_records_every_backend_status():
+    """#391: serve_status on the gateway lists each backend; no longer LATER."""
+    req = (DEPLOY.parent / "requirements.sysml").read_text(encoding="utf-8")
+    start = req.index("requirement def MN_REQ_06_22_OneFrontDesk")
+    block = req[start : req.index('attribute requirementId : String = "MN-REQ-06.22";', start)]
+    assert "per-backend status is" not in block
+    assert "SHALL ask every backend of the product" in block
+    assert "never" in block and "left out" in block
+    gw = _part_block(DEPLOY.read_text(encoding="utf-8"), "MemNetProductGateway")
+    assert "attribute probeEachBackend : Boolean = true;" in gw
+    assert "attribute serveStatusListsEachBackend : Boolean = true;" in gw
+    verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
+    s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
+    assert "desk.serveStatusListsEachBackend == true" in s26
+    assert "tests/test_gateway_each_backend.py::" in s26

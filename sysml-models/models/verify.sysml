@@ -2376,6 +2376,15 @@ package MemNetVerification {
       tests/test_mcp_gateway_transport.py::test_serve_status_goes_through_gateway,
       ::test_serve_status_gateway_down_reports_not_running,
       ::test_serve_status_gateway_never_contacts_serve_directly.
+      Every backend (#391):
+      tests/test_gateway_each_backend.py::test_each_backend_asks_every_backend_in_order,
+      ::test_each_backend_lists_a_down_backend_with_its_error,
+      ::test_each_backend_lists_a_version_mismatch,
+      ::test_each_backend_all_down_is_unreachable,
+      ::test_each_backend_refused_with_a_pin_or_on_other_verbs,
+      ::test_serve_status_lists_each_backend,
+      ::test_serve_status_sums_flags_across_backends,
+      ::test_serve_status_old_desk_reports_one_serve.
       (7) the gateway client honours HTTP_PROXY, HTTPS_PROXY and
       NO_PROXY (#398, MN-REQ-06.22 (2)):
       tests/test_gateway_proxy.py::test_http_gateway_goes_through_http_proxy_with_absolute_url,
@@ -2413,6 +2422,15 @@ package MemNetVerification {
           and desk.plainMcpRoutedThroughDesk == true
           and desk.gatewayClientTransportImplemented == true
           and desk.serveStatusBypassesGateway == false
+      }
+    }
+
+    objective serveStatusEachBackend {
+      doc /* #391: probe verbs can ask every backend; serve_status lists each by id. */
+      verify requirement oneFrontDeskEachBackendReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+      require constraint {
+        desk.probeEachBackend == true
+          and desk.serveStatusListsEachBackend == true
       }
     }
 
