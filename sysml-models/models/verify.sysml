@@ -10,8 +10,8 @@
   doctrine parts; verifies the shipped CapsPolicy ACL cut while retaining
   no-assume checks for full ACL modes. Path-B import (import-slice,
   ImportGuardHook, CheapLlmImportGuard) is removed in 1.0 (#375); S11, S12
-  and S14 now check that it is marked not implemented. Path-B ingest
-  domains are shipped; RSV is removed in 1.0 (#375).
+  and S14 now check that it is marked not implemented. No Path-B ingest
+  domain ships (#375, #377); RSV is removed in 1.0 (#375).
   BoundedMatchFind shipped seed-only (MN-VER-04-S01 / #73).
   RelativeSeed codebook tokens then ShapeWalk (MN-VER-04-S02).
   Empty-q session outline is Recall census of S (MN-VER-04-S03).
@@ -130,8 +130,8 @@
   (including SysMLEdge as a distinct pin_map / desk, not MemNet strata;
   overlay family SysMLEdgePrj-*; git sysml-models/ is SSOT);
   operatorCount stays 2; cousin nest cousinNestOwnsLiveNeo4jClaim stays false.
-  Catalog model Snap (MN-VER-11-S17): package interiors; look = pin_map;
-  grain not per-leaf; budget pre-check; caller-gone rollback; replace.
+  Catalog model Snap (MN-VER-11-S17): removed in 1.0 (#377); the case
+  checks snap model / snap_model and ingest sysml are not nested.
   Expire session_save (MN-VER-01-S03): configurable; default off; RAM
   drops; file until user drop; load restores; not Neo4j.
   Snapshot lossless round-trip (MN-VER-01-S04): emit escapes LF/CR;
@@ -162,8 +162,8 @@ package MemNetVerification {
       leaves 12.1–12.12; behaviour hosts ParentTaskLifecycle,
       WorkerScopedTurn, MultitaskMissionCycle, AsyncTaskDispatch.
       Step-level leaf coverage: MN-VER-12-S01…S14.
-      CapsPolicy ACL is shipped when session ACL is enabled; the Path-B
-      PinMapIngest_Sysml domain shipped (12.7; see S09); RSV removed in 1.0
+      CapsPolicy ACL is shipped when session ACL is enabled; Path-B
+      SysML ingest is removed in 1.0 (#377; see S09); RSV removed in 1.0
       (#375). Full
       private/shared/open + session_token modes deferred. ImportGuardHook
       (S12), CheapLlmImportGuard (S14 / #63) and ImportAbsorb (S11) were
@@ -350,12 +350,12 @@ package MemNetVerification {
 
   verification def MN_VER_12_S09_NoAssumeReserveIngest {
     doc /*
-      MN-REQ-12.7 gate — CapsPolicy ACL and the Path-B PinMapIngest_Sysml
-      domain are shipped (the codebase, PCBA and skills domains were removed
-      in 1.0, #375); NeighbourhoodReserve (RSV) is removed in 1.0 (#375). Agents
+      MN-REQ-12.7 gate — CapsPolicy ACL is shipped; no Path-B ingest domain
+      ships (codebase, PCBA and skills were removed in 1.0, #375; SysML in
+      1.0, #377); NeighbourhoodReserve (RSV) is removed in 1.0 (#375). Agents
       must not assume full private/shared/open session_token modes or a reserve
       engine, nor treat ingest as export/round-trip (#66). Inspection:
-      PinMapRoadmap domain engines implemented == true / roadmapOnly == false. Counter-example: treating
+      PinMapRoadmap carries no ingest domain (leftover domains false). Counter-example: treating
       full ACL modes or export as available violates MN-REQ-12.7.
     */
     attribute verificationId : String = "MN-VER-12-S09";
@@ -1040,7 +1040,7 @@ package MemNetVerification {
       RelativeSeed bounded + honest; no third operator. operatorCount
       stays 2. Cousin nest cousinNestOwnsLiveNeo4jClaim stays false
       (product Neo4j claim is archived, #187; this nest does not own it).
-      Catalog Snap SHALL NOT ANN-rank sessions,
+      Catalog Snap (removed in 1.0, #377) SHALL NOT ANN-rank sessions,
       Absorb a whole S, or mint one session per REQ.
       Contrast MUST NOT nest under MemNetSystem.
     */
@@ -1140,8 +1140,8 @@ package MemNetVerification {
   verification def MN_VER_07_S01_TargetCommandListNoRequiredId {
     doc /*
       MN-REQ-07.5 / 07.1 — TARGET CLI/MCP command list is cue/pattern
-      only. Session handle is not a store key. pin_map / mutate /
-      Path-B ingest SHALL NOT require a store-key id. Path-B import
+      only. Session handle is not a store key. pin_map / mutate SHALL
+      NOT require a store-key id. Path-B import
       (import-slice) is removed in 1.0 (#375): leftoverImportSliceNested =
       false on both lists and the ImportAbsorb nest is not implemented.
       mutate renames ids (SET n.id; n.merge = true folds onto a taken id).
@@ -1163,10 +1163,14 @@ package MemNetVerification {
       Removed in 1.0 (#375; unused in the 2026-12-16 usage audit): ingest
       codebase / pcba / skills (CLI and MCP), query path / context /
       neighbors, delete (mutate MATCH ... DETACH DELETE covers it) and
-      session resume MUST NOT nest. ingest sysml, query walk and query
-      follow stay. Runtime (#375):
-      tests/test_cut_unused_verbs.py::test_ingest_domain_verbs_are_gone,
-      ::test_ingest_domain_mcp_tools_are_gone, ::test_ingest_sysml_stays,
+      session resume MUST NOT nest. query walk and query follow stay.
+      Removed in 1.0 (#377): ingest sysml and snap model (CLI) and the
+      ingest_sysml and snap_model MCP tools; MemNet keeps no SysML reader
+      (leftoverIngestSysmlNested and leftoverSnapModelNested are false on
+      both lists). Runtime (#375, #377):
+      tests/test_cut_unused_verbs.py::test_ingest_verbs_are_gone,
+      ::test_ingest_and_snap_mcp_tools_are_gone, ::test_snap_model_verb_is_gone,
+      ::test_sysml_reader_modules_are_gone,
       ::test_query_debug_verbs_are_gone, ::test_query_walk_and_follow_stay,
       ::test_delete_verb_is_gone, ::test_mutate_detach_delete_covers_delete,
       ::test_session_resume_verb_is_gone.
@@ -1203,15 +1207,8 @@ package MemNetVerification {
           and system.mcp.tools.mutate.createRequiresId == false
           and system.mcp.tools.mutate.noNewVerb == true
           and system.mcp.tools.mutate.noAssignedIdMapRequired == true
-          and system.mcp.tools.ingest.requiresStoreKeyId == false
-          and system.mcp.tools.ingest.matchByLabelsAndProps == true
-          and system.mcp.tools.ingest.leftoverAllocateIsProductCommand == false
-          and system.mcp.tools.catalogSnap.requiresStoreKeyId == false
-          and system.core.cli.catalogSnap.requiresStoreKeyId == false
           and system.mcp.tools.sessionList.requiresStoreKeyId == false
           and system.core.cli.sessionList.requiresStoreKeyId == false
-          and system.mcp.tools.sessionList.listsCatalogSessionPins == true
-          and system.core.cli.sessionList.listsCatalogSessionPins == true
           and system.mcp.tools.sessionList.annRankSessions == false
           and system.core.cli.sessionList.annRankSessions == false
           and system.mcp.tools.leftoverReadGetNested == false
@@ -1222,6 +1219,8 @@ package MemNetVerification {
           and system.mcp.tools.leftoverIngestCodebaseNested == false
           and system.mcp.tools.leftoverIngestPcbaNested == false
           and system.mcp.tools.leftoverIngestSkillsNested == false
+          and system.mcp.tools.leftoverIngestSysmlNested == false
+          and system.mcp.tools.leftoverSnapModelNested == false
           and system.mcp.tools.leftoverQueryPathNested == false
           and system.mcp.tools.leftoverQueryContextNested == false
           and system.mcp.tools.leftoverQueryNeighborsNested == false
@@ -1251,6 +1250,8 @@ package MemNetVerification {
           and system.core.cli.leftoverIngestCodebaseNested == false
           and system.core.cli.leftoverIngestPcbaNested == false
           and system.core.cli.leftoverIngestSkillsNested == false
+          and system.core.cli.leftoverIngestSysmlNested == false
+          and system.core.cli.leftoverSnapModelNested == false
           and system.core.cli.leftoverQueryPathNested == false
           and system.core.cli.leftoverQueryContextNested == false
           and system.core.cli.leftoverQueryNeighborsNested == false
@@ -2808,17 +2809,16 @@ package MemNetVerification {
 
   verification def MN_VER_11_S17_CatalogModelSnap {
     doc /*
-      MN-REQ-11.17 — Snap(one model) → catalog + package interiors.
-      Look = pin_map; join = Absorb slice. MUST NOT ANN-rank sessions;
-      Absorb whole S; dump one model into one session; Layer; one session
-      per REQ; invent a store key; hid on the wire. operatorCount stays 2.
-      Catalog Snap SHALL NOT restore the retired Neo4j cabinet
-      (#187; this cut's fence).
-      Cross-cut satisfy locators on the catalog (MN-REQ-11.17.1);
-      interiors have no dangling dest; SysMLEdge pin_map is not this catalog.
-      Session grain bounded (MN-REQ-11.17.2); budget pre-check and
-      all-or-nothing mint (MN-REQ-11.17.3); caller gone rolls back
-      (MN-REQ-11.17.4); repeat same root replaces (MN-REQ-11.17.5).
+      Removed in 1.0 (#377): snap model (CLI) and snap_model (MCP) are gone
+      with memnet.catalog_snap; MemNet keeps no SysML reader. A SysML tool
+      maps its model to nodes and edges itself and writes them with mutate.
+      This case now checks the catalog Snap is not nested; runtime:
+      tests/test_cut_unused_verbs.py::test_snap_model_verb_is_gone,
+      ::test_ingest_and_snap_mcp_tools_are_gone,
+      ::test_sysml_reader_modules_are_gone.
+      Was: MN-REQ-11.17 Snap(one model) → catalog + package interiors;
+      look = pin_map; package grain; budget pre-check; caller gone rolls
+      back; repeat same root replaces (11.17.1 to 11.17.5).
     */
     attribute verificationId : String = "MN-VER-11-S17";
 
@@ -2826,55 +2826,13 @@ package MemNetVerification {
 
     objective catalogSnapPackageGrain {
       verify catalogModelSnapReq;
-      verify crossCutSatisfyLocatorsReq;
-      verify snapSessionGrainReq;
-      verify snapBudgetPrecheckReq;
-      verify snapCallerGoneRollbackReq;
-      verify snapReplaceByModelIdentityReq;
       require constraint {
-        system.pinMaps.catalog.implemented == true
-          and system.pinMaps.catalog.packageGrain == true
-          and system.pinMaps.catalog.lookIsPinMap == true
-          and system.pinMaps.catalog.joinIsAbsorbSlice == false
-          and system.pinMaps.catalog.absorbWholeS == false
-          and system.pinMaps.catalog.dumpModelIntoOneSession == false
-          and system.pinMaps.catalog.oneSessionPerReq == false
-          and system.pinMaps.catalog.oneSessionPerPart == false
-          and system.pinMaps.catalog.oneSessionPerTsk == false
-          and system.pinMaps.catalog.twoSegmentChildPackage == false
-          and system.pinMaps.catalog.nestedPackageGrain == true
-          and system.pinMaps.catalog.singleLeafInterior == false
-          and system.pinMaps.catalog.sessionBudgetPrecheck == true
-          and system.pinMaps.catalog.allOrNothingMint == true
-          and system.pinMaps.catalog.replaceByModelIdentity == true
-          and system.pinMaps.catalog.callerGoneRollback == true
-          and system.pinMaps.catalog.serveTimeoutNamed == true
-          and system.pinMaps.catalog.layerProperty == false
-          and system.pinMaps.catalog.annRankSessions == false
-          and system.pinMaps.catalog.hiddenHandleOnWire == false
-          and system.pinMaps.catalog.locatorsAreProperties == true
-          and system.pinMaps.catalog.notAThirdOperator == true
-          and system.pinMaps.catalog.crossCutSatisfyOnCatalog == true
-          and system.pinMaps.catalog.danglingDestInInterior == false
-          and system.pinMaps.catalog.endLocatorsBoundedByM == true
-          and system.pinMaps.catalog.packagePairWhenOverM == true
-          and system.pinMaps.catalog.foreignProductPinMap == false
-          and system.core.cli.catalogSnap.crossCutSatisfyOnCatalog == true
-          and system.core.cli.catalogSnap.danglingDestInInterior == false
-          and system.core.cli.catalogSnap.foreignProductPinMap == false
-          and system.core.cli.catalogSnap.oneSessionPerPart == false
-          and system.core.cli.catalogSnap.twoSegmentChildPackage == false
-          and system.core.cli.catalogSnap.nestedPackageGrain == true
-          and system.core.cli.catalogSnap.singleLeafInterior == false
-          and system.core.cli.catalogSnap.sessionBudgetPrecheck == true
-          and system.core.cli.catalogSnap.allOrNothingMint == true
-          and system.core.cli.catalogSnap.replaceByModelIdentity == true
-          and system.core.cli.catalogSnap.callerGoneRollback == true
-          and system.core.cli.catalogSnap.serveTimeoutNamed == true
-          and system.core.cli.catalogSnap.implemented == true
-          and system.mcp.tools.catalogSnap.implemented == true
-          and system.core.cli.sessionList.listsCatalogSessionPins == true
-          and system.mcp.tools.sessionList.listsCatalogSessionPins == true
+        system.pinMaps.leftoverCatalogSnap == false
+          and system.pinMaps.leftoverSysmlDomain == false
+          and system.core.cli.leftoverSnapModelNested == false
+          and system.mcp.tools.leftoverSnapModelNested == false
+          and system.core.cli.leftoverIngestSysmlNested == false
+          and system.mcp.tools.leftoverIngestSysmlNested == false
           and system.core.cli.sessionList.requiresStoreKeyId == false
           and system.mcp.tools.sessionList.requiresStoreKeyId == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -3790,9 +3748,10 @@ package MemNetVerification {
       existing or tombstoned id is refused; (f) a tombstone is an id-only
       entry, does not count against the record cap and counts toward the
       total-bytes cap (14.10); a legacy snapshot loads with an empty
-      tombstone set; (g) pin-ingested elements are created by Commit and
-      get a minted UUIDv7 like any write, and their locators stay
-      properties, not identity (pinIngestDeterministicIdsReq, MN-REQ-11.16).
+      tombstone set; (g) MemNet has no pin ingest (removed in 1.0, #377);
+      a node a SysML tool writes with mutate gets a minted UUIDv7 like any
+      write, and its locators stay properties, not identity
+      (pinIngestDeterministicIdsReq, MN-REQ-11.16, kept as a record).
       Behaviour: IdMintAndRetire;
       state machine IdLifecycle (live, tombstoned, retired).
     */
@@ -3815,7 +3774,7 @@ package MemNetVerification {
       MN-REQ-14.7 (PROPOSAL; traced to 14.6), MCP surface only,
       model-level cases:
       (a) no reply of any MCP tool (find, read, walk, error text, pin_map,
-      export_pin_map, snap_model, session_save, session_load)
+      export_pin_map, session_save, session_load)
       contains a real id; existing MCP reply cases (for example
       MN-VER-07-S01) are re-read as the migration check; (b) a valid handle resolves to its record; (c) a bad or
       stale handle, or one of a deleted record, is refused with a clear

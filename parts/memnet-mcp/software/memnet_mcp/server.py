@@ -17,8 +17,6 @@ except ImportError as exc:
     ) from exc
 
 from memnet.config import (
-    DEFAULT_INGEST_MAX_EDGES,
-    DEFAULT_INGEST_MAX_NODES,
     expire_save_status,
     save_on_expire,
     serve_host,
@@ -384,45 +382,6 @@ async def session_set_limits(
         argv.append("--raise-rows" if raise_rows else "--no-raise-rows")
     if caller:
         argv.extend(["--caller", caller])
-    return await _run(argv)
-
-
-@mcp.tool()
-async def snap_model(
-    root: str,
-    map_file: str | None = None,
-    max_nodes: int = DEFAULT_INGEST_MAX_NODES,
-    max_edges: int = DEFAULT_INGEST_MAX_EDGES,
-    max_files: int = 64,
-    ttl: int | None = None,
-) -> str:
-    """Snap one SysML load tree into a catalog session plus package interiors.
-
-    Catalog pins carry session= + qname= locators. Grain is package, then
-    kind-band or nested package — never one session per part or requirement.
-    Pre-check session capacity and ingest budgets; refuse named and mint
-    nothing if the plan does not fit. Same resolved root replaces after
-    the new stack commits. Caller gone rolls back. Cross-cut satisfy is a
-    catalog locator (session= on both ends), not a dangling interior node
-    and not a merge. Look = pin_map on one session id. Never Absorb of a
-    whole S, not Layer.
-    """
-    argv = [
-        "snap",
-        "model",
-        "--root",
-        root,
-        "--max-nodes",
-        str(max_nodes),
-        "--max-edges",
-        str(max_edges),
-        "--max-files",
-        str(max_files),
-    ]
-    if map_file:
-        argv.extend(["--map-file", map_file])
-    if ttl is not None:
-        argv.extend(["--ttl", str(ttl)])
     return await _run(argv)
 
 
@@ -866,36 +825,6 @@ async def export_pin_map(
         ids.append(anchor)
     for aid in ids:
         argv.extend(["--cue", aid])
-    return await _run(argv, session=session)
-
-
-@mcp.tool()
-async def ingest_sysml(
-    path: str,
-    max_nodes: int = DEFAULT_INGEST_MAX_NODES,
-    max_edges: int = DEFAULT_INGEST_MAX_EDGES,
-    max_files: int = 64,
-    root: str | None = None,
-    dry_run: bool = False,
-    session: str | None = None,
-) -> str:
-    """Path-B SysML pin-map ingest (MN-REQ-11.16). Stable qname=/path= locators; no client NEW."""
-    argv = [
-        "ingest",
-        "sysml",
-        "--path",
-        path,
-        "--max-nodes",
-        str(max_nodes),
-        "--max-edges",
-        str(max_edges),
-        "--max-files",
-        str(max_files),
-    ]
-    if root:
-        argv.extend(["--root", root])
-    if dry_run:
-        argv.append("--dry-run")
     return await _run(argv, session=session)
 
 

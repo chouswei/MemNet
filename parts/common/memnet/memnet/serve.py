@@ -21,7 +21,6 @@ import socket
 import socketserver
 import struct
 import sys
-import threading
 import time
 from typing import Any
 
@@ -267,29 +266,11 @@ class _Handler(socketserver.BaseRequestHandler):
                 pass
 
     def _run_request(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        """Run the CLI request; cancel Snap if the caller socket is gone."""
-        from memnet.catalog_snap import reset_snap_cancel_check, set_snap_cancel_check
-
-        cancel = threading.Event()
-        stop_watch = threading.Event()
-
-        def _watch() -> None:
-            while not stop_watch.wait(0.05):
-                if _peer_gone(self.request):
-                    cancel.set()
-                    return
-
-        watcher = threading.Thread(target=_watch, daemon=True)
-        token = set_snap_cancel_check(cancel.is_set)
-        watcher.start()
-        try:
-            response = _handle_request(payload)
-            if _peer_gone(self.request):
-                return None
-            return response
-        finally:
-            stop_watch.set()
-            reset_snap_cancel_check(token)
+        """Run the CLI request; answer nothing if the caller socket is gone."""
+        response = _handle_request(payload)
+        if _peer_gone(self.request):
+            return None
+        return response
 
     def _send_envelope(self, response: dict[str, Any]) -> None:
         data = json.dumps(response).encode("utf-8")

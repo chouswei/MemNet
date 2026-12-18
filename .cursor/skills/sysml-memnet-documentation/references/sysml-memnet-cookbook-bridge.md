@@ -52,7 +52,7 @@ When cookbook and this vendor disagree:
 
 ## Session persistence
 
-Session `.snap` file: [sysml-memnet-snap.md](sysml-memnet-snap.md). Never paste snap file contents into chat. Model Snap (`snap_model`) is a different operator — see the cookbook.
+Session `.snap` file: [sysml-memnet-snap.md](sysml-memnet-snap.md). Never paste snap file contents into chat. Model Snap (`snap_model`) was removed in 1.0 (#377): MemNet keeps no SysML reader.
 
 ## Related skills
 

@@ -207,25 +207,6 @@ def test_load_just_fitting_ok(memnet_temp, tmp_path):
     assert load_snapshot(path, caps=caps) is not None
 
 
-def test_ingest_commit_over_budget_refused_and_session_unchanged(
-    memnet_temp, monkeypatch, tmp_path
-):
-    from memnet.pin_map_ingest import PinMapIngest_Sysml
-
-    ss = open_session(
-        map_lines=["SCHEMA PKG ; fields=id name qname", "SCHEMA PRT ; fields=id name qname"]
-    )
-    model = tmp_path / "m.sysml"
-    model.write_text("package P { part def A; part def B; }\n", encoding="utf-8")
-    ss.caps.max_session_bytes = 10
-    before = _state(ss)
-    ing = PinMapIngest_Sysml()
-    with pytest.raises(MemNetError) as ei:
-        ing.ingest(ss, model)
-    assert ei.value.code == "limit_exceeded" and "session_bytes" in ei.value.message
-    assert _state(ss) == before
-
-
 def test_pipe_mutate_session_bytes_refusal(memnet_temp, schema_file, monkeypatch):
     from memnet.in_process_engine import run_argv
 

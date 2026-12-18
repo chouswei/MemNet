@@ -2,9 +2,9 @@
 
 **Date:** 2026-09-12. **Package:** Hatch **0.19.10** (same-method cut on **0.19**). Last published PyPI wheel remains **`memnet-llm==0.19.6`** until upload. Numbered extras **0.10–0.19** unchanged. No usage-method `b`. No claim `a`. No 0.20. No 1.0. No `rag_query`.
 
-This note records CueMiss / Peak_L vs CueConflict (0.19.10), Path-B SysML `connection` → CON (0.19.9), leftover nicknames on **all** snapshot records (0.19.8), camelCase product relation types on leftover pipe load, Truncation honesty (0.19.6), and the 0.19.5 hid / nickname audit. Chat is not SSOT. Goldfish loop stays `cue → pin_map → mutate`.
+This note records CueMiss / Peak_L vs CueConflict (0.19.10), Path-B SysML `connection` → CON (0.19.9; the SysML reader was removed in 1.0, #377), leftover nicknames on **all** snapshot records (0.19.8), camelCase product relation types on leftover pipe load, Truncation honesty (0.19.6), and the 0.19.5 hid / nickname audit. Chat is not SSOT. Goldfish loop stays `cue → pin_map → mutate`.
 
-## Surfaces checked (unreleased — catalog cross-cut satisfy)
+## Surfaces checked (unreleased — catalog cross-cut satisfy; removed in 1.0, #377)
 
 | Surface | Result |
 |---------|--------|
@@ -15,7 +15,7 @@ This note records CueMiss / Peak_L vs CueConflict (0.19.10), Path-B SysML `conne
 | Map | `schema.sysml.example.txt` SCHEMA REQ / PRT gain `session` `grain` (catalog locators). Interiors leave those columns empty. |
 | Out of scope | Join-across-sessions protocol. Absorb of a whole \(S\). N-server (#47). `allocate` (ingest has no allocate walker). |
 
-Regression: `tests/test_catalog_snap.py` (`test_cross_cut_satisfy_is_catalog_locator_not_interior_dangle`).
+Regression: `tests/test_catalog_snap.py` (`test_cross_cut_satisfy_is_catalog_locator_not_interior_dangle`) (removed in 1.0, #377).
 
 ## Surfaces checked (0.19.10 CueMiss / Peak_L + snapshot locator warn)
 
@@ -36,7 +36,7 @@ Regression: `tests/test_peak_l.py` (`test_two_peaks_cue_miss_not_cue_conflict`);
 
 CueConflict sold a codebook miss as multi-match. Honesty: two marks. CueConflict stays MATCH_L multi-seed. Peak_L last-resort stays one Recall operator, never default goldfish.
 
-## Surfaces checked (0.19.9 Path-B SysML CON)
+## Surfaces checked (0.19.9 Path-B SysML CON; removed in 1.0, #377)
 
 | Surface | Result |
 |---------|--------|
@@ -47,7 +47,7 @@ CueConflict sold a codebook miss as multi-match. Honesty: two marks. CueConflict
 | Map | `schema.sysml.example.txt` SCHEMA CON. Canonical kind was already CON. |
 | `pin_map` | Cue `kind=CON` + `name` / `qname`. Loop still `cue → pin_map → mutate`. |
 
-Regression: `tests/test_pin_map_ingest.py` (`test_project_sysml_connection_def_is_con`, `test_ingest_sysml_connection_rels`, `test_ingest_connections_sysml_con_count`).
+Regression: `tests/test_pin_map_ingest.py` (`test_project_sysml_connection_def_is_con`, `test_ingest_sysml_connection_rels`, `test_ingest_connections_sysml_con_count`) (removed in 1.0, #377).
 
 **Precedent (CON as node).** Schummer & Hyba (2022) map each SysML connector to a labelled-property-graph **`:HYPERNODE`** — a connector *node*, not a bare binary edge — because an LPG edge joins exactly two vertices (Florian Schummer & Maximillian Hyba, *An Approach for System Analysis with MBSE and Graph Data Engineering*, [arXiv:2201.06363](https://arxiv.org/abs/2201.06363); HTML [v1](https://arxiv.org/html/2201.06363v1); *Data-Centric Engineering*). MemNet Path-B is the same schema class: `connection def` / `connection` / `link` project as node kind **CON** (`connectionDef` / `connectionUsage` / `linkUsage`); ends are edges (`connects`, `hasPort`, `typedBy`). CON is not a mission `TSK`.
 
@@ -60,9 +60,9 @@ Regression: `tests/test_pin_map_ingest.py` (`test_project_sysml_connection_def_i
 | Relation pattern | Write paths accept `^[A-Za-z][A-Za-z0-9_]*$` (one constant, `memnet.config`) and fold the name to one lowerCamel standard (`inFile`, `declaredIn`, `typedBy`, `memberOf`, `hasFact`). Snapshots store and verify only `^[a-z][a-zA-Z0-9_]*$`. Seed includes product verbs. |
 | `pin_map` | Still kind + locators. Nickname off shaped read (0.19.4). Hid off emit (0.19.5). |
 
-Regression: `tests/test_snapshot.py` (`test_mission_empty_nick_infile_save_load`). Catalog PKG mint (0.19.7) remains `tests/test_catalog_snap.py`.
+Regression: `tests/test_snapshot.py` (`test_mission_empty_nick_infile_save_load`). Catalog PKG mint (0.19.7) was `tests/test_catalog_snap.py` (removed in 1.0, #377).
 
-## Surfaces checked (0.19.7 catalog leftover nick)
+## Surfaces checked (0.19.7 catalog leftover nick; removed in 1.0, #377)
 
 | Surface | Result |
 |---------|--------|
@@ -71,7 +71,7 @@ Regression: `tests/test_snapshot.py` (`test_mission_empty_nick_infile_save_load`
 | `pin_map` on catalog | Still kind + `qname` / locators. Nickname off shaped read (0.19.4). |
 | Catalog vs mission | SHALL NOT mint `TSK_model_*`. Interiors unchanged (Path-B CREATE still locator-only). |
 
-Regression: `tests/test_catalog_snap.py` (`test_catalog_session_save_load_roundtrip`).
+Regression: `tests/test_catalog_snap.py` (`test_catalog_session_save_load_roundtrip`) (removed in 1.0, #377).
 
 ## Surfaces checked (0.19.6 Truncation)
 

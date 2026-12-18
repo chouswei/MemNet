@@ -35,8 +35,8 @@ Kinds not in the open map fail `unknown_tag`: add `SCHEMA` lines first. Bundled 
 | [`examples/inverting-amplifier-memnet.md`](examples/inverting-amplifier-memnet.md) | InvAmp maths SSOT (not wire teaching) | — |
 | [`llm-circuit-schematic.md`](domains/llm-circuit-schematic.md) | Schematic / s-domain | as GQL case study |
 | [`llm-nodal-analysis-formulas.md`](domains/llm-nodal-analysis-formulas.md) | Node method | as GQL case study |
-| [`llm-sysml-v2-modeling.md`](system/llm-sysml-v2-modeling.md) | SysML work, single agent; sub-unit in a separate session | `schema.sysml.example.txt` plus `schema.coding.example.txt` |
-| [`llm-system-dev-multitask.md`](system/llm-system-dev-multitask.md) | Multitask in `modelbasedPrj-*` (repo-based) or `SysMLEdgePrj-*` (SysMLEdge-based) | sysml + coding (+ ingest maps) |
+| [`llm-sysml-v2-modeling.md`](system/llm-sysml-v2-modeling.md) | SysML work, single agent; sub-unit in a separate session | the SysML tool's own map plus `schema.coding.example.txt` (no bundled SysML map, #377) |
+| [`llm-system-dev-multitask.md`](system/llm-system-dev-multitask.md) | Multitask in `modelbasedPrj-*` (repo-based) or `SysMLEdgePrj-*` (SysMLEdge-based) | SysML tool's own map + coding (+ codebase / PCBA / skills maps) |
 | [`llm-unsync-checkpoint-pipeline.md`](system/llm-unsync-checkpoint-pipeline.md) | Unsync waves: roles, Bind, checkpoints | as multitask |
 | [`llm-software-development.md`](system/llm-software-development.md) | Multi-turn coding memory | `schema.coding.example.txt`; locators via `mutate` |
 | [`llm-tech-docs-decomposition.md`](domains/llm-tech-docs-decomposition.md) | Manual / SCPI atomisation | `schema.techdocs.example.txt` |

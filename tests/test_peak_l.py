@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from typer.testing import CliRunner
 
 from memnet.cli import app
@@ -10,11 +12,11 @@ from memnet.peak_l import residual_degree
 from memnet.session import get_session
 
 runner = CliRunner()
-_SYSML_MAP = examples_dir() / "schema.sysml.example.txt"
+_TREE_MAP = Path(__file__).resolve().parent / "fixtures" / "schema.pkg-tree.txt"
 _CODING_MAP = examples_dir() / "schema.coding.example.txt"
 
 
-def _open(memnet_temp, map_file=_SYSML_MAP) -> str:
+def _open(memnet_temp, map_file=_TREE_MAP) -> str:
     del memnet_temp
     r = runner.invoke(app, ["session", "open", "--map-file", str(map_file)])
     assert r.exit_code == 0, r.stderr

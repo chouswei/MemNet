@@ -32,12 +32,3 @@ def test_leftover_mint_noop_when_no_new() -> None:
     assigned = alloc.mint_document(doc)
     assert assigned.mapping == {}
     assert doc.items[0].id == "C10"
-
-
-def test_leftover_allocate_from_locator_not_product() -> None:
-    """leftover helper still deterministic; product ingest does not use it as PK."""
-    alloc = IdAllocator()
-    a = alloc.allocate_from_locator("CMP", "R1")
-    b = alloc.allocate_from_locator("CMP", "R1")
-    assert a == "CMP_R1"
-    assert a == b

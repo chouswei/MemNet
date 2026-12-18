@@ -12,8 +12,6 @@ import typer
 
 from memnet import __version__, paging
 from memnet.config import (
-    DEFAULT_INGEST_MAX_EDGES,
-    DEFAULT_INGEST_MAX_NODES,
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
     Caps,
@@ -98,11 +96,9 @@ query_app = typer.Typer(
 housekeep_app = typer.Typer(help="Session stats and dangling edges")
 relations_app = typer.Typer(help="EDG relation vocabulary")
 examples_app = typer.Typer(help="Bundled examples")
-ingest_app = typer.Typer(help="Path-B pin-map ingest (external artefact → pins)")
 export_app = typer.Typer(
-    help="Pin-map export (shaped GQL write-out; ingest is not export)",
+    help="Pin-map export (shaped GQL write-out)",
 )
-snap_app = typer.Typer(help="Catalog Snap / model Snap (session strata)")
 
 admin_app = typer.Typer(help="Admin-only serve commands (not agent MCP)")
 app.add_typer(admin_app, name="admin")
@@ -114,9 +110,7 @@ app.add_typer(query_app, name="query")
 app.add_typer(housekeep_app, name="housekeep")
 app.add_typer(relations_app, name="relations")
 app.add_typer(examples_app, name="examples")
-app.add_typer(ingest_app, name="ingest")
 app.add_typer(export_app, name="export")
-app.add_typer(snap_app, name="snap")
 
 
 def _caps() -> Caps:
@@ -951,46 +945,6 @@ def session_acl_bind(
         emit_stdout("@ACL: bind|set")
 
 
-@ingest_app.command("sysml")
-def ingest_sysml_cmd(
-    path: Annotated[str, typer.Option("--path", help="SysML file or directory")],
-    session: Annotated[str | None, typer.Option("--session")] = None,
-    max_nodes: Annotated[int, typer.Option("--max-nodes")] = DEFAULT_INGEST_MAX_NODES,
-    max_edges: Annotated[int, typer.Option("--max-edges")] = DEFAULT_INGEST_MAX_EDGES,
-    max_files: Annotated[int, typer.Option("--max-files")] = 64,
-    root: Annotated[str | None, typer.Option("--root", help="Locator path= root")] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Project GQL only; do not commit")
-    ] = False,
-) -> None:
-    """Path-B SysML ingest — deterministic PKG/PRT/REQ pins (MN-REQ-11.16 / #31)."""
-    from memnet.pin_map_ingest import ingest_sysml
-
-    ss, lock = _load_session(session, exclusive=not dry_run)
-    with lock:
-        try:
-            result = ingest_sysml(
-                ss,
-                path,
-                max_nodes=max_nodes,
-                max_edges=max_edges,
-                max_files=max_files,
-                root=root,
-                dry_run=dry_run,
-            )
-        except MemNetError as exc:
-            _handle_error(exc)
-        emit_stdout(
-            f"@INGEST: sysml|nodes={result.node_count}|edges={result.edge_count}"
-            f"|committed={int(result.committed)}"
-        )
-        if result.anchors:
-            emit_stdout("@ANCHORS: " + ",".join(result.anchors))
-        if dry_run:
-            for line in result.gql_lines:
-                emit_stdout(line)
-
-
 @export_app.command("pin-map")
 def export_pin_map_cmd(
     kind: Annotated[str | None, typer.Option("--kind")] = None,
@@ -1068,50 +1022,6 @@ def export_pin_map_cmd(
         if result.body and out is None:
             for line in result.body.splitlines():
                 emit_stdout(line)
-
-
-@snap_app.command("model")
-def snap_model_cmd(
-    root: Annotated[str, typer.Option("--root", help="SysML load-tree file or directory")],
-    map_file: Annotated[
-        str | None,
-        typer.Option("--map-file", help="Session map (default: schema.sysml.example.txt)"),
-    ] = None,
-    max_nodes: Annotated[int, typer.Option("--max-nodes")] = DEFAULT_INGEST_MAX_NODES,
-    max_edges: Annotated[int, typer.Option("--max-edges")] = DEFAULT_INGEST_MAX_EDGES,
-    max_files: Annotated[int, typer.Option("--max-files")] = 64,
-    ttl: Annotated[int | None, typer.Option("--ttl")] = None,
-) -> None:
-    """Snap one SysML model into catalog + package interiors (0.15).
-
-    List interiors as session= locators. Look = query pin-map --session.
-    Never Absorb of a whole S. Not Layer.
-    Grain is package / kind-band / nested package, never one session per
-    leaf. Same root replaces. Caller gone rolls back.
-    """
-    from memnet.catalog_snap import snap_model
-
-    try:
-        result = snap_model(
-            root,
-            map_file=map_file,
-            max_nodes=max_nodes,
-            max_edges=max_edges,
-            max_files=max_files,
-            ttl_minutes=ttl,
-            caps=_caps(),
-        )
-    except MemNetError as exc:
-        _handle_error(exc)
-        return
-    emit_stdout(f"@SNAP: catalog|{result.catalog_session_id}|interiors={len(result.interiors)}")
-    if result.cross_cuts:
-        emit_wrn("cross_cut", f"satisfies {len(result.cross_cuts)}")
-    if result.cross_cut_misses:
-        emit_wrn("cross_cut_miss", f"satisfies {result.cross_cut_misses}")
-    emit_session(result.catalog_session_id, "catalog")
-    for row in result.interiors:
-        emit_session(row.session_id, row.qname, row.grain, row.kind_band or "package")
 
 
 @relations_app.command("list")

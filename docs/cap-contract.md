@@ -23,7 +23,7 @@ Never log a session id. MCP JSON may include one; redact it at the gate.
 
 `MutateGate` (`memnet/mutate_gate.py`) applies a batch, then on `MemNetError` deletes added hids, restores replaced rows, restores deleted rows, and inverts renames. **A refused write is all-or-nothing for that batch.** Separate successful calls that already returned stay. Session row cap does **not** evict; it refuses the next new non-LAW row (nodes **and** edges).
 
-Path-B ingest (`PinMapIngestBase.commit`) projects first; `ingest_budget` raises **before** commit. A projection that fits ingest caps can still hit `MEMNET_MAX_ROWS` at commit; that batch rolls back.
+MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #377). A SysML tool maps its model to nodes and edges itself and writes them with `mutate`, so the mutate caps below apply.
 
 ## Integrator checklist
 
@@ -36,50 +36,6 @@ Path-B ingest (`PinMapIngestBase.commit`) projects first; `ingest_budget` raises
 7. Never put a session id in logs, traces, or mapped errors.
 
 ---
-
-## Ingest node budget
-
-| | |
-|--|--|
-| Default | `2000` (`DEFAULT_INGEST_MAX_NODES`) |
-| Knob | CLI `--max-nodes`, MCP `max_nodes`. Not an env var |
-| Kind | Hard refuse (`ingest_budget`). No silent clip |
-| Library | `ingest_budget` / `pin budget exceeded (max_nodes={N})` |
-| Wire | `@ERR: ingest_budget\|pin budget exceeded (max_nodes={N})` |
-| MCP | `errors` contains that line; `exit_code=1` |
-| Write | Project refuses **before** commit. Session unchanged |
-| Gate should | Split the artefact, Snap interiors, or raise `--max-nodes` |
-| Gate must not | Retry the same path; dump the load tree into one session |
-
-Source: `memnet/pin_map_ingest.py` `_budget_check` / SysML def loop; CLI `ingest sysml`; MCP `ingest_sysml`.
-
-## Ingest edge budget
-
-| | |
-|--|--|
-| Default | `2000` (`DEFAULT_INGEST_MAX_EDGES`) |
-| Knob | CLI `--max-edges`, MCP `max_edges` |
-| Kind | Hard refuse |
-| Library | `ingest_budget` / `edge budget exceeded (max_edges={N})` |
-| Wire | `@ERR: ingest_budget\|edge budget exceeded (max_edges={N})` |
-| Write | Before commit |
-| Gate should | Raise `--max-edges` or cut the artefact |
-| Gate must not | Retry unchanged |
-
-Source: `_edge_budget_check` / `_budget_over`.
-
-## Ingest file budget
-
-| | |
-|--|--|
-| Default | `64` files (argument default, not env) |
-| Knob | `--max-files` / MCP `max_files` |
-| Kind | Hard refuse |
-| Wire (SysML dir) | `@ERR: ingest_budget\|too many .sysml files ({n} > max_files={N})` |
-| Also | `too many source files (…)` / `too many .ato files (…)` / `too many skill/rule files (…)` |
-| Gate should | Point at one file or raise `max_files` |
-
-Source: `_collect_sysml_files` and cousins.
 
 ## Per-session row cap (`maxRows`)
 
@@ -129,8 +85,6 @@ Source: `MemStore.upsert` relation branch; `session._seed_relations`.
 | Wire | `@ERR: unknown_relation\|{rel} known: {comma-list}` |
 | Gate should | Use a known type or pass `allow_new_relation=true` |
 
-Path-B ingest commits with `allow_new_relation=True`.
-
 ## LAW cap
 
 | | |
@@ -173,7 +127,6 @@ SCHEMA register refuses a declared map over the cap (`memnet/tag_map.py`). Mutat
 
 | Path | Checks | On refusal |
 |------|--------|------------|
-| Ingest (`ingest sysml`) | Goes through the mutate gate, so the mutate checks apply | Mutate rollback |
 | Snapshot load | Loader refusal of an over-cap value or line is kept; a snapshot whose stored SCHEMA + record lines exceed the budget is refused `session_bytes` | No session registered |
 | Snapshot save | `session_bytes` is checked with the existing line verify | No file written |
 | `housekeep prune` | Line cap only (see below); **never** the byte budget | Whole prune batch restored |
@@ -289,26 +242,6 @@ The leftover `query context`, `query neighbors` and `query path` reads were remo
 | List | `@STAT: sessions\|{n}/{max}` |
 | Gate should | Close unused sessions |
 
-## Model Snap (`snap_model`) session cost
-
-Catalog Snap is **1 catalog + N interiors** for one load tree. N is the number of top-level packages, plus at most a few kind-band or nested-package cuts when a package exceeds about \(2M\) (\(M=50\), so about 100 pins). **Never** one session per part or requirement. Default caps are unchanged (`MEMNET_MAX_SESSIONS=1024`, ingest `max_nodes=2000`, `max_edges=2000`). Client wait for a serve/IPC reply stays **30 s** (`SERVE_CLIENT_TIMEOUT_S`); that is a client wait, not a resource cap.
-
-| | |
-|--|--|
-| Session cost | 1 catalog + N package interiors (kind-band / nested `package` only when over ~2M and the cut is not a single leaf) |
-| Mid-size model | A few hundred parts and requirements in two packages → **3** live sessions |
-| Pre-check | Before mint: `1+N` against remaining session slots; each interior against `max_nodes` / `max_edges` |
-| Session refuse | `@ERR: limit_exceeded\|sessions {n}/{max}` — **nothing created** |
-| Ingest refuse | `@ERR: ingest_budget\|pin budget exceeded (max_nodes={N})` (or edge) — **nothing created** |
-| Mid-way failure | All sessions this call minted are closed |
-| Repeat same root | Replace: new stack commits, then the previous stack for that resolved root is closed. Live count does not double. Needs headroom for the new stack while the old one is still live |
-| Client wait exceeded | `@ERR: serve_timeout\|wait exceeded` (exit 1). Serve stops Snap and rolls back (`caller_gone`) |
-| Caller socket gone | Serve-side `@ERR: caller_gone\|snap_model stopped; sessions rolled back` if the peer is still there to read it |
-| Gate should | On refuse, do not retry the same payload unchanged. Close unused strata before Snap if the registry is near cap |
-| Gate must not | Treat a `serve_timeout` as “Snap is still running for us”. After timeout the serve rolls back or the retry replaces |
-
-Source: `memnet/catalog_snap.py` `snap_model` / `_precheck_plan`; `memnet/serve.py` `SERVE_CLIENT_TIMEOUT_S`.
-
 ## Session TTL and expiry
 
 | | |
@@ -379,6 +312,7 @@ In-scope writes from earlier batches stay; a later out-of-scope batch is refused
 | Client request over cap | `@ERR: frame_too_large\|request payload {n} bytes exceeds cap {max}` (no TCP connect) |
 | Server request over cap | `@ERR: frame_too_large\|request frame {n} bytes exceeds cap {max}` |
 | Response over cap | Python `ConnectionError` (not `@ERR`) |
+| Client wait | 30 s (`SERVE_CLIENT_TIMEOUT_S` in `memnet/serve.py`); a client wait, not a resource cap. Past it the client gets `@ERR: serve_timeout\|wait exceeded` (exit 1); do not assume the call is still running for you |
 | Bind | Non-loopback without `MEMNET_SERVE_ALLOW_REMOTE` raises `ServeBindError` (process start, not session wire) |
 
 MCP TCP with serve down: `@ERR: serve_required\|run memnet serve in another terminal first` (`exit_code=2`). Default MCP is in-process and does not need serve.
@@ -399,7 +333,7 @@ MCP TCP with serve down: `@ERR: serve_required\|run memnet serve in another term
 
 ## Durable hydrate / flush (cabinet, not the live gate)
 
-`SessionLifecycle.hydrate_from_durable` / `flush_to_durable` default `max_nodes=50`, `max_edges=100` and the adapter **slices** the payload (`nodes[:max_nodes]`). That is a silent cabinet clip, not `pin_map` Truncation. A product gate using only serve/MCP ingest + `pin_map` does not hit it.
+`SessionLifecycle.hydrate_from_durable` / `flush_to_durable` default `max_nodes=50`, `max_edges=100` and the adapter **slices** the payload (`nodes[:max_nodes]`). That is a silent cabinet clip, not `pin_map` Truncation. A product gate using only serve/MCP `mutate` + `pin_map` does not hit it.
 
 ---
 
@@ -460,7 +394,7 @@ A range type refusal also applies nothing (mutate SET / DELETE):
 5. **Serve response frame** over cap raises `ConnectionError` rather than `@ERR: frame_too_large`.
 6. **`max_fanout`** clamps only outgoing `_edges_from`, not inbound `_edges_to`, so a high in-degree hub is not Truncation-marked for fan-out.
 
-Product `pin_map` Truncation for `max_rows` / `depth` / `fanout` / `shell` **is** signalled. Mutate/ingest row-cap batches **do** roll back.
+Product `pin_map` Truncation for `max_rows` / `depth` / `fanout` / `shell` **is** signalled. Mutate row-cap batches **do** roll back.
 
 ## Proof
 

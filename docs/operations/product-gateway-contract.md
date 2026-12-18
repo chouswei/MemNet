@@ -136,7 +136,7 @@ Authorization: Bearer <endleaf credential>
 Content-Type: application/json
 
 {
-  "args": ["session", "open", "--map-file", "/var/memnet/schema.sysml.example.txt"],
+  "args": ["session", "open", "--map-file", "/var/memnet/schema.product.txt"],
   "namespace": "endleaf",
   "backend": "pi-endleaf"
 }

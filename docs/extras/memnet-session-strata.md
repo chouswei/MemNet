@@ -1,6 +1,6 @@
 # Sessions as strata (not Layer)
 
-**Status:** 0.15 engine in package 0.19.3 — **not** a SemVer gate for **1.0**, **not** Layer / Tier A.  
+**Status:** 0.15 engine in package 0.19.3 (the SysML reader and catalog Snap were removed in 1.0, #377) — **not** a SemVer gate for **1.0**, **not** Layer / Tier A.  
 **Audience:** product developers. British English.  
 **Homograph.** *Layer* in this repo means the **retired dialect** (ADR-001). Do **not** teach it. Below, a **stratum** is a **named session** \(S_i\), not a wire tier and not `view=shell`.
 
@@ -27,7 +27,7 @@ That *is* “sessions as layers”: each stratum has a **session id**, a schema 
 | **Library pins** | \(S_{\mathrm{lib}}\) | `pin_map` of locators | Mutate locators only | Snap from corpus **into** \(S_{\mathrm{lib}}\); do not Absorb library nodes |
 | **Catalog** | Index of `session=` ids | `view=shell` on the index, then one interior map | Parent mints/settles session rows | Look = `pin_map(session=…)`; join = Absorb slice |
 
-Cabinet hydrate/flush is **not** a stratum. It is persistence of **one** named \(S\). An external corpus library is **not** a session; Snap may emit locators into \(S_{\mathrm{lib}}\). (The 0.16 two-Neo4j-namespaces extra is retired, #187.)
+Cabinet hydrate/flush is **not** a stratum. It is persistence of **one** named \(S\). An external corpus library is **not** a session; the caller may `mutate` locators into \(S_{\mathrm{lib}}\). (The 0.16 two-Neo4j-namespaces extra is retired, #187.)
 
 `view=shell` / `interior` is **grain inside one \(S\)**, not a second session. Env blobs stay in the outer harness.
 
@@ -97,15 +97,17 @@ Same token law as one session: few LLM tokens; emit **co-responds** to \(q\). Re
 
 The Snap is of **one model** (a load tree / root package). The sessions are **strata of that Snap**, not a pile of unrelated library stores.
 
-**As-is (too thin).** `ingest_sysml` Commits one `.sysml` **path** into the **current** session (MN-REQ-11.16): PKG/PRT/REQ/POR/CON with `qname=` / `requirementId=` / `path=` (no client `NEW`). Map: `schema.sysml.example.txt`. Ingest defaults: `max_nodes` 2000 (a pin is a node; one node/pin budget) and `max_edges` 2000. Over either cap hard-refuses `ingest_budget` (no silent clip). `requirements.sysml` (229 / 228) and `deploy.sysml` (504) fit. A ~10k file still refuses before any interior cut. A big project (~10k pins) is still one model Snap, not `max_nodes=10000` on one `ingest_sysml`. **This engine checkout and `modelbasedPrj-*` are repo-based: `.sysml` stays structural SSOT here. MUST NOT use SysMLEdge as model SSOT on that family.** Downstream `SysMLEdgePrj-*` bound overlays: the desk graph is working model SSOT; MemNet ingest remains a campaign cache.
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Below, Snap is that caller's job, not a MemNet verb.
+
+**As-is (1.0).** The `ingest_sysml` / `snap model` reader (MN-REQ-11.16, 11.17), its `ingest_budget` refusal and the bundled SysML map were removed in 1.0 (#377). **This engine checkout and `modelbasedPrj-*` are repo-based: `.sysml` stays structural SSOT here. MUST NOT use SysMLEdge as model SSOT on that family.** Downstream `SysMLEdgePrj-*` bound overlays: the desk graph is working model SSOT; MemNet remains a campaign cache.
 
 **Wrong reading of “strata”.** Opening a new session for each file on disk and calling that Snap. That is N ingests, not **one model Snap**. Files are how this repo **stores** packages; they are not the Snap cardinality.
 
 **Right reading.** `Snap(model) → (S_{\mathrm{cat}}, S_1, \ldots, S_k)`. One catalog plus \(k\) interiors, all **about the same model**. Goldfish still **one** \(S\) per generate. Join interiors with catalog look or Absorb a **slice** into the mission — not one `pin_map` across stores, not session merge.
 
-### What “SysML layer” breaks in as-is Snap
+### What “SysML layer” broke in the removed Snap
 
-`ingest_sysml` walks braces and emits `:contains` from parent to child (`contains_{parent}_{nid}`). That **is** SysML nesting, flattened into **one** session graph. Goldfish then pays for the nest:
+`ingest_sysml` (removed in 1.0, #377) walked braces and emitted `:contains` from parent to child (`contains_{parent}_{nid}`). That **is** SysML nesting, flattened into **one** session graph. Goldfish then pays for the nest:
 
 | Issue | What happens in one session | Session stack |
 |-------|-----------------------------|---------------|
@@ -120,9 +122,9 @@ So: **SysML can nest everything.** Encoding that tree as `:contains` in one sess
 
 `Peak_L` (0.18 extra) stays last-resort for leftover `contains` **inside** an interior. It is not the fix for model-wide nesting. It is not default goldfish.
 
-**Two budgets.** Ingest `max_nodes` = Commit into **that interior** (error if the subtree still will not fit — do not Commit a partial brace). Goldfish \(M\approx 50\) = Shape of that interior **whole** (about \(2M \approx 100\) pins per interior, MN-REQ-11.17). If it will not fit, cut again under the **same model Snap**. Do not raise goldfish \(M\). Do not `rag_query` `.sysml` bytes. Do not teach silent `max_rows` as Shape. A load tree of about 10k pins is this Snap: catalog plus interiors that fit, then one `pin_map` per generate. It is not one session of 10k, and it is not one session per requirement (`oneSessionPerReq=false`). Named sessions cap at 1024 (`MEMNET_MAX_SESSIONS`).
+**Two budgets.** The caller's write = Commit into **that interior** (error if the subtree still will not fit — do not Commit a partial brace). Goldfish \(M\approx 50\) = Shape of that interior **whole** (about \(2M \approx 100\) pins per interior, MN-REQ-11.17). If it will not fit, cut again under the **same model Snap**. Do not raise goldfish \(M\). Do not `rag_query` `.sysml` bytes. Do not teach silent `max_rows` as Shape. A load tree of about 10k pins is this Snap: catalog plus interiors that fit, then one `pin_map` per generate. It is not one session of 10k, and it is not one session per requirement (`oneSessionPerReq=false`). Named sessions cap at 1024 (`MEMNET_MAX_SESSIONS`).
 
-**As-is gap at that size.** Projection aborts a single file above `max_nodes` (default 2000) or `max_edges` (default 2000) before `_split_interior` runs. This product model (1092 pins, 9 files) now fits those ingest caps; a ~10k file still does not Snap at the default. `_split_interior` is one shot: a kind band or a `qname` prefix of two segments, with no recurse. Lifting the cap on this tree Commits interiors still over \(2M\) (`MemNet` PRT 268, POR 198, `MN_REQ_00_MissionBridge` 114) and also mints one session per package-level requirement usage. A 10k sibling-usage package would head for the 1024 session cap; a 10k nest under one two-segment `qname` would Commit one fat interior. Model law is the recursive fit cut. That cutter is not what the code does.
+**Gap at that size (removed reader, 1.0, #377).** Projection aborted a single file above `max_nodes` (default 2000) or `max_edges` (default 2000) before `_split_interior` runs. This product model (1092 pins, 9 files) now fits those ingest caps; a ~10k file still does not Snap at the default. `_split_interior` is one shot: a kind band or a `qname` prefix of two segments, with no recurse. Lifting the cap on this tree Commits interiors still over \(2M\) (`MemNet` PRT 268, POR 198, `MN_REQ_00_MissionBridge` 114) and also mints one session per package-level requirement usage. A 10k sibling-usage package would head for the 1024 session cap; a 10k nest under one two-segment `qname` would Commit one fat interior. Model law is the recursive fit cut. That cutter is not what the code does.
 
 ### Interior grain (of the model)
 
@@ -155,13 +157,13 @@ q = REQ_MN_REQ_00
   → pin_map(S_cat) or skip
   → pin_map(session=S_req, anchor=REQ_MN_REQ_00)   # one interior
   → edit the .sysml SSOT
-  → re-Snap that package into S_req
+  → mutate that package into S_req
   → mission Δ: TSK / TOUCHES only
 ```
 
 `satisfy` from a part interior to a requirement interior: two interiors of the **same** Snap. Catalog Shape names both ends with `session=`. Second look, or Absorb a slice into the mission. Interiors MUST NOT grow a dangling dest node. No edge that points at another session’s store hid.
 
-**Engine leftover (pre-0.15).** `ingest_sysml(path, session=current)` is 1→1. Model Snap is 1→k: walk the root, mint the stack, partition, Commit (`memnet snap model`). Caller 0.13 still drops old maps so the stack does not refill the prompt.
+**Engine history.** `ingest_sysml(path, session=current)` was 1→1 and `memnet snap model` was 1→k (both removed in 1.0, #377). The SysML tool now walks the root, mints the stack, partitions and Commits with `mutate`. Caller 0.13 still drops old maps so the stack does not refill the prompt.
 
 ### Steal / reject (SysML)
 
@@ -176,7 +178,7 @@ q = REQ_MN_REQ_00
 
 ## SemVer
 
-Fits **0.15 Catalog Snap** (in package 0.19.3). **SysML model Snap** = one model → session stack. **0.13** owns the caller that does not keep the stack in one prompt. **1.0 MUST NOT** wait.
+Fits **0.15 Catalog Snap** (in package 0.19.3; engine removed in 1.0, #377). **SysML model Snap** = one model → session stack. **0.13** owns the caller that does not keep the stack in one prompt. **1.0 MUST NOT** wait.
 
 **MUST NOT** ship: Layer accept; `SessionMerge*`; ANN of the catalog; a `layer=` property as wire; HostSearch nested under `MemNetSystem`.
 

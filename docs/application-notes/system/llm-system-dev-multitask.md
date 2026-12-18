@@ -9,7 +9,7 @@
 
 Read next:
 
-- [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine (Path-B ingest is shipped)
+- [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine
 - [`sysml-models/outputs/multitask-case-study.md`](../../../sysml-models/outputs/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
 - [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) — SysML loop; parallel interiors need TCP / IPC / HTTP
 - [`llm-software-development.md`](llm-software-development.md) — single-agent coding memory
@@ -30,7 +30,7 @@ Chat is never mission SSOT (MN-REQ-12.1; extends MN-REQ-10.1). Two MCP namespace
 
 | Host | Who has it | Model read / write | MemNet |
 |------|------------|--------------------|--------|
-| **repo-based** | `modelbasedPrj-*`; this engine checkout | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet Snap / relatives are a cache | Campaign `pin_map` / `mutate` |
+| **repo-based** | `modelbasedPrj-*`; this engine checkout | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet relatives are a cache | Campaign `pin_map` / `mutate` |
 | **SysMLEdge-based** | `SysMLEdgePrj-*` with the product face **and** `rev_status` showing this `projectId` with `working_ssot=graph` | Read `rev_status` / `ask` / `gql` / product `pin_map`. Write `propose`. Desk Save is **human**; do not wait for it. Operator README on that overlay states SysMLEdge-based | Campaign `pin_map` only; **not** model SSOT |
 
 Rules for the SysMLEdge face (`user-sysmledge`; its own `pin_map`; many `projectId`s; human-gated `openProject`):
@@ -71,7 +71,7 @@ MUST:
 MUST NOT:
 
 - Settle a parent `TSK_*` from worker chat; only from shared-session `pin_map` facts.
-- Assume full session ACL modes (`private` / `shared` / `open` + `session_token`) or pin-map export round-trip (MN-REQ-12.7; MN-VER-12-S09). Path-B ingest is shipped; neighbourhood reserves (RSV) were removed in 1.0 (#375).
+- Assume full session ACL modes (`private` / `shared` / `open` + `session_token`) or pin-map export round-trip (MN-REQ-12.7; MN-VER-12-S09). Path-B ingest and model Snap were removed in 1.0 (#375, #377); neighbourhood reserves (RSV) were removed in 1.0 (#375).
 
 ## 4. Worker agent
 
@@ -117,26 +117,20 @@ The product models Multitask in `MemNetRequirements::MN_REQ_12_*` and `MemNetVer
 
 Do **not** add `import MemNetRequirements::*` from the MemNet repo into the system load tree unless the project owns a merged model (rare).
 
-## 7. Path-B pin ingest
+## 7. Filling a session
 
-Path-B `PinMapIngest_Sysml` is shipped (MN-REQ-11). The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375).
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375) with the same pattern.
 
-| CLI | MCP | Locators |
-|-----|-----|----------|
-| `memnet ingest sysml --path …` | `ingest_sysml` | `path=`, `qname=`; one path into the current session (not a model Snap) |
-| `memnet snap model --root …` | `snap_model` | catalog `session=` + `qname=`; one model into a session stack |
+SysML load trees: one catalog session plus interior sessions, each filled with `mutate`. Never a truncated `pin_map` of a fat `:contains` nest ([`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md)).
 
-SysML load trees: use a **model Snap**. Never one `ingest_sysml` per file, and never a truncated `pin_map` of a fat `:contains` nest ([`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md)).
-
-Write with `mutate`. Do not use `add` or `id:'NEW'`. Ingest is not export: to write a cue's `pin_map` out as GQL use `memnet export pin-map`, then re-ingest later.
+Write with `mutate`. Do not use `add` or `id:'NEW'`. To write a cue's `pin_map` out as GQL use `memnet export pin-map`, then `mutate` it into another session.
 
 | Method | When |
 |--------|------|
-| Path-B `ingest …` | Primary: selective artefact → pins |
-| `session_open` `seed_lines` | Mission-start bootstrap without an artefact path |
-| `mutate` | Incremental locators after grep/LSP confirms them |
+| `session_open` `seed_lines` | Mission-start bootstrap |
+| `mutate` | Locators the caller mapped itself, or after grep/LSP confirms them |
 
-After ingest or seed, `pin_map` again. Workers copy locators and cues from the shaped slice (labels + observable properties), never from nickname ids.
+After a seed or a write, `pin_map` again. Workers copy locators and cues from the shaped slice (labels + observable properties), never from nickname ids.
 
 ## 8. Pin taxonomy (system-dev missions)
 
@@ -158,7 +152,7 @@ Edges: `owns`, `about`, `constrained_by`, `led_to_success` (parent settle), plus
 | Chat as SSOT | Duplicate ids, stale paths | `pin_map` when a turn needs memory; parent reconciles from the session |
 | Parent polls or re-investigates | Wasted tokens; gate violation | End the turn after spawn; next turn `pin_map` only |
 | Parallel writers on one anchor | Silent clobber | Serial worker or disjoint scopes |
-| Assuming full ACL modes / `session_token` | False isolation | Use CapsPolicy when enabled. Path-B ingest is shipped; full modes are not |
+| Assuming full ACL modes / `session_token` | False isolation | Use CapsPolicy when enabled. Full modes are not shipped |
 | SysML vs MemNet drift | Model and campaign pins disagree | Model host wins for structure (git when repo-based; bound SysMLEdge graph when SysMLEdge-based). MemNet holds locators and mission state |
 | MemNet `pin_map` used as the model graph | Agent edits `.sysml` or settles structure from campaign pins while a bound desk is SSOT | Use product `pin_map` / `ask` / `propose` for the model; MemNet `pin_map` for the campaign |
 | Worker settles a parent `TSK_*` | Lifecycle violation | Parent-only settle unless delegated |

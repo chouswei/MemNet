@@ -140,7 +140,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### MCP quick reference (core loop tools)
 
-Other tools (`export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `session_acl_*`): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
+Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sections below and [`parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md).
 
 | Tool | Use |
 |------|-----|
@@ -165,7 +165,7 @@ Other tools (`export_pin_map`, `ingest_*`, `snap_model`, `session_current`, `ses
 
 ### Session lifecycle
 
-- One job = one session id. Exception: `snap_model` mints a catalog plus package interiors that stay live; never one session per leaf.
+- One job = one session id. A big model may be a catalog session plus package interiors that your tool opens and fills; never one session per leaf.
 - Open at start; pass `session=<id>` / `--session <id>` on every call.
 - `session_list` shows `@STAT: sessions|n/max`, then ids. `session_close` frees a slot (default cap 1024; operator sets `MEMNET_MAX_SESSIONS`). Close sessions you no longer need.
 - Default TTL 60 minutes; override with `ttl` on open / load.
@@ -205,17 +205,10 @@ Copy a live session to try a change on a side session without re-uploading the g
 - On failure nothing is registered.
 - Refusals: `session_not_found`, `session_expired`, `limit_exceeded` (session cap; the source is never evicted), `acl_*` (you need `pin_map` on the source).
 
-### Path B ingest
+### External models and files (no ingest)
 
-Selective external artefact → pins with deterministic locator ids (MN-REQ-11.16):
+MemNet keeps no file readers. The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375), and `ingest sysml` and `snap model` (MCP `ingest_sysml` and `snap_model`) in 1.0 (#377). A SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. For other files, read them yourself and `mutate` the nodes and edges you checked. Locators such as `path=` and `qname=` stay properties, not ids.
 
-| Engine | CLI | MCP | Locators |
-|--------|-----|-----|----------|
-| SysML | `memnet ingest sysml --path ...` | `ingest_sysml` | `path=`, `qname=`, `requirementId=` |
-| Model Snap | `memnet snap model --root ...` | `snap_model` | catalog `session=` + `qname=`. Same root replaces after commit. Guide: [`application-notes/system/llm-sysml-v2-modeling.md`](application-notes/system/llm-sysml-v2-modeling.md) |
-
-- The codebase, PCBA and skills/rules ingests were removed in 1.0 (#375). To pin those, read the files yourself and `mutate` the nodes and edges you checked.
-- Client `NEW` is refused for source pins. Ingest is bounded (`--max-nodes` / `--max-files`).
 - Export: `memnet export pin-map` / `export_pin_map` writes a cue `pin_map` (or the empty-cue outline) as shaped GQL.
 
 ### Multi-agent / Multitask

@@ -1,6 +1,8 @@
 # Case study: SysML nests as session cuts
 
-**Shelf:** application example (on SharedLlmMemory) — Catalog Snap is MN-REQ-11.17 / extra **0.15**.
+**Shelf:** application example (on SharedLlmMemory) — Catalog Snap is MN-REQ-11.17 / extra **0.15** (engine removed in 1.0, #377).
+
+MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Below, the cuts are the caller's; the engine Snap rows are history.
 
 Walk against `sysml-models/models/`, a PDU sketch, OMG VehicleUsages, and [elan8/sysml-examples](https://github.com/elan8/sysml-examples).  
 **Loop:** [`docs/application-notes/system/llm-sysml-v2-modeling.md`](../../docs/application-notes/system/llm-sysml-v2-modeling.md).  
@@ -49,11 +51,10 @@ ProjectMemNet                    // one model Snap
 
 | Concern | As-is vs TARGET |
 |---------|-----------------|
-| `snap_model` | Package / kind-band / nested package (`MN-REQ-11.17.2`); not two-segment element qname; not one session per leaf |
+| `snap_model` (removed in 1.0, #377) | Was package / kind-band / nested package (`MN-REQ-11.17.2`); the caller now cuts the same grain; not one session per leaf |
 | Recurse part / req group still over \(M\) | TARGET; not yet Snap law |
-| Repeat Snap of the same resolved root | Replace the live stack after the new mint commits (`MN-REQ-11.17.5`) |
+| Repeat Snap of the same resolved root | Replace the live stack after the new mint commits (`MN-REQ-11.17.5`; engine rule removed in 1.0, #377) |
 | `context_pack[:max_rows]` | leftover silent clip — **not** teach |
-| `ingest_sysml` | Path-B 1→1; **not** this Snap |
 | `Peak_L` | last-resort cue; not default goldfish |
 | GoldfishLoop | one \(S\) per generate (0.13 drop prior maps) |
 
@@ -116,7 +117,7 @@ CREATE (t)-[:ABOUT {recycle: 'delete_on_settle'}]->(s)
 ### D — satisfy across cuts
 
 `part def PduController { satisfy PkgReq::ReqAlpha; }`  
-`satisfies` is an edge. `ReqAlpha` lives in `mn_req`. **No** dangling node in `mn_pdu`. Catalog Snap commits locator stubs (`session=` + `qname=` / `requirementId=`) so a catalog `pin_map` of that cue shows the other end and which `session=` to look at next. When unique ends exceed goldfish \(M\), catalog keeps the package-pair `:satisfies` only and warns `@WRN: cross_cut`. Second `pin_map` on `mn_req`, or Absorb a **slice** of `ReqAlpha` into `mn_mission`. Not a join-across-sessions protocol and not Absorb of a whole \(S\).
+`satisfies` is an edge. `ReqAlpha` lives in `mn_req`. **No** dangling node in `mn_pdu`. The caller commits catalog locator stubs (`session=` + `qname=` / `requirementId=`) with `mutate` so a catalog `pin_map` of that cue shows the other end and which `session=` to look at next. When unique ends exceed goldfish \(M\), the catalog keeps the package-pair `:satisfies` only (the removed engine Snap warned `@WRN: cross_cut`). Second `pin_map` on `mn_req`, or Absorb a **slice** of `ReqAlpha` into `mn_mission`. Not a join-across-sessions protocol and not Absorb of a whole \(S\).
 
 ### E — view def
 
@@ -142,7 +143,7 @@ CREATE (:PKG {qname: 'PkgPdu', session: 'mn_pdu', grain: 'package', recycle: 'pe
 
 **`vehicle_C3`.** Connection to nested port `rearAxleAssembly.rearAxle.drive`. C3 shell = `transmission` | redefined axle | `driveShaft`. Port `drive` is on `rearAxle` — second look / slice (same as D).
 
-As-is ingest projects `part` usages; not `interface` usages, `subsets`/`redefines`, `connect`/`flow`, attributes `T1`/`T2`. Annex A in the same folder is the fat nest (\(\approx 21\,\mathrm{k}\)); the usages file is \(\approx 0.7\,\mathrm{k}\) (clear, not a budget example).
+The removed ingest (1.0, #377) projected `part` usages; not `interface` usages, `subsets`/`redefines`, `connect`/`flow`, attributes `T1`/`T2`. Annex A in the same folder is the fat nest (\(\approx 21\,\mathrm{k}\)); the usages file is \(\approx 0.7\,\mathrm{k}\) (clear, not a budget example).
 
 ### G — elan8 webshop / drone (software SSOT)
 
@@ -172,7 +173,7 @@ If the parent is still inventing those usages, **do not** spawn: write the shell
 
 | Not this | Why |
 |----------|-----|
-| `ingest_sysml` path → mission | Dumps the nest into \(S\) |
+| Whole-file write → mission | Dumps the nest into \(S\) |
 | Silent `max_rows` / shell 8+12 / ingest mid-brace | Looks complete |
 | Raise goldfish \(M\) | Hides the unfit nest |
 | `Peak_L` as default goldfish | `:contains` parents look like peaks |
@@ -192,14 +193,14 @@ If the parent is still inventing those usages, **do not** spawn: write the shell
 
 | Claim | Status |
 |-------|--------|
-| `snap_model` catalog + package interiors | shipped 0.15; grain honesty `MN-REQ-11.17.2`–`11.17.5`; `tests/test_catalog_snap.py` |
-| Cross-cut `satisfies` as catalog locators | shipped honesty `c` (0.19.10 unreleased); MN-REQ-11.17.1; interiors stay free of dest stubs; `@WRN: cross_cut`; SysMLEdge `pin_map` is a different tool |
+| `snap_model` catalog + package interiors | shipped 0.15; removed in 1.0 (#377); the SysML tool builds the stack with `mutate` |
+| Cross-cut `satisfies` as catalog locators | shipped honesty `c` (0.19.10 unreleased; engine removed in 1.0, #377); MN-REQ-11.17.1; interiors stay free of dest stubs; `@WRN: cross_cut`; SysMLEdge `pin_map` is a different tool |
 | Recurse part-root / requirement-group over \(M\) | TARGET; same-kind package over 2M stays one interior (not per-leaf) |
-| Repeat Snap of the same resolved root | Replace after the new stack commits (MN-REQ-11.17.5) |
+| Repeat Snap of the same resolved root | Replace after the new stack commits (MN-REQ-11.17.5; engine rule removed in 1.0, #377) |
 | Parallel interiors once the parent shell is clear | Application of Multitask + separate \(S_i\); engine does not schedule workers |
-| Ingest `max_nodes=2000` / `max_edges=2000` | covers this house and `deploy.sysml` (504); a ~10k file still hits `ingest_budget` before a recurse cut |
+| Ingest `max_nodes=2000` / `max_edges=2000` | removed in 1.0 with `ingest_budget` (#377) |
 | Complete Shape or refuse | TARGET; as-is `context_pack` still `[:max_rows]` |
-| VehicleUsages `interface` / `subsets` / `redefines` / `flow` | not in `_DEF_HEAD`; `.sysml` SSOT |
+| VehicleUsages `interface` / `subsets` / `redefines` / `flow` | `.sysml` SSOT; the caller maps them |
 | `liveNeo4jClaimed` | extra **0.14**; not this Snap’s fence |
 | Operator count | stays 2 |
 

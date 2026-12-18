@@ -33,7 +33,7 @@
     ├── MemNetMcpServer             // MemNet tip/ops MCP (GQL); fleet: one at droplet; tip≠face
     │   └── McpFacade               // TARGET cue/pattern commands only
     │                                 // Neo4j cabinet: models/archive.sysml (#187)
-    ├── PinMapRoadmap               // PinMapIngest_* + CatalogSnap (0.15) + PinMapExport (0.19)
+    ├── PinMapRoadmap               // PinMapExport (0.19); SysML ingest + CatalogSnap removed (#377)
     └── MultitaskOperatingModel
         ├── MultitaskCoordinator          // team lead
         │   ├── SessionHandoffEmit        // session id + scope handoff
@@ -49,7 +49,8 @@
   ImportAbsorb) is removed in 1.0 (#375): unused in the 2026-12-16 usage
   audit; MemNet is a data service engine with no product or memory-policy
   logic. Its part defs below are kept as the record and are not
-  implemented. Path-B ingest stays. Not N-server federation.
+  implemented. Path-B SysML ingest and catalog Snap are removed in 1.0
+  (#377): MemNet keeps no SysML reader. Not N-server federation.
   SameThingAbsorb is a distinct Commit rule (in-session same-thing collapse).
   Goldfish writeback is still not called Absorb.
 
@@ -137,7 +138,7 @@ package MemNet {
       engineAclShipped=true. MutateGate and PinMapShapedRead apply the
       engine ACL cut; SessionHandoff carries the capability and scope.
       NeighbourhoodReserve (RSV leases) is removed in 1.0 (#375).
-      Path-B PinMapIngest_Sysml shipped; full private/shared/open
+      Path-B SysML ingest is removed in 1.0 (#377); full private/shared/open
       session_token modes WAIT. No EvidenceCentre / MissionDock /
       CompanyMemory nest under MemNetSystem (HostSearchBridge removed in
       1.0, #375).
@@ -394,7 +395,8 @@ package MemNet {
     doc /*
       Leftover 0.9 invented store: leftover_NEW_mint and leftover_by_id.
       (1) LLM goldfish mutate -- NEW -> engine id keyed in by_id;
-      (2) PinMapIngest_* leftover_allocate_from_locator. TARGET:
+      (2) the removed PinMapIngest_* leftover_allocate_from_locator (gone
+      with memnet.pin_map_ingest in 1.0, #377). TARGET:
       GraphElement is identity; locators remain properties, not a
       replacement store key. NicknameIdProperty only. HiddenStoreHandle
       stays inside the store, off the wire. Honesty: memnet.id_allocator
@@ -417,7 +419,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_4_ExternalGroundTruthRequired;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
   }
 
   // =====================================================================
@@ -1044,7 +1045,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_3_NoSilentUpsert;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_9_LeadOwnsSessionImport;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_1_TwoOperators;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_2_SameThingAbsorb;
@@ -1054,8 +1054,9 @@ package MemNet {
     doc /*
       0.5 mechanism parent under SessionLifecycle: TWO operators only —
       Recall(q) and Commit(Δ). Existing PinMapShapedRead / BoundedMatchFind
-      nest under Recall; MutateGate / SameThingAbsorb nest under Commit. PinMapIngest_* and ImportAbsorb remain in PinMapRoadmap /
-      SessionImportReceive as Commit rules, not extra operators (ImportAbsorb
+      nest under Recall; MutateGate / SameThingAbsorb nest under Commit. PinMapIngest_* (removed,
+      #377) and ImportAbsorb (removed, #375) stay in PinMapRoadmap /
+      SessionImportReceive as records, not extra operators (ImportAbsorb
       is Path-B only; SameThingAbsorb is the in-session collapse).
       Two compressions: Snap (host corpus, outside MemNet) vs Shape
       (Recall X̃).
@@ -1756,22 +1757,20 @@ package MemNet {
 
   part def CmdSessionList {
     doc /*
-      TARGET: CLI session list / MCP session_list. Lists catalog session=
-      pins (MN-REQ-11.17). Emits header sessions|n/max then ids.
+      TARGET: CLI session list / MCP session_list. Emits header
+      sessions|n/max then ids. Catalog session= pins went with catalog
+      Snap in 1.0 (#377).
       Session handle is not a graph store key.
       SHALL NOT ANN-rank sessions. Look remains pin_map of a listed id.
       usageLookOut repeats n/max + ids for the human dashboard (look
       only — SHALL NOT session_close from that surface).
     */
-    port locatorIn : CatalogSessionLocatorInPort;
     port usageLookOut : ServeUsageLookOutPort;
     attribute requiresStoreKeyId : Boolean = false;
-    attribute listsCatalogSessionPins : Boolean = true;
     attribute annRankSessions : Boolean = false;
     attribute implemented : Boolean = true;
     attribute productCommand : Boolean = true;
 
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
   }
 
@@ -1966,78 +1965,19 @@ package MemNet {
     attribute productCommand : Boolean = true;
   }
 
-  part def CmdPathBIngest {
-    doc /*
-      TARGET Path-B ingest: locators are properties, not PK. No client
-      NEW. leftover_allocate_from_locator is leftover engine, not a
-      TARGET command. One domain ships: ingest sysml (catalog Snap uses
-      PinMapIngest_Sysml). ingest codebase / pcba / skills were removed
-      in 1.0 (#375): unused in the 2026-12-16 usage audit; MemNet is a
-      data service engine, and parsing code, boards or skill files is
-      product work, not engine work.
-    */
-    attribute requiresStoreKeyId : Boolean = false;
-    attribute locatorsAreProperties : Boolean = true;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute leftoverAllocateIsProductCommand : Boolean = false;
-    attribute implemented : Boolean = true;
-    attribute productCommand : Boolean = true;
-  }
-
-  part def CmdCatalogSnap {
-    doc /*
-      TARGET 0.15: Snap(model) → catalog + interiors. List session= ids;
-      look = pin_map. Locators are properties. Join by ImportAbsorb slice
-      was removed with import-slice in 1.0 (#375).
-      SHALL NOT require a store-key id. Not a third operator.
-      Cross-cut satisfy: catalog locators (MN-REQ-11.17.1); not SysMLEdge.
-      Session grain: package / kind-band / nested package (MN-REQ-11.17.2);
-      not two-segment element qname; not one session per leaf.
-      Budget pre-check all-or-nothing (MN-REQ-11.17.3). Caller gone
-      rolls back (MN-REQ-11.17.4). Repeat same root replaces
-      (MN-REQ-11.17.5).
-    */
-    attribute requiresStoreKeyId : Boolean = false;
-    attribute locatorsAreProperties : Boolean = true;
-    attribute packageGrain : Boolean = true;
-    attribute lookIsPinMap : Boolean = true;
-    attribute joinIsAbsorbSlice : Boolean = false;
-    attribute absorbWholeS : Boolean = false;
-    attribute oneSessionPerReq : Boolean = false;
-    attribute oneSessionPerPart : Boolean = false;
-    attribute twoSegmentChildPackage : Boolean = false;
-    attribute nestedPackageGrain : Boolean = true;
-    attribute singleLeafInterior : Boolean = false;
-    attribute sessionBudgetPrecheck : Boolean = true;
-    attribute allOrNothingMint : Boolean = true;
-    attribute replaceByModelIdentity : Boolean = true;
-    attribute callerGoneRollback : Boolean = true;
-    attribute serveTimeoutNamed : Boolean = true;
-    attribute layerProperty : Boolean = false;
-    attribute annRankSessions : Boolean = false;
-    attribute implemented : Boolean = true;
-    attribute productCommand : Boolean = true;
-    attribute notAThirdOperator : Boolean = true;
-    attribute crossCutSatisfyOnCatalog : Boolean = true;
-    attribute danglingDestInInterior : Boolean = false;
-    attribute foreignProductPinMap : Boolean = false;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_1_CrossCutSatisfyLocators;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_2_SnapSessionGrain;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_3_SnapBudgetPrecheck;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_4_SnapCallerGoneRollback;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_5_SnapReplaceByModelIdentity;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
-  }
+  // CmdPathBIngest (ingest sysml) and CmdCatalogSnap (snap model) were
+  // removed in 1.0 (#377): MemNet keeps no SysML reader. A SysML tool maps
+  // its model to nodes and edges itself and writes them with mutate.
+  // ingest codebase / pcba / skills went earlier, in 1.0 (#375).
 
   part def CliFacade {
     doc /*
       Agent/human CLI. Presents GQL wire on stdio (target / product path).
       TARGET commands are cue/pattern only (MN-REQ-07.1 / 07.5): session
       open/current/save/load, session list, session close, pin_map, mutate/Commit,
-      Path-B ingest, pin-map export, catalog Snap. Path-B import
-      (import-slice) is removed in 1.0 (#375). MUST NOT nest
+      pin-map export. Path-B import (import-slice) is removed in 1.0
+      (#375); ingest sysml and snap model are removed in 1.0 (#377):
+      MemNet keeps no SysML reader. MUST NOT nest
       leftover_read_get, leftover_NEW_mint,
       leftover_AssignedIdMap, leftover_by_id, leftover_MERGE_by_id,
       leftover_require_anchor, leftover_allocate_from_locator, or
@@ -2082,9 +2022,7 @@ package MemNet {
     part sessionClose : CmdSessionClose;
     part pinMap : CmdPinMap;
     part mutate : CmdMutate;
-    part ingest : CmdPathBIngest;
     part exportPinMap : CmdPinMapExport;
-    part catalogSnap : CmdCatalogSnap;
     part adminUsageReport : CmdAdminUsageReport;
     part upgradePrepare : CmdAdminUpgradePrepare;
     part checkpoint : CmdAdminCheckpoint;
@@ -2097,6 +2035,8 @@ package MemNet {
     attribute leftoverIngestCodebaseNested : Boolean = false;
     attribute leftoverIngestPcbaNested : Boolean = false;
     attribute leftoverIngestSkillsNested : Boolean = false;
+    attribute leftoverIngestSysmlNested : Boolean = false;
+    attribute leftoverSnapModelNested : Boolean = false;
     attribute leftoverQueryPathNested : Boolean = false;
     attribute leftoverQueryContextNested : Boolean = false;
     attribute leftoverQueryNeighborsNested : Boolean = false;
@@ -2142,8 +2082,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_6_FollowPromptRules;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_7_WriteApproxDisplay;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_9_SessionOutlineEmptyCue;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_1_CrossCutSatisfyLocators;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_09_HumanInspect::MN_REQ_09_3_ParseFaithfulInspect;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_3_MinimiseTokenRoundTrips;
   }
@@ -2173,9 +2111,9 @@ package MemNet {
     doc /*
       Generic FastMCP tools. TARGET commands are cue/pattern only
       (MN-REQ-07.1 / 07.5): session_open / current / save / load,
-      session_list, session_close, pin_map, mutate/Commit, Path-B ingest,
-      pin-map export, catalog Snap. Path-B import (import_slice) is
-      removed in 1.0 (#375). MUST NOT nest
+      session_list, session_close, pin_map, mutate/Commit, pin-map
+      export. Path-B import (import_slice) is removed in 1.0 (#375);
+      ingest_sysml and snap_model are removed in 1.0 (#377). MUST NOT nest
       leftover_read_get, leftover_NEW_mint, leftover_AssignedIdMap,
       leftover_by_id, leftover_MERGE_by_id, leftover_require_anchor,
       leftover_allocate_from_locator, or leftover id_policy as product
@@ -2186,8 +2124,9 @@ package MemNet {
       connect here to MemNet, never to a store. Python rewrite
       out of scope. Streamable-http is stateless (MN-REQ-06.19).
       Removed in 1.0 (#375; unused in the 2026-12-16 usage audit): the
-      ingest_codebase, ingest_pcba and ingest_skills tools (ingest_sysml
-      stays).
+      ingest_codebase, ingest_pcba and ingest_skills tools.
+      Removed in 1.0 (#377): ingest_sysml and snap_model. A SysML tool
+      maps its model to nodes and edges itself and writes with mutate.
     */
     port apiOut : InProcessOutPort;
     port hostOut : JsonEnvelopeOutPort;
@@ -2202,9 +2141,7 @@ package MemNet {
     part sessionClose : CmdSessionClose;
     part pinMap : CmdPinMap;
     part mutate : CmdMutate;
-    part ingest : CmdPathBIngest;
     part exportPinMap : CmdPinMapExport;
-    part catalogSnap : CmdCatalogSnap;
     attribute leftoverReadGetNested : Boolean = false;
     attribute leftoverUpdateNested : Boolean = false;
     attribute leftoverFindNested : Boolean = false;
@@ -2213,6 +2150,8 @@ package MemNet {
     attribute leftoverIngestCodebaseNested : Boolean = false;
     attribute leftoverIngestPcbaNested : Boolean = false;
     attribute leftoverIngestSkillsNested : Boolean = false;
+    attribute leftoverIngestSysmlNested : Boolean = false;
+    attribute leftoverSnapModelNested : Boolean = false;
     attribute leftoverQueryPathNested : Boolean = false;
     attribute leftoverQueryContextNested : Boolean = false;
     attribute leftoverQueryNeighborsNested : Boolean = false;
@@ -2259,8 +2198,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_09_HumanInspect::MN_REQ_09_3_ParseFaithfulInspect;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_5_GrammarMustBeLlmLearnable;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_9_SessionOutlineEmptyCue;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_1_CrossCutSatisfyLocators;
   }
 
   part def MemNetCoreLibrary {
@@ -2305,22 +2242,27 @@ package MemNet {
 
   // =====================================================================
   // MN-REQ-11 Path-B PinMapIngest (selective external artefact → pins)
-  // Domain shipped: Sysml (#31). Codebase, PcbaAto and SkillsRules were
-  // removed in 1.0 (#375; unused in the 2026-12-16 usage audit).
-  // PinMapExport (0.19 / #66) is the cue pin_map GQL write-out — not ingest.
-  // Module: memnet.pin_map_ingest. Distinct from SnapshotStore + live
-  // PinMapShapedRead. MUST NOT invent N-server federation.
+  // Removed in 1.0. Codebase, PcbaAto and SkillsRules went in #375
+  // (unused in the 2026-12-16 usage audit); Sysml (#31) and CatalogSnap
+  // went in #377: MemNet keeps no SysML reader. A SysML tool maps its
+  // model to nodes and edges itself and writes them with mutate.
+  // PinMapIngestBase is kept as the record. Module memnet.pin_map_ingest
+  // and memnet.catalog_snap were deleted (#377).
+  // PinMapExport (0.19 / #66) is the cue pin_map GQL write-out and stays.
+  // Distinct from SnapshotStore + live PinMapShapedRead. MUST NOT invent
+  // N-server federation.
   // =====================================================================
 
   part def PinMapIngestBase {
     doc /*
-      Shared Path-B ingest interface: project a bounded NODE|EDGE pin map from
+      Removed in 1.0 (#377); record only, not implemented. Was: shared
+      Path-B ingest interface: project a bounded NODE|EDGE pin map from
       an external artefact using locator properties (path=, qname=, …). TARGET: Commit create of GraphElement; CREATE () legal; no
       required id; locators are properties, not a mint law or store key.
       Leftover 0.9: leftover_allocate_from_locator / leftover_by_id
       (leftoverLocatorMint) and leftover_ingestIsIdRule. leftover_NEW_mint
       is leftover sugar, not TARGET. Wire = GQL family. Commit via
-      MutateGate. As-is module: memnet.pin_map_ingest.
+      MutateGate. Module memnet.pin_map_ingest was deleted (#377).
       A pin is a node: defaultMaxNodes is the pin budget (one number).
       defaultMaxEdges is the only other ingest cap. Over either default
       SHALL hard-refuse ingest_budget. SHALL NOT silent-clip. SHALL NOT
@@ -2342,48 +2284,6 @@ package MemNet {
     attribute locatorsAreProperties : Boolean = true;
     port pinOut : PinMapOutPort;
     port recordsOut : GraphRecordOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_4_DistinctFromSessionSnapshot;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
-  }
-
-  part def PinMapIngest_Sysml {
-    doc /*
-      FIRST Path-B engine (ship order). Selective SysML v2 .sysml → PKG / PRT /
-      REQ / POR / CON pins with path= + qname= (+ requirementId=).
-      Bounded (defaultMaxNodes / defaultMaxEdges / file caps). A pin is a
-      node — defaultMaxNodes is the pin budget, not a second cap.
-      Over either default SHALL hard-refuse ingest_budget. SHALL NOT
-      silent-clip. As-is: implemented (MN-REQ-11.13, 11.16; issue #31).
-      MUST NOT satisfy MN-REQ-11.1–11.3 or 11.5 (allocated to SysMLEdge,
-      #66) or MN-REQ-11.4 (ingest is not export).
-      Module: memnet.pin_map_ingest.PinMapIngest_Sysml.
-      Path-B is a keyword and brace walk that Commits GQL pins; it is not a
-      SysML v2 parser and has no grammar.
-    */
-    attribute domainVariant : String = "sysml";
-    attribute implemented : Boolean = true;
-    attribute roadmapOnly : Boolean = false;
-    attribute firstEngine : Boolean = true;
-    attribute rejectsClientNew : Boolean = true;
-    attribute wireDialect : String = "gql";
-    attribute defaultMaxNodes : Integer = 2000;
-    attribute defaultMaxEdges : Integer = 2000;
-    attribute nodeKinds : String = "PKG,PRT,REQ,POR,CON";
-    attribute edgeRelations : String = "contains,satisfies,typedBy,hasPort,connects";
-    attribute leftoverLocatorMint : Boolean = true;
-    attribute leftoverIssue : String = "locator-as-PK";
-    attribute leftoverAllocateIsProductCommand : Boolean = false;
-    attribute matchByLabelsAndProps : Boolean = true;
-    attribute locatorsAreProperties : Boolean = true;
-    port pinOut : PinMapOutPort;
-    port recordsOut : GraphRecordOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_4_DistinctFromSessionSnapshot;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
   }
 
   part def PinMapExport {
@@ -2424,93 +2324,22 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_5_NoStoreKeyToolSurface;
   }
 
-  part def CatalogSnap {
-    doc /*
-      0.15: Snap(one SysML load tree) → catalog S_cat plus package interiors.
-      Catalog holds session= + qname= locators (properties). Look = pin_map
-      of one interior. Join by ImportAbsorb slice is removed (#375). Module:
-      memnet.catalog_snap.snap_model. CLI memnet snap model / session list;
-      MCP snap_model / session_list. Locator item is CatalogSessionLocator
-      (session= + qname=), not PinMapProjection.
-      SHALL NOT ANN-rank sessions; Absorb whole S; dump the model into one
-      session; Layer; one session per REQ; invent a store key; emit hid.
-      Not a third operator (Commit of locators into named sessions).
-      Cross-cut satisfy lives on the catalog as locators (session= +
-      qname= / requirementId=) when unique ends fit M; else package-pair
-      + cross_cut warn. Interiors have no dangling dest. SysMLEdge
-      pin_map is a different tool — not this catalog (MN-REQ-11.17.1).
-      Grain: package, then kind-band or nested package — never
-      Package::Element as a child cut and never one session per leaf
-      (MN-REQ-11.17.2). Pre-check session capacity and ingest budgets
-      before mint; refuse named; all-or-nothing (MN-REQ-11.17.3).
-      Caller gone / wait exceeded rolls back (MN-REQ-11.17.4). Repeat
-      same resolved root replaces after the new stack commits
-      (MN-REQ-11.17.5).
-    */
-    attribute implemented : Boolean = true;
-    attribute packageGrain : Boolean = true;
-    attribute lookIsPinMap : Boolean = true;
-    attribute joinIsAbsorbSlice : Boolean = false;
-    attribute absorbWholeS : Boolean = false;
-    attribute dumpModelIntoOneSession : Boolean = false;
-    attribute oneSessionPerReq : Boolean = false;
-    attribute oneSessionPerPart : Boolean = false;
-    attribute oneSessionPerTsk : Boolean = false;
-    attribute twoSegmentChildPackage : Boolean = false;
-    attribute nestedPackageGrain : Boolean = true;
-    attribute singleLeafInterior : Boolean = false;
-    attribute sessionBudgetPrecheck : Boolean = true;
-    attribute allOrNothingMint : Boolean = true;
-    attribute replaceByModelIdentity : Boolean = true;
-    attribute callerGoneRollback : Boolean = true;
-    attribute serveTimeoutNamed : Boolean = true;
-    attribute layerProperty : Boolean = false;
-    attribute annRankSessions : Boolean = false;
-    attribute hiddenHandleOnWire : Boolean = false;
-    attribute locatorsAreProperties : Boolean = true;
-    attribute notAThirdOperator : Boolean = true;
-    attribute leftoverIngestOnePath : Boolean = true;
-    attribute crossCutSatisfyOnCatalog : Boolean = true;
-    attribute danglingDestInInterior : Boolean = false;
-    attribute endLocatorsBoundedByM : Boolean = true;
-    attribute packagePairWhenOverM : Boolean = true;
-    attribute foreignProductPinMap : Boolean = false;
-    port locatorOut : CatalogSessionLocatorOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_1_CrossCutSatisfyLocators;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_2_SnapSessionGrain;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_3_SnapBudgetPrecheck;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_4_SnapCallerGoneRollback;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_17_CatalogModelSnap::MN_REQ_11_17_5_SnapReplaceByModelIdentity;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_13_MapOfPins;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_11_SnapshotInterop::MN_REQ_11_16_PinIngestDeterministicIds;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_10_NoChatOrWholeStoreImport;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_1_TwoOperators;
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire;
-  }
-
   part def PinMapRoadmap {
     doc /*
-      Path-B PinMapIngest nest plus 0.19 PinMapExport and 0.15 CatalogSnap.
-      Ingest domain: Sysml (implemented). The Codebase, PcbaAto and
-      SkillsRules domains were removed in 1.0 (#375).
-      Commit create of elements (locators as properties, not a store key) —
-      not a second product operator. 0.9 leftover may still mint by_id from
-      locator strings. Not N-server federation. Export is cue pin_map GQL
-      write-out (#66); MUST NOT treat ingest as export. Re-ingest later.
-      CatalogSnap (0.15) nests here: one model → catalog + interiors.
-      As-is modules: memnet.pin_map_ingest + memnet.pin_map_export +
-      memnet.catalog_snap.
+      0.19 PinMapExport plus the PinMapIngestBase record. No ingest domain
+      ships: Codebase, PcbaAto and SkillsRules were removed in 1.0 (#375);
+      Sysml and the 0.15 CatalogSnap were removed in 1.0 (#377), so MemNet
+      keeps no SysML reader. A SysML tool maps its model to nodes and edges
+      itself and writes them with mutate. Not N-server federation. Export
+      is cue pin_map GQL write-out (#66); MUST NOT treat ingest as export.
+      As-is module: memnet.pin_map_export.
     */
-    attribute firstDomain : String = "sysml";
     attribute roadmapOnly : Boolean = false;
-    attribute allDomainsImplemented : Boolean = true;
     attribute leftoverCodebasePcbaSkillsDomains : Boolean = false;
+    attribute leftoverSysmlDomain : Boolean = false;
+    attribute leftoverCatalogSnap : Boolean = false;
     part 'interface' : PinMapIngestBase;
-    part sysml : PinMapIngest_Sysml;
     part export : PinMapExport;
-    part catalog : CatalogSnap;
   }
 
   // =====================================================================
@@ -3042,7 +2871,7 @@ package MemNet {
       1.0 (#375); wmExport is kept as the record. MUST NOT settle parent TSK_* unless delegated; chat
       is not SSOT. CapsPolicy ACL: out-of-scope mutate hard-rejects when
       session ACL is enabled. NeighbourhoodReserve is removed in 1.0
-      (#375); Path-B PinMapIngest_Sysml shipped (the other domains were removed in 1.0, #375).
+      (#375). Path-B ingest is removed in 1.0 (#375, #377).
       Full private/shared/open + session_token modes not claimed.
     */
     attribute doctrineAsIs : Boolean = true;
@@ -3073,7 +2902,7 @@ package MemNet {
       single writer (MN-REQ-12.5 / 12.12). Fan-in WorkingMemorySlice for
       path B lead import was removed with import-slice (#375).
       CapsPolicy WorkerWriteScope hard reject is shipped when session ACL is
-      enabled. Path-B PinMapIngest_Sysml is shipped.
+      enabled. Path-B SysML ingest is removed in 1.0 (#377).
       NeighbourhoodReserve (RSV, MN-REQ-12.13) is removed in 1.0 (#375):
       overlap coordination stays with the host (doctrineAsIs).
     */
@@ -3135,7 +2964,7 @@ package MemNet {
     doc /*
       SharedLlmMemory product. Nest: AgentMemory (via core; RecallCommit
       two-operator cut) + Transport + MCP (LLM ↔ MemNet) +
-      PinMapRoadmap (PinMapIngest_* + CatalogSnap 0.15 + PinMapExport 0.19) +
+      PinMapRoadmap (PinMapExport 0.19; ingest and CatalogSnap removed) +
       MultitaskOperatingModel (Coordinator → HandoffEmit /
       AsyncTaskDispatch / SessionImportReceive; WorkerPool).
       leftover_* / TierACodec / LegacyPipeImport (live, deprecated, kept) live on MemNetArchive
@@ -3198,14 +3027,6 @@ package MemNet {
     connection cliTcpFallback : ServeCommandFlow {
       end port source ::> core.cli.cmdOut;
       end port sink ::> core.transport.tcp.cmdIn;
-    }
-    connection catalogLocatorToMcpList : CatalogSessionLocatorFlow {
-      end port source ::> pinMaps.catalog.locatorOut;
-      end port sink ::> mcp.tools.sessionList.locatorIn;
-    }
-    connection catalogLocatorToCliList : CatalogSessionLocatorFlow {
-      end port source ::> pinMaps.catalog.locatorOut;
-      end port sink ::> core.cli.sessionList.locatorIn;
     }
 
     satisfy MN_REQ_00_MissionBridge;

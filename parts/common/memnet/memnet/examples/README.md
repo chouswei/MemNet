@@ -13,7 +13,6 @@ SCHEMA lines list kinds and property names. Built-in `LAW` / `EDG` are merged au
 |------|------|
 | `schema.example.txt` | Demo world for CLI tests and `memnet examples map` (CFG/SYS/PLR/NPC/TSK/…) |
 | `schema.coding.example.txt` | Coding session (MOD/SYM/TSK/USR/DEC) |
-| `schema.sysml.example.txt` | Path-B SysML ingest (PKG/PRT/REQ/POR/**CON**) |
 | `schema.codebase.example.txt` | Codebase MOD/SYM pins written with `mutate` |
 | `schema.pcba.example.txt` | PCBA `.ato` CMP/NET/PIN pins written with `mutate` |
 | `schema.skills.example.txt` | Skills/rules SKL/RUL pins written with `mutate` |
@@ -21,9 +20,7 @@ SCHEMA lines list kinds and property names. Built-in `LAW` / `EDG` are merged au
 
 The README warehouse sketch (`:TSK` / `:NPC` / `:helps`) is **illustrative GQL**. It is not a dump of `schema.example.txt`. Open a map that `SCHEMA`s every label you mutate.
 
-**CON (Path-B).** Map fields follow ingest: `name`, `qname`, `path`, `sysml_kind`, `kind`, `recycle` (plus leftover nickname `id`). Ends are `connects` / `hasPort` / `typedBy` edges — ingest does not emit an `ends` property. Teach: [`docs/application-notes/system/llm-sysml-v2-modeling.md`](../../../../../docs/application-notes/system/llm-sysml-v2-modeling.md).
-
-**Catalog cross-cut.** SCHEMA REQ / PRT include `session` and `grain` so catalog Snap can persist satisfy locators (`grain=cross_cut`, `session=` of the owning interior). Interiors leave those columns empty.
+**No SysML map.** MemNet keeps no SysML reader (#377). A SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 
 ## Relation vocabulary
 
@@ -39,7 +36,6 @@ Optional nickname property `id` is leftover identity, kept on **test** seeds so 
 |------|------|
 | `workflow.example.txt` | Demo-world seed for `schema.example.txt` (stable leftover nicknames for tests) |
 | `workflow.coding.example.txt` | Coding tutorial seed for `schema.coding.example.txt` (same leftover nicknames) |
-| `workflow.sysml.snippet.example.txt` | Tiny Path-B CON teach (PKG/PRT/POR/CON + contains/connects; **no** nickname `id`) |
 
 ## leftover pipe quarantine (import-once, not goldfish)
 

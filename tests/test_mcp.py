@@ -180,7 +180,8 @@ def test_mcp_tool_names(monkeypatch):
     assert "mutate" in tool_names
     assert "export_pin_map" in tool_names
     assert "query_warm" not in tool_names
-    assert "snap_model" in tool_names
+    assert "snap_model" not in tool_names
+    assert "ingest_sysml" not in tool_names
     assert "session_list" in tool_names
     assert "session_close" in tool_names
     assert "session_current" in tool_names

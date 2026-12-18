@@ -11,7 +11,7 @@ is enabled** via `memnet.acl`; ACL remains off by default. Privilege grain
 (TRAVERSE≈`pin_map`, WRITE≈mutate, label/id GRANT≈scope) is named once in
 [`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md)
 — steal grain, not Neo4j/AgensGraph as product; GQL only. Path-B ingest
-domains are shipped. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
+was removed in 1.0 (#375, #377). Neighbourhood reserves (RSV) were removed in 1.0 (#375).
 Full ACL modes remain deferred — see `docs/extras/memnet-security-multi-agent.md`.
 
 **SysML trail (doctrine ↔ model):** group **MN-REQ-12** (`sysml-models/models/requirements.sysml`) → verify **MN-VER-12-G00** + step cases **S01…S14** (`sysml-models/models/verify.sysml`) → worked scenario [`sysml-models/outputs/multitask-case-study.md`](../../sysml-models/outputs/multitask-case-study.md). Downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** adoption: [`application-notes/llm-system-dev-multitask.md`](../application-notes/system/llm-system-dev-multitask.md).
@@ -68,7 +68,7 @@ use `require_bind=true` and enforce the bind.
 - Dump \(S\) into a worker prompt; dump a graph in chat.
 - Settle `TSK_*` / `USR_*` from worker chat — settle from shared-session `pin_map` facts only.
 - Spawn parallel workers on the **same** anchor slice without serialisation.
-- Assume full `private`/`shared`/`open` + `session_token` modes. CapsPolicy ACL applies **only when enabled**. Path-B ingest **is** shipped — do not treat it as design-only.
+- Assume full `private`/`shared`/`open` + `session_token` modes. CapsPolicy ACL applies **only when enabled**. Teach Path-B ingest or catalog Snap (removed in 1.0, #375 and #377).
 - `rag_query` / ANN the session; nest HostSearch under `MemNetSystem`.
 
 ## Worker agent (background)
@@ -110,7 +110,7 @@ ACL is enabled. There is no engine lease (neighbourhood reserves were removed in
 | In-process MCP under Multitask | Each process gets its own graph |
 | Parent polls or re-runs worker investigation | Wastes tokens; violates Multitask turn boundary |
 | Worker mints duplicate `TSK_*` | Parent owns task lifecycle |
-| Teaching full ACL modes/token as available | Full private/shared/open + session_token modes are not enforced; CapsPolicy ACL ships when enabled; Path-B ingest domains are shipped |
+| Teaching full ACL modes/token as available | Full private/shared/open + session_token modes are not enforced; CapsPolicy ACL ships when enabled |
 | Parallel workers on same anchor | Last-write-wins; silent clobber |
 
 ## Honesty (do not assume the to-be row)
@@ -122,9 +122,9 @@ Shipped vs to-be. Full ACL modes stay design-only:
 | CapsPolicy ACL (`who` / `pin_map`-vs-mutate / `WorkerWriteScope` hard reject / optional bind) | MN-REQ-12.7; MN-VER-12-S09; `memnet.acl` | **Shipped when session ACL is enabled** |
 | Full session ACL (`private` / `shared` / `open`), roles, `session_token` | MN-REQ-12.7; design `docs/extras/memnet-security-multi-agent.md` | **To-be** |
 | Neighbourhood reserve (`RSV` leases) | MN-REQ-12.13 | **Removed in 1.0** (#375) |
-| Path-B `PinMapIngest_Sysml` | MN-REQ-11.16; MN-REQ-12.7; MN-VER-12-S09; `memnet.pin_map_ingest` | **Shipped** — CLI `ingest sysml` / MCP `ingest_sysml` |
+| Path-B SysML ingest and catalog Snap | MN-REQ-11.16, 11.17 | **Removed in 1.0** (#377); a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate` |
 | Path-B codebase, PCBA and skills/rules ingests | MN-REQ-11.6–11.12, 11.14–11.15 | **Removed in 1.0** (#375) — read the files and `mutate` checked pins |
-| Pin-map export | MN-REQ-11.4, 11.13 | **Shipped (0.19)** — CLI `export pin-map` / MCP `export_pin_map` (cue GQL; empty q = outline). Re-ingest later. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's, not MemNet's (#66). |
+| Pin-map export | MN-REQ-11.4, 11.13 | **Shipped (0.19)** — CLI `export pin-map` / MCP `export_pin_map` (cue GQL; empty q = outline). `mutate` it into another session later. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's, not MemNet's (#66). |
 
 Also see gaps in [`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md).
 
