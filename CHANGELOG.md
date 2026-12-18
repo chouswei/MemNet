@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Changed:** docs only. Dropped two stale docs: `docs/operations/honesty-c-wire-audit.md` (a 0.19.10 audit of the removed Path-B SysML reader and `snap_model`) and `docs/extras/memnet-efficiency-gap.md` (an unshipped 0.19.c plan built on the removed `find`, `snap_model` and cabinet). Links to them are removed. No code, wire or version change.
+
 ## [0.22.5] - 2026-12-18
 
 Upgrading from 0.22.4: no snapshot or persist format change; snapshots from 0.22.x load unchanged. With `MEMNET_MCP_TRANSPORT=gateway`, `serve_status` now answers through the gateway (#383) and lists every backend while keeping the top-level `persist` key (#419), and a gateway backend may set an optional `memory_budget_bytes` that weighs placement (#420). Removed, so callers must switch: the `ingest` and `snap` command groups (the SysML reader), the `update`, `find`, `typed-walk` and `gql-read` verbs (use `mutate` and `pin_map`), `import-slice`, neighbourhood reserves, and the unused verbs and housekeep prune verbs listed below. A removed verb gets click's usage error (exit 2).

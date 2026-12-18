@@ -41,8 +41,7 @@ Kinds. Each must be in the open map, or `mutate` fails `unknown_tag`: add `SCHEM
 | `MOD` / `SYM` | Locators into `.sysml` and code |
 | `DEC` / short `TSK` | Transient (`recycle:'delete_on_settle'`) |
 
-`:CON` is a **node** kind (`connectionDef` / `connectionUsage` / `linkUsage`); wire ends are edges (`connects`, `hasPort`, `typedBy`). Earlier Path-B notes: [`docs/operations/honesty-c-wire-audit.md`](../../operations/honesty-c-wire-audit.md) (reader removed in 1.0, #377).
-
+`:CON` is a **node** kind (`connectionDef` / `connectionUsage` / `linkUsage`); wire ends are edges (`connects`, `hasPort`, `typedBy`).
 Relations: `:declaredIn`, `:typedBy`, `:inFile`, `:owns`, `:contains`, `:satisfies` (default vocabulary). `:about` is not: it needs `allow_new_relation=true`, else `unknown_relation`. Electrical `:CST` / `:bind` / `law`: [`llm-circuit-schematic.md`](../domains/llm-circuit-schematic.md). Write nodes with `CREATE`, never `id:'NEW'`.
 
 ## 3. Session stack
