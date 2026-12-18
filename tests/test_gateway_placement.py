@@ -31,6 +31,7 @@ class FakeCluster:
 
     def __init__(self) -> None:
         self.slots: dict[str, int] = {"a": 10, "b": 10, "c": 10}
+        self.rss: dict[str, int] = {}  # reported rss_bytes; absent means not reported
         # id -> "missing" | "broken" | "down" | "slow" (waits out the probe timeout)
         self.report_mode: dict[str, str] = {}
         self.opened_on: list[str] = []
@@ -60,6 +61,8 @@ class FakeCluster:
                     "stderr": "@ERR: serve_timeout|wait exceeded\n",
                 }
             body = {"ok": True, "headroom": {"sessions": self.slots[bid]}}
+            if bid in self.rss:
+                body["rss_bytes"] = self.rss[bid]
             return {"exit_code": 0, "stdout": json.dumps(body) + "\n", "stderr": ""}
         if args[:2] == ["session", "open"]:
             self._n += 1
@@ -337,3 +340,64 @@ def test_single_live_backend_skips_the_load_probe(gw, cluster, monkeypatch) -> N
     _open(gw)
     assert cluster.opened_on == ["c"]
     assert not any(args[:2] == ("session", "load-report") for _, args in cluster.calls)
+
+
+def _budgets(tmp_path: Path, **budgets: int) -> ProductGateway:
+    cfg = _cfg(tmp_path)
+    for bid, budget in budgets.items():
+        cfg["backends"][bid]["memory_budget_bytes"] = budget
+    return ProductGateway.from_dict(cfg)
+
+
+def test_memory_budget_scales_free_slots(tmp_path, cluster):
+    """#388: a roomy-looking backend near its memory budget loses to one with less slots."""
+    cluster.slots = {"a": 10, "b": 4, "c": 0}
+    cluster.rss = {"a": 900, "b": 900}
+    # Control: no budget, so rss is ignored and the most free slots win.
+    out = _call(ProductGateway.from_dict(_cfg(tmp_path)), ["session", "open"])
+    assert out.exit_code == 0 and cluster.opened_on == ["a"]
+    # a keeps 10% of its budget (10 slots count as 1); b has no budget (4 slots).
+    gw = _budgets(tmp_path, a=1000)
+    assert _call(gw, ["session", "open"]).exit_code == 0
+    assert cluster.opened_on == ["a", "b"]
+
+
+def test_over_memory_budget_ranks_with_full_backends(tmp_path, cluster):
+    """#388: at or over its budget a backend has no room, so an unknown one goes first."""
+    cluster.slots = {"a": 50, "b": 0, "c": 10}
+    cluster.rss = {"a": 2048}
+    cluster.report_mode["c"] = "missing"
+    gw = _budgets(tmp_path, a=1024)
+    assert _call(gw, ["session", "open"]).exit_code == 0
+    assert cluster.opened_on == ["c"]
+
+
+def test_memory_budget_without_rss_counts_slots_alone(tmp_path, cluster):
+    """#388: a serve that does not report rss is ranked by free slots, as before."""
+    cluster.slots = {"a": 10, "b": 4, "c": 0}
+    gw = _budgets(tmp_path, a=1000)  # no rss in a's report
+    assert _call(gw, ["session", "open"]).exit_code == 0
+    assert cluster.opened_on == ["a"]
+
+
+def test_burst_with_a_memory_budget_still_spreads(tmp_path, cluster):
+    """#388: each placement spends one cached slot; the memory share stays applied."""
+    cfg = _cfg(tmp_path, version_cache_s=60)
+    cfg["backends"]["a"]["memory_budget_bytes"] = 1000
+    gw = ProductGateway.from_dict(cfg)
+    cluster.slots = {"a": 10, "b": 3, "c": 0}
+    cluster.rss = {"a": 500}  # a: 10 slots x 0.5 = 5 room
+    for _ in range(6):
+        assert _call(gw, ["session", "open"]).exit_code == 0
+    # a's room goes 5, 4.5, 4, 3.5, 3 (ties go to a), then 2.5 drops below b's 3.
+    assert cluster.opened_on == ["a"] * 5 + ["b"]
+
+
+@pytest.mark.parametrize("bad", [0, -5, 1.5, "1024", True])
+def test_memory_budget_config_validation(tmp_path, bad):
+    cfg = _cfg(tmp_path)
+    cfg["backends"]["a"]["memory_budget_bytes"] = bad
+    with pytest.raises(GatewayConfigError, match="memory_budget_bytes"):
+        ProductGateway.from_dict(cfg)
+    cfg["backends"]["a"]["memory_budget_bytes"] = None
+    assert ProductGateway.from_dict(cfg).backends["a"].memory_budget_bytes is None
