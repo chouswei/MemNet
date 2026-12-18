@@ -215,7 +215,10 @@ def test_serve_status_merges_top_level_persist_across_backends(status, cluster):
     )
     out = status()  # c has persist off and adds nothing
     assert out["persist"]["persist"] == {
-        "mode": "full", "sessions": "7", "dirty": "3", "lag_ms_max": "90",
+        "mode": "full",
+        "sessions": "7",
+        "dirty": "3",
+        "lag_ms_max": "90",
     }
     assert out["persist"]["persist_health"] == {"failed_sessions": "1", "complete": "0"}
     assert out["persist"]["persist_flush"]["count"] == "10"
