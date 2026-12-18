@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** the root `README.md` is rewritten from scratch for a new user or agent author: what MemNet is, install, a quickstart run by the operator, core concepts, the faces (CLI, `memnet serve`, MCP stdio and streamable-http, the gateway), configuration, durability, known limits, the model working copy, contributing and licence. Detail moved to links into `docs/`. Commands, flags and defaults were checked against the code and the operator's run. No code, wire or version change.
 - **Fixed:** model only, so every case in `verify.sysml` has one `subject` and at most one `objective` (validateModel on the SysMLEdge desk reported 15 `validateCaseDefinitionOnlyOneSubject` and 2 `validateCaseDefinitionOnlyOneObjective` errors). In MN-VER-06-S02, S03, S04, S05, S07, S08, S09, S12, S13, S15, S16, S17, S22, S23 and MN-VER-01-S03 the first `subject` stays and the others are now `ref` usages of the same type and name, so the constraints read them unchanged. MN-VER-06-S26 and S27 each fold their objectives into one, keeping every `verify requirement` link, doc and `require constraint`. No code, wire or version change.
 
 - **Changed:** CI. Pull requests now run the `test` job on Python 3.11 only (check `test (3.11)`); pushes to `master`/`main` and version tags (`v*`, a new trigger: tags ran no CI before) run both 3.11 and 3.12. Steps are unchanged. README says so. No code, wire or version change.
