@@ -180,6 +180,16 @@ An invalid persist value stops the server at start with `@ERR: config_conflict|.
 - `pin_map` output can be written out as GQL, but reading edited pin maps back in is not built. SysML v2 text export and round-trip are SysMLEdge's job, not MemNet's ([#66](https://github.com/chouswei/MemNet/issues/66)).
 - MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 
+## Model working copy
+
+Model work happens on the InkMirage SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`), in Repo-SSOT mode.
+
+- Git `sysml-models/` stays canonical: it is the model SSOT. The desk is the working copy.
+- Changes are staged and checked on the desk (`stageDelta` dryRun, `validateModel`). A desk Save happens only on the owner's own yes.
+- After a desk Save, an export PR backs it up and touches only `sysml-models/models/`.
+
+See rule 6 ("Model host") in [`AGENTS.md`](AGENTS.md).
+
 ## Contributing
 
 Clone the repository with its full history, then install it in editable mode with the development and MCP extras:
