@@ -3735,6 +3735,8 @@ package MemNet {
     attribute plainMcpCodeDefaultIsGateway : Boolean = false;    // open gap: code default in-process
     attribute gatewayBackendOrder : String = "pi-serve,pi-labour";
     attribute serveStatusBypassesGateway : Boolean = false;      // code path changed by #390 (gateway transport asks the desk); #383 stays open for the drop-in
+    attribute probeEachBackend : Boolean = true;                 // #391: each_backend asks every backend of the product
+    attribute serveStatusListsEachBackend : Boolean = true;      // #391: serve_status lists each backend by id
     attribute plainMcpHttpAuthIsProduct : Boolean = true;
     attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;

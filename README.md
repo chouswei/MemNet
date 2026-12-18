@@ -137,6 +137,8 @@ Live persist is off by default. With `MEMNET_PERSIST=full`, the server writes a 
 
 In the product gateway config, a backend may set an optional `memory_budget_bytes` (a positive integer). When the backend's load report gives `rss_bytes`, placement of a new unpinned session scales that backend's free slots down by how much of the budget is used. Without it, the placement order is unchanged. The budget only ranks backends: it never refuses a placement and never moves an existing session. See [`docs/operations/product-gateway-contract.md`](docs/operations/product-gateway-contract.md).
 
+With `MEMNET_MCP_TRANSPORT=gateway`, MCP `serve_status` lists every backend of the product under `backends` (id, `running`, persist counts, or the gateway error for a backend that is down). The top-level flags sum them, and the top-level `persist` key stays, with the counts of the one backend or, with several, merged across them. A desk that predates this answers for one serve and reports `backends: null`.
+
 ### Several agents on one session
 
 Parallel workers need a shared server, not the in-process default. Access control (CapsPolicy ACL) is off until you run `memnet session acl-enable`. To bring a bounded neighbourhood from a member session into the lead session, export it with `memnet export pin-map` and send the GQL to `mutate` on the lead session. The operating rules are in [`docs/operations/multi-agent-sessions.md`](docs/operations/multi-agent-sessions.md).
@@ -182,6 +184,16 @@ An invalid persist value stops the server at start with `@ERR: config_conflict|.
 - `pin_map` output can be written out as GQL, but reading edited pin maps back in is not built. SysML v2 text export and round-trip are SysMLEdge's job, not MemNet's ([#66](https://github.com/chouswei/MemNet/issues/66)).
 - MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 
+## Model working copy
+
+Model work happens on the InkMirage SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`), in Repo-SSOT mode.
+
+- Git `sysml-models/` stays canonical: it is the model SSOT. The desk is the working copy.
+- Changes are staged and checked on the desk (`stageDelta` dryRun, `validateModel`). A desk Save happens only on the owner's own yes.
+- After a desk Save, an export PR backs it up and touches only `sysml-models/models/`.
+
+See rule 6 ("Model host") in [`AGENTS.md`](AGENTS.md).
+
 ## Contributing
 
 Clone the repository with its full history, then install it in editable mode with the development and MCP extras:
@@ -202,7 +214,7 @@ You do not need to start a server for the tests. Most run in-process, and a few 
 - Keep the full git history. The cross-version upgrade test builds 0.20.4 from an old commit and skips on a shallow clone.
 - Expect a full run to take several minutes. Two expiry tests each wait about a minute for a session to expire.
 
-CI runs the same checks on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
+CI runs the same checks on pull requests on Python 3.11, and on pushes to `master` and version tags (`v*`) on Python 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Open pull requests against `master`. Write new docs in British English. Repository layout and contributor rules are in [`LAYOUT.md`](LAYOUT.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Licence
 

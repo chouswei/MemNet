@@ -63,13 +63,18 @@ class HandleResult:
     exit_code: int
     stdout: str
     stderr: str
+    # One envelope per backend, each with its ``backend`` id (each_backend, #391).
+    backends: list[dict[str, Any]] | None = None
 
     def envelope(self) -> dict[str, Any]:
-        return {
+        env: dict[str, Any] = {
             "exit_code": self.exit_code,
             "stdout": self.stdout,
             "stderr": self.stderr,
         }
+        if self.backends is not None:
+            env["backends"] = self.backends
+        return env
 
 
 @dataclass
@@ -347,6 +352,15 @@ class ProductGateway:
             return _gateway("bad_request", "house must be a string", http=400)
         if backend_pin is not None and not isinstance(backend_pin, str):
             return _gateway("bad_request", "backend must be a string", http=400)
+        each_backend = payload.get("each_backend", False)
+        if not isinstance(each_backend, bool):
+            return _gateway("bad_request", "each_backend must be true or false", http=400)
+        if each_backend:
+            if kind != "probe":
+                return _gateway("bad_request", "each_backend is for probe verbs only", http=400)
+            if house is not None or backend_pin is not None:
+                return _gateway("bad_request", "each_backend takes no house or backend", http=400)
+            return self._probe_each(product, argv, stdin)
         if kind == "list":
             return self._list(product, argv, stdin)
         if kind == "place":
@@ -401,6 +415,46 @@ class ProductGateway:
         if raw is None:
             return _gateway("backend_unreachable", chosen.id, http=502)
         return _from_backend(raw)
+
+    def _probe_each(self, product: Product, argv: list[str], stdin: str | None) -> HandleResult:
+        """Ask every backend of the product, in list order (each_backend, #391).
+
+        In parallel and without the restart pause: a status read waits for no one.
+        A backend that is down or off the version pin is listed with its gateway
+        error, never left out.
+        """
+        targets = [self.backends[bid] for bid in product.backends]
+
+        def ask(backend: Backend) -> dict[str, Any]:
+            version = self._version(backend, retry_s=0.0)
+            if version is None:
+                err = _gateway("backend_unreachable", backend.id, http=502)
+            elif version != product.pinned_version:
+                err = _gateway(
+                    "backend_version_mismatch",
+                    f"{backend.id}|got {version}|pin {product.pinned_version}",
+                    http=409,
+                )
+            else:
+                raw = self._forward(backend, argv, stdin)
+                if raw is not None:
+                    return {"backend": backend.id, **_from_backend(raw).envelope()}
+                err = _gateway("backend_unreachable", backend.id, http=502)
+            return {"backend": backend.id, **err.envelope()}
+
+        if len(targets) == 1:
+            entries = [ask(targets[0])]
+        else:
+            with ThreadPoolExecutor(
+                max_workers=max(len(targets), 1), thread_name_prefix="memnet-gateway-each"
+            ) as pool:
+                entries = list(pool.map(ask, targets))
+        answered = any(not e["stderr"].startswith("@ERR: gateway_") for e in entries)
+        if answered:
+            return HandleResult(200, 0, "", "", backends=entries)
+        result = _gateway("backend_unreachable", "none", http=502)
+        result.backends = entries
+        return result
 
     def _owned(
         self,

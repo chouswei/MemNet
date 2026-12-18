@@ -64,7 +64,7 @@ Per-session (unchanged; MN-REQ-13 rate cap \(R\)). Per-backend is an optional op
 | `session_list` | `session list` unions the product's backends and filters to its own sids. A down backend sets `exit_code` 2 and a `gateway_` line, so the list does not look complete. Rows are not tagged with a backend id |
 | `session_current` | No connection-level current sid. Each call names its session |
 | Caps and truncation | Passed through verbatim. The gateway adds no cap below the backend, only its body ceiling |
-| Failure | Owner down is a loud `gateway_backend_unreachable` (after the restart pause). Failover only for a new, unpinned session. No per-backend `serve_status` verb |
+| Failure | Owner down is a loud `gateway_backend_unreachable` (after the restart pause). Failover only for a new, unpinned session. MCP `serve_status` on the gateway transport lists each backend of the product by id (`each_backend`, #391) |
 | TTL / expire-save | Unchanged: each serve keeps its own snapshot dir |
 | Auth and ACL | Per-product bearer (SHA-256), scoped to that product's backends. The gateway→serve hop has no token of its own; it relies on the network. A serve binds loopback unless `MEMNET_SERVE_ALLOW_REMOTE=1`, which allows any address, so put a remote serve on a tailnet address only. The CEO lock holds: the gateway refuses a public bind by default |
 | Rate cap | Unchanged: per session on the serve |

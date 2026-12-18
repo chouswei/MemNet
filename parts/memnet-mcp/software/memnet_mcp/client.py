@@ -246,7 +246,7 @@ def _drop_gateway_conn(
         conn.close()
 
 
-def _gateway_call(argv: list[str], stdin: str | None) -> dict:
+def _gateway_call(argv: list[str], stdin: str | None, extra: dict | None = None) -> dict:
     """POST one call to the product gateway (MN-REQ-06.22); return its serve envelope.
 
     The HTTP connection is kept alive and reused by later calls on the same thread.
@@ -271,7 +271,7 @@ def _gateway_call(argv: list[str], stdin: str | None) -> dict:
     if scheme not in ("http", "https") or not host:
         return {"exit_code": 2, "stdout": "", "stderr": _GATEWAY_UNREACHABLE + "\n"}
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    body = json.dumps({"args": argv, "stdin": stdin}).encode("utf-8")
+    body = json.dumps({**(extra or {}), "args": argv, "stdin": stdin}).encode("utf-8")
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
     try:
         proxy = _gateway_proxy(scheme, host, port)

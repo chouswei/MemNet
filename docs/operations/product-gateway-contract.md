@@ -24,7 +24,7 @@ The streamable-http memnet-mcp listener authenticates against this config's `pro
 Authorization: Bearer <product credential>
 ```
 
-The JSON is the serve envelope plus routing fields. Only `args` and `stdin` are forwarded. `session`, `namespace`, `product`, `house`, and `backend` are not sent to the serve. `admin_token` in the body is dropped, so a product credential cannot call the backend admin report.
+The JSON is the serve envelope plus routing fields. Only `args` and `stdin` are forwarded. `session`, `namespace`, `product`, `house`, `backend` and `each_backend` are not sent to the serve. `admin_token` in the body is dropped, so a product credential cannot call the backend admin report.
 
 ```json
 {
@@ -44,6 +44,16 @@ With neither `house` nor `backend`, a new session walks `products.<id>.backends`
 
 A later call for a known session goes to the owning backend only. A `house` or `backend` that names a different backend is `gateway_forbidden_session`. The session is not moved.
 
+`each_backend: true` on a probe verb (`version`, `session expire-status`, `session load-report`) asks every backend of the product instead of one (#391). The backends are asked in parallel, with no pause through a restart, and the reply carries one envelope per backend under `backends`, in the product's list order, each with its `backend` id:
+
+```json
+{"exit_code": 0, "stdout": "", "stderr": "",
+ "backends": [{"backend": "a", "exit_code": 0, "stdout": "@STAT: save_on_expire|1\n…", "stderr": ""},
+              {"backend": "b", "exit_code": 2, "stdout": "", "stderr": "@ERR: gateway_backend_unreachable|b\n"}]}
+```
+
+A backend that is down or off the version pin is listed with its `gateway_` error, never left out. The top `exit_code` is 0 when any backend answered, else 2 with `gateway_backend_unreachable|none`. `each_backend` with `house` or `backend`, on any other verb, or not a boolean is `gateway_bad_request`. The MCP `serve_status` tool on the gateway transport uses it.
+
 ## Reply
 
 ```json
@@ -58,7 +68,7 @@ HTTP status is a hint. The body is always the envelope. Backend engine errors st
 |------|------|------|
 | 200 | engine lines | Backend reply, including engine `exit_code` other than 0 |
 | 200 | list, some backends down | `session list` when at least one backend answered. `exit_code` is 2 if any backend was a gateway error |
-| 400 | `gateway_bad_request` | Body is not a JSON object; `args` is not a list of strings; `stdin` is not a string; `session` field and `--session` disagree; `house` or `backend` is not a string; `session` is required and missing |
+| 400 | `gateway_bad_request` | Body is not a JSON object; `args` is not a list of strings; `stdin` is not a string; `session` field and `--session` disagree; `house` or `backend` is not a string; `session` is required and missing; `each_backend` is not a boolean, comes with `house` or `backend`, or is on a verb that is not a probe |
 | 401 | `gateway_auth` | Missing, unknown, or revoked bearer; namespace does not match the credential; admin bearer missing or wrong |
 | 403 | `gateway_forbidden_session` | Unknown session, another product's session, or a pin that would move the owner. The detail does not say which |
 | 403 | `gateway_forbidden` | `house` or `backend` is outside the product, or argv is `admin` or `serve` |
