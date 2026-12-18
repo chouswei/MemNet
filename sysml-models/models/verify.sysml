@@ -2389,8 +2389,14 @@ package MemNetVerification {
       NO_PROXY (#398, MN-REQ-06.22 (2)):
       tests/test_gateway_proxy.py::test_http_gateway_goes_through_http_proxy_with_absolute_url,
       ::test_https_gateway_is_tunnelled_through_https_proxy,
+      ::test_https_gateway_call_completes_through_a_tunnel,
       ::test_no_proxy_host_is_reached_directly,
-      ::test_changed_proxy_opens_a_new_connection.
+      ::test_changed_proxy_opens_a_new_connection,
+      ::test_changed_proxy_closes_the_old_connection,
+      ::test_unsupported_proxy_scheme_fails_closed,
+      ::test_unparsable_proxy_url_fails_closed,
+      ::test_all_proxy_is_not_read,
+      ::test_proxy_that_refuses_connections_fails_closed.
       (8) hop latency (#394, MN-REQ-06.22 (6)):
       tests/test_gateway_hop_latency.py::test_gateway_handler_turns_nagle_off,
       ::test_kept_alive_calls_do_not_wait_for_delayed_ack,
@@ -2440,6 +2446,16 @@ package MemNetVerification {
       require constraint {
         desk.plainMcpHttpAuthIsProduct == true
           and desk.legacyHttpTokenDeprecated == true
+      }
+    }
+
+    objective gatewayClientProxyRules {
+      doc /* #407: an unusable proxy fails closed, ALL_PROXY is not read, a changed proxy closes the old connection. */
+      verify requirement oneFrontDeskReq3 : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+      require constraint {
+        desk.gatewayClientUnusableProxyFailsClosed == true
+          and desk.gatewayClientReadsAllProxy == false
+          and desk.gatewayClientClosesOldProxyConn == true
       }
     }
   }

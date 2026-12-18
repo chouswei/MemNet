@@ -3673,6 +3673,9 @@ package MemNet {
       (code path changed by #390; #383 stays open until the live
       service drop-in no longer sets MEMNET_SERVE_HOST and
       MEMNET_SERVE_PORT).
+      A set proxy the client cannot use fails closed, never direct;
+      ALL_PROXY is not read; a changed proxy closes the old
+      connection (#407).
       Session-less
       verbs and adopting sids already on a serve are refused by the
       gateway today (LATER, needs server change).
@@ -3737,6 +3740,9 @@ package MemNet {
     attribute plainMcpHttpAuthIsProduct : Boolean = true;
     attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;
+    attribute gatewayClientUnusableProxyFailsClosed : Boolean = true;   // #407: socks5 or a bad proxy URL is gateway_unreachable, never direct
+    attribute gatewayClientReadsAllProxy : Boolean = false;             // #407: urllib parity, only HTTP_PROXY / HTTPS_PROXY
+    attribute gatewayClientClosesOldProxyConn : Boolean = true;         // #407: a changed proxy closes the thread's old connection
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway;
