@@ -199,9 +199,7 @@ def _content(node: Node, sid: str) -> str:
 
 
 def _acl_line(path: Path) -> str:
-    return next(
-        line for line in path.read_text().splitlines() if line.startswith("#@ACL:")
-    )
+    return next(line for line in path.read_text().splitlines() if line.startswith("#@ACL:"))
 
 
 # --- MN-VER-06-S30 (1): cross-node recall both directions, same content, same ACL -------
@@ -290,9 +288,7 @@ def test_gateway_registry_records_the_loading_node(cluster: Cluster, tmp_path: P
 
     def call(args: list[str], backend: str):
         body = json.dumps({"args": args, "backend": backend}).encode()
-        return gw.handle(
-            method="POST", path=gw.path, authorization=f"Bearer {token}", body=body
-        )
+        return gw.handle(method="POST", path=gw.path, authorization=f"Bearer {token}", body=body)
 
     opened = call(["session", "open", "--map-file", str(cluster.schema)], "a")
     assert opened.exit_code == 0, opened.stderr
@@ -431,9 +427,7 @@ def test_cluster_node_without_a_store_refuses_to_start_and_names_the_setting(tmp
 
 
 def test_store_node_without_a_directory_refuses_to_start(tmp_path: Path):
-    done = _refused(
-        tmp_path, {"MEMNET_EXPIRE_STORE_NODE": "1", "MEMNET_EXPIRE_STORE_TOKEN": TOKEN}
-    )
+    done = _refused(tmp_path, {"MEMNET_EXPIRE_STORE_NODE": "1", "MEMNET_EXPIRE_STORE_TOKEN": TOKEN})
     assert done.returncode != 0
     assert "MEMNET_EXPIRE_SNAPSHOT_DIR" in done.stdout + done.stderr
 
@@ -470,9 +464,10 @@ def test_single_node_default_is_the_declared_store_and_works(tmp_path: Path, sch
         assert [p.stem for p in default_dir.glob("*.snap")] == [sid]
         reply = node.send(["session", "load", "--session", sid])
         assert reply["exit_code"] == 0, reply
-        assert "identity: 'Test'" in node.send(
-            ["query", "pin-map", "--cue", "PLR99", "--session", sid]
-        )["stdout"]
+        assert (
+            "identity: 'Test'"
+            in node.send(["query", "pin-map", "--cue", "PLR99", "--session", sid])["stdout"]
+        )
     finally:
         node.stop()
 
