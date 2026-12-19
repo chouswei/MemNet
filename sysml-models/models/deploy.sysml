@@ -3468,6 +3468,8 @@ package MemNet {
       A session that this backend owns lives only here. SHALL NOT
       merge another backend's graph. Snapshot dir is this host's
       by default (shared NFS optional ops, not required).
+      Planned (MN-REQ-06.27, not shipped): the expire snapshot dir
+      becomes the deployment's one SharedExpiredSessionStore.
     */
     attribute hostKind : String = "lan-serve";
     attribute oneOwnerHere : Boolean = true;
@@ -3592,6 +3594,42 @@ package MemNet {
     attribute sharedGraphDb : Boolean = false;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_9_LanMcpFrontSeveralServes;
+  }
+
+  part def SharedExpiredSessionStore {
+    doc /*
+      MN-REQ-06.27 (modelled, not shipped). The one expired-session
+      store of a deployment. Every node's expire-save and evict-save
+      land here; any service node recalls from here. Only the store
+      node's serve reads or writes the directory; other nodes reach it
+      through that serve over the tailnet (MN-REQ-06.27.1). InkMirage
+      deployment value: pi-labour, /srv/labraid/memnet-expired on the
+      RAID md127 mounted at /srv/labraid (read 2026-12-19).
+      Snapshot rules unchanged: @SNAP v2 ACL fail-closed, mode 0600,
+      lossless round-trip, load restores the same ACL.
+    */
+    attribute implemented : Boolean = false;
+    attribute oneStorePerDeployment : Boolean = true;
+    attribute storeNode : String = "pi-labour";                 // deployment value
+    attribute expiredStorePath : String = "/srv/labraid/memnet-expired";  // deployment value, config
+    attribute raidMount : String = "/srv/labraid";              // md127 raid10, read 2026-12-19
+    attribute reachedViaStoreNodeServe : Boolean = true;
+    attribute networkFilesystemMount : Boolean = false;         // rejected alternative
+    attribute recallLoaderBecomesOwner : Boolean = true;
+    attribute recallWritesOwnerRegistry : Boolean = true;
+    attribute recallRemovesStoreCopy : Boolean = true;
+    attribute storeDownFailsLoud : Boolean = true;
+    attribute silentPerNodeFallback : Boolean = false;
+    attribute dualWrite : Boolean = false;
+    attribute undeclaredStoreRefusesStart : Boolean = true;     // startup refusal, not serve_status not-ready
+    attribute singleNodeLocalDirIsStore : Boolean = true;
+    attribute deployDocsRequireStoreSetup : Boolean = true;     // MN-REQ-06.27.6
+    attribute snapV2AclFailClosed : Boolean = true;
+    attribute fileMode0600 : Boolean = true;
+    attribute losslessRoundTrip : Boolean = true;
+    attribute loadRestoresSameAcl : Boolean = true;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
   }
 
   part def EnvSurface {

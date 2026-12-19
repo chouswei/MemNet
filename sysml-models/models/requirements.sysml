@@ -2424,6 +2424,139 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-06.26";
       }
+
+      requirement def MN_REQ_06_27_SharedExpiredSessionStore {
+        doc /*
+          Status: modelled, not shipped (owner t326u, t327u, t328u,
+          2026-12-19). Today each serve writes its expire-save and
+          evict-save files to its own MEMNET_EXPIRE_SNAPSHOT_DIR, so a
+          session that expired on one node cannot be recalled on another.
+
+          Requirement. Every MemNet deployment SHALL have exactly one
+          expired-session store, and every expire-save and evict-save of
+          every service node SHALL land in that one store. Any service
+          node in the cluster SHALL be able to recall an expired session
+          from it.
+
+          Reason. An expired session is kept on disk so it can be
+          recalled; a store that only its own node can read makes the
+          recall depend on which node the caller reaches.
+
+          Deployment value (InkMirage cluster). The store is the
+          directory /srv/labraid/memnet-expired on pi-labour's RAID
+          (md127, raid10, mounted at /srv/labraid), read on pi-labour
+          2026-12-19; pi-labour's serve already sets
+          MEMNET_EXPIRE_SNAPSHOT_DIR to it. The path is configuration
+          (expiredStorePath), not a code constant.
+
+          Unchanged. The store keeps the snapshot rules as they are:
+          @SNAP version 2 with the ACL, fail-closed on a missing or
+          malformed ACL line (MN-REQ-06.16); files mode 0600; lossless
+          round-trip (MN-REQ-01.9); a later load restores the same ACL
+          (MN-REQ-05.5).
+
+          Subrequirements MN-REQ-06.27.1 to 06.27.5 carry the design.
+          Verify: MN-VER-06-S30.
+        */
+        attribute requirementId : String = "MN-REQ-06.27";
+
+        requirement reachViaStoreNodeServe {
+          doc /*
+            MN-REQ-06.27.1 Design. A node that does not hold the store
+            SHALL reach it only through the store node's serve over the
+            tailnet (pi-labour 100.71.172.111:18765), with the serve's
+            existing authenticated TCP wire. Only the store node's serve
+            SHALL read or write the store directory.
+            Reason. It reuses the serve transport and auth already in
+            the cluster and keeps one writer for the atomic-write and
+            0600 rules.
+            Rejected alternative: a network filesystem mount (NFS,
+            sshfs) of the RAID on every node. It adds a mount and its
+            credentials to every node, spreads file ownership and mode
+            0600 across hosts, and a stale mount can hang or let a node
+            write locally, which invites a silent fallback.
+          */
+          attribute requirementId : String = "MN-REQ-06.27.1";
+        }
+
+        requirement recallMovesOwnership {
+          doc /*
+            MN-REQ-06.27.2 Design. On recall, the node that loads the
+            expired session SHALL become its single owner, and the
+            ClusterRoute SessionOwnerRegistry SHALL record that node as
+            the owner. oneOwnerPerSession and loudFailOwnerDown SHALL
+            still hold. After the load the store copy SHALL be removed,
+            so the session is not both live and expired.
+          */
+          attribute requirementId : String = "MN-REQ-06.27.2";
+        }
+
+        requirement storeDownFailsLoud {
+          doc /*
+            MN-REQ-06.27.3 Design. When the store node or the store is
+            down or unreachable, an expire-save, evict-save or recall
+            that needs the store SHALL fail loudly with an error. It
+            SHALL NOT fall back to a per-node directory, and it SHALL
+            NOT write both a local copy and the store (no dual write).
+            An expire-save that cannot reach the store keeps the
+            session in RAM, as expireSaveFailureKeepsRam does today.
+          */
+          attribute requirementId : String = "MN-REQ-06.27.3";
+        }
+
+        requirement deploymentDeclaresOneStore {
+          doc /*
+            MN-REQ-06.27.4 Deployment (owner t328u: "when someone
+            deploys memnet, he must set up the shared store"). Every
+            MemNet deployment SHALL declare exactly one expired-session
+            store. A single-node deployment declares its own local
+            directory, which is the trivial case and behaves as today.
+            A cluster declares one store node and its directory.
+          */
+          attribute requirementId : String = "MN-REQ-06.27.4";
+        }
+
+        requirement undeclaredStoreRefusesStart {
+          doc /*
+            MN-REQ-06.27.5 Deployment. A serve that has no
+            expired-session store declared SHALL refuse to start, with
+            an error that names the missing setting and does not print
+            a path. It SHALL NOT start with a silent per-node default.
+            Choice: refuse at startup, as the existing config_conflict
+            refusal does when MEMNET_EXPIRE_SNAPSHOT_DIR and
+            MEMNET_SNAPSHOT_DIR name different paths (MN-REQ-05.5).
+            serve_status "not ready" was not chosen: the node would
+            still run and could drop or save sessions before anyone
+            reads the status. Open: today the dir has no default only
+            while MEMNET_SAVE_ON_EXPIRE is off, and defaults to
+            <MEMNET_STATE_DIR>/expire-snapshots when it is on (#314);
+            that default would become the declared single-node store or
+            be removed (owner decision).
+          */
+          attribute requirementId : String = "MN-REQ-06.27.5";
+        }
+
+        requirement deployDocsSetupSteps {
+          doc /*
+            MN-REQ-06.27.6 Deployment docs. The deploy docs (README
+            configuration and the operations docs that name
+            MEMNET_EXPIRE_SNAPSHOT_DIR) SHALL list the setup of the one
+            expired-session store as a required deploy step:
+            (1) single node: declare the node's own local directory as
+            the store;
+            (2) cluster: create the store directory on the store node
+            (InkMirage: /srv/labraid/memnet-expired on pi-labour's
+            RAID), owned by the serve user, mode 0700;
+            (3) cluster: point the store node's serve at that directory,
+            and point every other node at the store node's serve over
+            the tailnet, not at a mount;
+            (4) start each node and check that it did not refuse for a
+            missing store.
+            The setting names are a code decision for the later PR.
+          */
+          attribute requirementId : String = "MN-REQ-06.27.6";
+        }
+      }
     }
 
     // ----- MCP agent boundary -----
