@@ -56,6 +56,7 @@
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-06.26       MCP reply lists @WRN lines in warnings beside errors (#19; implemented)
+    MN-REQ-06.27       Shared expired-session store: one store per deployment, any service node recalls from it; InkMirage store on pi-labour's RAID; declared at deploy, undeclared refuses start (modelled, not shipped)
     MN-REQ-11.16       Path-B pin ingest (ingest sysml): removed in 1.0 (#377)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15); 11.17 to 11.17.5 removed in 1.0 (#377)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
@@ -2455,7 +2456,7 @@ package MemNetRequirements {
           round-trip (MN-REQ-01.9); a later load restores the same ACL
           (MN-REQ-05.5).
 
-          Subrequirements MN-REQ-06.27.1 to 06.27.5 carry the design.
+          Subrequirements MN-REQ-06.27.1 to 06.27.6 carry the design.
           Verify: MN-VER-06-S30.
         */
         attribute requirementId : String = "MN-REQ-06.27";
@@ -2527,11 +2528,14 @@ package MemNetRequirements {
             MEMNET_SNAPSHOT_DIR name different paths (MN-REQ-05.5).
             serve_status "not ready" was not chosen: the node would
             still run and could drop or save sessions before anyone
-            reads the status. Open: today the dir has no default only
-            while MEMNET_SAVE_ON_EXPIRE is off, and defaults to
-            <MEMNET_STATE_DIR>/expire-snapshots when it is on (#314);
-            that default would become the declared single-node store or
-            be removed (owner decision).
+            reads the status. Owner decision (Q2, 2026-12-20): keep the
+            default as the single node's store. With
+            MEMNET_SAVE_ON_EXPIRE on, the default
+            <MEMNET_STATE_DIR>/expire-snapshots (#314) is the
+            single-node deployment's declared store. A cluster node
+            SHALL declare the shared store explicitly. A serve with
+            save-on-expire on that has neither the default nor a
+            declaration SHALL refuse to start.
           */
           attribute requirementId : String = "MN-REQ-06.27.5";
         }
