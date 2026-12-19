@@ -28,6 +28,8 @@ from memnet.config import (
     effective_max_rows,
     examples_dir,
     expire_snapshot_dir,
+    expire_store_node,
+    expire_store_remote,
     normalize_relation,
     raise_enabled,
     reload_expired_on_use,
@@ -236,9 +238,74 @@ def expire_snap_path(session_id: str, caps: Caps | None = None) -> Path | None:
     return dest_dir / name
 
 
+def store_remote(caps: Caps | None = None) -> tuple[str, int] | None:
+    """The store node's serve when this node is not the store node (MN-REQ-06.27.1)."""
+    found = getattr(caps, "expire_store_remote", None) if caps is not None else None
+    return found if found is not None else expire_store_remote()
+
+
 def expire_snap_exists(session_id: str, caps: Caps | None = None) -> bool:
+    remote = store_remote(caps)
+    if remote is not None:
+        if expire_snap_filename(session_id) is None:
+            return False
+        from memnet.expire_store import remote_exists
+
+        return remote_exists(remote, session_id)  # a store that is down raises, loudly
     path = expire_snap_path(session_id, caps)
     return bool(path is not None and path.is_file())
+
+
+def recall_expired_from_store(
+    session_id: str, caps: Caps, *, ttl_minutes: int | None = None
+) -> SessionStore:
+    """Recall an expired session from the shared store; the loading node owns it (06.27.2).
+
+    The store hands the copy over once (claim), so two nodes never recall one session.
+    A snapshot that fails to load (bad or missing ACL line) goes back to the store. After
+    the load the store copy is removed; if that fails the load is undone, so the session
+    is never both live and expired. A store that is down raises ``expire_store_unreachable``.
+    """
+    from memnet.expire_store import remote_claim, remote_commit
+    from memnet.snapshot import load_snapshot_text
+
+    remote = store_remote(caps)
+    if remote is None or expire_snap_filename(session_id) is None:
+        raise MemNetError("session_not_found", "unknown session", exit_code=2)
+    text = remote_claim(remote, session_id)
+    try:
+        loaded = load_snapshot_text(text, caps=caps, ttl_minutes=ttl_minutes, keep_id=True)
+    except BaseException:
+        _release_quietly(remote, session_id)
+        raise
+    try:
+        remote_commit(remote, session_id)
+    except MemNetError:
+        remove_entry(loaded.session_id)
+        _release_quietly(remote, session_id)
+        raise
+    emit_wrn("session_recalled", "shared_store")
+    return loaded
+
+
+def _release_quietly(remote: tuple[str, int], session_id: str) -> None:
+    from memnet.expire_store import remote_release
+
+    try:
+        remote_release(remote, session_id)
+    except MemNetError:
+        pass  # the copy stays as {sid}.snap.claim on the store node
+
+
+def drop_store_copy_after_local_load(path: Path) -> None:
+    """On the store node, a recall removes the store copy after the load (06.27.2)."""
+    if not expire_store_node():
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        emit_wrn("expire_snap_remove_failed", type(exc).__name__)
+    remove_orphan_tmps(path)
 
 
 def raise_session_miss(
@@ -478,6 +545,16 @@ def reload_expired_session(session_id: str, caps: Caps | None = None) -> Session
     """
     if not reload_expired_enabled(caps):
         return None
+    if store_remote(caps) is not None:
+        with _reload_lock:
+            entry = get_entry(session_id)
+            if entry is not None:
+                return entry
+            if not expire_snap_exists(session_id, caps):
+                return None
+            loaded = recall_expired_from_store(session_id, caps or Caps())
+        emit_wrn("session_reloaded", "expire_snap")
+        return loaded._entry
     path = expire_snap_path(session_id, caps)
     if path is None:
         return None
@@ -490,6 +567,7 @@ def reload_expired_session(session_id: str, caps: Caps | None = None) -> Session
         if not path.is_file():
             return None
         loaded = load_snapshot(path, caps=caps, keep_id=True, hide_path=True)
+        drop_store_copy_after_local_load(path)
     emit_wrn("session_reloaded", "expire_snap")
     return loaded._entry
 
@@ -539,8 +617,9 @@ def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str |
     enabled = expire_save_enabled(caps)
     if not enabled:
         return None
+    remote = store_remote(caps)
     dest_dir = getattr(caps, "expire_snapshot_dir", None) if caps is not None else None
-    if dest_dir is None:
+    if dest_dir is None and remote is None:
         dest_dir = expire_snapshot_dir(save_on=True)
     entry = get_entry(session_id)
     if entry is None:
@@ -549,7 +628,23 @@ def snapshot_expired_session(session_id: str, caps: Caps | None = None) -> str |
     if name is None:
         _mark_expire_save_failed(session_id, "unsafe_sid")
         return None
-    from memnet.snapshot import write_snapshot
+    from memnet.snapshot import push_snapshot, write_snapshot
+
+    if remote is not None:
+        # MN-REQ-06.27.1/3: the store node's serve writes it. A store that cannot be
+        # reached keeps the session in RAM; no per-node file is written.
+        from memnet.expire_store import remote_put
+
+        try:
+            push_snapshot(
+                SessionStore(session_id, caps), lambda text: remote_put(remote, session_id, text)
+            )
+        except MemNetError as exc:
+            _mark_expire_save_failed(session_id, exc.code)
+            return None
+        _clear_expire_save_failed(session_id)
+        emit_wrn("expire_snapshot", "written")
+        return "shared_store"
 
     try:
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -679,8 +774,16 @@ def _pick_victim_locked(skipped: set[str]) -> SessionEntry | None:
 
 def save_evict_victim(session_id: str, caps: Caps) -> None:
     """MAINTENANCE-SAVES evict_save: write the victim's snapshot. Not a touch."""
-    from memnet.snapshot import write_snapshot
+    from memnet.snapshot import push_snapshot, write_snapshot
 
+    remote = store_remote(caps)
+    if remote is not None:
+        from memnet.expire_store import remote_put
+
+        push_snapshot(
+            SessionStore(session_id, caps), lambda text: remote_put(remote, session_id, text)
+        )
+        return
     dest = expire_snap_path(session_id, caps)
     if dest is None:
         raise MemNetError("snapshot_unsaveable", "evict dir")
@@ -721,7 +824,7 @@ def claim_slot(caps: Caps, *, keep: frozenset[str] = frozenset()) -> None:
                 _pending_slots += 1
                 return
             victim = None
-            if caps.expire_snapshot_dir is not None:
+            if caps.expire_snapshot_dir is not None or store_remote(caps) is not None:
                 victim = _pick_victim_locked(skipped)
             if victim is None:
                 raise MemNetError("limit_exceeded", "all sessions are in use")

@@ -475,6 +475,8 @@ class ProductGateway:
         if isinstance(pinned, HandleResult):
             return pinned
         if pinned is not None and pinned.id != backend.id:
+            if argv[:2] == ["session", "load"]:
+                return self._recall(product, argv, stdin, session, pinned)
             return _gateway("forbidden_session", "session owned by another backend", http=403)
         check = self._require_live(backend, product)
         if check is not None:
@@ -490,6 +492,34 @@ class ProductGateway:
         elif result.exit_code == 0:
             for sid in _sids(result.stdout, result.stderr):
                 self._remember_new(sid, product.id, backend.id)
+        return result
+
+    def _recall(
+        self,
+        product: Product,
+        argv: list[str],
+        stdin: str | None,
+        session: str,
+        target: Backend,
+    ) -> HandleResult:
+        """Recall an expired session on the pinned backend (MN-REQ-06.27.2).
+
+        The loading backend becomes the session's one owner: on success the owner row
+        moves to it (SessionOwnerRegistry). Failure leaves the row alone, so there is
+        never a second owner. With the old owner down and no pin, ``_owned`` still
+        fails loudly (loudFailOwnerDown).
+        """
+        check = self._require_live(target, product)
+        if check is not None:
+            return check
+        raw = self._forward(target, argv, stdin)
+        if raw is None:
+            return _gateway("backend_unreachable", target.id, http=502)
+        result = _from_backend(raw)
+        if result.exit_code == 0:
+            with self._lock:
+                self.owners[session] = OwnerRow(product=product.id, backend=target.id)
+                self._save_owners_locked()
         return result
 
     def _follow_hop(
