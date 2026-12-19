@@ -52,7 +52,7 @@ from memnet.snapshot import SNAPSHOT_MAGIC
 
 
 def test_version_is_0_19_27():
-    assert __version__ == "0.22.5"
+    assert __version__ == "0.22.6"
 
 
 def test_cap_contract_needles_unchanged():
