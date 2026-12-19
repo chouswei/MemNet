@@ -53,6 +53,7 @@ from memnet.session import (
     _session_is_expired,
     close_session,
     count_sessions,
+    drop_store_copy_after_local_load,
     expire_hold_count,
     expire_snap_path,
     get_session,
@@ -62,10 +63,12 @@ from memnet.session import (
     open_session,
     pin_expire_snap,
     purge_expired,
+    recall_expired_from_store,
     resolve_expire_load_path,
     resolve_session_id,
     session_bytes_used,
     set_session_limits,
+    store_remote,
 )
 from memnet.snapshot import effective_session_bytes, load_snapshot, write_snapshot
 from memnet.tag_map import example_ingest_line
@@ -550,6 +553,10 @@ def session_load(
                 live = outcome is ExpireOutcome.RENEWED
             if live:
                 ss = get_session(sid, caps)
+            elif store_remote(caps) is not None:
+                # MN-REQ-06.27: recall from the shared store; this node becomes the owner.
+                ss = recall_expired_from_store(sid, caps, ttl_minutes=ttl)
+                from_snapshot = True
             else:
                 # The folder bound (#322) never deletes a snapshot while it loads.
                 with pin_expire_snap(expire_snap_path(sid, caps)):
@@ -561,6 +568,7 @@ def session_load(
                         keep_id=True,
                         hide_path=True,
                     )
+                    drop_store_copy_after_local_load(path)
                 from_snapshot = True
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")

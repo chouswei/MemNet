@@ -44,7 +44,7 @@ Hard `max_rows` / hops and truncation flags (`## Truncation`) MUST survive routi
 
 ## TTL / expire-save
 
-Snapshot dir is **per-backend** by default (`MEMNET_EXPIRE_SNAPSHOT_DIR` on that serve). Shared NFS is an optional ops choice, not required. A shared graph DB under backends is retired ([#189](https://github.com/chouswei/MemNet/issues/189)).
+A deployment has **one** expired-session store: a single node's own snapshot dir, or in a cluster the store node's dir, reached by the other nodes through that node's serve (no network filesystem). Setup: [shared-expire-store](shared-expire-store.md). A shared graph DB under backends is retired ([#189](https://github.com/chouswei/MemNet/issues/189)).
 
 ## Auth and ACL
 

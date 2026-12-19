@@ -145,6 +145,8 @@ class Caps:
         self.acl_default_enabled = _env_bool("MEMNET_ACL", False)
         self.save_on_expire = save_on_expire()
         self.expire_snapshot_dir = expire_snapshot_dir()
+        # MN-REQ-06.27: the shared store's serve, when this node is not the store node.
+        self.expire_store_remote = expire_store_remote()
         self.reload_expired = reload_expired_on_use()
         self.expire_snapshot_max_files, self.expire_snapshot_max_bytes = expire_snapshot_limits()
 
@@ -247,6 +249,81 @@ def _named_expire_snapshot_dir() -> str:
     return primary or alias
 
 
+# MN-REQ-06.27: one expired-session store per deployment. A cluster node declares it.
+ENV_EXPIRE_STORE_NODE = "MEMNET_EXPIRE_STORE_NODE"
+ENV_EXPIRE_STORE_REMOTE = "MEMNET_EXPIRE_STORE_REMOTE"
+ENV_EXPIRE_STORE_TOKEN = "MEMNET_EXPIRE_STORE_TOKEN"
+ENV_EXPIRE_STORE_CLUSTER = "MEMNET_EXPIRE_STORE_CLUSTER"
+
+
+def expire_store_node() -> bool:
+    """``MEMNET_EXPIRE_STORE_NODE``: this serve holds the one store and answers for it."""
+    return _env_bool(ENV_EXPIRE_STORE_NODE, False)
+
+
+def expire_store_cluster() -> bool:
+    """``MEMNET_EXPIRE_STORE_CLUSTER``: a cluster node. The single-node default is no store."""
+    return _env_bool(ENV_EXPIRE_STORE_CLUSTER, False)
+
+
+def expire_store_token() -> str | None:
+    raw = (os.environ.get(ENV_EXPIRE_STORE_TOKEN) or "").strip()
+    return raw or None
+
+
+def _expire_store_remote_raw() -> str:
+    return (os.environ.get(ENV_EXPIRE_STORE_REMOTE) or "").strip()
+
+
+def expire_store_remote() -> tuple[str, int] | None:
+    """``MEMNET_EXPIRE_STORE_REMOTE=host:port``: the store node's serve. None when unset."""
+    raw = _expire_store_remote_raw()
+    if not raw:
+        return None
+    host, sep, port_s = raw.rpartition(":")
+    try:
+        port = int(port_s)
+    except ValueError:
+        port = 0
+    if not sep or not host or not 0 < port < 65536:
+        raise MemNetError("config_conflict", f"{ENV_EXPIRE_STORE_REMOTE} must be host:port")
+    return host, port
+
+
+def check_expire_store_declaration() -> None:
+    """Refuse a deployment that declares no store, or two (MN-REQ-06.27.4, 06.27.5).
+
+    Messages name settings, never a path. Single node: no flag set, the local dir (or the
+    #314 default under save-on-expire) is the store. Cluster: exactly one of
+    ``MEMNET_EXPIRE_STORE_NODE`` (with the dir) or ``MEMNET_EXPIRE_STORE_REMOTE``.
+    """
+    remote = _expire_store_remote_raw()
+    node = expire_store_node()
+    named = _named_expire_snapshot_dir()
+    if remote and (node or named):
+        raise MemNetError(
+            "config_conflict",
+            f"{ENV_EXPIRE_STORE_REMOTE} and a local store ({ENV_EXPIRE_STORE_NODE}, "
+            "MEMNET_EXPIRE_SNAPSHOT_DIR) name two different stores",
+        )
+    if node and not named:
+        raise MemNetError(
+            "expire_store_undeclared",
+            f"{ENV_EXPIRE_STORE_NODE} needs MEMNET_EXPIRE_SNAPSHOT_DIR",
+            exit_code=2,
+        )
+    if expire_store_cluster() and not (remote or node):
+        raise MemNetError(
+            "expire_store_undeclared",
+            f"cluster node: set {ENV_EXPIRE_STORE_REMOTE} (or {ENV_EXPIRE_STORE_NODE} "
+            "with MEMNET_EXPIRE_SNAPSHOT_DIR on the store node)",
+            exit_code=2,
+        )
+    if (remote or node) and expire_store_token() is None:
+        raise MemNetError("config_conflict", f"{ENV_EXPIRE_STORE_TOKEN} must be set")
+    expire_store_remote()  # a malformed host:port refuses here
+
+
 def expire_snapshot_dir(*, save_on: bool | None = None) -> Path | None:
     """Snapshot directory: expire-save, cap eviction and session load by sid (MN-REQ-05.5).
 
@@ -260,6 +337,9 @@ def expire_snapshot_dir(*, save_on: bool | None = None) -> Path | None:
     save-on-expire is on; ``None`` reads ``MEMNET_SAVE_ON_EXPIRE``. A caller that
     already knows it is on (its ``Caps`` say so) passes ``True``.
     """
+    check_expire_store_declaration()
+    if _expire_store_remote_raw():
+        return None  # the store is another node's: no per-node directory, no fallback
     raw = _named_expire_snapshot_dir()
     if raw:
         return Path(raw)
@@ -293,7 +373,12 @@ def _expire_limit(name: str, default: int) -> int:
 
 def expire_snapshot_dir_is_default() -> bool:
     """True when the snapshot dir is the ``<state dir>/expire-snapshots`` fallback."""
-    return not _named_expire_snapshot_dir() and save_on_expire()
+    return (
+        not _named_expire_snapshot_dir()
+        and not _expire_store_remote_raw()
+        and not expire_store_cluster()
+        and save_on_expire()
+    )
 
 
 def expire_snapshot_limits() -> tuple[int, int]:
@@ -319,5 +404,6 @@ def expire_save_status() -> dict[str, bool]:
     """Booleans for ``serve_status``. Path is redacted (dir set or not)."""
     return {
         "save_on_expire": save_on_expire(),
-        "expire_snapshot_dir_set": expire_snapshot_dir() is not None,
+        "expire_snapshot_dir_set": expire_snapshot_dir() is not None
+        or expire_store_remote() is not None,
     }

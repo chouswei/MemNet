@@ -105,6 +105,11 @@ def _handle_request(payload: dict[str, Any]) -> dict[str, Any]:
 
         return checkpoint_envelope(token_s)
 
+    if "expire_store" in payload:
+        from memnet.expire_store import handle_store_request
+
+        return handle_store_request(payload)
+
     argv = payload.get("args", [])
     if not isinstance(argv, list):
         return {"exit_code": 1, "stdout": "", "stderr": "@ERR: bad_request|args must be a list\n"}
@@ -328,7 +333,11 @@ def run_serve(host: str | None = None, port: int | None = None) -> None:
     port = port or serve_port()
     validate_serve_bind_host(host)
     # Refuses to start on conflicting snapshot dirs (config_conflict, MN-REQ-05.5).
+    # MN-REQ-06.27.5: also refuses to start when no expired-session store is declared.
     Caps()
+    from memnet.expire_store import store_dir_ready
+
+    store_dir_ready()
     os.environ["MEMNET_SERVE_INTERNAL"] = "1"
     from memnet.upgrade import startup_restore_or_exit
 

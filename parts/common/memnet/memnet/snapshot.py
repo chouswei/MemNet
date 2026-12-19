@@ -7,6 +7,7 @@ import gc
 import json
 import os
 import secrets
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -1086,6 +1087,19 @@ def write_snapshot(ss: SessionStore, path: str | Path, *, trailer: str = "") -> 
         # A real I/O failure is a refused save, not an internal error. Eviction
         # and session save both see the typed refusal.
         raise MemNetError("snapshot_unsaveable", f"write failed: {exc.strerror or 'I/O'}") from exc
+    touch_write(n_rec)
+    ss.mark_saved()
+    return ss.store.row_count_non_law()
+
+
+def push_snapshot(ss: SessionStore, send: Callable[[str], None]) -> int:
+    """Emit the verified snapshot text and hand it to ``send`` (the shared store, 06.27).
+
+    Same text as ``write_snapshot``; nothing is written here. If ``send`` raises, the
+    session is not marked saved.
+    """
+    text, n_rec = _emit_checked(ss, warn=True, budget=True)
+    send(text)
     touch_write(n_rec)
     ss.mark_saved()
     return ss.store.row_count_non_law()
