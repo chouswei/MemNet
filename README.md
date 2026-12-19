@@ -221,6 +221,10 @@ Settings come from environment variables. Set server variables on the `memnet se
 | `MEMNET_STATE_DIR` | `~/.local/state/memnet` | Root for checkpoint, upgrade and live persist files |
 | `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends |
 | `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for those snapshots (with save-on-expire on and this unset: `<MEMNET_STATE_DIR>/expire-snapshots`) |
+| `MEMNET_EXPIRE_STORE_NODE` | unset | `1` on the one node that holds the shared expired-session store (needs `MEMNET_EXPIRE_SNAPSHOT_DIR` and `MEMNET_EXPIRE_STORE_TOKEN`); see [shared-expire-store](docs/operations/shared-expire-store.md) |
+| `MEMNET_EXPIRE_STORE_REMOTE` | unset | `host:port` of the store node's serve, on every other cluster node (over the tailnet, not a mount) |
+| `MEMNET_EXPIRE_STORE_TOKEN` | unset | Shared token for the store requests (store node and every node using `MEMNET_EXPIRE_STORE_REMOTE`) |
+| `MEMNET_EXPIRE_STORE_CLUSTER` | unset | `1` marks a cluster node: it must declare the shared store or refuse to start |
 | `MEMNET_RELOAD_EXPIRED` | off | `1` reloads an expired session's snapshot, under the same id, when it is next used |
 | `MEMNET_PERSIST` | `off` | `full` turns on live persist |
 | `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file (also `memnet serve --request-log`) |
