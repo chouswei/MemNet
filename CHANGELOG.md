@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Model:** exported the `memnet` desk Save at rev `2eb385d3`: one expired-session store per deployment (MN-REQ-06.27, modelled, not shipped). Every node's expire-save and evict-save land in one store, on pi-labour's RAID for the InkMirage cluster (`/srv/labraid/memnet-expired`), and any service node can recall an expired session from it. Other nodes reach the store through the store node's serve over the tailnet (06.27.1); a recall makes the loading node the one owner (06.27.2); a store that is down fails loudly, with no per-node fallback and no dual write (06.27.3). Every deployment declares exactly one store, and a single node's own local directory is that store (06.27.4). The owner decided that `<MEMNET_STATE_DIR>/expire-snapshots`, the default when save-on-expire is on, counts as the single node's declared store. A serve with no store declared refuses to start (06.27.5), and the deploy docs list the store setup as a required step (06.27.6). New part `SharedExpiredSessionStore`; new verification cases MN-VER-06-S30 and MN-VER-06-S31, not shipped. @SNAP v2 ACL fail-closed, mode 0600, lossless round-trip and same-ACL restore stay unchanged. Model only; no code, wire or version change.
+
 ## [0.22.6] - 2026-12-19
 
 Upgrading from 0.22.5: no snapshot or persist format change; snapshots from 0.22.x load unchanged. No code, wire or command change: this cut carries two docs changes, the root `README.md` rewritten as graph memory for LLMs with several features (#427) and two stale docs dropped (#428).

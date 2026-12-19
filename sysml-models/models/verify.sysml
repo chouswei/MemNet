@@ -1638,6 +1638,9 @@ package MemNetVerification {
       Outside MemNetSystem. inventOnly; implemented=false.
       Caps / truncation survive both. No import_slice(from_url).
       No shared graph DB. Commit stays on the owning serve.
+      Planned (MN-REQ-06.27.2, not shipped): a recall from the
+      shared expired-session store makes the loading node the one
+      owner and writes the registry.
     */
     attribute verificationId : String = "MN-VER-06-S08";
 
@@ -2882,6 +2885,9 @@ package MemNetVerification {
       blob. File until user drop; session_load restores RAM, including
       loadByKnownSid; not Neo4j. Leftover fog stays off ProjectMemNet load.
       Dashboard remains look-only.
+      Today the expire file is in this node's
+      MEMNET_EXPIRE_SNAPSHOT_DIR; the planned one store for all
+      nodes is MN-VER-06-S30 (MN-REQ-06.27, not shipped).
     */
     attribute verificationId : String = "MN-VER-01-S03";
 
@@ -4251,6 +4257,75 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_06_S30_SharedExpiredSessionStore {
+    doc /*
+      MN-REQ-06.27 (modelled, not shipped). Objectives:
+      (1) a session expired or evicted on pi-serve is recalled by
+      session_load on pi-labour, and one expired on pi-labour is
+      recalled on pi-serve, with the same content and the same ACL;
+      (2) after recall the loading node is the one owner in the
+      ClusterRoute registry, and the store copy is gone;
+      (3) with pi-labour or the store down, expire-save, evict-save
+      and recall fail loudly, no per-node file appears, no dual write;
+      (4) a snapshot with a missing or malformed @SNAP v2 ACL line is
+      refused on recall; store files are mode 0600.
+      Runtime: none yet.
+    */
+    attribute verificationId : String = "MN-VER-06-S30";
+
+    subject store : SharedExpiredSessionStore;
+
+    objective sharedExpiredSessionStore {
+      doc /* Not shipped: modelled only. */
+      verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+      require constraint {
+        store.implemented == false
+          and store.oneStorePerDeployment == true
+          and store.reachedViaStoreNodeServe == true
+          and store.networkFilesystemMount == false
+          and store.recallLoaderBecomesOwner == true
+          and store.recallWritesOwnerRegistry == true
+          and store.recallRemovesStoreCopy == true
+          and store.storeDownFailsLoud == true
+          and store.silentPerNodeFallback == false
+          and store.dualWrite == false
+          and store.snapV2AclFailClosed == true
+          and store.fileMode0600 == true
+          and store.losslessRoundTrip == true
+          and store.loadRestoresSameAcl == true
+      }
+    }
+  }
+
+  verification def MN_VER_06_S31_DeploymentDeclaresExpiredStore {
+    doc /*
+      MN-REQ-06.27.4 / 06.27.5 (modelled, not shipped). Objectives:
+      (1) a serve started with no expired-session store declared
+      refuses to start and names the missing setting;
+      (2) a single-node serve that declares its own local directory
+      starts, and expire-save and recall work there as today;
+      (3) a cluster node that declares the shared store starts, and
+      one that declares a second, different store is refused;
+      (4) the deploy docs and setup steps name the one store to
+      declare. Runtime: none yet.
+    */
+    attribute verificationId : String = "MN-VER-06-S31";
+
+    subject store : SharedExpiredSessionStore;
+
+    objective deploymentDeclaresExpiredStore {
+      doc /* Not shipped: modelled only. */
+      verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+      require constraint {
+        store.implemented == false
+          and store.oneStorePerDeployment == true
+          and store.undeclaredStoreRefusesStart == true
+          and store.singleNodeLocalDirIsStore == true
+          and store.deployDocsRequireStoreSetup == true
+      }
+    }
+  }
+
   verification recallDoesNotAbsorbVerify
     : MN_VER_13_S02_RecallDoesNotAbsorb;
   verification catalogModelSnapVerify
@@ -4334,6 +4409,10 @@ package MemNetVerification {
     : MN_VER_06_S28_CapacityPlacement;
   verification mcpWarningsListVerify
     : MN_VER_06_S29_McpWarningsList;
+  verification sharedExpiredSessionStoreVerify
+    : MN_VER_06_S30_SharedExpiredSessionStore;
+  verification deploymentDeclaresExpiredStoreVerify
+    : MN_VER_06_S31_DeploymentDeclaresExpiredStore;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification whereRangeComparisonVerify
