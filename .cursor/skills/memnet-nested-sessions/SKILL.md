@@ -10,7 +10,7 @@ metadata:
   pattern: pipeline
   version: "1.3"
   domain: memnet
-  product: "0.22.5"
+  product: "0.22.6"
 ---
 
 # Nested sessions
