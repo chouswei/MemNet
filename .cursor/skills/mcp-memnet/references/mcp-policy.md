@@ -6,7 +6,7 @@ Cursor (stdio) → memnet-mcp
                  └─ TCP → memnet serve (MEMNET_MCP_TRANSPORT=tcp)
 ```
 
-- Product **0.22.6**. Cue then `pin_map`. Write **`mutate`**. leftover `add`/`update` / `anchor=` named leftover.
+- Product **0.22.7**. Cue then `pin_map`. Write **`mutate`**. leftover `add`/`update` / `anchor=` named leftover.
 - Multitask **MUST NOT** use in-process MCP for a shared session.
 - No durable cabinet: the 0.7 AgensGraph client is removed; `session_save` is the durable copy. Neo4j is retired (#187). `export_pin_map` shipped. Path-B ingest and `snap_model` were removed in 1.0 (#375, #377): MemNet keeps no SysML reader. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
 - Novel-writer MCP is dropped.

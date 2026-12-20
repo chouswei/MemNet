@@ -2,7 +2,7 @@
 
 **Audience:** model. Wire SSOT: [memnet-format](memnet-format/SKILL.md) and `docs/grammar/gql-wire-profile.md`. Do **not** treat this file as the session graph.
 
-This folder **vendors** the MemNet stack. Package **0.22.6** (`memnet-llm==0.22.6`). Cue then `pin_map` (`depth=0` for seeds if ego unknown). **GQL only.** Package SemVer `a.b.c` (claim / usage-method revision / same-method cut): `docs/ROADMAP.md`. Do not invent a 0.20 extra.
+This folder **vendors** the MemNet stack. Package **0.22.7** (`memnet-llm==0.22.7`). Cue then `pin_map` (`depth=0` for seeds if ego unknown). **GQL only.** Package SemVer `a.b.c` (claim / usage-method revision / same-method cut): `docs/ROADMAP.md`. Do not invent a 0.20 extra.
 
 ## Routing
 

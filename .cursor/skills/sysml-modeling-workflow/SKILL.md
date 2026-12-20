@@ -8,7 +8,7 @@ metadata:
   pattern: pipeline
   domain: sysml-v2
   version: "1.6"
-  product: memnet-llm==0.22.6
+  product: memnet-llm==0.22.7
   pairs_with: [sysml-memnet-cache, sysml-memnet-documentation, sysml-gql, sysml-modeling-session-checklist, mcp-memnet, memnet-nested-sessions, sysml-ssot-to-code]
 token_guardrails: |
   - Follow the turn table. This checkout is repo-based: .sysml is model SSOT; MemNet is relatives.
