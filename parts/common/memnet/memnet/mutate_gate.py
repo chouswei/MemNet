@@ -369,6 +369,8 @@ class MutateGate:
         records: list[Record] = []
         pending: list[Record] = []
         deferred_edges: list[EdgeRec] = []
+        # Same-batch CREATEs a later DELETE dropped: (row, edges deferred by then).
+        ghosts: list[tuple[Record, int]] = []
         renames: list[tuple[str, str, bool, Record, set[str]]] = []
         ack_items: list[NodeRec | EdgeRec] = []
         absorbs: list[tuple[Record, Record, dict[str, str]]] = []
@@ -412,7 +414,7 @@ class MutateGate:
                 ack_items.append(it)
                 continue
             if isinstance(it, NodeRec) and it.op == Op.DROP:
-                hits = self._pattern_hits(it)
+                hits = self._batch_hits(it, pending)
                 if len(hits) > 1:
                     raise MemNetError(
                         "cue_conflict",
@@ -420,7 +422,17 @@ class MutateGate:
                     )
                 if not hits:
                     raise MemNetError("not_found", "DELETE matched no element")
-                drops.append(hits[0].hid)
+                hit = hits[0]
+                if any(hit is p for p in pending):
+                    # Same-batch CREATE: never stored. Edges written earlier keep
+                    # their ends, as a stored-node delete leaves its edges.
+                    pending[:] = [p for p in pending if p is not hit]
+                    records[:] = [r for r in records if r is not hit]
+                    ghosts.append((hit, len(deferred_edges)))
+                    if hit.hid in self.ss.store._by_hid:
+                        drops.append(hit.hid)
+                else:
+                    drops.append(hit.hid)
                 ack_items.append(it)
                 continue
             if isinstance(it, EdgeRec) and it.op == Op.CREATE:
@@ -464,7 +476,7 @@ class MutateGate:
                     if bound is None and it.id in merge_upsert_ids:
                         bound = self.ss.store._by_hid.get(it.id)
                 else:
-                    hits = self._pattern_hits(it)
+                    hits = self._batch_hits(it, pending)
                     if len(hits) > 1:
                         raise MemNetError(
                             "cue_conflict",
@@ -473,6 +485,29 @@ class MutateGate:
                     if not hits:
                         raise MemNetError("not_found", "SET matched no element|use add")
                     bound = hits[0]
+                    if any(bound is p for p in pending):
+                        # Same-batch CREATE: merge into the pending row.
+                        merged_rec = self._item_to_record(
+                            NodeRec(
+                                op=it.op,
+                                kind=it.kind,
+                                id=it.id,
+                                fields=[f for f in kept if f.key != "id"],
+                                raw=it.raw,
+                                match_props=it.match_props,
+                            )
+                        )
+                        bound.fields.update({k: v for k, v in merged_rec.fields.items() if v != ""})
+                        if rename_to is not None:
+                            bound.fields["id"] = rename_to
+                        ack_items.append(
+                            it
+                            if rename_to is None
+                            else NodeRec(
+                                op=Op.PATCH, kind=bound.tag, id=rename_to, fields=kept, raw=it.raw
+                            )
+                        )
+                        continue
                 patch_it = NodeRec(
                     op=it.op,
                     kind=it.kind,
@@ -559,7 +594,10 @@ class MutateGate:
                 rec.fields["id"] = edge_alloc.mint("E")
         # pending is final here (ids minted above): index it once, not per end.
         pending_ix = _PendingIndex(pending)
-        for it in deferred_edges:
+        for n_edge, it in enumerate(deferred_edges):
+            # Rows a later DELETE dropped were still there for edges written before it.
+            alive = [g for g, upto in ghosts if n_edge < upto]
+            edge_ix = _PendingIndex(pending + alive) if alive else pending_ix
             for f in it.fields:
                 if f.op in ("+=", "-="):
                     raise MemNetError(
@@ -567,8 +605,8 @@ class MutateGate:
                         f"{f.key}{f.op} illegal on create; use =",
                         example=f"{f.key}={f.value}",
                     )
-            it.frm = self._resolve_end(it.frm, it.frm_label, it.frm_props, pending=pending_ix)
-            it.to = self._resolve_end(it.to, it.to_label, it.to_props, pending=pending_ix)
+            it.frm = self._resolve_end(it.frm, it.frm_label, it.frm_props, pending=edge_ix)
+            it.to = self._resolve_end(it.to, it.to_label, it.to_props, pending=edge_ix)
             rec = self._item_to_record(it)
             records.append(rec)
             ack_items.append(it)
@@ -862,6 +900,32 @@ class MutateGate:
             from memnet.gql import eval_where
 
             hits = [h for h in hits if eval_where(h, it.where)]
+        return hits
+
+    def _batch_hits(self, it: NodeRec, pending: list[Record]) -> list[Record]:
+        """Stored hits plus same-batch CREATEd nodes (``pending``) matching ``it``."""
+        hits = self._pattern_hits(it)
+        props = {k: str(v) for k, v in (it.match_props or {}).items()}
+        tag_u = it.kind.upper() if it.kind else None
+        if not tag_u and not props and not it.id and it.where is None:
+            return hits
+        seen = {h.hid for h in hits}
+        for rec in pending:
+            if rec.tag == "EDG" or (tag_u and rec.tag.upper() != tag_u):
+                continue
+            if it.id and it.id not in (rec.hid, rec.fields.get("id")):
+                continue
+            if any(str(rec.fields.get(k, "")) != v for k, v in props.items()):
+                continue
+            if it.where is not None:
+                from memnet.gql import eval_where
+
+                if not eval_where(rec, it.where):
+                    continue
+            if rec.hid in seen:
+                hits = [h for h in hits if h.hid != rec.hid]
+            hits.append(rec)
+            seen.add(rec.hid)
         return hits
 
     def _same_thing_pair(self, it: NodeRec) -> tuple[Record, Record]:
