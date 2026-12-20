@@ -7,7 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
-- **Fixed:** a mutate batch is an ordered list of clauses again: a node `MATCH ... SET` / `MATCH ... DELETE` now matches nodes an earlier `CREATE` of the same batch made (SET merges into the pending row, DELETE drops it so it is never stored), instead of refusing `not_found`. A refused batch still writes nothing. Fixes #433.
+- **Fixed:** a mutate batch is an ordered list of clauses again: a node or relationship `MATCH ... SET` / `MATCH ... DELETE` now matches nodes and edges an earlier `CREATE` of the same batch made (SET merges into the pending row, DELETE drops it so it is never stored), instead of refusing `not_found`. A refused batch still writes nothing. Fixes #433.
 
 - **Model:** exported the `memnet` desk Save at rev `58da3db9`: three comment fixes in `sysml-models/models/requirements.sysml`. The ID index gains the MN-REQ-06.27 line, MN-REQ-06.27 now says its subrequirements run to 06.27.6, and MN-REQ-06.27.5 records the owner decision that `<MEMNET_STATE_DIR>/expire-snapshots`, the default when save-on-expire is on, is the single-node deployment's declared store, while a cluster node declares the shared store explicitly. Model text only; no code, wire or version change.
 

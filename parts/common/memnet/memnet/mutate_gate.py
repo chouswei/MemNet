@@ -369,6 +369,9 @@ class MutateGate:
         records: list[Record] = []
         pending: list[Record] = []
         deferred_edges: list[EdgeRec] = []
+        # Same-batch edge CREATEs a later relationship DELETE dropped (by id()):
+        # never stored. They keep their slot in deferred_edges (ghost indexes).
+        dead_edges: set[int] = set()
         # Same-batch CREATEs a later DELETE dropped: (row, edges deferred by then).
         ghosts: list[tuple[Record, int]] = []
         renames: list[tuple[str, str, bool, Record, set[str]]] = []
@@ -378,7 +381,36 @@ class MutateGate:
             if isinstance(it, Section):
                 continue
             if isinstance(it, RelSetRec):
-                for rec in self._rel_set_records(it):
+                batch_hits = self._batch_edge_hits(it, deferred_edges, dead_edges)
+                if batch_hits:
+                    # Same-batch edge CREATE: fold the SET into the pending edge.
+                    self._rel_set_check_fields(it)
+                    for hit in batch_hits:
+                        for f in it.fields:
+                            for old in hit.fields:
+                                if old.key == f.key:
+                                    old.value = f.value
+                                    break
+                            else:
+                                hit.fields.append(f)
+                        ack_items.append(
+                            EdgeRec(
+                                op=Op.PATCH,
+                                edge_id=hit.edge_id,
+                                frm=hit.frm,
+                                rel=hit.rel,
+                                to=hit.to,
+                                fields=list(it.fields),
+                                raw=it.raw,
+                            )
+                        )
+                try:
+                    stored_recs = self._rel_set_records(it)
+                except MemNetError as exc:
+                    if exc.code != "not_found" or not batch_hits:
+                        raise
+                    stored_recs = []
+                for rec in stored_recs:
                     records.append(rec)
                     pending.append(rec)
                     ack_items.append(
@@ -393,6 +425,32 @@ class MutateGate:
                         )
                     )
                 continue
+            if isinstance(it, EdgeRec) and it.op == Op.DROP:
+                batch_hits = self._batch_edge_hits(it, deferred_edges, dead_edges)
+                if batch_hits:
+                    stored = self._stored_edge_drop_or_none(it, bool(it.edge_id))
+                    if len(batch_hits) + (stored is not None) > 1:
+                        raise MemNetError(
+                            "cue_conflict",
+                            f"relationship DELETE |Q|={len(batch_hits) + 1}; "
+                            "SHALL NOT pick one root or absorb",
+                        )
+                    # Same-batch edge CREATE: never stored.
+                    hit = batch_hits[0]
+                    dead_edges.add(id(hit))
+                    ack_items.append(
+                        EdgeRec(
+                            op=Op.DROP,
+                            edge_id=hit.edge_id,
+                            frm=hit.frm,
+                            rel=hit.rel,
+                            to=hit.to,
+                            raw=it.raw,
+                        )
+                        if isinstance(it, RelDropRec)
+                        else it
+                    )
+                    continue
             if isinstance(it, RelDropRec):
                 hid = self._resolve_edge_drop(it)
                 rec = self.ss.store._by_hid[hid]
@@ -585,9 +643,10 @@ class MutateGate:
         # Every edge gets an E id: CREATE without one (deferred) and PATCH of a
         # legacy id-less edge (pending). The allocator is built only if needed.
         id_less_patch = [r for r in pending if r.tag == "EDG" and not r.fields.get("id")]
-        if id_less_patch or any(not it.edge_id for it in deferred_edges):
-            edge_alloc = self._edge_id_allocator(pending, deferred_edges)
-            for it in deferred_edges:
+        live_edges = [e for e in deferred_edges if id(e) not in dead_edges]
+        if id_less_patch or any(not it.edge_id for it in live_edges):
+            edge_alloc = self._edge_id_allocator(pending, live_edges)
+            for it in live_edges:
                 if not it.edge_id:
                     it.edge_id = edge_alloc.mint("E")
             for rec in id_less_patch:
@@ -595,6 +654,9 @@ class MutateGate:
         # pending is final here (ids minted above): index it once, not per end.
         pending_ix = _PendingIndex(pending)
         for n_edge, it in enumerate(deferred_edges):
+            if id(it) in dead_edges:
+                ack_items.append(it)  # acked like any CREATE; never stored
+                continue
             # Rows a later DELETE dropped were still there for edges written before it.
             alive = [g for g, upto in ghosts if n_edge < upto]
             edge_ix = _PendingIndex(pending + alive) if alive else pending_ix
@@ -1067,6 +1129,68 @@ class MutateGate:
             hits.append(rec)
         hits.sort(key=lambda r: r.hid)
         return hits
+
+    def _batch_edge_hits(
+        self, it: EdgeRec, deferred: list[EdgeRec], dead: set[int]
+    ) -> list[EdgeRec]:
+        """Live same-batch edge CREATEs (still unresolved) a DELETE / SET pattern matches.
+
+        Matches by id, relation type, end text as written and the WHERE over the
+        attrs view, like the stored-edge path. Ends given as label/props patterns
+        on either side are not compared (an id or relation pattern is the way).
+        """
+        from memnet.gql import eval_where
+
+        where = getattr(it, "where", None)
+        out: list[EdgeRec] = []
+        for e in deferred:
+            if id(e) in dead:
+                continue
+            if it.edge_id and e.edge_id != it.edge_id:
+                continue
+            if it.rel and e.rel != it.rel:
+                continue
+            if it.frm and e.frm != it.frm:
+                continue
+            if it.to and e.to != it.to:
+                continue
+            if where is not None:
+                fields = {f.key: f.value for f in e.fields}
+                fields.update(
+                    {"id": e.edge_id or "", "relation": e.rel, "src": e.frm, "dist": e.to}
+                )
+                view = Record(
+                    tag="EDG",
+                    fields={**_split_attrs(fields.get("attrs", "")), **fields},
+                    hid=e.edge_id or "",
+                )
+                if not eval_where(view, where):
+                    continue
+            out.append(e)
+        return out
+
+    def _stored_edge_drop_or_none(self, it: EdgeRec, by_id: bool) -> str | None:
+        """Stored edge a DELETE would also hit; None if none. cue_conflict stays raised.
+
+        An id names one edge: the same-batch CREATE wins, so no stored lookup.
+        """
+        if by_id:
+            return None
+        try:
+            return self._resolve_edge_drop(it)
+        except MemNetError as exc:
+            if exc.code == "not_found":
+                return None
+            raise
+
+    def _rel_set_check_fields(self, it: RelSetRec) -> None:
+        for f in it.fields:
+            if f.key in ("id", "merge", "src", "dist", "relation"):
+                raise MemNetError(
+                    "invalid_field",
+                    f"relationship SET cannot change {f.key}",
+                    example="MATCH ()-[r:links]-() WHERE r.kind = 'a' SET r.kind = 'b'",
+                )
 
     def _rel_set_records(self, it: RelSetRec) -> list[Record]:
         """One updated EDG record per matching relationship (nothing dropped)."""

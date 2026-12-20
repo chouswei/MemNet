@@ -159,3 +159,127 @@ def test_replay_batch_equals_stepwise_result(memnet_temp):
 
     assert state(reloaded) == state(stepwise)
     assert _nodes(reloaded, "_Chunk", partId="p2__text__0") == []
+
+
+# ---- relationship DELETE / SET see edges CREATEd earlier in the same batch ----
+
+_NODES = [
+    "CREATE (:PRT {id: 'P1', name: 'a'})",
+    "CREATE (:PRT {id: 'P2', name: 'b'})",
+]
+_MK = "MATCH (a:PRT {id: 'P1'}), (b:PRT {id: 'P2'}) CREATE (a)-[:links {id: 'E_x', kind: 'a'}]->(b)"
+_RM = "MATCH ()-[r {id: 'E_x'}]->() DELETE r"
+
+
+def _edges(ss):
+    return sorted(
+        (r.fields.get("id", ""), r.fields.get("attrs", "")) for r in ss.store.list_records("EDG")
+    )
+
+
+def _seeded():
+    ss = open_session(map_lines=list(_MAP))
+    _apply(ss, _NODES)
+    return ss
+
+
+def test_edge_create_then_delete_by_id(memnet_temp):
+    ss = _seeded()
+    res = _apply(ss, [_MK, _RM])
+    assert len(res.ack_lines) == 2
+    assert _edges(ss) == []
+
+
+def test_edge_create_then_delete_with_where(memnet_temp):
+    ss = _seeded()
+    _apply(ss, [_MK, "MATCH ()-[r {id: 'E_x'}]->() WHERE r.kind = 'a' DELETE r"])
+    assert _edges(ss) == []
+    with pytest.raises(MemNetError) as ei:
+        _apply(ss, [_MK, "MATCH ()-[r {id: 'E_x'}]->() WHERE r.kind = 'zzz' DELETE r"])
+    assert ei.value.code == "not_found"
+    assert _edges(ss) == []
+
+
+def test_edge_delete_before_create_is_not_found(memnet_temp):
+    ss = _seeded()
+    with pytest.raises(MemNetError) as ei:
+        _apply(ss, [_RM, _MK])
+    assert ei.value.code == "not_found"
+    assert _edges(ss) == []
+
+
+def test_edge_create_delete_create_again_ends_stored(memnet_temp):
+    ss = _seeded()
+    _apply(ss, [_MK, _RM, _MK.replace("kind: 'a'", "kind: 'again'")])
+    assert _edges(ss) == [("E_x", "kind=again")]
+
+
+def test_edge_idless_create_then_delete_by_relation(memnet_temp):
+    ss = _seeded()
+    _apply(
+        ss,
+        [
+            "MATCH (a:PRT {id: 'P1'}), (b:PRT {id: 'P2'}) CREATE (a)-[:links]->(b)",
+            "MATCH (a:PRT {id: 'P1'})-[r:links]->(b:PRT {id: 'P2'}) DELETE r",
+        ],
+    )
+    assert _edges(ss) == []
+
+
+def test_edge_create_then_set_and_set_then_delete(memnet_temp):
+    ss = _seeded()
+    _apply(ss, [_MK, "MATCH ()-[r {id: 'E_x'}]->() SET r.kind = 'b', r.extra = 'q'"])
+    assert _edges(ss) == [("E_x", "kind=b;extra=q")]
+    ss2 = _seeded()
+    _apply(ss2, [_MK, "MATCH ()-[r {id: 'E_x'}]->() SET r.kind = 'b'", _RM])
+    assert _edges(ss2) == []
+
+
+def test_refused_batch_with_same_batch_edge_writes_nothing(memnet_temp):
+    ss = _seeded()
+    before = _body(ss)
+    with pytest.raises(MemNetError) as ei:
+        _apply(ss, [_MK, _RM, "MATCH (n:PRT {id: 'P404'}) DELETE n"])
+    assert ei.value.code == "not_found"
+    assert _body(ss) == before
+    assert _edges(ss) == []
+
+
+def test_replay_edges_created_and_deleted_across_revisions(memnet_temp):
+    def mk(eid, kind):
+        return (
+            "MATCH (a:PRT {id: 'P1'}), (b:PRT {id: 'P2'}) "
+            f"CREATE (a)-[:links {{id: '{eid}', kind: '{kind}'}}]->(b)"
+        )
+
+    def rm(eid):
+        return f"MATCH ()-[r {{id: '{eid}'}}]->() DELETE r"
+
+    revs = [
+        _NODES + [mk("E_0", "k0")],
+        [mk("E_1", "k1"), mk("E_2", "k2")],
+        [rm("E_1"), mk("E_3", "k3"), "MATCH ()-[r {id: 'E_2'}]->() SET r.kind = 'k2b'"],
+        [rm("E_3"), rm("E_0"), mk("E_1", "k1again")],
+    ]
+    stepwise = open_session(map_lines=list(_MAP))
+    for rev in revs:
+        _apply(stepwise, rev)
+
+    base = open_session(map_lines=list(_MAP))
+    _apply(base, revs[0])
+    reloaded = load_snapshot_text(snapshot_text(base))
+    _apply(reloaded, [ln for rev in revs[1:] for ln in rev])  # ONE batch
+
+    def state(ss):
+        # Edge ends are internal hids; compare them by the node ids they name.
+        nick = {r.hid: r.fields.get("id", "") for r in ss.store.list_records() if r.tag != "EDG"}
+        out = []
+        for r in ss.store.list_records():
+            f = dict(r.fields)
+            if r.tag == "EDG":
+                f["src"], f["dist"] = nick[f["src"]], nick[f["dist"]]
+            out.append((r.tag, tuple(sorted(f.items()))))
+        return sorted(out)
+
+    assert state(reloaded) == state(stepwise)
+    assert _edges(reloaded) == [("E_1", "kind=k1again"), ("E_2", "kind=k2b")]
