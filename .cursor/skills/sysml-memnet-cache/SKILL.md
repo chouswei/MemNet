@@ -8,7 +8,7 @@ metadata:
   pattern: tool-wrapper
   domain: sysml-v2,memnet
   version: "1.5"
-  product: memnet-llm==0.22.7
+  product: memnet-llm==0.22.8
   pairs_with: [sysml-memnet-documentation, mcp-memnet, sysml-modeling-workflow, sysml-modeling-session-checklist, memnet-format, sysml-gql]
 token_guardrails: |
   - This checkout: .sysml is structure; MemNet is relatives; AGENT-CONTEXT is session stub.

@@ -12,7 +12,7 @@ metadata:
   pattern: pipeline
   version: "2.3"
   domain: memnet
-  product: memnet-llm==0.22.7
+  product: memnet-llm==0.22.8
 ---
 
 # MemNet + Multitask Mode
@@ -21,7 +21,7 @@ This checkout **vendors** the Multitask skill. Pair with [mcp-memnet](../mcp-mem
 
 **Product ops SSOT (MemNet repo, developers):** `docs/operations/multi-agent-sessions.md`.
 **System-repo adoption (applications):** MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
-**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (package **0.22.7**; **1.0** = 0.5–0.8 claimed).
+**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (package **0.22.8**; **1.0** = 0.5–0.8 claimed).
 **Docs index:** MemNet `docs/README.md`. Chat is **never** mission SSOT.
 
 ## When to load
@@ -102,7 +102,7 @@ Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **repo-based
 
 MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with **`mutate`**. Export: **`export_pin_map`**.
 
-## Shipped vs still design (package 0.22.7)
+## Shipped vs still design (package 0.22.8)
 
 | Capability | Status |
 |------------|--------|
