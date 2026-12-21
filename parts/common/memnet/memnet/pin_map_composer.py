@@ -223,6 +223,9 @@ class PinMapComposer:
         # keyword cue, or None (one hit, a miss, a nickname cue, the outline, or the
         # last page). Paging (MN-REQ-14.13) reads it; the reply never shows it.
         self.next_offset: int | None = None
+        # After compose with walk_offset: offset of the next neighbourhood page
+        # (#438), or None (last page, or the read was a cue list / outline / miss).
+        self.next_walk_offset: int | None = None
 
     def compose(
         self,
@@ -244,6 +247,7 @@ class PinMapComposer:
         agent: str | None = None,
         relations: list[str] | None = None,
         direction: str | None = None,
+        walk_offset: int | None = None,
     ) -> tuple[list[Record], str]:
         """Return (records, shaped GQL text).
 
@@ -253,10 +257,14 @@ class PinMapComposer:
         ``relations`` keeps only edges of those types in the neighbourhood and
         ``direction`` (out / in / both) only edges in that direction, both
         during the walk (MN-REQ-04.13); neither changes the seeds.
+        ``walk_offset`` (not None) pages the neighbourhood of the seeds (#438):
+        ``max_rows`` rows from that offset; ``next_walk_offset`` is set when more
+        remain. A view with soft shell caps is not paged.
         """
         from memnet.acl import check_permission
 
         self.next_offset = None
+        self.next_walk_offset = None
         del law_prepend  # store.context_pack already prepends laws
         check_permission(
             getattr(self.ss, "acl", None),
@@ -349,6 +357,9 @@ class PinMapComposer:
         eff_depth, eff_max_rows, soft_cap = resolve_view_budget(
             view, depth=depth, max_rows=max_rows
         )
+        page: dict | None = None
+        if walk_offset is not None and not soft_cap:
+            page = {"offset": walk_offset}
         rows = self.ss.store.context_pack(
             anchor_ids=seed_ids,
             depth=eff_depth,
@@ -358,7 +369,10 @@ class PinMapComposer:
             clip_notes=clip_notes,
             relations=rel_filter,
             direction=walk_dir,
+            page=page,
         )
+        if page is not None:
+            self.next_walk_offset = page.get("next")
         if soft_cap:
             before = rows
             rows = apply_shell_soft_cap(rows, anchor=seed_ids[0])
