@@ -2680,6 +2680,65 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_04_S07_PinMapRelationAndDirectionFilters {
+    doc /*
+      MN-REQ-04.13 (#436, #437) — pin_map walk filters. relations keeps
+      only edges of those types and the nodes reached through them; dir =
+      out | in | both keeps only that direction; both apply during the
+      walk, before max_rows, so a page fills with matching rows; unknown
+      types and directions are refused by name; without them the reply is
+      unchanged; the cue-list cursor ignores them; MCP and the gateway pass
+      them through. Runtime:
+      tests/test_pin_map_filters.py::test_relation_filter_keeps_only_that_type,
+      ::test_direction_out_and_in,
+      ::test_without_filters_reply_is_unchanged,
+      ::test_filter_applies_before_max_rows,
+      ::test_refusals,
+      ::test_known_relation_with_no_edges_gives_the_seed,
+      ::test_filters_leave_the_cue_list_cursor_alone,
+      ::test_mcp_pin_map_takes_relations_and_dir;
+      tests/test_mcp_gateway_transport.py::test_pin_map_filters_through_gateway.
+    */
+    attribute verificationId : String = "MN-VER-04-S07";
+
+    subject pinMap : PinMapShapedRead;
+
+    objective pinMapRelationDirectionFilters {
+      verify pinMapRelationDirectionFiltersReq;
+      require constraint {
+        pinMap.relationFilter == true
+          and pinMap.directionFilter == true
+          and pinMap.filtersBeforeCaps == true
+          and pinMap.filtersInCursorFingerprint == false
+          and pinMap.unfilteredReplyUnchanged == true
+          and pinMap.unknownRelationRefused == true
+      }
+    }
+  }
+
+  verification def MN_VER_05_S11_FanoutClampBothDirections {
+    doc /*
+      MN-REQ-05.2 (#441) — max_fanout clamps incoming edges as well as
+      outgoing ones, each direction on its own, with fanout_clamped and
+      Truncation reason=fanout; a walk through a high in-degree hub stays
+      bounded. Runtime:
+      tests/test_pin_map_filters.py::test_inbound_hub_is_clamped_and_marked,
+      ::test_walk_through_an_inbound_hub_is_bounded,
+      ::test_outgoing_clamp_is_unchanged.
+    */
+    attribute verificationId : String = "MN-VER-05-S11";
+
+    subject walk : ShapeWalk;
+
+    objective fanoutClampBothDirections {
+      verify queryFanoutCapsReq;
+      require constraint {
+        walk.fanoutClampsOutgoing == true
+          and walk.fanoutClampsIncoming == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S11_ServeRequestIsolation {
     doc /*
       MN-REQ-06.13 — each memnet serve command keeps its own
@@ -4415,6 +4474,10 @@ package MemNetVerification {
     : MN_VER_06_S31_DeploymentDeclaresExpiredStore;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
+  verification pinMapRelationDirectionFiltersVerify
+    : MN_VER_04_S07_PinMapRelationAndDirectionFilters;
+  verification fanoutClampBothDirectionsVerify
+    : MN_VER_05_S11_FanoutClampBothDirections;
   verification whereRangeComparisonVerify
     : MN_VER_14_S01_WhereRangeComparison;
   verification pagedReadsPastCapVerify

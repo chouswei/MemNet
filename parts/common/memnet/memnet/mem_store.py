@@ -938,6 +938,10 @@ class MemStore:
             if dist:
                 self._edges_by_dist.setdefault(dist, set()).add(hid)
 
+    def relation_present(self, relation: str) -> bool:
+        """True when some stored edge has type ``relation`` (standard name)."""
+        return any(snap[2] == relation for snap in self._by_hid._eix.values())
+
     def typed_edges(self, node_hid: str, relation: str, direction: str) -> list[Record]:
         """Edges of type ``relation`` (already standard) at ``node_hid``.
 
@@ -1226,14 +1230,65 @@ class MemStore:
         hid = rec.hid if rec is not None else node_id
         return self._edge_records(self._edges_by_dist.get(hid))
 
+    def _clamp_fanout(
+        self,
+        current: str,
+        edges: list[Record],
+        fanout_warnings: list[str] | None,
+    ) -> list[Record]:
+        """At most ``max_fanout`` of one direction's edges at ``current`` (#441).
+
+        Outgoing and incoming edges are clamped alike, each with its own
+        ``fanout_clamped`` warning, so a high in-degree hub is clamped and
+        Truncation-marked too. ``edges`` are already ranked by observables.
+        """
+        if len(edges) <= self.caps.max_fanout:
+            return edges
+        if fanout_warnings is not None:
+            fanout_warnings.append(f"fanout_clamped|{current}|{len(edges)}/{self.caps.max_fanout}")
+        return edges[: self.caps.max_fanout]
+
+    def _walk_edges(
+        self,
+        current: str,
+        want: str,
+        relations: frozenset[str] | None,
+    ) -> list[Record]:
+        """Edges at ``current`` in direction ``want`` ("out" or "in"), ranked.
+
+        With ``relations`` (standard names) only edges of those types are read,
+        from the adjacency index buckets (MemStore.typed_edges), never the rest.
+        """
+        if relations is None:
+            edges = self._edges_from(current) if want == "out" else self._edges_to(current)
+            return ranked(edges, resolve=self.resolve_one)
+        rec = self.resolve_one(current)
+        hid = rec.hid if rec is not None else current
+        picked: list[Record] = []
+        for rel in sorted(relations):
+            picked.extend(self.typed_edges(hid, rel, want))
+        return ranked(picked, resolve=self.resolve_one)
+
     def neighbors(
         self,
         node_id: str,
         depth: int = 1,
         *,
         fanout_warnings: list[str] | None = None,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
     ) -> list[Record]:
+        """BFS neighbourhood of ``node_id`` within ``depth`` hops.
+
+        ``relations`` (standard relation names) keeps only edges of those types
+        and the nodes reached through them; ``direction`` "out" follows edges
+        whose src is the current node, "in" edges whose dist is, "both" either
+        (#436, #437, MN-REQ-04.13). Both filters apply during the walk, before
+        the fan-out clamp, which applies to each direction (#441, MN-REQ-05.2).
+        """
         depth = min(depth, self.caps.max_depth)
+        want_out = direction in ("out", "both")
+        want_in = direction in ("in", "both")
         rec0 = self.resolve_one(node_id)
         if rec0 is None:
             return []
@@ -1249,14 +1304,16 @@ class MemStore:
             current, d = queue.popleft()
             if d >= depth:
                 continue
-            out_edges = ranked(self._edges_from(current), resolve=self.resolve_one)
-            if len(out_edges) > self.caps.max_fanout:
-                if fanout_warnings is not None:
-                    fanout_warnings.append(
-                        f"fanout_clamped|{current}|{len(out_edges)}/{self.caps.max_fanout}"
-                    )
-                out_edges = out_edges[: self.caps.max_fanout]
-            in_edges = ranked(self._edges_to(current), resolve=self.resolve_one)
+            out_edges: list[Record] = []
+            in_edges: list[Record] = []
+            if want_out:
+                out_edges = self._clamp_fanout(
+                    current, self._walk_edges(current, "out", relations), fanout_warnings
+                )
+            if want_in:
+                in_edges = self._clamp_fanout(
+                    current, self._walk_edges(current, "in", relations), fanout_warnings
+                )
             for edge in ranked(out_edges + in_edges, resolve=self.resolve_one):
                 if edge.hid in edge_seen:
                     continue
@@ -1301,10 +1358,8 @@ class MemStore:
             current, d = queue.popleft()
             if d >= depth:
                 continue
-            out_edges = ranked(self._edges_from(current), resolve=self.resolve_one)
-            if len(out_edges) > self.caps.max_fanout:
-                out_edges = out_edges[: self.caps.max_fanout]
-            in_edges = ranked(self._edges_to(current), resolve=self.resolve_one)
+            out_edges = self._clamp_fanout(current, self._walk_edges(current, "out", None), None)
+            in_edges = self._clamp_fanout(current, self._walk_edges(current, "in", None), None)
             for edge in ranked(out_edges + in_edges, resolve=self.resolve_one):
                 if active_only and edge.is_recyclable():
                     continue
@@ -1453,6 +1508,8 @@ class MemStore:
         active_only: bool = False,
         stale_warnings: list[tuple[Record, str]] | None = None,
         clip_notes: list[dict] | None = None,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
     ) -> list[Record]:
         if clip_notes is not None and depth > self.caps.max_depth:
             clip_notes.append(
@@ -1490,7 +1547,9 @@ class MemStore:
             if aid not in self._by_hid:
                 continue
             fanout: list[str] = []
-            subgraph = self.neighbors(aid, depth, fanout_warnings=fanout)
+            subgraph = self.neighbors(
+                aid, depth, fanout_warnings=fanout, relations=relations, direction=direction
+            )
             for w in fanout:
                 emit_wrn(*w.split("|", 1))
                 if clip_notes is not None:

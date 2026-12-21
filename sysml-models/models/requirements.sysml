@@ -26,6 +26,11 @@
     MN-REQ-04.12       Housekeep orphan/dangling counts resolve edge ends by
                        hid and nickname; prune --apply refuses a referenced node
                        (stale/orphans/recyclable verbs removed in 1.0, #375)
+    MN-REQ-04.13       pin_map edge-type and direction filters (relations, dir =
+                       out | in | both) applied during the walk, before the fan-out
+                       and max_rows caps; unknown_relation / invalid_direction;
+                       replies unchanged without them (#436, #437; implemented;
+                       tests/test_pin_map_filters.py)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -787,6 +792,38 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-04.12";
       }
+
+      requirement def MN_REQ_04_13_PinMapRelationAndDirectionFilters {
+        doc /*
+          Status: implemented (#436, #437; the graph engine for product part
+          graphs, owner decision 2026-12-21). pin_map (CLI query pin-map,
+          MCP pin_map; the gateway forwards the same argv) SHALL take two
+          optional walk filters:
+          relations (CLI --relation, repeatable; MCP relations=[...]): only
+          edges of those types, and the nodes reached through them, are
+          walked and returned. Each name is checked and folded as on a
+          write (invalid_relation for a bad name). A type that is neither in
+          the session's relation set nor on any stored edge SHALL be refused
+          unknown_relation, never read as an empty neighbourhood; a known
+          type with no edges gives an empty neighbourhood.
+          dir (CLI --dir, MCP dir) = out | in | both, default both: out
+          walks edges whose src is the current node, in edges whose dist
+          is, both either. Any other value SHALL be refused
+          invalid_direction.
+          Both filters SHALL apply during the walk, before the fan-out clamp
+          (MN-REQ-05.2) and max_rows, so a page fills with matching rows;
+          Truncation is still signalled. They read the store's adjacency
+          index (MemStore.typed_edges) for typed edges. They do not change
+          the seeds, CueConflict or the cue-list cursor (MN-REQ-14.13): like
+          depth and view they are not in the cursor fingerprint. Without
+          either filter the reply bytes SHALL be unchanged. The typed walk
+          that 1.0 removed (MN-REQ-14.3, #376) is not restored: pin_map stays
+          the one read.
+          Evidence: tests/test_pin_map_filters.py and
+          tests/test_mcp_gateway_transport.py. Verify: MN-VER-04-S07.
+        */
+        attribute requirementId : String = "MN-REQ-04.13";
+      }
     }
 
     // ----- Hard caps -----
@@ -808,7 +845,13 @@ package MemNetRequirements {
       requirement def MN_REQ_05_2_QueryFanoutCaps {
         doc /*
           SHALL enforce hard caps on pin-map/walk depth and fanout so token
-          cost stays bounded under misuse.
+          cost stays bounded under misuse. The fan-out cap (MEMNET_MAX_FANOUT,
+          default 256) SHALL apply to a node's incoming edges as well as its
+          outgoing edges, each direction clamped on its own: a high in-degree
+          hub SHALL return at most max_fanout incoming edges, warn
+          fanout_clamped and mark Truncation reason=fanout (#441; until
+          0.22.7 only outgoing edges were clamped). Verify: MN-VER-05-S11
+          (tests/test_pin_map_filters.py).
         */
         attribute requirementId : String = "MN-REQ-05.2";
       }
@@ -4308,6 +4351,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_11_PinMapOrderFromObservables;
   requirement housekeepEndpointIdentityReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_12_HousekeepEndpointIdentity;
+  requirement pinMapRelationDirectionFiltersReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
 
   requirement hardCapsReq
     : MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps;
@@ -4611,6 +4656,7 @@ package MemNetRequirements {
     end #derive ::> sessionOutlineEmptyCueReq;
     end #derive ::> peakLLastResortReq;
     end #derive ::> pinMapOrderFromObservablesReq;
+    end #derive ::> pinMapRelationDirectionFiltersReq;
   }
 
   #derivation connection deriveHardCapsLeaves {

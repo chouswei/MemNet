@@ -1275,6 +1275,8 @@ def _run_pin_map(
     keyword: str | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    relation: list[str] | None = None,
+    direction: str | None = None,
 ) -> None:
     ids: list[str] = []
     for src in (cue, anchor):
@@ -1332,6 +1334,8 @@ def _run_pin_map(
                 view=view,
                 caller=caller or os.environ.get("MEMNET_CALLER"),
                 agent=os.environ.get("MEMNET_AGENT"),
+                relations=relation,
+                direction=direction,
             )
         except MemNetError as exc:
             _handle_error(exc)
@@ -1381,6 +1385,17 @@ def query_pin_map(
         bool,
         typer.Option("--paged", help="end with @STAT: pin_map_cursor (opaque token, or -)"),
     ] = False,
+    relation: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--relation",
+            help="walk only edges of this type (repeatable); unknown_relation if none known",
+        ),
+    ] = None,
+    direction: Annotated[
+        str | None,
+        typer.Option("--dir", help="walk direction: out | in | both (default both)"),
+    ] = None,
     view: Annotated[
         str | None,
         typer.Option(
@@ -1412,6 +1427,15 @@ def query_pin_map(
     empty (outline). Pass the token as ``--cursor`` with the same cue
     (``--max-rows`` may change). Errors: ``bad_cursor``, ``cursor_mismatch``,
     ``stale_cursor``. Without either flag the reply is unchanged.
+
+    Filters (opt-in, MN-REQ-04.13): ``--relation T`` (repeatable) walks only
+    edges of those types and returns only nodes reached through them; ``--dir
+    out|in|both`` walks only outgoing (src is the node), incoming (dist is the
+    node) or either. Both apply during the walk, before the fan-out and
+    ``--max-rows`` caps, and do not change the seeds or the cue-list cursor.
+    Refused: ``unknown_relation`` (a type with no edge that the session does
+    not know), ``invalid_relation`` (bad name), ``invalid_direction``. Without
+    either the reply is unchanged.
     """
     _run_pin_map(
         cue=cue,
@@ -1426,6 +1450,8 @@ def query_pin_map(
         caller=caller,
         cursor=cursor,
         paged=paged,
+        relation=relation,
+        direction=direction,
     )
 
 

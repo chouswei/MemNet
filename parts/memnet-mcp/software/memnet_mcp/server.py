@@ -551,6 +551,8 @@ async def _pin_map(
     keyword: str | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    relations: list[str] | None = None,
+    dir: str | None = None,  # the wire name in #437
 ) -> str:
     argv = [
         "query",
@@ -580,6 +582,10 @@ async def _pin_map(
         argv.extend(["--view", view])
     if caller:
         argv.extend(["--caller", caller])
+    for rel in relations or []:
+        argv.extend(["--relation", rel])
+    if dir is not None:
+        argv.extend(["--dir", dir])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
@@ -602,6 +608,8 @@ async def pin_map(
     anchors: list[str] | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    relations: list[str] | None = None,
+    dir: str | None = None,  # the wire name in #437
 ) -> str:
     """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
@@ -634,6 +642,13 @@ async def pin_map(
     may change). The token is opaque: never parse or build one. Refused
     ``bad_cursor``, ``cursor_mismatch`` (cue changed) or ``stale_cursor``
     (session changed since the page).
+
+    Filters (opt-in): ``relations`` (edge types, e.g. ``["replaces"]``) walks
+    only edges of those types and returns only the nodes reached through
+    them; ``dir`` is ``out`` (edges from the node), ``in`` (edges into it)
+    or ``both`` (default). Both apply during the walk, before the fan-out
+    and ``max_rows`` caps, so a page fills with matching rows. Refused
+    ``unknown_relation``, ``invalid_relation`` or ``invalid_direction``.
     """
     return await _pin_map(
         cue,
@@ -649,6 +664,8 @@ async def pin_map(
         keyword,
         cursor,
         paged,
+        relations,
+        dir,
     )
 
 
