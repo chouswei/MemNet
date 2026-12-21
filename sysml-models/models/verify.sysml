@@ -4084,11 +4084,11 @@ package MemNetVerification {
       write since the page makes the cursor stale_cursor, while reads do
       not (::test_cursor_stale_after_change,
       ::test_reads_do_not_stale_a_cursor); (e) a one-node hit, an empty
-      cue (outline), a nickname cue and a cue miss end with
-      pin_map_cursor|-|- (::test_single_hit_has_dash_cursor,
-      ::test_outline_and_miss_have_dash_cursor; since #438 a one-node hit or
-      nickname cue whose neighbourhood is larger than the page pages it
-      instead); (f) MCP pin_map
+      cue (outline) and a cue miss end with pin_map_cursor|-|-
+      (::test_single_hit_has_dash_cursor,
+      ::test_outline_nickname_and_miss_have_dash_cursor); since #438 a
+      one-node hit or nickname cue whose neighbourhood is larger than the
+      page pages it instead, and its pages join into one unpaged read; (f) MCP pin_map
       takes paged / cursor the same way (::test_mcp_pin_map_pages);
       (g) back-compat: pin-map without --paged or --cursor returns the
       bytes it returned before, with no stat line
