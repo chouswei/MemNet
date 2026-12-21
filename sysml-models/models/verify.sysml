@@ -1639,7 +1639,7 @@ package MemNetVerification {
       Outside MemNetSystem. inventOnly; implemented=false.
       Caps / truncation survive both. No import_slice(from_url).
       No shared graph DB. Commit stays on the owning serve.
-      Planned (MN-REQ-06.27.2, not shipped): a recall from the
+      Implemented (#431, MN-REQ-06.27.2): a recall from the
       shared expired-session store makes the loading node the one
       owner and writes the registry.
     */
@@ -2980,7 +2980,7 @@ package MemNetVerification {
       Dashboard remains look-only.
       Today the expire file is in this node's
       MEMNET_EXPIRE_SNAPSHOT_DIR; the planned one store for all
-      nodes is MN-VER-06-S30 (MN-REQ-06.27, not shipped).
+      nodes is MN-VER-06-S30 (MN-REQ-06.27, implemented #431).
     */
     attribute verificationId : String = "MN-VER-01-S03";
 
@@ -4405,7 +4405,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S30_SharedExpiredSessionStore {
     doc /*
-      MN-REQ-06.27 (modelled, not shipped). Objectives:
+      MN-REQ-06.27 (implemented #431, released in 0.22.7). Objectives:
       (1) a session expired or evicted on pi-serve is recalled by
       session_load on pi-labour, and one expired on pi-labour is
       recalled on pi-serve, with the same content and the same ACL;
@@ -4415,17 +4415,17 @@ package MemNetVerification {
       and recall fail loudly, no per-node file appears, no dual write;
       (4) a snapshot with a missing or malformed @SNAP v2 ACL line is
       refused on recall; store files are mode 0600.
-      Runtime: none yet.
+      Runtime: tests/test_shared_expire_store.py.
     */
     attribute verificationId : String = "MN-VER-06-S30";
 
     subject store : SharedExpiredSessionStore;
 
     objective sharedExpiredSessionStore {
-      doc /* Not shipped: modelled only. */
+      doc /* Implemented #431: tests/test_shared_expire_store.py. */
       verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
       require constraint {
-        store.implemented == false
+        store.implemented == true
           and store.oneStorePerDeployment == true
           and store.reachedViaStoreNodeServe == true
           and store.networkFilesystemMount == false
@@ -4445,7 +4445,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S31_DeploymentDeclaresExpiredStore {
     doc /*
-      MN-REQ-06.27.4 / 06.27.5 (modelled, not shipped). Objectives:
+      MN-REQ-06.27.4 / 06.27.5 (implemented #431, released in 0.22.7). Objectives:
       (1) a serve started with no expired-session store declared
       refuses to start and names the missing setting;
       (2) a single-node serve that declares its own local directory
@@ -4453,17 +4453,17 @@ package MemNetVerification {
       (3) a cluster node that declares the shared store starts, and
       one that declares a second, different store is refused;
       (4) the deploy docs and setup steps name the one store to
-      declare. Runtime: none yet.
+      declare. Runtime: tests/test_shared_expire_store.py.
     */
     attribute verificationId : String = "MN-VER-06-S31";
 
     subject store : SharedExpiredSessionStore;
 
     objective deploymentDeclaresExpiredStore {
-      doc /* Not shipped: modelled only. */
+      doc /* Implemented #431: tests/test_shared_expire_store.py. */
       verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
       require constraint {
-        store.implemented == false
+        store.implemented == true
           and store.oneStorePerDeployment == true
           and store.undeclaredStoreRefusesStart == true
           and store.singleNodeLocalDirIsStore == true
