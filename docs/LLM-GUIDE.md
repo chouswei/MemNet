@@ -156,6 +156,8 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `serve_status` | TCP serve probe (optional in-process) |
 | `follow_proxy` | Follow a `PROXY` one hop. See "PROXY nodes" |
 
+`pin_map` path (opt-in): add `to` (nickname), `to_kind`, `to_locators` or `to_keyword` for the other end, and the reply is one shortest path from the cue's node within `depth` hops (at most 4): `## Path hops=N`, then the nodes and edges in path order, or `## Path none within=D`. `relations` and `dir` narrow it. Each end must be one node (`not_found`, `cue_conflict`). `searched=partial` means the search stopped early, so "none" is not proven.
+
 `pin_map` paging (opt-in; without it the reply is unchanged):
 
 - A `kind` / `locators` / `keyword` cue that matches more nodes than `max_rows` lists one page of seeds under `## CueConflict`. Pass `paged=true` (CLI `--paged`) and the reply ends `@STAT: pin_map_cursor|<token>|-`.

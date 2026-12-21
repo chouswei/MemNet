@@ -373,6 +373,117 @@ class PinMapComposer:
             text = prefix + text
         return rows, text
 
+    def _one_node(
+        self,
+        *,
+        which: str,
+        nicks: list[str],
+        kind: str | None,
+        locators: list[tuple[str, str]],
+        keyword: str | None,
+    ) -> Record:
+        """The one node a path end names; refuse ``not_found`` / ``cue_conflict``."""
+        store = self.ss.store
+        hits: list[Record] = []
+        if nicks:
+            for nick in nicks:
+                for rec in store.match_nickname(nick):
+                    if rec not in hits:
+                        hits.append(rec)
+        elif kind or locators or (keyword and keyword.strip()):
+            found = bounded_match_find(
+                store, kind=kind, locators=list(locators), keyword=keyword, limit=2
+            )
+            hits = list(found.seeds)
+            if found.total > 1:
+                raise MemNetError(
+                    "cue_conflict", f"path {which} matches {found.total} nodes; narrow the cue"
+                )
+        else:
+            raise MemNetError("no_anchor", f"path needs a {which} cue")
+        if not hits:
+            raise MemNetError("not_found", f"path {which} matches no node")
+        if len(hits) > 1:
+            raise MemNetError("cue_conflict", f"path {which} matches {len(hits)} nodes")
+        return hits[0]
+
+    def compose_path(
+        self,
+        *,
+        anchors: list[str] | None = None,
+        kind: str | None = None,
+        locators: list[tuple[str, str]] | None = None,
+        keyword: str | None = None,
+        to: list[str] | None = None,
+        to_kind: str | None = None,
+        to_locators: list[tuple[str, str]] | None = None,
+        to_keyword: str | None = None,
+        depth: int = DEFAULT_QUERY_DEPTH,
+        relations: list[str] | None = None,
+        direction: str | None = None,
+        caller: str | None = None,
+        agent: str | None = None,
+    ) -> tuple[list[Record], str]:
+        """Shortest path between two nodes, as shaped lines in path order (#439).
+
+        Each end is one node, named by nickname cue(s) or by kind / locator /
+        keyword (refused ``not_found`` or ``cue_conflict`` otherwise). ``depth``
+        is the hop bound, clipped to ``max_depth`` (Truncation reason=depth).
+        The walk filters apply as in pin_map (MN-REQ-04.13). Reply: ``## Path
+        hops=N`` then the path's nodes and its edges, each in path order; or
+        ``## Path none within=D`` when there is none within the bound, or
+        ``## Path none within=D searched=partial`` with Truncation
+        reason=path_budget when the search budget ran out first.
+        """
+        from memnet.acl import check_permission
+
+        check_permission(
+            getattr(self.ss, "acl", None), caller=caller, permission="pin_map", agent=agent
+        )
+        rel_filter = resolve_relation_filter(self.ss, relations)
+        walk_dir = resolve_direction(direction)
+        if depth < 1:
+            raise MemNetError("limit_out_of_range", "path depth must be >= 1")
+        start = self._one_node(
+            which="start",
+            nicks=list(anchors or []),
+            kind=kind,
+            locators=list(locators or []),
+            keyword=keyword,
+        )
+        goal = self._one_node(
+            which="end",
+            nicks=list(to or []),
+            kind=to_kind,
+            locators=list(to_locators or []),
+            keyword=to_keyword,
+        )
+        store = self.ss.store
+        notes: list[dict] = []
+        max_hops = depth
+        if depth > store.caps.max_depth:
+            notes.append({"reason": "depth", "offered": depth, "kept": store.caps.max_depth})
+            max_hops = store.caps.max_depth
+        path, exhausted = store.shortest_path(
+            start.hid,
+            goal.hid,
+            max_hops=max_hops,
+            relations=rel_filter,
+            direction=walk_dir,
+        )
+        if exhausted:
+            notes.append({"reason": "path_budget"})
+        trunc = emit_truncation(notes, max_rows=max_hops) if notes else ""
+        if path is None:
+            tail = " searched=partial" if exhausted else ""
+            return [], f"{trunc}## Path none within={max_hops}{tail}\n"
+        nodes = [r for r in path if r.tag != "EDG"]
+        edges = [r for r in path if r.tag == "EDG"]
+        lines = [f"## Path hops={len(edges)}"]
+        lines += [record_to_gql_line(r, store=store) for r in nodes]
+        lines += [record_to_gql_line(r, store=store) for r in edges]
+        return path, trunc + "\n".join(lines) + "\n"
+
     def emit_gql(self, rows: list[Record]) -> str:
         """Emit shaped subgraph lines (laws, then nodes, then edges)."""
         laws: list[Record] = []

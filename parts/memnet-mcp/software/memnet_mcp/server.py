@@ -553,6 +553,10 @@ async def _pin_map(
     paged: bool = False,
     relations: list[str] | None = None,
     dir: str | None = None,  # the wire name in #437
+    to: str | None = None,
+    to_kind: str | None = None,
+    to_locators: list[str] | None = None,
+    to_keyword: str | None = None,
 ) -> str:
     argv = [
         "query",
@@ -586,6 +590,14 @@ async def _pin_map(
         argv.extend(["--relation", rel])
     if dir is not None:
         argv.extend(["--dir", dir])
+    if to:
+        argv.extend(["--to", to])
+    if to_kind:
+        argv.extend(["--to-kind", to_kind])
+    for loc in to_locators or []:
+        argv.extend(["--to-locator", loc])
+    if to_keyword:
+        argv.extend(["--to-keyword", to_keyword])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
@@ -610,6 +622,10 @@ async def pin_map(
     paged: bool = False,
     relations: list[str] | None = None,
     dir: str | None = None,  # the wire name in #437
+    to: str | None = None,
+    to_kind: str | None = None,
+    to_locators: list[str] | None = None,
+    to_keyword: str | None = None,
 ) -> str:
     """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
@@ -649,6 +665,13 @@ async def pin_map(
     or ``both`` (default). Both apply during the walk, before the fan-out
     and ``max_rows`` caps, so a page fills with matching rows. Refused
     ``unknown_relation``, ``invalid_relation`` or ``invalid_direction``.
+
+    Path (opt-in): ``to`` (nickname), ``to_kind``, ``to_locators`` or
+    ``to_keyword`` names the other end; the reply is one shortest path from
+    the cue's node to it within ``depth`` hops (ceiling 4), with the same
+    filters: ``## Path hops=N`` then the path's nodes and edges in path
+    order, or ``## Path none within=D``. Each end must name one node:
+    refused ``not_found`` or ``cue_conflict``. Not paged.
     """
     return await _pin_map(
         cue,
@@ -666,6 +689,10 @@ async def pin_map(
         paged,
         relations,
         dir,
+        to,
+        to_kind,
+        to_locators,
+        to_keyword,
     )
 
 
