@@ -4084,13 +4084,27 @@ package MemNetVerification {
       write since the page makes the cursor stale_cursor, while reads do
       not (::test_cursor_stale_after_change,
       ::test_reads_do_not_stale_a_cursor); (e) a one-node hit, an empty
-      cue (outline), a nickname cue and a cue miss end with
-      pin_map_cursor|-|- (::test_single_hit_has_dash_cursor,
-      ::test_outline_nickname_and_miss_have_dash_cursor); (f) MCP pin_map
+      cue (outline) and a cue miss end with pin_map_cursor|-|-
+      (::test_single_hit_has_dash_cursor,
+      ::test_outline_nickname_and_miss_have_dash_cursor); since #438 a
+      one-node hit or nickname cue whose neighbourhood is larger than the
+      page pages it instead, and its pages join into one unpaged read; (f) MCP pin_map
       takes paged / cursor the same way (::test_mcp_pin_map_pages);
       (g) back-compat: pin-map without --paged or --cursor returns the
       bytes it returned before, with no stat line
-      (::test_backcompat_bytes_unchanged_without_paging).
+      (::test_backcompat_bytes_unchanged_without_paging); (h) since #438
+      a neighbourhood pages: pages join into the unpaged rows, a page cut
+      is not a Truncation, filters page too, a changed depth, view or
+      filter is cursor_mismatch, a write is stale_cursor, a foreign token
+      is bad_cursor, and without paging the reply is unchanged
+      (tests/test_pin_map_neighbourhood_paging.py::test_pages_join_into_the_unpaged_read,
+      ::test_a_page_cut_is_not_a_truncation,
+      ::test_filtered_neighbourhood_pages_too,
+      ::test_changed_walk_shape_is_cursor_mismatch,
+      ::test_write_since_the_page_is_stale_cursor,
+      ::test_foreign_or_bad_token_is_bad_cursor,
+      ::test_small_neighbourhood_ends_with_dash,
+      ::test_without_paging_the_reply_is_unchanged).
       Behaviour: PagedRead. Part: PagingCursor.
     */
     attribute verificationId : String = "MN-VER-14-S13";

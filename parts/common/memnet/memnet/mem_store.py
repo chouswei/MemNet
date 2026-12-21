@@ -1510,7 +1510,18 @@ class MemStore:
         clip_notes: list[dict] | None = None,
         relations: frozenset[str] | None = None,
         direction: str = "both",
+        page: dict | None = None,
     ) -> list[Record]:
+        """Bounded neighbourhood of the anchors (LAW rows first), max_rows rows.
+
+        ``page`` turns on neighbourhood paging (#438, MN-REQ-14.13): pass
+        ``{"offset": n}``; the rows kept are ``offset .. offset + max_rows`` of
+        the one ranked neighbourhood (seeds, other nodes, edges) instead of the
+        first ``max_rows``, LAW rows come on the first page only, a page clip is
+        not a Truncation, and ``page["next"]`` is set to the next offset, or
+        None on the last page. Pages joined give the rows of one read with a
+        large enough max_rows while the store is unchanged.
+        """
         if clip_notes is not None and depth > self.caps.max_depth:
             clip_notes.append(
                 {
@@ -1588,7 +1599,12 @@ class MemStore:
         )
         combined = seed_nodes + other_nodes + ranked(edges, resolve=self.resolve_one)
         offered = len(combined)
-        if offered > max_rows:
+        if page is not None:
+            start = max(0, int(page.get("offset") or 0))
+            end = start + max(1, max_rows)
+            page["next"] = end if end < offered else None
+            combined = combined[start:end]
+        elif offered > max_rows:
             if clip_notes is not None:
                 clip_notes.append({"reason": "max_rows", "offered": offered, "kept": max_rows})
             combined = combined[:max_rows]
@@ -1606,6 +1622,8 @@ class MemStore:
         if self._law_scope_mode() == "linked":
             law_ids = {r.hid for r in law_rows}
             combined = [r for r in combined if r.tag != "LAW" or r.hid not in law_ids]
+        if page is not None and int(page.get("offset") or 0) > 0:
+            return combined
         return law_rows + combined
 
     def to_jsonl_rows(self) -> list[dict]:
