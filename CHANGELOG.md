@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** how to carry a cross-session link's type, citation and state (#443): on the edge into the PROXY, whose relation is the link type and whose properties land in the edge's `attrs`. `docs/LLM-GUIDE.md` ("PROXY nodes") shows the write, the update and the read-back, and the limits: the read shows the properties as one `note` string, and values must not hold `;` or `=`. No code or wire change.
 ## [0.22.7] - 2026-12-20
 
 Upgrading from 0.22.6: no snapshot or persist format change; snapshots from 0.22.x load unchanged. A mutate batch is an ordered list of clauses again, so a node or relationship SET or DELETE sees nodes and edges an earlier CREATE of the same batch made (#433, #434). New and opt-in: the shared expired-session store (MN-REQ-06.27, #431), with new settings `MEMNET_EXPIRE_STORE_NODE`, `MEMNET_EXPIRE_STORE_REMOTE`, `MEMNET_EXPIRE_STORE_TOKEN` and `MEMNET_EXPIRE_STORE_CLUSTER`; a single node keeps the `<MEMNET_STATE_DIR>/expire-snapshots` default as its declared store.
