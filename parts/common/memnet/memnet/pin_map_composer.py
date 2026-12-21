@@ -242,12 +242,17 @@ class PinMapComposer:
         view: str | None = None,
         caller: str | None = None,
         agent: str | None = None,
+        relations: list[str] | None = None,
+        direction: str | None = None,
     ) -> tuple[list[Record], str]:
         """Return (records, shaped GQL text).
 
         ``offset`` skips that many ranked hits of a kind / locator / keyword cue
         (the CueConflict list page); it does not touch a nickname cue or the
         outline. ``depth=0`` gives the seed node(s) with no neighbourhood.
+        ``relations`` keeps only edges of those types in the neighbourhood and
+        ``direction`` (out / in / both) only edges in that direction, both
+        during the walk (MN-REQ-04.13); neither changes the seeds.
         """
         from memnet.acl import check_permission
 
@@ -259,6 +264,8 @@ class PinMapComposer:
             permission="pin_map",
             agent=agent,
         )
+        rel_filter = resolve_relation_filter(self.ss, relations)
+        walk_dir = resolve_direction(direction)
         seed_ids: list[str] = []
         cue_on = bool(kind or locators or (keyword and str(keyword).strip()))
         leftover_nicks: list[str] = []
@@ -349,6 +356,8 @@ class PinMapComposer:
             active_only=active_only,
             stale_warnings=stale_warnings,
             clip_notes=clip_notes,
+            relations=rel_filter,
+            direction=walk_dir,
         )
         if soft_cap:
             before = rows
@@ -447,6 +456,50 @@ def compose_session_outline(
         hits = [r for r in exemplars if r.id in colliding_nicks]
         text += emit_cue_conflict(hits, cardinality=len(hits), store=store)
     return exemplars, text
+
+
+PIN_MAP_DIRECTIONS = ("out", "in", "both")
+
+
+def resolve_direction(direction: str | None) -> str:
+    """The walk direction for ``dir`` (default ``both``); refuse anything else.
+
+    Refusal: ``invalid_direction`` (the code the removed typed walk used).
+    """
+    if direction is None:
+        return "both"
+    if direction not in PIN_MAP_DIRECTIONS:
+        raise MemNetError(
+            "invalid_direction",
+            f"pin_map dir {direction!r} must be out, in or both",
+        )
+    return direction
+
+
+def resolve_relation_filter(session_store, relations: list[str] | None) -> frozenset[str] | None:
+    """Standard names of the ``relations`` filter, or None when not asked.
+
+    Each name is checked and folded as on a write (``invalid_relation`` for a
+    bad shape). A name that is neither in the session's relation set nor on any
+    stored edge is refused ``unknown_relation``, so a typo is not read as an
+    empty neighbourhood. A known type with no edges is allowed (empty result).
+    """
+    if not relations:
+        return None
+    from memnet.config import normalize_relation
+
+    known = set(getattr(session_store, "relations", None) or ())
+    store = session_store.store
+    out: set[str] = set()
+    for raw in relations:
+        rel = normalize_relation(str(raw).strip())
+        if rel not in known and not store.relation_present(rel):
+            raise MemNetError(
+                "unknown_relation",
+                f"{rel}: no edge of this type, and not in the session's relations",
+            )
+        out.add(rel)
+    return frozenset(out)
 
 
 def parse_find_locators(raw: list[str] | None) -> list[tuple[str, str]]:

@@ -392,7 +392,7 @@ A range type refusal also applies nothing (mutate SET / DELETE):
 3. **`@WRN` budget**: lines after 12 vanish with no mark.
 4. **Serve bind skip:** `memnet serve` sets `MEMNET_SERVE_INTERNAL=1`, so session **bind** is not enforced on the TCP/IPC product path (who/scope are). Library `require_bind=True` still refuses.
 5. **Serve response frame** over cap raises `ConnectionError` rather than `@ERR: frame_too_large`.
-6. **`max_fanout`** clamps only outgoing `_edges_from`, not inbound `_edges_to`, so a high in-degree hub is not Truncation-marked for fan-out.
+6. **`max_fanout`** clamped only outgoing `_edges_from`, not inbound `_edges_to`, so a high in-degree hub was not Truncation-marked for fan-out. Fixed for #441: each direction is clamped on its own.
 
 Product `pin_map` Truncation for `max_rows` / `depth` / `fanout` / `shell` **is** signalled. Mutate row-cap batches **do** roll back.
 

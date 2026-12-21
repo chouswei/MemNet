@@ -714,6 +714,10 @@ package MemNet {
     attribute rankingIndependentOfCreateOrder : Boolean = true;
     attribute hiddenHandleIsRankingKey : Boolean = false;
     attribute nicknameIdIsRankingKey : Boolean = false;
+    // #441, MN-REQ-05.2: max_fanout clamps incoming edges as well as outgoing
+    // (MemStore._clamp_fanout, each direction on its own).
+    attribute fanoutClampsOutgoing : Boolean = true;
+    attribute fanoutClampsIncoming : Boolean = true;
     part cueConflict : CueConflict;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_7_RelativeSeedThenShapeWalk;
@@ -748,6 +752,12 @@ package MemNet {
       the shaped emit SHALL carry Truncation (visible; not a command);
       caps stay hard. As-is: memnet.observable_rank +
       PinMapComposer / MemStore neighbors / context_pack / BoundedMatchFind.
+      Walk filters (MN-REQ-04.13, #436, #437): relations (edge types) and
+      dir = out | in | both, applied during the walk before the fan-out
+      and max_rows caps; unknown_relation / invalid_relation /
+      invalid_direction. As-is: pin_map_composer.resolve_relation_filter
+      and resolve_direction, MemStore.neighbors(relations, direction)
+      reading MemStore.typed_edges.
     */
     port seedIn : SeedSetInPort;
     port pinMapOut : LivePinMapOutPort;
@@ -773,6 +783,12 @@ package MemNet {
     attribute hiddenHandleIsRankingKey : Boolean = false;
     attribute nicknameIdIsRankingKey : Boolean = false;
     attribute leftoverRequireAnchorProductCommand : Boolean = false;
+    attribute relationFilter : Boolean = true;
+    attribute directionFilter : Boolean = true;
+    attribute filtersBeforeCaps : Boolean = true;
+    attribute filtersInCursorFingerprint : Boolean = false;
+    attribute unfilteredReplyUnchanged : Boolean = true;
+    attribute unknownRelationRefused : Boolean = true;
     part walk : ShapeWalk;
     part outline : SessionOutline;
     part caps : CapsPolicy;
@@ -789,6 +805,8 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_9_SessionOutlineEmptyCue;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_10_PeakLLastResort;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_11_PinMapOrderFromObservables;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_7_WriteApproxDisplay;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_9_PinMapEmitSameAsMutate;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_2_PinMapMustFitContext;
