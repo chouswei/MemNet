@@ -1494,6 +1494,36 @@ package MemNetBehaviour {
     out item result : String;
   }
 
+  action def CrossSessionWalk {
+    doc /*
+      Implemented (MN-REQ-15.1, #442; verify MN-VER-15-S05;
+      tests/test_cross_session_walk.py). Entry: query pin-map --cross-hops
+      N (MCP pin_map cross_hops). Steps: (1) the usual pin_map read under
+      the source session lock; when it read a neighbourhood, copy the
+      cross-session links of its nodes (PROXY; session= with qname= or
+      requirementId=; a bare session= is no_target) in rank order and
+      release the lock. (2) Breadth first, hop 1 to N: for each new link,
+      list it as frontier when past the hop bound, past 16 follows, out of
+      rows (the reply's max_rows less the rows so far) or, after its read,
+      past 256 KiB of sections; else read it. (3) A read: the target
+      session (this one, or a live session of this process after the
+      pin_map ACL check, opened with a touch; otherwise not_reachable),
+      under its lock alone, resolves the target node (PROXY target as
+      follow resolves it; a locator by field value: none dangling, several
+      cue_conflict) and takes its neighbourhood with the same depth,
+      relations and dir, without LAW rows. (4) Emit one "## CrossSession"
+      section per read, then "@FRONTIER" lines, then "@STAT:
+      cross_session". (5) Through the product gateway the source serve
+      reads with --cross-hops 0 and the gateway runs steps 2 to 4,
+      reading each link with query pin-map --cross-seed on the backend
+      that owns the target session for this product (owners map only);
+      any other session, a backend that is down or a refused hop read is
+      not_reachable.
+    */
+    in item cue : String;
+    out item shaped : String;
+  }
+
   action def SessionLoadLinear {
     doc /*
       Implemented (MN-REQ-14.4; verify MN-VER-14-S04; tests

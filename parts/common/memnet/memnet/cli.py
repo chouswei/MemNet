@@ -1281,7 +1281,36 @@ def _run_pin_map(
     to_kind: str | None = None,
     to_locator: list[str] | None = None,
     to_keyword: str | None = None,
+    cross_hops: int | None = None,
+    cross_seed: str | None = None,
 ) -> None:
+    if cross_hops is not None or cross_seed is not None:
+        try:
+            if cross_hops is not None:
+                from memnet.cross_session import check_hops
+
+                check_hops(cross_hops)
+            if cursor is not None or paged:
+                raise MemNetError("bad_cursor", "a cross-session read is not paged")
+            if to or to_kind or to_locator or to_keyword:
+                raise MemNetError("cross_session_mode", "a path read does not cross sessions")
+            if cross_seed is not None and (cue or anchor or kind or locator or keyword):
+                raise MemNetError("cross_session_mode", "--cross-seed takes no other cue")
+        except MemNetError as exc:
+            _handle_error(exc)
+            return
+    if cross_seed is not None:
+        _run_cross_seed(
+            seed=cross_seed,
+            hops=cross_hops or 0,
+            depth=depth,
+            max_rows=max_rows,
+            relation=relation,
+            direction=direction,
+            session=session,
+            caller=caller,
+        )
+        return
     ids: list[str] = []
     for src in (cue, anchor):
         if isinstance(src, list):
@@ -1387,6 +1416,14 @@ def _run_pin_map(
         if text:
             for line in text.splitlines():
                 emit_stdout(line)
+        if cross_hops is not None:
+            from memnet import cross_session
+
+            walk_rows = composer.walk_rows
+            first_links = (
+                cross_session.links_of(walk_rows, ss.store) if walk_rows is not None else []
+            )
+            first_rows = cross_session.payload_rows(walk_rows or [])
         if paging_on:
             tok = "-"
             if composer.next_offset is not None:
@@ -1402,6 +1439,124 @@ def _run_pin_map(
                     composer.next_walk_offset,
                 )
             emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
+    if cross_hops is not None:
+        # The first read's lock is released: a hop takes one session lock at a time.
+        _emit_cross_walk(
+            ss,
+            first_links,
+            hops=cross_hops,
+            first_rows=first_rows,
+            depth=depth,
+            max_rows=max_rows,
+            relation=relation,
+            direction=direction,
+            caller=caller,
+        )
+
+
+def _cross_reader(ss, *, depth, relation, direction, caller):
+    from memnet import cross_session
+    from memnet.pin_map_composer import resolve_direction
+
+    return cross_session.local_reader(
+        ss,
+        caps=_caps(),
+        caller=caller or os.environ.get("MEMNET_CALLER"),
+        agent=os.environ.get("MEMNET_AGENT"),
+        depth=depth,
+        relations=cross_session.relation_names(relation),
+        direction=resolve_direction(direction),
+    )
+
+
+def _emit_cross_walk(
+    ss,
+    links,
+    *,
+    hops: int,
+    first_rows: int,
+    depth: int,
+    max_rows: int,
+    relation: list[str] | None,
+    direction: str | None,
+    caller: str | None,
+) -> None:
+    """Cross-session walk (#442) after the first read: sections, frontier, stat."""
+    from memnet import cross_session
+
+    try:
+        reader = _cross_reader(
+            ss, depth=depth, relation=relation, direction=direction, caller=caller
+        )
+        tail = cross_session.walk(
+            links, hops=hops, max_rows=max_rows, rows_used=first_rows, reader=reader
+        )
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
+    stat = cross_session.parse_stat(tail.splitlines()[-1]) or {}
+    touch_read(max(0, int(stat.get("rows", first_rows)) - first_rows))
+    for line in tail.splitlines():
+        emit_stdout(line)
+
+
+def _run_cross_seed(
+    *,
+    seed: str,
+    hops: int,
+    depth: int,
+    max_rows: int,
+    relation: list[str] | None,
+    direction: str | None,
+    session: str | None,
+    caller: str | None,
+) -> None:
+    """One hop read (#442): the neighbourhood of the node a cross-session link names.
+
+    The gateway sends it to the target session's backend. Reply: ``@STAT:
+    cross_seed|ok`` and the rows, or ``cross_seed|dangling`` /
+    ``cross_seed|cue_conflict``; then the walk's frontier and stat.
+    """
+    from memnet import cross_session
+    from memnet.pin_map_composer import resolve_direction
+
+    try:
+        kind, value = cross_session.parse_seed(seed)
+        rels = cross_session.relation_names(relation)
+        walk_dir = resolve_direction(direction)
+        if max_rows < 1:
+            raise MemNetError("limit_out_of_range", "max_rows must be >= 1")
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
+    ss, _lock = _load_session(session)
+    del _lock  # read_seed takes the session lock itself
+    _acl_check(ss, caller, "pin_map")
+    link = cross_session.Link(kind, ss.session_id, value)
+    try:
+        hop = cross_session.read_seed(
+            ss, link, max_rows=max_rows, depth=depth, relations=rels, direction=walk_dir
+        )
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
+    emit_stdout(f"{cross_session.SEED_STAT_PREFIX}{hop.status}")
+    if hop.status != cross_session.OK:
+        return
+    touch_read(hop.rows)
+    for line in hop.text.splitlines():
+        emit_stdout(line)
+    _emit_cross_walk(
+        ss,
+        hop.links,
+        hops=hops,
+        first_rows=hop.rows,
+        depth=depth,
+        max_rows=max_rows,
+        relation=relation,
+        direction=direction,
+        caller=caller,
+    )
 
 
 def _run_pin_map_path(
@@ -1517,6 +1672,20 @@ def query_pin_map(
     to_keyword: Annotated[
         str | None, typer.Option("--to-keyword", help="path mode: keyword of the other end")
     ] = None,
+    cross_hops: Annotated[
+        int | None,
+        typer.Option(
+            "--cross-hops",
+            help="follow PROXY and session= locator links, up to N session hops (0-3)",
+        ),
+    ] = None,
+    cross_seed: Annotated[
+        str | None,
+        typer.Option(
+            "--cross-seed",
+            help="hop read: proxy=<target> | qname=<v> | requirementId=<v> (the gateway's)",
+        ),
+    ] = None,
     view: Annotated[
         str | None,
         typer.Option(
@@ -1571,6 +1740,20 @@ def query_pin_map(
     nodes then edges in path order, or ``## Path none within=D``; a search
     that ran out of budget adds ``searched=partial`` and Truncation
     ``reason=path_budget``. A path read is not paged.
+
+    Cross-session walk (#442, MN-REQ-15.1): ``--cross-hops N`` (0 to 3)
+    follows the cross-session links in the neighbourhood: PROXY nodes, and
+    catalog locators (a ``session`` field with ``qname`` or
+    ``requirementId``), up to N session hops, with the same ``--depth``,
+    ``--relation`` and ``--dir``. Each followed link adds ``## CrossSession
+    hop=H kind=K session=S target=T`` and its rows (no LAW rows); links not
+    followed are ``@FRONTIER: kind|session|target|reason``; the reply ends
+    ``@STAT: cross_session|followed=N|frontier=M|hops=H|rows=R`` and stays
+    within ``--max-rows``. Reasons: hop_bound, no_target, not_reachable,
+    dangling, cue_conflict, fanout, rows, bytes. Not paged, not with path
+    mode. ``--cross-seed KIND=VALUE`` is the one-hop read the product
+    gateway sends to a target session. Without either flag the reply is
+    unchanged.
     """
     _run_pin_map(
         cue=cue,
@@ -1591,6 +1774,8 @@ def query_pin_map(
         to_kind=to_kind,
         to_locator=to_locator,
         to_keyword=to_keyword,
+        cross_hops=cross_hops,
+        cross_seed=cross_seed,
     )
 
 
@@ -1724,7 +1909,8 @@ def query_follow(
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
 ) -> None:
-    """Follow a PROXY node one hop. pin-map and walks never follow it.
+    """Follow a PROXY node one hop. pin-map and walks never follow it (unless
+    pin-map asks with ``--cross-hops``).
 
     Reply: ``@STAT: follow|ok`` and the target node; ``@STAT:
     follow|dangling|reason=target_missing`` when the target session is here

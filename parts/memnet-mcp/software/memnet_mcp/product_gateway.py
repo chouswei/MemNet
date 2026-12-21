@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from memnet import cross_session
+from memnet.config import DEFAULT_QUERY_MAX_ROWS
 from memnet.serve import is_loopback_bind_host, send_command
 
 DEFAULT_BIND = "127.0.0.1"
@@ -481,6 +483,10 @@ class ProductGateway:
         check = self._require_live(backend, product)
         if check is not None:
             return check
+        if argv[:2] == ["query", "pin-map"]:
+            hops = _cross_hops(argv)
+            if hops is not None:
+                return self._cross_pin_map(product, argv, stdin, backend, hops)
         raw = self._forward(backend, argv, stdin)
         if raw is None:
             return _gateway("backend_unreachable", backend.id, http=502)
@@ -560,6 +566,93 @@ class ProductGateway:
         if raw is None:
             return _gateway("backend_unreachable", backend.id, http=502)
         return _from_backend(raw)
+
+    def _cross_pin_map(
+        self,
+        product: Product,
+        argv: list[str],
+        stdin: str | None,
+        source_backend: Backend,
+        hops: int,
+    ) -> HandleResult:
+        """Cross-session walk through the gateway (#442, MN-REQ-15.1).
+
+        The source serve reads with ``--cross-hops 0``, so no serve follows a
+        link on its own (two products may share a backend). The gateway then
+        walks the frontier itself: each hop is a ``--cross-seed`` read on the
+        backend that owns the target session, by the owners map only (never the
+        PROXY's target_backend label). A session this product does not own, a
+        backend that is down and any refused hop read are ``not_reachable``, so
+        another product's session is never followed or confirmed.
+        """
+        raw = self._forward(source_backend, _with_flag(argv, "--cross-hops", "0"), stdin)
+        if raw is None:
+            return _gateway("backend_unreachable", source_backend.id, http=502)
+        result = _from_backend(raw)
+        if result.exit_code != 0:
+            return result
+        first = cross_session.split_reply(result.stdout)
+        if first.rows is None:
+            return result
+        body = first.body
+        if first.seed_status is not None:
+            body = f"{cross_session.SEED_STAT_PREFIX}{first.seed_status}\n" + body
+        max_rows = _int_flag(argv, "--max-rows", DEFAULT_QUERY_MAX_ROWS)
+        hop_flags = _hop_flags(argv)
+
+        def read(link: cross_session.Link, budget: int) -> cross_session.Hop:
+            return self._cross_hop(product, link, budget, hop_flags)
+
+        tail = cross_session.walk(
+            first.links, hops=hops, max_rows=max_rows, rows_used=first.rows, reader=read
+        )
+        return HandleResult(result.http_status, result.exit_code, body + tail, result.stderr)
+
+    def _cross_hop(
+        self,
+        product: Product,
+        link: cross_session.Link,
+        budget: int,
+        hop_flags: list[str],
+    ) -> cross_session.Hop:
+        """One hop read on the backend that owns ``link.session`` for this product."""
+        unreachable = cross_session.Hop(cross_session.NOT_REACHABLE)
+        if link.kind not in cross_session.SEED_KINDS:
+            return unreachable
+        with self._lock:
+            row = self.owners.get(link.session)
+        if row is None or row.product != product.id or row.backend not in product.backends:
+            return unreachable
+        backend = self.backends[row.backend]
+        if self._require_live(backend, product) is not None:
+            return unreachable
+        hop = [
+            "query",
+            "pin-map",
+            "--session",
+            link.session,
+            "--cross-seed",
+            f"{link.kind}={link.target}",
+            "--cross-hops",
+            "0",
+            "--max-rows",
+            str(budget),
+            *hop_flags,
+        ]
+        raw = self._forward(backend, hop, None)
+        if raw is None:
+            return unreachable
+        got = _from_backend(raw)
+        if got.exit_code != 0:
+            return unreachable
+        reply = cross_session.split_reply(got.stdout)
+        if reply.seed_status != cross_session.OK:
+            if reply.seed_status in (cross_session.DANGLING, cross_session.CUE_CONFLICT):
+                return cross_session.Hop(reply.seed_status)
+            return unreachable
+        return cross_session.Hop(
+            cross_session.OK, text=reply.body, rows=reply.rows or 0, links=reply.links
+        )
 
     def _list(self, product: Product, argv: list[str], stdin: str | None) -> HandleResult:
         kept: list[str] = []
@@ -1204,6 +1297,78 @@ def _follow_pointer(result: HandleResult) -> tuple[str, str] | None:
             if len(parts) >= 2 and parts[0].strip() and parts[1].strip():
                 return parts[0].strip(), parts[1].strip()
     return None
+
+
+def _flag_values(argv: list[str], name: str) -> list[str]:
+    """Values of ``name`` in argv, as ``--name v`` or ``--name=v``, in order."""
+    out: list[str] = []
+    i = 0
+    while i < len(argv):
+        item = argv[i]
+        if item == name and i + 1 < len(argv):
+            out.append(argv[i + 1])
+            i += 2
+            continue
+        if item.startswith(name + "="):
+            out.append(item[len(name) + 1 :])
+        i += 1
+    return out
+
+
+def _int_flag(argv: list[str], name: str, default: int) -> int:
+    values = _flag_values(argv, name)
+    try:
+        return int(values[-1]) if values else default
+    except ValueError:
+        return default
+
+
+def _cross_hops(argv: list[str]) -> int | None:
+    """The client's ``--cross-hops`` when the gateway walks it, else None.
+
+    A missing, unparsable or out-of-range value is forwarded unchanged, so the
+    serve answers it (no walk, or its own refusal). A ``--cross-seed`` read
+    with hops is walked by the gateway too, so no serve follows on its own.
+    """
+    values = _flag_values(argv, "--cross-hops")
+    if not values:
+        return None
+    try:
+        hops = int(values[-1])
+    except ValueError:
+        return None
+    return hops if 0 <= hops <= cross_session.CROSS_HOPS_MAX else None
+
+
+def _with_flag(argv: list[str], name: str, value: str) -> list[str]:
+    """argv with every ``name`` value replaced by ``value``."""
+    out: list[str] = []
+    i = 0
+    while i < len(argv):
+        item = argv[i]
+        if item == name and i + 1 < len(argv):
+            out.extend([name, value])
+            i += 2
+            continue
+        if item.startswith(name + "="):
+            out.append(f"{name}={value}")
+        else:
+            out.append(item)
+        i += 1
+    return out
+
+
+def _hop_flags(argv: list[str]) -> list[str]:
+    """The walk flags a hop read repeats: depth, relations, dir and the caller."""
+    out: list[str] = []
+    for value in _flag_values(argv, "--depth")[-1:]:
+        out.extend(["--depth", value])
+    for value in _flag_values(argv, "--relation"):
+        out.extend(["--relation", value])
+    for value in _flag_values(argv, "--dir")[-1:]:
+        out.extend(["--dir", value])
+    out.extend(_caller_flags(argv))
+    return out
 
 
 def _caller_flags(argv: list[str]) -> list[str]:

@@ -50,6 +50,7 @@
 | productGatewayToMod | `productGateway` | `productGatewayMod` | `parts/memnet-mcp/software/memnet_mcp/product_gateway.py` | `memnet_mcp.product_gateway` | true |
 | proxyNodeToMod | `…sessions.schema` | `proxyMod` | `parts/common/memnet/memnet/proxy.py` | `memnet.proxy` | true |
 | followProxyToMod | `…recall.shapedRead` | `proxyMod` | `parts/common/memnet/memnet/proxy.py` | `memnet.proxy` | true |
+| crossSessionWalkToMod | `…recall.shapedRead` | `crossSessionMod` | `parts/common/memnet/memnet/cross_session.py` | `memnet.cross_session` | true |
 
 Ellipsis `…` shortens `memNetSystem.core.transport.inProcess.memory.sessions` (and RecallCommit under that). Full qnames live on the `end logical` lines in `implementation.sysml`.
 

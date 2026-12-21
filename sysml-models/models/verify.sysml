@@ -4326,6 +4326,45 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_15_S05_CrossSessionWalk {
+    doc /*
+      MN-REQ-15.1 (#442), run by tests/test_cross_session_walk.py. Cases:
+      without --cross-hops the reply is unchanged (and with it, the first
+      read is the same text); one hop follows a PROXY and a qname locator
+      and lists a bare session= row as no_target and the next PROXY as
+      hop_bound; two hops follow it, zero hops lists every link as
+      hop_bound; a missing target is dangling, an unknown session
+      not_reachable, a locator on two nodes cue_conflict; an ACL-protected
+      target is not_reachable and its TTL is not renewed; the whole reply
+      stays within max_rows (reason rows); the follow cap gives fanout;
+      refusals limit_out_of_range, bad_cursor, cross_session_mode,
+      bad_locator; the --cross-seed hop read; MCP cross_hops; through the
+      gateway the source serve is asked with --cross-hops 0, hops go to
+      the owning backend by the owners map, and another product's session
+      is never read (not_reachable).
+      Runtime: tests/test_cross_session_walk.py::test_without_the_flag_the_reply_is_unchanged,
+      ::test_one_hop_follows_proxy_and_qname_locator,
+      ::test_two_hops_and_zero_hops,
+      ::test_unreachable_dangling_and_conflict,
+      ::test_acl_protected_target_is_not_reachable_and_not_touched,
+      ::test_the_whole_reply_stays_within_max_rows,
+      ::test_follow_cap,
+      ::test_refusals,
+      ::test_cross_seed_hop_read,
+      ::test_mcp_cross_hops,
+      ::test_gateway_walks_by_owners_map_only.
+      Behaviour: CrossSessionWalk. Part: CrossSessionWalk.
+    */
+    attribute verificationId : String = "MN-VER-15-S05";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionWalkS05 {
+      doc /* Implemented: tests/test_cross_session_walk.py. */
+      verify crossSessionWalkReq;
+    }
+  }
+
   verification def MN_VER_15_S04_ProxyUpgradeSafety {
     doc /*
       MN-REQ-15, run by tests/test_proxy_nodes.py and
@@ -4605,6 +4644,8 @@ package MemNetVerification {
     : MN_VER_15_S03_GatewayHopAndHousekeep;
   verification proxyUpgradeSafetyVerify
     : MN_VER_15_S04_ProxyUpgradeSafety;
+  verification crossSessionWalkVerify
+    : MN_VER_15_S05_CrossSessionWalk;
   verification twoStepWalkRegressionVerify
     : MN_VER_14_D01_TwoStepWalkRegression;
   verification whereRelationSetRefusedAsDeleteVerify
