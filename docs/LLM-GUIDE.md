@@ -136,7 +136,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prep
 
 ### Do not use (legacy)
 
-`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. `update`, `read get`, `find`, `typed_walk`, `gql_read`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the one read; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
+`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. `update`, `read get`, `find`, `typed_walk`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the memory read, and `gql_read` is back as a bounded lookup, #440; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
 
 ### MCP quick reference (core loop tools)
 
@@ -150,6 +150,7 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `session_limits` / `session_set_limits` | Read or change TTL and row / byte caps (never above the serve cap; below current usage is refused, rows are never dropped) |
 | `session_save` / `session_load` | Snapshot to / from a file |
 | `session_copy` | Exact in-memory copy under a new id. See "Session copy" |
+| `gql_read` | Bounded lookup: `MATCH ... [WHERE ...] RETURN ... [ORDER BY ...] LIMIT n` (1..500), with chosen properties, `count`, `DISTINCT`; over 20,000 candidate reads is refused `read_budget`. Not the memory read |
 | `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list: see below |
 | `mutate` | Write: gated GQL `CREATE` / `MERGE` / `SET` / `DELETE` |
 | `housekeep_stats` | Caps and row counts |

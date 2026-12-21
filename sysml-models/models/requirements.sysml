@@ -67,7 +67,7 @@
     MN-REQ-11.17.4     Caller gone or wait exceeded: named refuse; rollback
     MN-REQ-11.17.5     Repeat Snap of the same model identity replaces, not doubles
     MN-REQ-14          Atelier-board engine asks (PROPOSAL, 2026-11-02; Atelier Keeper
-                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.4, 14.9-14.13, 14.15 implemented; 14.3 and 14.14 removed in 1.0 (#376); 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
+                       benchmarks, synthetic, origin/master bb4a4dc); 14.1, 14.4, 14.9-14.15 implemented (14.14 removed in 1.0, #376, and restored, #440); 14.3 removed in 1.0 (#376); 14.2 PARKED; 14.5 amended (code follows), 14.6-14.8 PROPOSAL
     MN-REQ-14.1        WHERE range comparisons < > <= >= on SET / DELETE WHERE, never on id; a quoted number or a quoted string against a stored number is refused where_type_mismatch (implemented; tests/test_range_where.py, test_range_type_refusal.py)
     MN-REQ-14.2        Paged reads past the 50-row cap (PARKED: Elon review; since-filter note)
     MN-REQ-14.3        Typed directed walks: query typed-walk / MCP typed_walk (removed in 1.0, #376: pin-map is the one read; the adjacency index stays, tests/test_walk_index.py)
@@ -81,7 +81,7 @@
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, housekeep prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
     MN-REQ-14.13       Opaque paging cursor for pin-map cue lists (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
-    MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read (removed in 1.0, #376: pin-map is the one read)
+    MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (removed in 1.0, #376; restored, #440; implemented; tests/test_gql_read.py)
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
 
@@ -3606,7 +3606,8 @@ package MemNetRequirements {
         bounded tabular GQL read (issue #341). A fifteenth (14.15) bounds
         the size of a WHERE on every surface (issue #348). Leaves 14.3
         (typed walks) and 14.14 (bounded GQL read) were built and then
-        removed in 1.0 (#376): pin-map is the one read.
+        removed in 1.0 (#376); 14.14 was restored by #440 as a lookup beside
+        pin-map, which stays the memory read.
         Implemented with runtime tests: leaves 14.1, 14.4 and 14.9 to
         14.13 and 14.15 (test files named in each leaf's doc). The rest are target
         only: leaves 14.5 to 14.8 are PROPOSAL, and leaf 14.2 is PARKED
@@ -4087,15 +4088,51 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_14_BoundedGqlRead {
         doc /*
-          Status: removed in 1.0 (#376). The bounded tabular GQL read
-          (memnet query gql-read, MCP gql_read: MATCH .. WHERE .. RETURN
-          properties, count, ORDER BY, LIMIT, property-to-property WHERE)
-          was built for owner issue #341 and is gone: it was unused in the
-          2026-12-16 usage audit, and MemNet is a data service engine whose
-          one read is pin-map (tabular joins and ordering stay in the
-          caller). Agent RETURN on the mutate path stays product_gate, and
-          a property on the right of a WHERE comparison is refused
-          unsupported_predicate everywhere.
+          Status: implemented (owner issue #341; Datumleaf gate MN-GQL-READ).
+          Removed in 1.0 (#376) and restored by #440 (owner decision
+          2026-12-21: MemNet is the graph engine for product part graphs),
+          with the same grammar, bounds and refusals.
+          A separate lookup verb, query gql-read (MCP gql_read; serve proxies
+          the same argv), answers one bounded tabular read such as "spec
+          records for parameter X under condition Y, ordered by value"
+          without the caller pulling the session and joining by hand.
+          pin_map stays the primary goldfish read, and agent RETURN on the
+          mutate path stays product_gate: this leaf opens neither.
+          Statement: MATCH, optional WHERE, RETURN [DISTINCT], optional
+          ORDER BY, LIMIT n (1..500, required: no_limit,
+          limit_out_of_range), in that order, one statement. Pattern:
+          comma-separated chains of node patterns (one label, inline
+          property map) and typed one-hop relationships (->, <-, undirected),
+          at most 5 node patterns and 4 relationships (read_too_wide); a
+          repeated variable joins chains. WHERE: the mutate WHERE rules plus
+          a property on the right (a.lo < a.hi, a.k = b.k); unknown (no
+          match) when a side is missing, numbers compared as numbers only
+          when both sides are numbers, text as text only when neither is.
+          RETURN: v.key [AS a], count(*), count(v), count(v.key),
+          count(DISTINCT v.key); with a count the other items group. ORDER
+          BY: up to 4 keys, ASC / DESC, numbers before text, missing last;
+          never on id (unsupported_order), since ids are opaque. Refused
+          with a named code: SKIP, WITH, UNWIND, CALL and every write clause
+          (unsupported_clause), variable length or several types
+          (unsupported_pattern), RETURN of a whole node or of hid, src,
+          dist or attrs (unsupported_return), an unknown label (unknown_tag)
+          or relationship type (unknown_relation), parameters
+          (parameter_unsupported).
+          Bounds: at most 20,000 candidate reads per call (nodes scanned,
+          adjacency edges read, join probes); over that the read is refused
+          read_budget, never a partial count or order. An equality between
+          two unrelated node sets is a hash join, not a cross product. A
+          lookup without ORDER BY, DISTINCT or a count stops once its page
+          is full. Reply bytes capped at 1,048,576 (truncated=bytes, with a
+          cursor at the first dropped row). Without ORDER BY rows come in
+          the base order: candidates in observable rank order, then
+          first-insert edge order; no id value or hid sets any order.
+          Paging: the 14.13 cursor (opt-in by --paged or a cursor;
+          bad_cursor / cursor_mismatch / stale_cursor). Read only: nothing
+          written, change_count unchanged; ACL as pin_map.
+          Property-on-the-right stays refused on mutate.
+          Evidence: tests/test_gql_read.py.
+          Verify: MN-VER-14-S14. Behaviour: BoundedGqlReadAction.
         */
         attribute requirementId : String = "MN-REQ-14.14";
       }
@@ -4111,9 +4148,10 @@ package MemNetRequirements {
           WHERE of at most WHERE_MAX_DEPTH = 32 nested brackets and at most
           WHERE_MAX_TERMS = 256 boolean operators. The surfaces are mutate
           (MATCH ... WHERE ... SET / DELETE, inline MATCH (n:T WHERE ...)
-          and relationship WHERE); query typed-walk --where (14.3) and
-          query gql-read (14.14) were WHERE surfaces too until both were
-          removed in 1.0 (#376). (2) Depth is the
+          and relationship WHERE) and query gql-read (14.14, restored by
+          #440, whose WHERE goes through parse_where_clause); query
+          typed-walk --where (14.3) was one too until it was removed in 1.0
+          (#376). (2) Depth is the
           deepest nesting of round, square and curly brackets inside the
           WHERE, counted from the WHERE keyword (an inline WHERE does not
           count the node pattern's own parenthesis); brackets inside a quoted string or a

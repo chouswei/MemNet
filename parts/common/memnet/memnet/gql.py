@@ -2,8 +2,9 @@
 
 Accept parse is GraphGlot, then the MemNet product gate, then leftover
 lowering to NodeRec / EdgeRec. Emits the mutate + shaped-read subset in
-``docs/grammar/gql-wire-profile.md``. Agent API stays pin_map + mutate
-— not free WITH / UNWIND / CALL / unbounded MATCH…RETURN.
+``docs/grammar/gql-wire-profile.md``. Agent API stays pin_map + mutate, plus
+the bounded gql-read lookup (#440) — not free WITH / UNWIND / CALL / unbounded
+MATCH…RETURN.
 """
 
 from __future__ import annotations
@@ -115,6 +116,9 @@ class WherePred:
     children: list[WherePred] = field(default_factory=list)
     # Range ops (LT/GT/LE/GE) only: "num" for a number literal, "str" for a quoted one.
     vtype: str = ""
+    # Property on the right (issue #341, bounded read only): ``var.key <op> rvar.rkey``.
+    rvar: str = ""
+    rkey: str = ""
 
 
 @dataclass
@@ -146,6 +150,7 @@ _RANGE_SYMS = {v: k for k, v in _RANGE_OPS.items()}
 _RE_RANGE_NUM = re.compile(r"-?\d+(?:\.\d+)?")
 _RE_FIELD_NUM = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
 _RE_FIELD_INT = re.compile(r"-?\d+")
+_RE_RHS_PROP = re.compile(rf"({_IDENT})\.({_IDENT})(?![A-Za-z0-9_.(])")
 
 
 def _unsupported_pred(name: str, line_no: int | None = None) -> None:
@@ -325,15 +330,18 @@ def check_statement_where_size(stmt: str, line_no: int | None = None) -> str:
     return out
 
 
-def parse_where_clause(text: str, line_no: int | None = None) -> WherePred:
+def parse_where_clause(
+    text: str, line_no: int | None = None, *, allow_props: bool = False
+) -> WherePred:
     """Parse a honoured WHERE tree.
 
-    A property on the right of a comparison (``a.x < b.y``) is refused
-    ``unsupported_predicate``. A WHERE past the size bound (MN-REQ-14.15) is
-    refused ``where_too_complex`` before it is parsed.
+    ``allow_props`` (the bounded read, issue #341) also takes a property on the
+    right of a comparison (``a.x < b.y``); every other surface refuses it
+    ``unsupported_predicate`` as before. A WHERE past the size bound
+    (MN-REQ-14.15) is refused ``where_too_complex`` before it is parsed.
     """
     check_where_size(text, line_no)
-    parser = _WhereParser(text, line_no)
+    parser = _WhereParser(text, line_no, allow_props=allow_props)
     pred = parser.parse()
     parser.skip_ws()
     if parser.i < len(parser.s):
@@ -342,10 +350,11 @@ def parse_where_clause(text: str, line_no: int | None = None) -> WherePred:
 
 
 class _WhereParser:
-    def __init__(self, text: str, line_no: int | None) -> None:
+    def __init__(self, text: str, line_no: int | None, *, allow_props: bool = False) -> None:
         self.s = text
         self.i = 0
         self.line_no = line_no
+        self.allow_props = allow_props
 
     def skip_ws(self) -> None:
         self.i = _skip_ws(self.s, self.i)
@@ -414,6 +423,17 @@ class _WhereParser:
         self.i += m.end()
         return m.group(1), m.group(2)
 
+    def _rhs_prop(self) -> tuple[str, str] | None:
+        """``var.key`` on the right of a comparison (allow_props only), else None."""
+        if not self.allow_props:
+            return None
+        self.skip_ws()
+        m = _RE_RHS_PROP.match(self.s, self.i)
+        if not m:
+            return None
+        self.i = m.end()
+        return m.group(1), m.group(2)
+
     def _comparison(self) -> WherePred:
         self.skip_ws()
         start = self.i
@@ -469,11 +489,21 @@ class _WhereParser:
             if key == "id":
                 # Owner rule: an id is opaque identity; no meaning from its value or order.
                 _unsupported_pred(f"{sym} on id", self.line_no)
+            rhs = self._rhs_prop()
+            if rhs is not None:
+                if rhs[1] == "id":
+                    _unsupported_pred(f"{sym} on id", self.line_no)
+                return WherePred(op=_RANGE_OPS[sym], var=var, key=key, rvar=rhs[0], rkey=rhs[1])
             return self._range_operand(_RANGE_OPS[sym], sym, var, key)
         else:
             snippet = self.s[self.i : self.i + 16].strip() or "predicate"
             _unsupported_pred(snippet, self.line_no)
             raise AssertionError("unreachable")
+        rhs = self._rhs_prop()
+        if rhs is not None:
+            if op == "REGEX":
+                _unsupported_pred("=~ on a property", self.line_no)
+            return WherePred(op=op, var=var, key=key, rvar=rhs[0], rkey=rhs[1])
         val, self.i = _parse_value(self.s, self.i)
         if op == "REGEX":
             pattern = _value_to_store(val)
@@ -538,6 +568,8 @@ def _eval3(rec: Any, pred: WherePred) -> bool | None:
         v = _eval3(rec, pred.children[0])
         return None if v is None else not v
     raw = str(rec.fields.get(pred.key, ""))
+    if pred.rkey:
+        return compare_props(raw, str(rec.fields.get(pred.rkey, "")), op)
     if op in ("LT", "GT", "LE", "GE"):
         return _eval_range(raw, op, pred.value, pred.vtype, pred.var, pred.key)
     if op == "EQ":
@@ -555,6 +587,48 @@ def _eval3(rec: Any, pred: WherePred) -> bool | None:
     if op == "IN":
         return pred.value in _field_as_list(raw)
     return False
+
+
+def compare_props(left: str, right: str, op: str) -> bool | None:
+    """``left <op> right`` for two stored values (issue #341); None is UNKNOWN.
+
+    A missing (empty) side is UNKNOWN. ``=`` / ``<>`` compare the stored text, as
+    a literal ``=`` does. ``<`` ``>`` ``<=`` ``>=`` compare numbers when both
+    sides are numbers and text when neither is; a number against text, or a
+    non-finite number, is UNKNOWN. CONTAINS / STARTS WITH / ENDS WITH are text.
+    """
+    if not left or not right:
+        return None
+    if op == "EQ":
+        return left == right
+    if op == "NE":
+        return left != right
+    if op == "CONTAINS":
+        return right in left
+    if op == "STARTS":
+        return left.startswith(right)
+    if op == "ENDS":
+        return left.endswith(right)
+    if op not in ("LT", "GT", "LE", "GE"):
+        return None
+    l_num = _RE_FIELD_NUM.fullmatch(left) is not None
+    r_num = _RE_FIELD_NUM.fullmatch(right) is not None
+    if l_num != r_num:
+        return None
+    a: Any = left
+    b: Any = right
+    if l_num:
+        a, b = _as_number(left), _as_number(right)
+        for v in (a, b):
+            if isinstance(v, float) and not math.isfinite(v):
+                return None
+    if op == "LT":
+        return bool(a < b)
+    if op == "GT":
+        return bool(a > b)
+    if op == "LE":
+        return bool(a <= b)
+    return bool(a >= b)
 
 
 def _eval_range(

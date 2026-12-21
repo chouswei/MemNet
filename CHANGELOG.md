@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Added:** the bounded GQL read is back (#440, MN-REQ-14.14): `query gql-read --query "MATCH ... [WHERE ...] RETURN ... [ORDER BY ...] LIMIT n"` and MCP `gql_read`, as shipped in 0.22.2 (#346) and removed in 0.22.5 (#376). Chosen properties, `count(...)`, `DISTINCT`, `ORDER BY` (never on `id`), a required `LIMIT` of 1..500, up to 5 node patterns and 4 one-hop typed relationships, property-to-property WHERE, a 20,000-candidate-read budget (`read_budget`, never a partial result), a 1 MiB reply cap and opt-in cursor paging. Read only, ACL as `pin_map`. `pin_map` stays the memory read; mutate still refuses `RETURN`.
+
 ## [0.22.7] - 2026-12-20
 
 Upgrading from 0.22.6: no snapshot or persist format change; snapshots from 0.22.x load unchanged. A mutate batch is an ordered list of clauses again, so a node or relationship SET or DELETE sees nodes and edges an earlier CREATE of the same batch made (#433, #434). New and opt-in: the shared expired-session store (MN-REQ-06.27, #431), with new settings `MEMNET_EXPIRE_STORE_NODE`, `MEMNET_EXPIRE_STORE_REMOTE`, `MEMNET_EXPIRE_STORE_TOKEN` and `MEMNET_EXPIRE_STORE_CLUSTER`; a single node keeps the `<MEMNET_STATE_DIR>/expire-snapshots` default as its declared store.
