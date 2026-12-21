@@ -50,6 +50,30 @@ def _bad(why: str) -> MemNetError:
     return MemNetError("bad_cursor", f"cursor is not valid: {why}")
 
 
+def cursor_kind(session_id: str, token: str) -> str:
+    """The query kind a token was issued for; ``bad_cursor`` if it is not one.
+
+    pin-map issues two kinds: ``pin_map`` (a cue list page) and ``pin_map_walk``
+    (a neighbourhood page, #438). The caller decodes with the kind returned.
+    """
+    if not token.startswith(CURSOR_PREFIX) or len(token) == len(CURSOR_PREFIX):
+        raise _bad("not a cursor")
+    text = token[len(CURSOR_PREFIX) :].upper()
+    try:
+        raw = base64.b32decode(text + "=" * (-len(text) % 8))
+    except ValueError as exc:
+        raise _bad("not a cursor") from exc
+    if len(raw) <= _MAC_LEN:
+        raise _bad("too short")
+    body, mac = raw[:-_MAC_LEN], raw[-_MAC_LEN:]
+    if not hmac.compare_digest(mac, _mac(session_id, body)):
+        raise _bad("not issued by this session")
+    parts = body.decode("utf-8", errors="replace").split("|")
+    if len(parts) != 5:
+        raise _bad("unreadable")
+    return parts[1]
+
+
 def decode_cursor(session_id: str, token: str, kind: str, fp: str, store: MemStore) -> int:
     """Resume offset for ``token``, or raise bad_cursor / cursor_mismatch / stale_cursor."""
     if not token.startswith(CURSOR_PREFIX) or len(token) == len(CURSOR_PREFIX):

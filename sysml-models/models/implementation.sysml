@@ -867,12 +867,17 @@ package MemNetImplementation {
       bounded_match_find offset; read verb cli.py query pin-map
       (--cursor, --paged; @STAT: pin_map_cursor|<token>|-) and
       memnet_mcp.server pin_map (cursor, paged). Since 1.0 (#376) it pages
-      the pin-map cue list only (query find and query typed-walk, which it
-      paged before, are removed). Stateless on the server: the token holds the position,
+      the pin-map cue list (query find and query typed-walk, which it
+      paged before, are removed) and, since #438, a pin-map neighbourhood
+      (query kind pin_map_walk; paging.cursor_kind, MemStore.context_pack
+      page, PinMapComposer walk_offset / next_walk_offset). Stateless on the server: the token holds the position,
       so it survives evict and restore only while MemStore.change_count is
       unchanged (otherwise stale_cursor).
     */
     attribute implemented : Boolean = true;
+    attribute pagesCueList : Boolean = true;
+    attribute pagesNeighbourhood : Boolean = true;
+    attribute neighbourhoodFingerprintHoldsWalkShape : Boolean = true;
 
     perform action page : MemNetBehaviour::PagedRead;
 

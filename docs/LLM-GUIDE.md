@@ -150,7 +150,7 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `session_limits` / `session_set_limits` | Read or change TTL and row / byte caps (never above the serve cap; below current usage is refused, rows are never dropped) |
 | `session_save` / `session_load` | Snapshot to / from a file |
 | `session_copy` | Exact in-memory copy under a new id. See "Session copy" |
-| `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list: see below |
+| `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list or a neighbourhood: see below |
 | `mutate` | Write: gated GQL `CREATE` / `MERGE` / `SET` / `DELETE` |
 | `housekeep_stats` | Caps and row counts |
 | `serve_status` | TCP serve probe (optional in-process) |
@@ -162,7 +162,8 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 
 - A `kind` / `locators` / `keyword` cue that matches more nodes than `max_rows` lists one page of seeds under `## CueConflict`. Pass `paged=true` (CLI `--paged`) and the reply ends `@STAT: pin_map_cursor|<token>|-`.
 - `-` as the token means nothing remains. Otherwise pass the token back as `cursor` (CLI `--cursor`) with the same cue; `max_rows` may change. Never parse or build a cursor.
-- A one-node hit, an empty cue (outline) and a nickname cue always end `pin_map_cursor|-|-`.
+- A cue that reaches a neighbourhood (one node, or nickname cues) pages that neighbourhood with `paged=true`: `max_rows` rows a page, in the same order as one unpaged read, LAW rows on the first page only. A page cut is not a Truncation; the token is the continuation. For a neighbourhood token only `max_rows` may change: a changed `depth`, `view`, `relations` or `dir` is `cursor_mismatch`. A `view` with soft shell caps is not paged.
+- A miss and an empty cue (outline) always end `pin_map_cursor|-|-`.
 - Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since: read again without `cursor`).
 
 ### Session lifecycle

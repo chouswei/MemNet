@@ -652,12 +652,15 @@ async def pin_map(
 
     Paging (opt-in): ``paged=true`` or a ``cursor`` ends the reply with
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locators / keyword cue that
-    lists CueConflict pages it, ``max_rows`` hits a page; the token is ``-`` on
-    the last page and when the cue hits one node, misses, is a nickname ``cue``
-    or is empty. Pass the token as ``cursor`` with the same cue (``max_rows``
-    may change). The token is opaque: never parse or build one. Refused
-    ``bad_cursor``, ``cursor_mismatch`` (cue changed) or ``stale_cursor``
-    (session changed since the page).
+    lists CueConflict pages it, ``max_rows`` hits a page. A cue that reaches a
+    neighbourhood (one node, or nickname cues) pages the neighbourhood,
+    ``max_rows`` rows a page, LAW rows on the first page only. The token is
+    ``-`` on the last page and when the cue misses or is empty. Pass the
+    token as ``cursor`` with the same cue (``max_rows`` may change; for a
+    neighbourhood page a changed ``depth``, ``view``, ``relations`` or
+    ``dir`` is refused). The token is opaque: never parse or build one.
+    Refused ``bad_cursor``, ``cursor_mismatch`` (cue changed) or
+    ``stale_cursor`` (session changed since the page).
 
     Filters (opt-in): ``relations`` (edge types, e.g. ``["replaces"]``) walks
     only edges of those types and returns only the nodes reached through

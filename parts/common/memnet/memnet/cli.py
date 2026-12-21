@@ -1336,13 +1336,32 @@ def _run_pin_map(
         keyword=keyword or "",
         cues=ids,
     )
+    # A neighbourhood page (#438) is bound to the cue and to everything that
+    # shapes the walk: depth, view and the walk filters.
+    walk_fp = paging.fingerprint(
+        "pin_map_walk",
+        kind=(kind or "").upper(),
+        locators=locators,
+        keyword=keyword or "",
+        cues=ids,
+        depth=depth,
+        view=view or "",
+        relations=sorted(relation or []),
+        dir=direction or "both",
+    )
     ss, lock = _load_session(session)
     with lock:
         composer = PinMapComposer(ss)
         try:
             offset = 0
+            walk_offset: int | None = 0 if paging_on else None
             if cursor is not None:
-                offset = paging.decode_cursor(ss.session_id, cursor, "pin_map", fp, ss.store)
+                if paging.cursor_kind(ss.session_id, cursor) == "pin_map_walk":
+                    walk_offset = paging.decode_cursor(
+                        ss.session_id, cursor, "pin_map_walk", walk_fp, ss.store
+                    )
+                else:
+                    offset = paging.decode_cursor(ss.session_id, cursor, "pin_map", fp, ss.store)
             _rows, text = composer.compose(
                 anchor=primary,
                 anchors=anchors,
@@ -1359,6 +1378,7 @@ def _run_pin_map(
                 agent=os.environ.get("MEMNET_AGENT"),
                 relations=relation,
                 direction=direction,
+                walk_offset=walk_offset,
             )
         except MemNetError as exc:
             _handle_error(exc)
@@ -1372,6 +1392,14 @@ def _run_pin_map(
             if composer.next_offset is not None:
                 tok = paging.encode_cursor(
                     ss.session_id, "pin_map", fp, ss.store.change_count, composer.next_offset
+                )
+            elif composer.next_walk_offset is not None:
+                tok = paging.encode_cursor(
+                    ss.session_id,
+                    "pin_map_walk",
+                    walk_fp,
+                    ss.store.change_count,
+                    composer.next_walk_offset,
                 )
             emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
 
@@ -1515,10 +1543,15 @@ def query_pin_map(
 
     Paging (opt-in): ``--paged`` or ``--cursor`` ends the reply with
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locator / keyword cue that
-    lists CueConflict pages it, ``--max-rows`` hits a page; the token is ``-`` on
-    the last page and when the cue hits one node, misses, is a nickname cue or is
-    empty (outline). Pass the token as ``--cursor`` with the same cue
-    (``--max-rows`` may change). Errors: ``bad_cursor``, ``cursor_mismatch``,
+    lists CueConflict pages it, ``--max-rows`` hits a page. A cue that reaches a
+    neighbourhood (one node, or nickname cues) pages that neighbourhood,
+    ``--max-rows`` rows a page, LAW rows on the first page only (#438); a page
+    clip is not a Truncation. The token is ``-`` on the last page and when the
+    cue misses or is empty (outline); a ``--view`` with soft shell caps is not
+    paged. Pass the token as ``--cursor`` with the same cue (``--max-rows`` may
+    change; for a neighbourhood page, so may nothing else: a changed
+    ``--depth``, ``--view``, ``--relation`` or ``--dir`` is
+    ``cursor_mismatch``). Errors: ``bad_cursor``, ``cursor_mismatch``,
     ``stale_cursor``. Without either flag the reply is unchanged.
 
     Filters (opt-in, MN-REQ-04.13): ``--relation T`` (repeatable) walks only
