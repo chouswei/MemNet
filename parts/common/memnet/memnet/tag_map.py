@@ -116,9 +116,7 @@ def parse_schema_index(line: str, field_names: list[str]) -> list[str]:
         if key not in keys:
             keys.append(key)
     if len(keys) > MAX_INDEX_KEYS:
-        raise MemNetError(
-            "invalid_schema", f"SCHEMA {tag} index: at most {MAX_INDEX_KEYS} keys"
-        )
+        raise MemNetError("invalid_schema", f"SCHEMA {tag} index: at most {MAX_INDEX_KEYS} keys")
     return keys
 
 
