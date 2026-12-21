@@ -1368,7 +1368,7 @@ package MemNetBehaviour {
 
   // Neo4jLibraryLocatorRoadmap: models/archive.sysml (#187).
 
-  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.4, 14.9 to 14.15 implemented; 14.3 removed in 1.0, #376; 14.14 removed in 1.0 and restored, #440; 14.2 PARKED; others PROPOSAL) -----
+  // ----- Atelier-board asks (MN-REQ-14; 14.1, 14.4, 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.15 implemented; 14.3 removed in 1.0, #376; 14.14 removed in 1.0 and restored, #440; 14.2 PARKED; others PROPOSAL) -----
 
   action def BoundedGqlReadAction {
     doc /*
