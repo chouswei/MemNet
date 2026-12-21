@@ -17,6 +17,10 @@ follow it. ``memnet query follow`` (MCP ``follow_proxy``) resolves one hop:
   may make the second hop (``product_gateway``); a single serve cannot tell
   a remote session from a deleted one, so this is never a confirmed delete.
 
+Evidence on a cross-session link (#443): the PROXY's fields stay fixed; a
+link's type, citation and state go on the edge into the PROXY (its relation
+and its ``attrs`` pairs). docs/LLM-GUIDE.md, "PROXY nodes", shows the pattern.
+
 No function here holds two session locks at once.
 """
 
