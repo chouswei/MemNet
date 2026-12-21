@@ -94,7 +94,7 @@ session_app = typer.Typer(help="Session lifecycle")
 tagmap_app = typer.Typer(help="Tag map schema")
 read_app = typer.Typer(help="leftover row enumeration (product read is pin_map)")
 query_app = typer.Typer(
-    help="Product: pin-map (the one read; pages a cue list with --paged). leftover debug: walk"
+    help="Product: pin-map (the memory read) and gql-read (bounded lookup). leftover debug: walk"
 )
 housekeep_app = typer.Typer(help="Session stats and dangling edges")
 relations_app = typer.Typer(help="EDG relation vocabulary")
@@ -1618,6 +1618,91 @@ def query_walk(
                 emit_stdout(line)
         except MemNetError as exc:
             _handle_error(exc)
+
+
+def _read_tag_of(ss):
+    """Label -> stored tag for the bounded read (schema tag, else the label upper-cased)."""
+
+    def tag_of(label: str) -> str:
+        tag_def = ss.tag_map.get(label)
+        if tag_def is not None:
+            return tag_def.tag
+        tag = label.upper()
+        if tag in ss.store._by_tag or tag in {"LAW", "PROXY"}:
+            return tag
+        known = ",".join(ss.tag_map.tag_names())
+        raise MemNetError("unknown_tag", f"{label} not in schema known: {known}")
+
+    return tag_of
+
+
+@query_app.command("gql-read")
+def query_gql_read(
+    query: Annotated[
+        str | None,
+        typer.Option(
+            "--query",
+            help="MATCH ... [WHERE ...] RETURN ... [ORDER BY ...] LIMIT n (one statement)",
+        ),
+    ] = None,
+    cursor: Annotated[
+        str | None,
+        typer.Option("--cursor", help="read_cursor of the previous page (same statement)"),
+    ] = None,
+    paged: Annotated[
+        bool,
+        typer.Option("--paged", help="read_cursor holds a token while rows remain"),
+    ] = False,
+    session: Annotated[str | None, typer.Option("--session")] = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
+) -> None:
+    """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
+
+    ``MATCH <pattern> [WHERE <pred>] RETURN [DISTINCT] <items> [ORDER BY <keys>]
+    LIMIT n``. Patterns: up to 5 node patterns and 4 typed one-hop relationships
+    (``->``, ``<-``, ``-``), comma-separated chains joined by shared variables.
+    WHERE takes the mutate WHERE rules plus a property on the right (``a.x <
+    b.y``). Items: ``v.key [AS a]``, ``count(*)``, ``count(v)``, ``count(v.key)``,
+    ``count(DISTINCT v.key)``; with a count the other items group. ORDER BY a
+    column or (no count) a ``v.key``, never ``id``. LIMIT 1..500 is required.
+
+    Reply: ``@READ: columns=[...]|limit=n``, one ``@ROW: <n>|<json object>`` per
+    row (a missing property is null), then ``read_rows``, ``read_truncated``
+    (none|limit|bytes) and ``read_cursor`` stats. Over 20,000 candidate reads is
+    refused ``read_budget`` (never a partial count or order). Not the goldfish
+    read: pin_map stays the memory read; this is a lookup.
+
+    Paging: ``--paged`` or ``--cursor`` makes ``read_cursor`` an opaque token
+    while rows remain (else ``-``); pass it as ``--cursor`` with the same
+    statement (LIMIT may change).
+    """
+    from memnet import gql_read as gr
+
+    if not query or not query.strip():
+        _handle_error(MemNetError("parse_error", "query gql-read requires --query"))
+    assert query is not None
+    ss, lock = _load_session(session)
+    _acl_check(ss, caller, "pin_map")
+    with lock:
+        try:
+            result = gr.bounded_read(
+                ss.store,
+                query,
+                tag_of=_read_tag_of(ss),
+                cursor=cursor,
+                paged=paged or cursor is not None,
+                session_id=ss.session_id,
+            )
+        except MemNetError as exc:
+            _handle_error(exc)
+            return
+        lines = gr.emit_read(result)
+        touch_read(sum(1 for line in lines if line.startswith("@ROW: ")))
+        for line in lines:
+            emit_stdout(line)
 
 
 @query_app.command("follow")

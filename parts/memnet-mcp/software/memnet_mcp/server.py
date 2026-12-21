@@ -726,6 +726,70 @@ async def query_walk(
     return await _run(argv, session=session)
 
 
+def _read_reply(resp: MemNetResponse, *, paging: bool = False) -> str:
+    """Envelope for ``gql_read``: columns + row objects + stats, or the error."""
+    from memnet.gql_read import parse_reply
+
+    out: dict = {"ok": False, "exit_code": resp.exit_code, "session_id": resp.session_id}
+    parsed = parse_reply(resp.stdout) if resp.exit_code == 0 else None
+    if parsed is not None:
+        out.update(ok=True, errors=[], **parsed)
+        if paging:
+            out["next_cursor"] = parsed["stats"].get("cursor")
+        return json.dumps(out, ensure_ascii=False)
+    errors = list(resp.errors) or ["@ERR: no_read|bounded read gave no reply"]
+    code, _, message = errors[0].removeprefix("@ERR: ").partition("|")
+    out.update(errors=errors, error={"code": code, "message": message})
+    return json.dumps(out, ensure_ascii=False)
+
+
+@mcp.tool()
+async def gql_read(
+    query: str,
+    session: str | None = None,
+    caller: str | None = None,
+    cursor: str | None = None,
+    paged: bool = False,
+) -> str:
+    """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
+
+    A lookup beside ``pin_map``, not the memory read (that stays ``pin_map``).
+    Restored for product graph queries (#440). One statement::
+
+        MATCH <pattern> [WHERE <pred>] RETURN [DISTINCT] <items>
+        [ORDER BY <keys>] LIMIT n
+
+    Pattern: up to 5 node patterns ``(v:Label {k: 'v'})`` and 4 typed one-hop
+    relationships ``-[r:TYPE]->`` / ``<-[:TYPE]-`` / ``-[:TYPE]-``; comma-separated
+    chains join on shared variables, e.g.
+    ``MATCH (s:Spec)-[:forParam]->(:Param {id: 'X'}), (s)-[:underCond]->(:Cond {id: 'Y'})
+    RETURN s.id, s.value ORDER BY s.value LIMIT 20``. WHERE takes the mutate rules
+    plus a property on the right (``a.lo < a.hi``, ``a.key = b.key``). Items:
+    ``v.key [AS a]``, ``count(*)``, ``count(v)``, ``count(v.key)``,
+    ``count(DISTINCT v.key)``; with a count the other items group. ORDER BY a
+    column or (no count) a ``v.key`` [ASC|DESC]; never ``id`` (ids are opaque).
+    LIMIT 1..500 is required. No SKIP: page with ``cursor``.
+
+    Reply: ``ok``, ``columns``, ``rows`` (one object per row; a missing property is
+    null), ``stats`` (``rows``, ``truncated`` none | limit | bytes, ``cursor``).
+    Over 20,000 candidate reads is refused ``read_budget`` (never a partial count
+    or order): narrow the pattern.
+
+    Paging: ``paged=true`` or a ``cursor`` gives ``next_cursor`` while rows remain
+    (null when none). Pass it as ``cursor`` with the same statement (LIMIT may
+    change). Refused ``bad_cursor``, ``cursor_mismatch`` or ``stale_cursor``.
+    """
+    argv = ["query", "gql-read", "--query", query]
+    if cursor is not None:
+        argv.extend(["--cursor", cursor])
+    elif paged:
+        argv.append("--paged")
+    if caller:
+        argv.extend(["--caller", caller])
+    resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv, session=session))
+    return _read_reply(resp, paging=paged or cursor is not None)
+
+
 @mcp.tool()
 async def follow_proxy(
     id: str,

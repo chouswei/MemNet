@@ -61,6 +61,7 @@ _READ_VERBS: frozenset[tuple[str, str | None]] = frozenset(
         ("read", "list"),
         ("query", "pin-map"),
         ("query", "walk"),
+        ("query", "gql-read"),
         ("query", "follow"),
         ("housekeep", "stats"),
         ("housekeep", "dangling"),

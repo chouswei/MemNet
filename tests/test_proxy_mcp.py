@@ -45,6 +45,7 @@ def test_follow_proxy_is_the_one_new_tool(monkeypatch):
         "session_limits",
         "session_set_limits",
         "session_copy",
+        "gql_read",
     }
     tool = next(t for t in tools if t.name == "follow_proxy")
     props = (tool.inputSchema or {}).get("properties") or {}
