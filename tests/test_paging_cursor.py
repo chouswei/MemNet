@@ -211,10 +211,11 @@ def test_single_hit_has_dash_cursor(chain):
 
 @pytest.mark.parametrize(
     "args",
-    [[], ["--cue", "QA"], ["--kind", "T", "--keyword", "no-such-cue"]],
-    ids=["outline", "nickname", "miss"],
+    [[], ["--kind", "T", "--keyword", "no-such-cue"]],
+    ids=["outline", "miss"],
 )
-def test_outline_nickname_and_miss_have_dash_cursor(chain, args):
+def test_outline_and_miss_have_dash_cursor(chain, args):
+    """A nickname cue pages its neighbourhood since #438 (test_pin_map_neighbourhood_paging)."""
     r = _cli(chain, "pin-map", *args, "--max-rows", "2", "--paged")
     assert r["exit_code"] == 0, r["stderr"]
     assert r["stdout"].splitlines()[-1] == "@STAT: pin_map_cursor|-|-"

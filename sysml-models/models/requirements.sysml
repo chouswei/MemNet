@@ -85,7 +85,7 @@
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, housekeep prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
-    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists and, since #438, neighbourhoods (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py; neighbourhood paging tests not written yet)
+    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists and, since #438, neighbourhoods (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py, tests/test_pin_map_neighbourhood_paging.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read (removed in 1.0, #376: pin-map is the one read)
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
@@ -4131,7 +4131,8 @@ package MemNetRequirements {
           max_rows while change_count is unchanged; rows tied on observables
           emit identical lines, so a tie never shows as a duplicate or a gap.
           A view with soft shell caps is not paged. Each page re-walks the
-          neighbourhood (no server state). Evidence: not written yet (#438).
+          neighbourhood (no server state). Evidence:
+          tests/test_pin_map_neighbourhood_paging.py.
           Back-compat. Paging is opt-in: --paged or a cursor. A request that
           asks for neither gets the reply bytes it got before (tests pin
           them). With --paged, a one-node hit now ends with a token when more
