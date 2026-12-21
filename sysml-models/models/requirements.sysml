@@ -30,7 +30,7 @@
                        out | in | both) applied during the walk, before the fan-out
                        and max_rows caps; unknown_relation / invalid_direction;
                        replies unchanged without them (#436, #437; implemented;
-                       tests not written yet)
+                       tests/test_pin_map_filters.py)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -819,7 +819,8 @@ package MemNetRequirements {
           either filter the reply bytes SHALL be unchanged. The typed walk
           that 1.0 removed (MN-REQ-14.3, #376) is not restored: pin_map stays
           the one read.
-          Evidence and verify case: not written yet (#436, #437 PR).
+          Evidence: tests/test_pin_map_filters.py and
+          tests/test_mcp_gateway_transport.py. Verify: MN-VER-04-S07.
         */
         attribute requirementId : String = "MN-REQ-04.13";
       }
@@ -849,8 +850,8 @@ package MemNetRequirements {
           outgoing edges, each direction clamped on its own: a high in-degree
           hub SHALL return at most max_fanout incoming edges, warn
           fanout_clamped and mark Truncation reason=fanout (#441; until
-          0.22.7 only outgoing edges were clamped). Verify case and
-          tests: not written yet (#441 PR).
+          0.22.7 only outgoing edges were clamped). Verify: MN-VER-05-S11
+          (tests/test_pin_map_filters.py).
         */
         attribute requirementId : String = "MN-REQ-05.2";
       }
