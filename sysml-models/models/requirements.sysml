@@ -915,6 +915,7 @@ package MemNetRequirements {
           READ-SURFACES-BEGIN
           get_session
           pin_map
+          gql_read
           query_walk
           read_list
           export_pin_map
