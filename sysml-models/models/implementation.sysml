@@ -660,8 +660,8 @@ package MemNetImplementation {
   // BypassPathCaps in bypass_caps.py, SessionByteLedger in session_bytes.py; config.py holds the caps).
   // 14.1 and 14.4 are implemented (tests/test_range_where.py, tests/test_id_opaque_range.py,
   // tests/test_id_index.py, tests/test_id_index_perf.py);
-  // 14.3 (typed walks) and 14.14 (bounded GQL read) were removed in 1.0 (#376); the
-  // adjacency index they read stays (tests/test_walk_index.py);
+  // 14.3 (typed walks) was removed in 1.0 (#376); 14.14 (bounded GQL read) was removed
+  // too and restored by #440 (BoundedGqlRead); the adjacency index stays (tests/test_walk_index.py);
   // 14.5 is amended to an opt-in per-session raise (code in this PR: config.py effective_max_rows,
   // mem_store.py, session.py set_session_limits, snapshot.py, persist.py _full_limit);
   // 14.6-14.8 are PROPOSAL target only: no SoftwareAllocate, no CodeModule path.
@@ -892,8 +892,8 @@ package MemNetImplementation {
       check_statement_where_size (every WHERE in a mutate statement, run in
       _accept_parse before GraphGlot, which then parses the statement with
       each WHERE body replaced by true). parse_where_clause runs the check
-      first (mutate is the one WHERE surface since query typed-walk
-      --where and query gql-read were removed in 1.0, #376). Refusal:
+      first (the WHERE surfaces are mutate and, since #440 restored it,
+      query gql-read; query typed-walk --where was removed in 1.0, #376). Refusal:
       ParseError code where_too_complex.
     */
     attribute implemented : Boolean = true;
@@ -901,6 +901,25 @@ package MemNetImplementation {
     attribute whereMaxTerms : Integer = 256;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_15_WhereSizeBound;
+  }
+
+  part def BoundedGqlRead {
+    doc /*
+      Implemented (MN-REQ-14.14; restored by #440 after its 1.0 removal, #376; behaviour BoundedGqlReadAction; verify
+      MN-VER-14-S14; tests/test_gql_read.py). Engine module
+      memnet/gql_read.py (parse_read, run_read, bounded_read, emit_read,
+      parse_reply); property-on-the-right WHERE in memnet/gql.py
+      (parse_where_clause allow_props, compare_props), off for mutate; read verb cli.py query gql-read (--query, --cursor,
+      --paged, --caller); serve_retry read-verb list; memnet_mcp.server
+      gql_read. Uses MemStore.match_nodes for candidates and
+      MemStore.typed_edges for one-hop expansion; paging by memnet/paging.py
+      (kind "read").
+    */
+    attribute implemented : Boolean = true;
+
+    perform action read : MemNetBehaviour::BoundedGqlReadAction;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead;
   }
 
   // ----- One-hop PROXY nodes (MN-REQ-15, implemented) -----

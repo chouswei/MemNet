@@ -35,19 +35,20 @@ def _seed_three_tsk(sid: str) -> None:
 
 
 def test_find_verbs_are_gone(memnet_temp):
-    """#376: query find / typed-walk / gql-read and their MCP tools are removed."""
+    """#376: query find / typed-walk and their MCP tools are removed (gql-read is back, #440)."""
     import asyncio
 
     from memnet_mcp import server
 
     sid = _open(memnet_temp)
-    for verb in ("find", "typed-walk", "gql-read"):
+    for verb in ("find", "typed-walk"):
         r = runner.invoke(app, ["query", verb, "--session", sid])
         assert r.exit_code == 2, (verb, r.output)
         assert f"No such command '{verb}'" in r.output
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
     assert "pin_map" in names
-    assert not names & {"find", "typed_walk", "gql_read"}
+    assert not names & {"find", "typed_walk"}
+    assert "gql_read" in names
 
 
 def test_find_kind_cue_conflict_not_silent_first_n(memnet_temp):

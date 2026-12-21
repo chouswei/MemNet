@@ -15,8 +15,9 @@ Primary read: **`pin_map`**. Emits shaped
 openCypher-family subgraph (GQL wire). Cue with `kind` / `locators` /
 `keyword`; leftover `anchor` is a nickname cue. `depth=0` gives the seed
 node(s) only; `paged=true` / `cursor=` pages a cue's seed list (reply ends
-`@STAT: pin_map_cursor|<token>|-`). `find`, `typed_walk` and `gql_read` were
-removed in 1.0 (#376): `pin_map` is the one read. Empty cue is session outline
+`@STAT: pin_map_cursor|<token>|-`). `find` and `typed_walk` were removed in
+1.0 (#376). `gql_read`, a bounded `MATCH ... RETURN ... LIMIT` lookup, was
+removed then too and restored by #440; `pin_map` stays the memory read. Empty cue is session outline
 (0.11: kinds + LIMIT exemplars of S). Goldfish caller (0.13): call
 `pin_map(q)` only when the turn needs memory, with a real cue (outline once at
 job start if needed, not every turn); **drop**

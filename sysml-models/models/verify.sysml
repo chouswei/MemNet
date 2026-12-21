@@ -102,7 +102,7 @@
     14.11 bypass-path caps: import; housekeep prune line cap only (S11)
     14.12 incremental byte-budget check, total equal to a full recount (S12)
     14.13 opaque paging cursor for pin-map cue lists, opt-in (S13)
-    14.14 bounded GQL read (query gql-read), removed in 1.0, #376 (S14)
+    14.14 bounded GQL read (query gql-read), removed in 1.0, #376, restored, #440 (S14)
     14.15 WHERE size bound: depth 32, 256 AND/OR/NOT/XOR, where_too_complex (S15)
   Defect records:
     MN-VER-14-D01 two-step walk up to about 42% slower, ee36a95 to bb4a4dc
@@ -1156,9 +1156,10 @@ package MemNetVerification {
       tests/test_mutate_gate.py::test_gate_has_no_update_mode,
       ::test_mutate_settling_a_task_warns_mission_settled.
       Removed in 1.0 (#376): query find / MCP find, query typed-walk /
-      MCP typed_walk and query gql-read / MCP gql_read (pin-map is the
-      one read; leftoverFindNested, leftoverGqlReadNested and
-      leftoverTypedWalkNested are false on both lists). Runtime:
+      MCP typed_walk and query gql-read / MCP gql_read (leftoverFindNested,
+      leftoverGqlReadNested and leftoverTypedWalkNested are false on both
+      lists). gql-read is back as a product lookup since #440 (MN-REQ-14.14),
+      not as a leftover verb. Runtime:
       tests/test_bounded_match_find.py::test_find_verbs_are_gone.
       Removed in 1.0 (#375; unused in the 2026-12-16 usage audit): ingest
       codebase / pcba / skills (CLI and MCP), query path / context /
@@ -4152,23 +4153,61 @@ package MemNetVerification {
 
   verification def MN_VER_14_S14_BoundedGqlRead {
     doc /*
-      MN-REQ-14.14 (removed in 1.0, #376; built for issue #341) — memnet
-      query gql-read and MCP gql_read are gone: the CLI verb exits 2 and
-      the MCP tool list has no gql_read
-      (tests/test_bounded_match_find.py::test_find_verbs_are_gone).
-      pin-map is the one read. What stays: agent MATCH ... RETURN is
-      still refused by the product gate
-      (tests/test_range_where.py::test_range_return_refused_product_gate),
-      a property on the right of a WHERE is still refused
-      unsupported_predicate (tests/test_range_where.py::test_range_bad_operand_refused),
-      and the WHERE size bound holds on mutate (MN-VER-14-S15).
+      MN-REQ-14.14 (removed in 1.0, #376; restored, #440), run by
+      tests/test_gql_read.py. Cases: (a) the Datumleaf
+      lookup (spec records for a parameter under a condition, ordered by
+      value) returns the expected rows in order, ASC and DESC, with
+      missing values last; (b) count(*), count(v), count(v.key) and
+      count(DISTINCT v.key) group by the other items, and a count over no
+      rows with no other item is one row of 0; DISTINCT drops repeats;
+      (c) property-to-property WHERE (a.lo < a.hi, a.k = b.k) matches,
+      a number against text is unknown, and the same WHERE stays refused
+      on mutate; (d) an equality join of two
+      unrelated sets reads far fewer candidates than the cross product;
+      (e) relationship properties (attrs pairs and note) and the three
+      directions; one edge is never matched twice; (f) every refusal is
+      named (parse_error, unsupported_clause, no_limit, limit_out_of_range,
+      unsupported_pattern, unsupported_return, unsupported_order,
+      unsupported_predicate, unknown_variable, unknown_tag,
+      unknown_relation, read_too_wide, parameter_unsupported, read_budget,
+      bad_cursor),
+      and quoted keywords are not clauses; (g) a plain lookup stops at its
+      limit; the byte cap returns a cursor; pages join, and a changed
+      statement or a write gives cursor_mismatch or stale_cursor; (h) the
+      CLI reply lines and refusals, and the MCP gql_read envelope; mutate
+      RETURN is still refused. Behaviour: BoundedGqlReadAction. Part:
+      BoundedGqlRead.
     */
     attribute verificationId : String = "MN-VER-14-S14";
 
     subject system : MemNetSystem;
 
     objective atelierBoardS14 {
-      doc /* Removed in 1.0 (#376): tests/test_bounded_match_find.py asserts the verb is gone. */
+      doc /*
+        Implemented: tests/test_gql_read.py. Cited tests: (a)
+        tests/test_gql_read.py::test_specs_for_parameter_under_condition_ordered_by_value,
+        tests/test_gql_read.py::test_order_by_desc_reverses_and_puts_missing_first;
+        (b) tests/test_gql_read.py::test_count_forms,
+        tests/test_gql_read.py::test_count_with_no_match_is_one_zero_row_and_grouped_is_none,
+        tests/test_gql_read.py::test_distinct_rows;
+        (c) tests/test_gql_read.py::test_where_property_to_property_on_one_node,
+        tests/test_gql_read.py::test_number_against_text_property_is_unknown,
+        tests/test_gql_read.py::test_property_on_the_right_stays_refused_on_other_surfaces;
+        (d) tests/test_gql_read.py::test_join_uses_a_hash_index_not_the_cross_product;
+        (e) tests/test_gql_read.py::test_relationship_properties_and_directions,
+        tests/test_gql_read.py::test_one_edge_is_not_matched_twice_in_a_pattern;
+        (f) tests/test_gql_read.py::test_refusals,
+        tests/test_gql_read.py::test_quoted_keywords_and_properties_do_not_split_clauses,
+        tests/test_gql_read.py::test_budget_refuses_rather_than_a_partial_count;
+        (g) tests/test_gql_read.py::test_plain_lookup_stops_at_its_limit,
+        tests/test_gql_read.py::test_reply_byte_cap_cuts_rows_and_keeps_a_cursor,
+        tests/test_gql_read.py::test_pages_join_into_the_unpaged_rows,
+        tests/test_gql_read.py::test_cursor_mismatch_and_stale;
+        (h) tests/test_gql_read.py::test_cli_reply_lines_and_nothing_written,
+        tests/test_gql_read.py::test_cli_refusal_and_paging,
+        tests/test_gql_read.py::test_mutate_return_stays_product_gated,
+        tests/test_gql_read.py::test_mcp_gql_read_envelope.
+      */
       verify boundedGqlReadReq;
     }
   }
@@ -4178,8 +4217,9 @@ package MemNetVerification {
       MN-REQ-14.15, run by tests/test_where_size_bound.py. Cases: (a) a
       WHERE at the bounds (32 nested parentheses; 256 terms as an OR
       chain, an AND chain and a NOT chain) is parsed and filters as
-      before on mutate (query typed-walk --where and query gql-read were
-      WHERE surfaces too until both were removed in 1.0, #376);
+      before on mutate (query typed-walk --where was a WHERE surface too
+      until it was removed in 1.0, #376; query gql-read, restored by #440,
+      shares parse_where_clause but has no case here yet);
       (b) one past either bound, and the issue's 3000 levels and 3000
       terms, are refused where_too_complex, with
       nothing written and never internal; (c) an inline WHERE does not

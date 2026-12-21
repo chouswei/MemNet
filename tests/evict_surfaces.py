@@ -26,6 +26,7 @@ READ_SURFACES = (
     "get_session",
     "pin_map",
     "query_walk",
+    "gql_read",
     "read_list",
     "export_pin_map",
     "housekeep_stats",
@@ -88,6 +89,7 @@ CLI_SURFACE_ALIAS = {
     "add_cmd": "add",
     "export_pin_map_cmd": "export_pin_map",
     "mutate_cmd": "mutate",
+    "query_gql_read": "gql_read",
     "query_pin_map": "pin_map",
 }
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
@@ -96,6 +98,7 @@ CLI_ONLY_NON_READ = frozenset({"prune_dangling"})
 # Arguments beyond the session for the MCP caller reads that need them.
 _READ_ARGS = {
     "query_walk": {"cue": "PLR01"},
+    "gql_read": {"query": "MATCH (p:PLR) RETURN count(*) AS n LIMIT 1"},
     "read_list": {"tag": "PLR"},
     "follow_proxy": {"id": "PX_EVICT"},
 }
