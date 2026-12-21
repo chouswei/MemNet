@@ -213,3 +213,25 @@ def test_serve_status_non_gateway_unchanged(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("MEMNET_MCP_TRANSPORT", "inprocess")
     out = json.loads(asyncio.run(server.serve_status()))
     assert "transport" not in out and out["host"] is not None
+
+
+def test_pin_map_filters_through_gateway(desk) -> None:
+    """#436, #437: relations and dir pass through the front desk unchanged."""
+    sid = _open()
+    stmts = [
+        "CREATE (:TSK {id: 'T_a', goal: 'a', status: 'open'})",
+        "CREATE (:TSK {id: 'T_b', goal: 'b', status: 'open'})",
+        "CREATE (:TSK {id: 'T_c', goal: 'c', status: 'open'})",
+        "MATCH (a {id: 'T_a'}), (b {id: 'T_b'}) CREATE (a)-[:links]->(b)",
+        "MATCH (a {id: 'T_c'}), (b {id: 'T_a'}) CREATE (a)-[:links]->(b)",
+    ]
+    for gql in stmts:
+        written = json.loads(asyncio.run(server.mutate([gql], session=sid)))
+        assert written["exit_code"] == 0, written
+    out = json.loads(
+        asyncio.run(server.pin_map(cue="T_a", depth=1, relations=["links"], dir="out", session=sid))
+    )
+    assert out["exit_code"] == 0, out
+    assert "goal: 'b'" in out["stdout"] and "goal: 'c'" not in out["stdout"]
+    bad = json.loads(asyncio.run(server.pin_map(cue="T_a", dir="up", session=sid)))
+    assert any("invalid_direction" in e for e in bad["errors"])
