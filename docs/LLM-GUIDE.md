@@ -196,6 +196,21 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
 - This is not a cross-session join: `pin_map` stays inside one session.
 - `housekeep dangling` lists dangling PROXY rows. `prune dangling` never deletes a PROXY. Delete one yourself with `mutate`.
 
+Evidence on a cross-session link (#443). A PROXY's own fields are fixed (`id`, `target_session`, `target`, `target_backend`); any other field on it is refused at save. Put the link's type, citation and state on the edge from your node to the PROXY instead:
+
+```cypher
+CREATE (:PROXY {id: 'P_ne555', target_session: '<session id>', target: 'NE555'})
+MATCH (a:PART {part_id: 'LM555'}), (p:PROXY {id: 'P_ne555'}) CREATE (a)-[:equivalent {citation: 'sha256:9f2c', state: 'checked'}]->(p)
+MATCH (a:PART {part_id: 'LM555'})-[r:equivalent]->(p:PROXY {id: 'P_ne555'}) SET r.state = 'disputed'
+```
+
+- The edge type is the link type (`equivalent`, `pinCompatible`, `replaces`, ...), and `pin_map` shows it like any other edge.
+- Relationship properties other than `src`, `relation`, `dist`, `at`, the port keys and `recycle` are kept in the edge's `attrs` as `key=value` pairs. They survive save, load, checkpoint and expiry restore like any other field.
+- Read them back with `pin_map` on your node or the PROXY: today the edge line shows them together as one `note`, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`. Split on `;` and `=` to get each one.
+- Keep `;` and `=` out of the values (a sha256 or a short state word is fine): they separate the pairs, so a value holding them is read back wrong. A free-text citation belongs on a node: make a `CITATION` node in your map and link it.
+- Writing a property named `note` replaces all of them. Use `SET r.state = ...` to change one.
+- Following the PROXY gives the target node only. Read the evidence from the edge in your own session before or after you follow.
+
 ### Session copy
 
 Copy a live session to try a change on a side session without re-uploading the graph.
