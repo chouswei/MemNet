@@ -23,6 +23,9 @@ from memnet.output import emit_wrn
 from memnet.stale_index import StaleIndex
 from memnet.verb_usage import touch_write
 
+# Nodes a shortest-path read (#439) may expand before it stops and says so.
+PATH_MAX_EXAMINED = 200_000
+
 _ENGINE_LAW_IDS = frozenset({"LAW01", "LAW02", "LAW03", "LAW04", "LAW05"})
 _LAW_LINK_RELATIONS = frozenset({"governs", "features", "constrains", "applies_to"})
 _ENGINE_LAW_ID_RE = re.compile(r"^LAW0[1-5]$")
@@ -1335,6 +1338,81 @@ class MemStore:
             )
             node_results = [seed] + others
         return node_results + ranked(edge_results, resolve=self.resolve_one)
+
+    def shortest_path(
+        self,
+        src: str,
+        dst: str,
+        *,
+        max_hops: int,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
+        budget: int | None = None,
+        active_only: bool = True,
+    ) -> tuple[list[Record] | None, bool]:
+        """One shortest path ``src`` .. ``dst`` within ``max_hops`` (#439, MN-REQ-04.14).
+
+        BFS from ``src`` over the walk filters (``relations``, ``direction`` as
+        in ``neighbors``); no fan-out clamp, since a clamp would hide paths, but
+        at most ``budget`` nodes are examined. Returns ``(path, exhausted)``:
+        ``path`` alternates node, edge, node, ... from src to dst, or None when
+        no path exists within the bound; ``exhausted`` is True when the budget
+        ran out first (so None does not prove there is no path). Ties between
+        equally short paths go to the first edge in observable rank order
+        (MN-REQ-04.11), never hid or CREATE order.
+        """
+        if budget is None:
+            budget = PATH_MAX_EXAMINED  # read at call time (tests may lower it)
+        start = self.resolve_one(src)
+        goal = self.resolve_one(dst)
+        if start is None or goal is None:
+            return None, False
+        if start.hid == goal.hid:
+            return [start], False
+        want_out = direction in ("out", "both")
+        want_in = direction in ("in", "both")
+        parent: dict[str, tuple[str, Record]] = {}
+        visited: set[str] = {start.hid}
+        frontier: list[str] = [start.hid]
+        examined = 0
+        for _hop in range(max(0, max_hops)):
+            nxt: list[str] = []
+            for current in frontier:
+                examined += 1
+                if examined > budget:
+                    return None, True
+                edges: list[Record] = []
+                if want_out:
+                    edges.extend(self._walk_edges(current, "out", relations))
+                if want_in:
+                    edges.extend(self._walk_edges(current, "in", relations))
+                for edge in ranked(edges, resolve=self.resolve_one):
+                    if active_only and edge.is_recyclable():
+                        continue
+                    a = edge.fields.get("src") or ""
+                    b = edge.fields.get("dist") or ""
+                    other = b if a == current else a
+                    if not other or other in visited or other not in self._by_hid:
+                        continue
+                    node = self._by_hid[other]
+                    if active_only and node.is_recyclable():
+                        continue
+                    visited.add(other)
+                    parent[other] = (current, edge)
+                    if other == goal.hid:
+                        path: list[Record] = [node]
+                        at = other
+                        while at != start.hid:
+                            prev, via = parent[at]
+                            path.extend([via, self._by_hid[prev]])
+                            at = prev
+                        path.reverse()
+                        return path, False
+                    nxt.append(other)
+            if not nxt:
+                break
+            frontier = nxt
+        return None, False
 
     def context_walk_hops(
         self,

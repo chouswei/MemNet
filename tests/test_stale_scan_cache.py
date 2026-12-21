@@ -272,6 +272,7 @@ _STORE_NON_MUTATORS = {
     "relation_present",
     "_clamp_fanout",
     "_walk_edges",
+    "shortest_path",
     "id_high_water",
     "_is_empty",
     "field_keys_by_tag",

@@ -31,6 +31,10 @@
                        and max_rows caps; unknown_relation / invalid_direction;
                        replies unchanged without them (#436, #437; implemented;
                        tests/test_pin_map_filters.py)
+    MN-REQ-04.14       pin_map path mode: one shortest path between two nodes
+                       within depth (ceiling max_depth), same walk filters; ## Path
+                       hops=N or none within=D; search budget signalled (#439;
+                       implemented; tests/test_pin_map_path.py)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -823,6 +827,34 @@ package MemNetRequirements {
           tests/test_mcp_gateway_transport.py. Verify: MN-VER-04-S07.
         */
         attribute requirementId : String = "MN-REQ-04.13";
+      }
+
+      requirement def MN_REQ_04_14_PinMapShortestPath {
+        doc /*
+          Status: implemented (#439; replaces the query path read removed in
+          1.0 without a second read verb: path is a pin_map mode). Given a
+          start node (the pin_map cue) and an end node (CLI --to nickname,
+          --to-kind, --to-locator, --to-keyword; MCP to, to_kind,
+          to_locators, to_keyword), pin_map SHALL return one shortest path
+          between them within depth hops, where depth is clipped to
+          max_depth (MEMNET_MAX_DEPTH, Truncation reason=depth). Each end
+          SHALL name exactly one node: none is refused not_found, more than
+          one cue_conflict; depth below 1 is refused limit_out_of_range.
+          The walk filters of MN-REQ-04.13 (relations, dir) apply. Reply:
+          "## Path hops=N", then the path's nodes, then its edges, each in
+          path order; or "## Path none within=D" when no path exists within
+          the bound. The search expands at most PATH_MAX_EXAMINED nodes
+          (200,000) with no fan-out clamp (a clamp would hide paths); when
+          the budget runs out first the reply says "searched=partial" and
+          carries Truncation reason=path_budget, so "none" is never claimed
+          without a full search. Ties between equally short paths go by
+          observable rank (MN-REQ-04.11), never hid or CREATE order. All
+          simple paths are not offered: in a graph with hubs their number
+          grows too fast to bound usefully. A path read is not paged.
+          As-is: MemStore.shortest_path, PinMapComposer.compose_path.
+          Evidence: tests/test_pin_map_path.py; verify case MN-VER-04-S08.
+        */
+        attribute requirementId : String = "MN-REQ-04.14";
       }
     }
 
@@ -4368,6 +4400,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_12_HousekeepEndpointIdentity;
   requirement pinMapRelationDirectionFiltersReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
+  requirement pinMapShortestPathReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath;
 
   requirement hardCapsReq
     : MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps;
@@ -4672,6 +4706,7 @@ package MemNetRequirements {
     end #derive ::> peakLLastResortReq;
     end #derive ::> pinMapOrderFromObservablesReq;
     end #derive ::> pinMapRelationDirectionFiltersReq;
+    end #derive ::> pinMapShortestPathReq;
   }
 
   #derivation connection deriveHardCapsLeaves {

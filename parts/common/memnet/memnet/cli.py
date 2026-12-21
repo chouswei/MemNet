@@ -1277,6 +1277,10 @@ def _run_pin_map(
     paged: bool = False,
     relation: list[str] | None = None,
     direction: str | None = None,
+    to: list[str] | None = None,
+    to_kind: str | None = None,
+    to_locator: list[str] | None = None,
+    to_keyword: str | None = None,
 ) -> None:
     ids: list[str] = []
     for src in (cue, anchor):
@@ -1305,6 +1309,25 @@ def _run_pin_map(
         _handle_error(exc)
         return
     paging_on = paged or cursor is not None
+    if to or to_kind or to_locator or to_keyword:
+        _run_pin_map_path(
+            cues=ids,
+            kind=kind,
+            locators=locators,
+            keyword=keyword,
+            to=to,
+            to_kind=to_kind,
+            to_locator=to_locator,
+            to_keyword=to_keyword,
+            depth=depth,
+            relation=relation,
+            direction=direction,
+            session=session,
+            caller=caller,
+            cursor=cursor,
+            paging_on=paging_on,
+        )
+        return
     # The cue alone binds a cursor: depth, max_rows and view may change between pages.
     fp = paging.fingerprint(
         "pin_map",
@@ -1381,6 +1404,62 @@ def _run_pin_map(
             emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
 
 
+def _run_pin_map_path(
+    *,
+    cues: list[str],
+    kind: str | None,
+    locators: list[tuple[str, str]],
+    keyword: str | None,
+    to: list[str] | None,
+    to_kind: str | None,
+    to_locator: list[str] | None,
+    to_keyword: str | None,
+    depth: int,
+    relation: list[str] | None,
+    direction: str | None,
+    session: str | None,
+    caller: str | None,
+    cursor: str | None,
+    paging_on: bool,
+) -> None:
+    """pin-map path mode (#439): the shortest path from the cue to the --to end."""
+    if cursor is not None:
+        _handle_error(MemNetError("bad_cursor", "a path read is not paged"))
+        return
+    try:
+        to_locators = parse_find_locators(to_locator)
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
+    ss, lock = _load_session(session)
+    with lock:
+        composer = PinMapComposer(ss)
+        try:
+            rows, text = composer.compose_path(
+                anchors=cues,
+                kind=kind,
+                locators=locators,
+                keyword=keyword,
+                to=to,
+                to_kind=to_kind,
+                to_locators=to_locators,
+                to_keyword=to_keyword,
+                depth=depth,
+                relations=relation,
+                direction=direction,
+                caller=caller or os.environ.get("MEMNET_CALLER"),
+                agent=os.environ.get("MEMNET_AGENT"),
+            )
+        except MemNetError as exc:
+            _handle_error(exc)
+            return
+        touch_read(len(rows))
+        for line in text.splitlines():
+            emit_stdout(line)
+        if paging_on:
+            emit_stdout("@STAT: pin_map_cursor|-|-")
+
+
 @query_app.command("pin-map")
 def query_pin_map(
     cue: Annotated[
@@ -1423,6 +1502,20 @@ def query_pin_map(
     direction: Annotated[
         str | None,
         typer.Option("--dir", help="walk direction: out | in | both (default both)"),
+    ] = None,
+    to: Annotated[
+        list[str] | None,
+        typer.Option("--to", help="path mode: nickname cue of the path's other end"),
+    ] = None,
+    to_kind: Annotated[
+        str | None, typer.Option("--to-kind", help="path mode: kind of the other end")
+    ] = None,
+    to_locator: Annotated[
+        list[str] | None,
+        typer.Option("--to-locator", help="path mode: KEY=VAL cue of the other end"),
+    ] = None,
+    to_keyword: Annotated[
+        str | None, typer.Option("--to-keyword", help="path mode: keyword of the other end")
     ] = None,
     view: Annotated[
         str | None,
@@ -1469,6 +1562,15 @@ def query_pin_map(
     Refused: ``unknown_relation`` (a type with no edge that the session does
     not know), ``invalid_relation`` (bad name), ``invalid_direction``. Without
     either the reply is unchanged.
+
+    Path mode (#439, MN-REQ-04.14): any ``--to`` / ``--to-kind`` /
+    ``--to-locator`` / ``--to-keyword`` asks for one shortest path from the
+    cue's node to that node, ``--depth`` hops at most (clipped to the depth
+    ceiling), with the same filters. Each end must name exactly one node
+    (``not_found``, ``cue_conflict``). Reply: ``## Path hops=N`` and the path's
+    nodes then edges in path order, or ``## Path none within=D``; a search
+    that ran out of budget adds ``searched=partial`` and Truncation
+    ``reason=path_budget``. A path read is not paged.
     """
     _run_pin_map(
         cue=cue,
@@ -1485,6 +1587,10 @@ def query_pin_map(
         paged=paged,
         relation=relation,
         direction=direction,
+        to=to,
+        to_kind=to_kind,
+        to_locator=to_locator,
+        to_keyword=to_keyword,
     )
 
 

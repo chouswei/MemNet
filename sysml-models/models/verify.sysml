@@ -2716,6 +2716,39 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_04_S08_PinMapShortestPath {
+    doc /*
+      MN-REQ-04.14 (#439) — pin_map path mode. Given a cue and an end node,
+      pin_map returns one shortest path within depth ("## Path hops=N",
+      nodes then edges in path order) or "## Path none within=D"; the walk
+      filters (relations, dir) apply; depth is clipped to max_depth with
+      Truncation reason=depth; ends that name no node or several are
+      refused not_found / cue_conflict, depth 0 limit_out_of_range, a bad
+      direction invalid_direction, a cursor bad_cursor (a path is not
+      paged); a search that runs out of budget says searched=partial with
+      reason=path_budget instead of claiming none; MCP takes to. Runtime:
+      tests/test_pin_map_path.py::test_shortest_path_any_edge,
+      ::test_path_with_relation_filter_and_depth,
+      ::test_direction_is_honoured,
+      ::test_end_by_locator_and_depth_clip,
+      ::test_refusals,
+      ::test_budget_is_signalled,
+      ::test_mcp_path.
+    */
+    attribute verificationId : String = "MN-VER-04-S08";
+
+    subject pinMap : PinMapShapedRead;
+
+    objective pinMapShortestPath {
+      verify pinMapShortestPathReq;
+      require constraint {
+        pinMap.shortestPathMode == true
+          and pinMap.pathSearchBudget == 200000
+          and pinMap.allSimplePaths == false
+      }
+    }
+  }
+
   verification def MN_VER_05_S11_FanoutClampBothDirections {
     doc /*
       MN-REQ-05.2 (#441) — max_fanout clamps incoming edges as well as
@@ -4490,6 +4523,8 @@ package MemNetVerification {
     : MN_VER_04_S06_HousekeepEndpointIdentity;
   verification pinMapRelationDirectionFiltersVerify
     : MN_VER_04_S07_PinMapRelationAndDirectionFilters;
+  verification pinMapShortestPathVerify
+    : MN_VER_04_S08_PinMapShortestPath;
   verification fanoutClampBothDirectionsVerify
     : MN_VER_05_S11_FanoutClampBothDirections;
   verification whereRangeComparisonVerify
