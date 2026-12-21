@@ -60,6 +60,11 @@ class RecordTable(dict):
         self._hw: dict[str, int] = {}
         self._adj: dict[tuple[str, str, str], set[str]] = {}
         self._eix: dict[str, tuple[str, str, str]] = {}
+        # Declared locator index (#444): tag -> indexed field keys, then
+        # (tag, key, value) -> hids, with hid -> the (tag, key, value) it is under.
+        self._vkeys: dict[str, tuple[str, ...]] = {}
+        self._vix: dict[tuple[str, str, str], set[str]] = {}
+        self._vsnap: dict[str, tuple[tuple[str, str, str], ...]] = {}
         # Bumped by every mutator (and ``reindex``): a cheap "has anything changed" token.
         self.version = 0
         # Incremental stale counts (memnet.stale_index): every index/unindex notes its hid.
@@ -97,6 +102,9 @@ class RecordTable(dict):
         if counter is None:
             counter = self._tag_keys[tag] = Counter()
         counter.update(keys)
+        vkeys = self._vkeys.get(tag)
+        if vkeys:
+            self._index_values(hid, tag, fields, vkeys)
         if tag == "EDG":
             src = fields.get("src") or ""
             dist = fields.get("dist") or ""
@@ -111,6 +119,61 @@ class RecordTable(dict):
                         adj[key] = {hid}
                     else:
                         bucket.add(hid)
+
+    def _index_values(
+        self, hid: str, tag: str, fields: dict[str, str], vkeys: tuple[str, ...]
+    ) -> None:
+        entries: list[tuple[str, str, str]] = []
+        for key in vkeys:
+            val = fields.get(key) or ""
+            if not val:
+                continue
+            entry = (tag, key, val)
+            bucket = self._vix.get(entry)
+            if bucket is None:
+                self._vix[entry] = {hid}
+            else:
+                bucket.add(hid)
+            entries.append(entry)
+        if entries:
+            self._vsnap[hid] = tuple(entries)
+
+    def _unindex_values(self, hid: str) -> None:
+        entries = self._vsnap.pop(hid, None)
+        if not entries:
+            return
+        for entry in entries:
+            bucket = self._vix.get(entry)
+            if bucket is not None:
+                bucket.discard(hid)
+                if not bucket:
+                    del self._vix[entry]
+
+    def set_value_keys(self, vkeys: dict[str, tuple[str, ...]]) -> None:
+        """Declare the locator index keys per tag (#444) and rebuild that index."""
+        self._vkeys = {tag: tuple(keys) for tag, keys in vkeys.items() if keys}
+        self._vix.clear()
+        self._vsnap.clear()
+        if not self._vkeys:
+            return
+        for hid, rec in dict.items(self):
+            keys = self._vkeys.get(rec.tag)
+            if keys:
+                self._index_values(hid, rec.tag, rec.fields, keys)
+
+    def value_hids(self, tag: str, key: str, value: str) -> list[str] | None:
+        """Hids of ``tag`` rows whose ``key`` is ``value``, in first-insert order.
+
+        None when ``key`` is not a declared index key of ``tag`` (scan instead).
+        """
+        if key not in self._vkeys.get(tag, ()):
+            return None
+        bucket = self._vix.get((tag, key, value))
+        if not bucket:
+            return []
+        if len(bucket) == 1:
+            return list(bucket)
+        return sorted(bucket, key=self._seq.__getitem__)
 
     def _unindex_adj(self, hid: str) -> None:
         self.version += 1
@@ -131,6 +194,7 @@ class RecordTable(dict):
         self.version += 1
         self._stale.touched.add(hid)
         self._unindex_adj(hid)
+        self._unindex_values(hid)
         snap = self._ix.pop(hid, None)
         if snap is None:
             return
@@ -204,7 +268,10 @@ class RecordTable(dict):
         self._tag_keys.clear()
         self._adj.clear()
         self._eix.clear()
-        # self._hw is kept: the high-water is never lowered.
+        self._vix.clear()
+        self._vsnap.clear()
+        # self._hw and self._vkeys are kept: the high-water is never lowered, and
+        # the declared index keys belong to the map, not to the rows.
 
     def update(self, *args, **kwargs) -> None:
         for hid, rec in dict(*args, **kwargs).items():
@@ -220,15 +287,15 @@ class RecordTable(dict):
         return self
 
     def __copy__(self) -> RecordTable:
-        return _rebuild_record_table(dict(self), self._hw)
+        return _rebuild_record_table(dict(self), self._hw, self._vkeys)
 
     def __deepcopy__(self, memo) -> RecordTable:
         import copy
 
-        return _rebuild_record_table(copy.deepcopy(dict(self), memo), self._hw)
+        return _rebuild_record_table(copy.deepcopy(dict(self), memo), self._hw, self._vkeys)
 
     def __reduce__(self):
-        return (_rebuild_record_table, (dict(self), dict(self._hw)))
+        return (_rebuild_record_table, (dict(self), dict(self._hw), dict(self._vkeys)))
 
     # --- reads --------------------------------------------------------------
 
@@ -293,11 +360,26 @@ class RecordTable(dict):
                 dict.__setitem__(self, key, val)
 
 
-def _rebuild_record_table(items: dict, hw: dict[str, int]) -> RecordTable:
-    out = RecordTable(items)
+def _rebuild_record_table(
+    items: dict, hw: dict[str, int], vkeys: dict[str, tuple[str, ...]] | None = None
+) -> RecordTable:
+    out = RecordTable()
+    if vkeys:
+        out._vkeys = dict(vkeys)
+    out.update(items)
     for prefix, n in hw.items():
         if n > out._hw.get(prefix, -1):
             out._hw[prefix] = n
+    return out
+
+
+def declared_value_keys(tag_map: TagMap) -> dict[str, tuple[str, ...]]:
+    """tag -> declared locator index keys (#444) that are fields of the tag."""
+    out: dict[str, tuple[str, ...]] = {}
+    for tag, td in tag_map.tags.items():
+        keys = tuple(k for k in (getattr(td, "index", None) or []) if k in td.fields and k != "id")
+        if keys:
+            out[tag] = keys
     return out
 
 
@@ -312,6 +394,7 @@ class MemStore:
         # Graph is elements keyed by hidden handle (off the wire).
         # RecordTable keeps the nickname index on every write, rollbacks included.
         self._by_hid: RecordTable = RecordTable()
+        self._by_hid.set_value_keys(declared_value_keys(tag_map))
         self.write_order: list[str] = []
         self._edges_by_src: dict[str, set[str]] = {}
         self._edges_by_dist: dict[str, set[str]] = {}
@@ -635,6 +718,7 @@ class MemStore:
         seq = by_hid._seq
         ix = by_hid._ix
         nick_ix = by_hid._nick
+        vkeys_of = by_hid._vkeys
         hw = by_hid._hw
         adj = by_hid._adj
         eix = by_hid._eix
@@ -682,6 +766,10 @@ class MemStore:
             if groups is None:
                 groups = key_groups[tag] = {}
             groups[keys] = groups.get(keys, 0) + 1
+            if vkeys_of:
+                vkeys = vkeys_of.get(tag)
+                if vkeys:
+                    by_hid._index_values(hid, tag, fields, vkeys)
             if tag == "EDG":
                 edges += 1
                 src = fields.get("src", "")
@@ -885,6 +973,17 @@ class MemStore:
             if edge.fields.get("dist") == old_hid:
                 edge.fields["dist"] = new_hid
             self._index_edge(edge)
+
+    def match_value(self, tag: str, key: str, value: str) -> list[Record] | None:
+        """``tag`` rows whose ``key`` is ``value`` by the declared index (#444). O(hits).
+
+        None when ``key`` is not a declared index key of ``tag``.
+        """
+        hids = self._by_hid.value_hids(tag, key, value)
+        if hids is None:
+            return None
+        by_hid = self._by_hid
+        return [dict.__getitem__(by_hid, h) for h in hids if dict.__contains__(by_hid, h)]
 
     def match_nickname(self, nick: str) -> list[Record]:
         """Rows whose ``fields['id']`` is ``nick``, in ``_by_hid`` order. O(hits)."""

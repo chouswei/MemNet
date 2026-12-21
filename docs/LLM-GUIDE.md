@@ -31,6 +31,8 @@ Atomise: one idea per property; relations are edges; no prose blobs in a propert
 
 MCP: `session_open(map_lines=["SCHEMA TSK ; fields=goal status recycle", "SCHEMA NPC ; fields=name status recycle"])`.
 
+Business keys: if you cue a kind by a key of your own (`part_id`, `spec_id`), declare it as an index in the map: `SCHEMA PART ; fields=id part_id name ; index=part_id` (up to 4 keys, each a field of the kind, never `id`, which is always indexed). Then `pin_map(kind="PART", locators=["part_id=LM555"])` is a lookup, not a scan of every PART. Without the declaration the same cue still works, but it reads every row of the kind. The declaration is saved with the session.
+
 - A map is required (`map_lines` or `map_file`), else `@ERR: no_map`. A ready map: `memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt`, then `--map-file map.txt` (the filter drops the built-in kinds, which `session_open` refuses to redefine: `fixed_tag` for EDG/LAW, `user_proxy_tag` for PROXY).
 - Every kind you CREATE needs a `SCHEMA` line, else `unknown_tag`. Write only fields the line declares.
 - Read the session id from `session_id` in the reply (CLI: `MEMNET_SESSION=mn_...` on stderr).

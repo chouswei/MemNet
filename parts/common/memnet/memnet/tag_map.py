@@ -88,6 +88,40 @@ def parse_schema_shared_line(line: str) -> tuple[str, list[str]] | None:
     return tag, field_names
 
 
+MAX_INDEX_KEYS = 4
+
+
+def parse_schema_index(line: str, field_names: list[str]) -> list[str]:
+    """Declared locator index keys of a SCHEMA line (``; index=k1 k2``), checked.
+
+    Each key must be one of the tag's fields, not ``id`` (the nickname is
+    always indexed), and a tag declares at most MAX_INDEX_KEYS. A line without
+    ``index=`` (and every legacy @TAG line) declares none. Refusal:
+    ``invalid_schema``.
+    """
+    m = _RE_SCHEMA.match(line.strip())
+    if not m:
+        return []
+    kv = _split_schema_fields_tail(m.group(2) or "")
+    raw = kv.get("index", "").strip()
+    if not raw:
+        return []
+    tag = m.group(1).upper()
+    keys: list[str] = []
+    for key in raw.split():
+        if key == "id":
+            raise MemNetError("invalid_schema", f"SCHEMA {tag} index: id is always indexed")
+        if key not in field_names:
+            raise MemNetError("invalid_schema", f"SCHEMA {tag} index: {key} is not a field")
+        if key not in keys:
+            keys.append(key)
+    if len(keys) > MAX_INDEX_KEYS:
+        raise MemNetError(
+            "invalid_schema", f"SCHEMA {tag} index: at most {MAX_INDEX_KEYS} keys"
+        )
+    return keys
+
+
 def parse_map_line(line: str) -> tuple[str, list[str]]:
     """Parse one map line: shared-dialect SCHEMA preferred; legacy @TAG pipe accepted."""
     s = line.strip()
@@ -105,6 +139,7 @@ def _register_user_tag(
     caps: Caps,
     *,
     allow_fixed_skip: bool = False,
+    index: list[str] | None = None,
 ) -> None:
     if tag in RESERVED_TAGS:
         raise MemNetError("reserved_tag", f"tag {tag} is reserved")
@@ -134,7 +169,7 @@ def _register_user_tag(
             f"fields|{len(field_names)}/{caps.max_fields}",
         )
     kind = "edge" if tag == "EDG" else "node"
-    user[tag] = TagDef(tag=tag, fields=field_names, kind=kind)
+    user[tag] = TagDef(tag=tag, fields=field_names, kind=kind, index=list(index or []))
 
 
 def load_user_map(lines: list[str], caps: Caps | None = None) -> dict[str, TagDef]:
@@ -145,7 +180,8 @@ def load_user_map(lines: list[str], caps: Caps | None = None) -> dict[str, TagDe
         if not line or line.startswith("#"):
             continue
         tag, field_names = parse_map_line(line)
-        _register_user_tag(user, tag, field_names, caps)
+        index = parse_schema_index(line, field_names)
+        _register_user_tag(user, tag, field_names, caps, index=index)
     if len(user) > caps.max_tags:
         raise MemNetError("limit_exceeded", f"tags|{len(user)}/{caps.max_tags}")
     return user
@@ -166,7 +202,8 @@ def load_persisted_map_from_lines(lines: list[str], caps: Caps | None = None) ->
         if not line or line.startswith("#"):
             continue
         tag, field_names = parse_map_line(line)
-        _register_user_tag(user, tag, field_names, caps, allow_fixed_skip=True)
+        index = parse_schema_index(line, field_names)
+        _register_user_tag(user, tag, field_names, caps, allow_fixed_skip=True, index=index)
     return merge_fixed(user)
 
 
@@ -180,9 +217,16 @@ def load_map_from_file(path: str, caps: Caps | None = None) -> TagMap:
     return load_map_from_lines(text.splitlines(), caps)
 
 
-def emit_schema_line(tag: str, fields: list[str]) -> str:
-    """Emit shared-dialect SCHEMA line (preferred map surface)."""
-    return f"SCHEMA {tag} ; fields={' '.join(fields)}"
+def emit_schema_line(tag: str, fields: list[str], index: list[str] | None = None) -> str:
+    """Emit shared-dialect SCHEMA line (preferred map surface).
+
+    A declared locator index (#444) adds ``; index=...``; with none the line is
+    byte-identical to earlier builds, which read and ignore the extra key.
+    """
+    line = f"SCHEMA {tag} ; fields={' '.join(fields)}"
+    if index:
+        line += f" ; index={' '.join(index)}"
+    return line
 
 
 def tag_map_to_lines(tag_map: TagMap) -> list[str]:
@@ -192,7 +236,7 @@ def tag_map_to_lines(tag_map: TagMap) -> list[str]:
         if tag in SNAPSHOT_OMIT_SCHEMA:
             continue
         td = tag_map.tags[tag]
-        lines.append(emit_schema_line(tag, td.fields))
+        lines.append(emit_schema_line(tag, td.fields, [k for k in td.index if k in td.fields]))
     return lines
 
 

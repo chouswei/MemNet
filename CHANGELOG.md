@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Added:** a declared locator index (#444, MN-REQ-04.15). A map line may declare up to 4 fields to index: `SCHEMA PART ; fields=id part_id name ; index=part_id`. A `pin_map` cue with that kind and a locator on an indexed field is then a lookup by value (O(hits)) instead of a scan of every row of the kind: in a 100,000-row check, 0.1 ms against 0.2 s. The index is kept on every write and rebuilt on load; it is never written to a snapshot, but the declaration is (`; index=...` on the SCHEMA line, which older builds read and ignore). A map without `index=` is unchanged, byte for byte. Refused `invalid_schema`: an index key that is not a field of the kind, `id` (always indexed), or more than 4 keys. Cue results and CueConflict are unchanged.
+
 ## [0.22.7] - 2026-12-20
 
 Upgrading from 0.22.6: no snapshot or persist format change; snapshots from 0.22.x load unchanged. A mutate batch is an ordered list of clauses again, so a node or relationship SET or DELETE sees nodes and edges an earlier CREATE of the same batch made (#433, #434). New and opt-in: the shared expired-session store (MN-REQ-06.27, #431), with new settings `MEMNET_EXPIRE_STORE_NODE`, `MEMNET_EXPIRE_STORE_REMOTE`, `MEMNET_EXPIRE_STORE_TOKEN` and `MEMNET_EXPIRE_STORE_CLUSTER`; a single node keeps the `<MEMNET_STATE_DIR>/expire-snapshots` default as its declared store.

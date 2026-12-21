@@ -733,7 +733,7 @@ class SessionBytes:
         for tag, fields in fields_by_tag.items():
             td = ss.tag_map.get(tag)
             if td is not None:
-                tags[tag] = TagDef(tag=td.tag, fields=fields, kind=td.kind)
+                tags[tag] = TagDef(tag=td.tag, fields=fields, kind=td.kind, index=list(td.index))
             else:
                 tags[tag] = TagDef(tag=tag, fields=fields, kind="node")
         self._emit_map = TagMap(tags=tags)
