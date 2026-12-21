@@ -150,9 +150,16 @@ class RecordTable(dict):
                     del self._vix[entry]
 
     def set_value_keys(self, vkeys: dict[str, tuple[str, ...]]) -> None:
-        """Declare the locator index keys per tag (#444) and rebuild that index."""
+        """Declare the locator index keys per tag (#444) and rebuild that index.
+
+        Bumps ``version`` only when the declaration changes, so a store whose map
+        declares no index starts at the same change count as before.
+        """
+        declared = {tag: tuple(keys) for tag, keys in vkeys.items() if keys}
+        if declared == self._vkeys:
+            return
         self.version += 1
-        self._vkeys = {tag: tuple(keys) for tag, keys in vkeys.items() if keys}
+        self._vkeys = declared
         self._vix.clear()
         self._vsnap.clear()
         if not self._vkeys:

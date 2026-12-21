@@ -310,7 +310,7 @@ _TABLE_MUTATORS = {
     "setdefault": lambda t: t.setdefault("X", _new("X")),
     "__ior__": lambda t: t.__ior__({"X": _new("X")}),
     "restore": lambda t: t.restore("X", _new("X"), 99),
-    "set_value_keys": lambda t: t.set_value_keys({}),
+    "set_value_keys": lambda t: t.set_value_keys({"PRT": ("name",)}),
 }
 
 _TABLE_NON_MUTATORS = {
