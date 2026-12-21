@@ -1347,7 +1347,7 @@ class MemStore:
         max_hops: int,
         relations: frozenset[str] | None = None,
         direction: str = "both",
-        budget: int = PATH_MAX_EXAMINED,
+        budget: int | None = None,
         active_only: bool = True,
     ) -> tuple[list[Record] | None, bool]:
         """One shortest path ``src`` .. ``dst`` within ``max_hops`` (#439, MN-REQ-04.14).
@@ -1361,6 +1361,8 @@ class MemStore:
         equally short paths go to the first edge in observable rank order
         (MN-REQ-04.11), never hid or CREATE order.
         """
+        if budget is None:
+            budget = PATH_MAX_EXAMINED  # read at call time (tests may lower it)
         start = self.resolve_one(src)
         goal = self.resolve_one(dst)
         if start is None or goal is None:
