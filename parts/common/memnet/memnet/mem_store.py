@@ -151,6 +151,7 @@ class RecordTable(dict):
 
     def set_value_keys(self, vkeys: dict[str, tuple[str, ...]]) -> None:
         """Declare the locator index keys per tag (#444) and rebuild that index."""
+        self.version += 1
         self._vkeys = {tag: tuple(keys) for tag, keys in vkeys.items() if keys}
         self._vix.clear()
         self._vsnap.clear()
