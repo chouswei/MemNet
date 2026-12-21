@@ -551,6 +551,12 @@ async def _pin_map(
     keyword: str | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    relations: list[str] | None = None,
+    dir: str | None = None,  # the wire name in #437
+    to: str | None = None,
+    to_kind: str | None = None,
+    to_locators: list[str] | None = None,
+    to_keyword: str | None = None,
 ) -> str:
     argv = [
         "query",
@@ -580,6 +586,18 @@ async def _pin_map(
         argv.extend(["--view", view])
     if caller:
         argv.extend(["--caller", caller])
+    for rel in relations or []:
+        argv.extend(["--relation", rel])
+    if dir is not None:
+        argv.extend(["--dir", dir])
+    if to:
+        argv.extend(["--to", to])
+    if to_kind:
+        argv.extend(["--to-kind", to_kind])
+    for loc in to_locators or []:
+        argv.extend(["--to-locator", loc])
+    if to_keyword:
+        argv.extend(["--to-keyword", to_keyword])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
@@ -602,6 +620,12 @@ async def pin_map(
     anchors: list[str] | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    relations: list[str] | None = None,
+    dir: str | None = None,  # the wire name in #437
+    to: str | None = None,
+    to_kind: str | None = None,
+    to_locators: list[str] | None = None,
+    to_keyword: str | None = None,
 ) -> str:
     """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
@@ -628,12 +652,29 @@ async def pin_map(
 
     Paging (opt-in): ``paged=true`` or a ``cursor`` ends the reply with
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locators / keyword cue that
-    lists CueConflict pages it, ``max_rows`` hits a page; the token is ``-`` on
-    the last page and when the cue hits one node, misses, is a nickname ``cue``
-    or is empty. Pass the token as ``cursor`` with the same cue (``max_rows``
-    may change). The token is opaque: never parse or build one. Refused
-    ``bad_cursor``, ``cursor_mismatch`` (cue changed) or ``stale_cursor``
-    (session changed since the page).
+    lists CueConflict pages it, ``max_rows`` hits a page. A cue that reaches a
+    neighbourhood (one node, or nickname cues) pages the neighbourhood,
+    ``max_rows`` rows a page, LAW rows on the first page only. The token is
+    ``-`` on the last page and when the cue misses or is empty. Pass the
+    token as ``cursor`` with the same cue (``max_rows`` may change; for a
+    neighbourhood page a changed ``depth``, ``view``, ``relations`` or
+    ``dir`` is refused). The token is opaque: never parse or build one.
+    Refused ``bad_cursor``, ``cursor_mismatch`` (cue changed) or
+    ``stale_cursor`` (session changed since the page).
+
+    Filters (opt-in): ``relations`` (edge types, e.g. ``["replaces"]``) walks
+    only edges of those types and returns only the nodes reached through
+    them; ``dir`` is ``out`` (edges from the node), ``in`` (edges into it)
+    or ``both`` (default). Both apply during the walk, before the fan-out
+    and ``max_rows`` caps, so a page fills with matching rows. Refused
+    ``unknown_relation``, ``invalid_relation`` or ``invalid_direction``.
+
+    Path (opt-in): ``to`` (nickname), ``to_kind``, ``to_locators`` or
+    ``to_keyword`` names the other end; the reply is one shortest path from
+    the cue's node to it within ``depth`` hops (ceiling 4), with the same
+    filters: ``## Path hops=N`` then the path's nodes and edges in path
+    order, or ``## Path none within=D``. Each end must name one node:
+    refused ``not_found`` or ``cue_conflict``. Not paged.
     """
     return await _pin_map(
         cue,
@@ -649,6 +690,12 @@ async def pin_map(
         keyword,
         cursor,
         paged,
+        relations,
+        dir,
+        to,
+        to_kind,
+        to_locators,
+        to_keyword,
     )
 
 

@@ -151,17 +151,20 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `session_save` / `session_load` | Snapshot to / from a file |
 | `session_copy` | Exact in-memory copy under a new id. See "Session copy" |
 | `gql_read` | Bounded lookup: `MATCH ... [WHERE ...] RETURN ... [ORDER BY ...] LIMIT n` (1..500), with chosen properties, `count`, `DISTINCT`; over 20,000 candidate reads is refused `read_budget`. Not the memory read |
-| `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list: see below |
+| `pin_map` | Read a live pin map. `depth=0` gives the seed node(s) only. Paging the seed list or a neighbourhood: see below |
 | `mutate` | Write: gated GQL `CREATE` / `MERGE` / `SET` / `DELETE` |
 | `housekeep_stats` | Caps and row counts |
 | `serve_status` | TCP serve probe (optional in-process) |
 | `follow_proxy` | Follow a `PROXY` one hop. See "PROXY nodes" |
 
+`pin_map` path (opt-in): add `to` (nickname), `to_kind`, `to_locators` or `to_keyword` for the other end, and the reply is one shortest path from the cue's node within `depth` hops (at most 4): `## Path hops=N`, then the nodes and edges in path order, or `## Path none within=D`. `relations` and `dir` narrow it. Each end must be one node (`not_found`, `cue_conflict`). `searched=partial` means the search stopped early, so "none" is not proven.
+
 `pin_map` paging (opt-in; without it the reply is unchanged):
 
 - A `kind` / `locators` / `keyword` cue that matches more nodes than `max_rows` lists one page of seeds under `## CueConflict`. Pass `paged=true` (CLI `--paged`) and the reply ends `@STAT: pin_map_cursor|<token>|-`.
 - `-` as the token means nothing remains. Otherwise pass the token back as `cursor` (CLI `--cursor`) with the same cue; `max_rows` may change. Never parse or build a cursor.
-- A one-node hit, an empty cue (outline) and a nickname cue always end `pin_map_cursor|-|-`.
+- A cue that reaches a neighbourhood (one node, or nickname cues) pages that neighbourhood with `paged=true`: `max_rows` rows a page, in the same order as one unpaged read, LAW rows on the first page only. A page cut is not a Truncation; the token is the continuation. For a neighbourhood token only `max_rows` may change: a changed `depth`, `view`, `relations` or `dir` is `cursor_mismatch`. A `view` with soft shell caps is not paged.
+- A miss and an empty cue (outline) always end `pin_map_cursor|-|-`.
 - Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since: read again without `cursor`).
 
 ### Session lifecycle
@@ -195,6 +198,21 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
 - ACL: you need `pin_map` on both sessions.
 - This is not a cross-session join: `pin_map` stays inside one session.
 - `housekeep dangling` lists dangling PROXY rows. `prune dangling` never deletes a PROXY. Delete one yourself with `mutate`.
+
+Evidence on a cross-session link (#443). A PROXY's own fields are fixed (`id`, `target_session`, `target`, `target_backend`); any other field on it is refused at save. Put the link's type, citation and state on the edge from your node to the PROXY instead:
+
+```cypher
+CREATE (:PROXY {id: 'P_ne555', target_session: '<session id>', target: 'NE555'})
+MATCH (a:PART {part_id: 'LM555'}), (p:PROXY {id: 'P_ne555'}) CREATE (a)-[:equivalent {citation: 'sha256:9f2c', state: 'checked'}]->(p)
+MATCH (a:PART {part_id: 'LM555'})-[r:equivalent]->(p:PROXY {id: 'P_ne555'}) SET r.state = 'disputed'
+```
+
+- The edge type is the link type (`equivalent`, `pinCompatible`, `replaces`, ...), and `pin_map` shows it like any other edge.
+- Relationship properties other than `src`, `relation`, `dist`, `at`, the port keys and `recycle` are kept in the edge's `attrs` as `key=value` pairs. They survive save, load, checkpoint and expiry restore like any other field.
+- Read them back with `pin_map` on your node or the PROXY: today the edge line shows them together as one `note`, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`. Split on `;` and `=` to get each one.
+- Keep `;` and `=` out of the values (a sha256 or a short state word is fine): they separate the pairs, so a value holding them is read back wrong. A free-text citation belongs on a node: make a `CITATION` node in your map and link it.
+- Writing a property named `note` replaces all of them. Use `SET r.state = ...` to change one.
+- Following the PROXY gives the target node only. Read the evidence from the edge in your own session before or after you follow.
 
 ### Session copy
 

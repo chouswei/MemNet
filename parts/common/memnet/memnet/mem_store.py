@@ -23,6 +23,9 @@ from memnet.output import emit_wrn
 from memnet.stale_index import StaleIndex
 from memnet.verb_usage import touch_write
 
+# Nodes a shortest-path read (#439) may expand before it stops and says so.
+PATH_MAX_EXAMINED = 200_000
+
 _ENGINE_LAW_IDS = frozenset({"LAW01", "LAW02", "LAW03", "LAW04", "LAW05"})
 _LAW_LINK_RELATIONS = frozenset({"governs", "features", "constrains", "applies_to"})
 _ENGINE_LAW_ID_RE = re.compile(r"^LAW0[1-5]$")
@@ -938,6 +941,10 @@ class MemStore:
             if dist:
                 self._edges_by_dist.setdefault(dist, set()).add(hid)
 
+    def relation_present(self, relation: str) -> bool:
+        """True when some stored edge has type ``relation`` (standard name)."""
+        return any(snap[2] == relation for snap in self._by_hid._eix.values())
+
     def typed_edges(self, node_hid: str, relation: str, direction: str) -> list[Record]:
         """Edges of type ``relation`` (already standard) at ``node_hid``.
 
@@ -1226,14 +1233,65 @@ class MemStore:
         hid = rec.hid if rec is not None else node_id
         return self._edge_records(self._edges_by_dist.get(hid))
 
+    def _clamp_fanout(
+        self,
+        current: str,
+        edges: list[Record],
+        fanout_warnings: list[str] | None,
+    ) -> list[Record]:
+        """At most ``max_fanout`` of one direction's edges at ``current`` (#441).
+
+        Outgoing and incoming edges are clamped alike, each with its own
+        ``fanout_clamped`` warning, so a high in-degree hub is clamped and
+        Truncation-marked too. ``edges`` are already ranked by observables.
+        """
+        if len(edges) <= self.caps.max_fanout:
+            return edges
+        if fanout_warnings is not None:
+            fanout_warnings.append(f"fanout_clamped|{current}|{len(edges)}/{self.caps.max_fanout}")
+        return edges[: self.caps.max_fanout]
+
+    def _walk_edges(
+        self,
+        current: str,
+        want: str,
+        relations: frozenset[str] | None,
+    ) -> list[Record]:
+        """Edges at ``current`` in direction ``want`` ("out" or "in"), ranked.
+
+        With ``relations`` (standard names) only edges of those types are read,
+        from the adjacency index buckets (MemStore.typed_edges), never the rest.
+        """
+        if relations is None:
+            edges = self._edges_from(current) if want == "out" else self._edges_to(current)
+            return ranked(edges, resolve=self.resolve_one)
+        rec = self.resolve_one(current)
+        hid = rec.hid if rec is not None else current
+        picked: list[Record] = []
+        for rel in sorted(relations):
+            picked.extend(self.typed_edges(hid, rel, want))
+        return ranked(picked, resolve=self.resolve_one)
+
     def neighbors(
         self,
         node_id: str,
         depth: int = 1,
         *,
         fanout_warnings: list[str] | None = None,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
     ) -> list[Record]:
+        """BFS neighbourhood of ``node_id`` within ``depth`` hops.
+
+        ``relations`` (standard relation names) keeps only edges of those types
+        and the nodes reached through them; ``direction`` "out" follows edges
+        whose src is the current node, "in" edges whose dist is, "both" either
+        (#436, #437, MN-REQ-04.13). Both filters apply during the walk, before
+        the fan-out clamp, which applies to each direction (#441, MN-REQ-05.2).
+        """
         depth = min(depth, self.caps.max_depth)
+        want_out = direction in ("out", "both")
+        want_in = direction in ("in", "both")
         rec0 = self.resolve_one(node_id)
         if rec0 is None:
             return []
@@ -1249,14 +1307,16 @@ class MemStore:
             current, d = queue.popleft()
             if d >= depth:
                 continue
-            out_edges = ranked(self._edges_from(current), resolve=self.resolve_one)
-            if len(out_edges) > self.caps.max_fanout:
-                if fanout_warnings is not None:
-                    fanout_warnings.append(
-                        f"fanout_clamped|{current}|{len(out_edges)}/{self.caps.max_fanout}"
-                    )
-                out_edges = out_edges[: self.caps.max_fanout]
-            in_edges = ranked(self._edges_to(current), resolve=self.resolve_one)
+            out_edges: list[Record] = []
+            in_edges: list[Record] = []
+            if want_out:
+                out_edges = self._clamp_fanout(
+                    current, self._walk_edges(current, "out", relations), fanout_warnings
+                )
+            if want_in:
+                in_edges = self._clamp_fanout(
+                    current, self._walk_edges(current, "in", relations), fanout_warnings
+                )
             for edge in ranked(out_edges + in_edges, resolve=self.resolve_one):
                 if edge.hid in edge_seen:
                     continue
@@ -1278,6 +1338,81 @@ class MemStore:
             )
             node_results = [seed] + others
         return node_results + ranked(edge_results, resolve=self.resolve_one)
+
+    def shortest_path(
+        self,
+        src: str,
+        dst: str,
+        *,
+        max_hops: int,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
+        budget: int | None = None,
+        active_only: bool = True,
+    ) -> tuple[list[Record] | None, bool]:
+        """One shortest path ``src`` .. ``dst`` within ``max_hops`` (#439, MN-REQ-04.14).
+
+        BFS from ``src`` over the walk filters (``relations``, ``direction`` as
+        in ``neighbors``); no fan-out clamp, since a clamp would hide paths, but
+        at most ``budget`` nodes are examined. Returns ``(path, exhausted)``:
+        ``path`` alternates node, edge, node, ... from src to dst, or None when
+        no path exists within the bound; ``exhausted`` is True when the budget
+        ran out first (so None does not prove there is no path). Ties between
+        equally short paths go to the first edge in observable rank order
+        (MN-REQ-04.11), never hid or CREATE order.
+        """
+        if budget is None:
+            budget = PATH_MAX_EXAMINED  # read at call time (tests may lower it)
+        start = self.resolve_one(src)
+        goal = self.resolve_one(dst)
+        if start is None or goal is None:
+            return None, False
+        if start.hid == goal.hid:
+            return [start], False
+        want_out = direction in ("out", "both")
+        want_in = direction in ("in", "both")
+        parent: dict[str, tuple[str, Record]] = {}
+        visited: set[str] = {start.hid}
+        frontier: list[str] = [start.hid]
+        examined = 0
+        for _hop in range(max(0, max_hops)):
+            nxt: list[str] = []
+            for current in frontier:
+                examined += 1
+                if examined > budget:
+                    return None, True
+                edges: list[Record] = []
+                if want_out:
+                    edges.extend(self._walk_edges(current, "out", relations))
+                if want_in:
+                    edges.extend(self._walk_edges(current, "in", relations))
+                for edge in ranked(edges, resolve=self.resolve_one):
+                    if active_only and edge.is_recyclable():
+                        continue
+                    a = edge.fields.get("src") or ""
+                    b = edge.fields.get("dist") or ""
+                    other = b if a == current else a
+                    if not other or other in visited or other not in self._by_hid:
+                        continue
+                    node = self._by_hid[other]
+                    if active_only and node.is_recyclable():
+                        continue
+                    visited.add(other)
+                    parent[other] = (current, edge)
+                    if other == goal.hid:
+                        path: list[Record] = [node]
+                        at = other
+                        while at != start.hid:
+                            prev, via = parent[at]
+                            path.extend([via, self._by_hid[prev]])
+                            at = prev
+                        path.reverse()
+                        return path, False
+                    nxt.append(other)
+            if not nxt:
+                break
+            frontier = nxt
+        return None, False
 
     def context_walk_hops(
         self,
@@ -1301,10 +1436,8 @@ class MemStore:
             current, d = queue.popleft()
             if d >= depth:
                 continue
-            out_edges = ranked(self._edges_from(current), resolve=self.resolve_one)
-            if len(out_edges) > self.caps.max_fanout:
-                out_edges = out_edges[: self.caps.max_fanout]
-            in_edges = ranked(self._edges_to(current), resolve=self.resolve_one)
+            out_edges = self._clamp_fanout(current, self._walk_edges(current, "out", None), None)
+            in_edges = self._clamp_fanout(current, self._walk_edges(current, "in", None), None)
             for edge in ranked(out_edges + in_edges, resolve=self.resolve_one):
                 if active_only and edge.is_recyclable():
                     continue
@@ -1453,7 +1586,20 @@ class MemStore:
         active_only: bool = False,
         stale_warnings: list[tuple[Record, str]] | None = None,
         clip_notes: list[dict] | None = None,
+        relations: frozenset[str] | None = None,
+        direction: str = "both",
+        page: dict | None = None,
     ) -> list[Record]:
+        """Bounded neighbourhood of the anchors (LAW rows first), max_rows rows.
+
+        ``page`` turns on neighbourhood paging (#438, MN-REQ-14.13): pass
+        ``{"offset": n}``; the rows kept are ``offset .. offset + max_rows`` of
+        the one ranked neighbourhood (seeds, other nodes, edges) instead of the
+        first ``max_rows``, LAW rows come on the first page only, a page clip is
+        not a Truncation, and ``page["next"]`` is set to the next offset, or
+        None on the last page. Pages joined give the rows of one read with a
+        large enough max_rows while the store is unchanged.
+        """
         if clip_notes is not None and depth > self.caps.max_depth:
             clip_notes.append(
                 {
@@ -1490,7 +1636,9 @@ class MemStore:
             if aid not in self._by_hid:
                 continue
             fanout: list[str] = []
-            subgraph = self.neighbors(aid, depth, fanout_warnings=fanout)
+            subgraph = self.neighbors(
+                aid, depth, fanout_warnings=fanout, relations=relations, direction=direction
+            )
             for w in fanout:
                 emit_wrn(*w.split("|", 1))
                 if clip_notes is not None:
@@ -1529,7 +1677,12 @@ class MemStore:
         )
         combined = seed_nodes + other_nodes + ranked(edges, resolve=self.resolve_one)
         offered = len(combined)
-        if offered > max_rows:
+        if page is not None:
+            start = max(0, int(page.get("offset") or 0))
+            end = start + max(1, max_rows)
+            page["next"] = end if end < offered else None
+            combined = combined[start:end]
+        elif offered > max_rows:
             if clip_notes is not None:
                 clip_notes.append({"reason": "max_rows", "offered": offered, "kept": max_rows})
             combined = combined[:max_rows]
@@ -1547,6 +1700,8 @@ class MemStore:
         if self._law_scope_mode() == "linked":
             law_ids = {r.hid for r in law_rows}
             combined = [r for r in combined if r.tag != "LAW" or r.hid not in law_ids]
+        if page is not None and int(page.get("offset") or 0) > 0:
+            return combined
         return law_rows + combined
 
     def to_jsonl_rows(self) -> list[dict]:
