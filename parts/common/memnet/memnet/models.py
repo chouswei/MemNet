@@ -23,6 +23,9 @@ class TagDef(BaseModel):
     tag: str
     fields: list[str]
     kind: Literal["node", "edge"] = "node"
+    # Declared locator index (#444): fields whose value is indexed so a pin_map
+    # locator cue on them is O(hits). SCHEMA ``; index=k1 k2``. Empty: none.
+    index: list[str] = []
 
 
 class TagMap(BaseModel):

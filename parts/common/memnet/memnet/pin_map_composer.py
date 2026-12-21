@@ -695,9 +695,18 @@ def bounded_match_find(
     kind_u = kind.upper() if kind else None
     id_val = next((val for key, val in locators if key == "id"), "")
     by_hid = getattr(store, "_by_hid", None)
+    indexed: list[Record] | None = None
+    if not id_val and kind_u and hasattr(store, "match_value"):
+        # Declared locator index (#444): O(hits) for a locator on an indexed key.
+        for key, val in locators:
+            indexed = store.match_value(kind_u, key, val)
+            if indexed is not None:
+                break
     if id_val and hasattr(store, "match_nickname"):
         # Nickname index: O(hits), no list_records walk.
         rows = store.match_nickname(id_val)
+    elif indexed is not None:
+        rows = indexed
     elif by_hid is not None and hasattr(store, "_by_tag"):
         if kind_u:
             rows = [by_hid[i] for i in store._by_tag.get(kind_u, ()) if i in by_hid]

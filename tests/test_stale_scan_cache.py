@@ -266,6 +266,7 @@ _STORE_NON_MUTATORS = {
     "effective_max_rows",
     "law_count",
     "match_nickname",
+    "match_value",
     "nickname_set",
     "live_nicknames",
     "typed_edges",
@@ -313,6 +314,7 @@ _TABLE_MUTATORS = {
     "setdefault": lambda t: t.setdefault("X", _new("X")),
     "__ior__": lambda t: t.__ior__({"X": _new("X")}),
     "restore": lambda t: t.restore("X", _new("X"), 99),
+    "set_value_keys": lambda t: t.set_value_keys({"PRT": ("name",)}),
 }
 
 _TABLE_NON_MUTATORS = {
@@ -324,6 +326,10 @@ _TABLE_NON_MUTATORS = {
     "indexed_edge",
     "stale_counts",
     "adjacent",
+    "value_hids",
+    # Called only from _index / _unindex / set_value_keys, which bump version.
+    "_index_values",
+    "_unindex_values",
 }
 
 

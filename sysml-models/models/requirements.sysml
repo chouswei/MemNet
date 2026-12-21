@@ -35,6 +35,10 @@
                        within depth (ceiling max_depth), same walk filters; ## Path
                        hops=N or none within=D; search budget signalled (#439;
                        implemented; tests/test_pin_map_path.py)
+    MN-REQ-04.15       Declared locator index: SCHEMA ; index=k (up to 4 fields,
+                       never id) makes a pin_map kind + locator cue on k O(hits);
+                       declaration saved, index rebuilt on load (#444; implemented;
+                       tests not written yet)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -855,6 +859,31 @@ package MemNetRequirements {
           Evidence: tests/test_pin_map_path.py; verify case MN-VER-04-S08.
         */
         attribute requirementId : String = "MN-REQ-04.14";
+      }
+
+      requirement def MN_REQ_04_15_DeclaredLocatorIndex {
+        doc /*
+          Status: implemented (#444). A map SCHEMA line MAY declare locator
+          index keys: "SCHEMA PART ; fields=id part_id name ; index=part_id".
+          Each key SHALL be a field of the kind and not id (the nickname is
+          always indexed, MN-REQ-14.4); at most 4 per kind; otherwise the
+          map is refused invalid_schema. For a pin_map cue with a kind and a
+          locator on a declared key, the cue match (BoundedMatchFind) SHALL
+          read the matching rows from the index, O(hits), instead of every
+          row of the kind; the other locators and the keyword still filter
+          the hits, so the cue result, its rank order and CueConflict are
+          the same as with a scan. The index SHALL be kept on every write
+          (insert, change, delete, rollback) and rebuilt on load; like every
+          index it is never written to a snapshot. The declaration is: the
+          SCHEMA line carries "; index=..." (older builds read the line and
+          ignore the key). A map with no index= emits byte-identical SCHEMA
+          lines. Without a kind, or on an undeclared key, the cue scans as
+          before. As-is: TagDef.index, tag_map.parse_schema_index,
+          RecordTable value index (set_value_keys, value_hids),
+          MemStore.match_value, pin_map_composer.bounded_match_find.
+          Evidence and verify case: not written yet (#444 PR).
+        */
+        attribute requirementId : String = "MN-REQ-04.15";
       }
     }
 
@@ -4441,6 +4470,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
   requirement pinMapShortestPathReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath;
+  requirement declaredLocatorIndexReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex;
 
   requirement hardCapsReq
     : MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps;
@@ -4746,6 +4777,7 @@ package MemNetRequirements {
     end #derive ::> pinMapOrderFromObservablesReq;
     end #derive ::> pinMapRelationDirectionFiltersReq;
     end #derive ::> pinMapShortestPathReq;
+    end #derive ::> declaredLocatorIndexReq;
   }
 
   #derivation connection deriveHardCapsLeaves {
