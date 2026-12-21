@@ -217,6 +217,26 @@ def test_single_hit_has_dash_cursor(chain):
 def test_outline_nickname_and_miss_have_dash_cursor(chain, args):
     r = _cli(chain, "pin-map", *args, "--max-rows", "2", "--paged")
     assert r["exit_code"] == 0, r["stderr"]
+    if args == ["--cue", "QA"]:
+        # #438: a nickname cue reaches a neighbourhood, so with --paged it ends
+        # with a continuation token while rows remain. The pages joined, in
+        # order, give the rows of one unpaged read.
+        whole = [ln for ln in _cli(chain, "pin-map", "--cue", "QA")["stdout"].splitlines() if ln]
+        assert len(whole) > 2
+        got: list[str] = []
+        argv = ["pin-map", "--cue", "QA", "--max-rows", "2", "--paged"]
+        for _ in range(10):
+            page = _cli(chain, *argv)
+            assert page["exit_code"] == 0, page["stderr"]
+            got += [ln for ln in page["stdout"].splitlines() if ln and not ln.startswith("@STAT:")]
+            tok = _stat(page["stdout"], "pin_map_cursor")
+            if tok == "-":
+                break
+            argv = ["pin-map", "--cue", "QA", "--max-rows", "2", "--cursor", tok]
+        else:
+            pytest.fail("cursor never reached '-'")
+        assert got == whole
+        return
     assert r["stdout"].splitlines()[-1] == "@STAT: pin_map_cursor|-|-"
 
 

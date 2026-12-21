@@ -223,6 +223,9 @@ class PinMapComposer:
         # keyword cue, or None (one hit, a miss, a nickname cue, the outline, or the
         # last page). Paging (MN-REQ-14.13) reads it; the reply never shows it.
         self.next_offset: int | None = None
+        # After compose with walk_offset: offset of the next neighbourhood page
+        # (#438), or None (last page, or the read was a cue list / outline / miss).
+        self.next_walk_offset: int | None = None
 
     def compose(
         self,
@@ -242,16 +245,26 @@ class PinMapComposer:
         view: str | None = None,
         caller: str | None = None,
         agent: str | None = None,
+        relations: list[str] | None = None,
+        direction: str | None = None,
+        walk_offset: int | None = None,
     ) -> tuple[list[Record], str]:
         """Return (records, shaped GQL text).
 
         ``offset`` skips that many ranked hits of a kind / locator / keyword cue
         (the CueConflict list page); it does not touch a nickname cue or the
         outline. ``depth=0`` gives the seed node(s) with no neighbourhood.
+        ``relations`` keeps only edges of those types in the neighbourhood and
+        ``direction`` (out / in / both) only edges in that direction, both
+        during the walk (MN-REQ-04.13); neither changes the seeds.
+        ``walk_offset`` (not None) pages the neighbourhood of the seeds (#438):
+        ``max_rows`` rows from that offset; ``next_walk_offset`` is set when more
+        remain. A view with soft shell caps is not paged.
         """
         from memnet.acl import check_permission
 
         self.next_offset = None
+        self.next_walk_offset = None
         del law_prepend  # store.context_pack already prepends laws
         check_permission(
             getattr(self.ss, "acl", None),
@@ -259,6 +272,8 @@ class PinMapComposer:
             permission="pin_map",
             agent=agent,
         )
+        rel_filter = resolve_relation_filter(self.ss, relations)
+        walk_dir = resolve_direction(direction)
         seed_ids: list[str] = []
         cue_on = bool(kind or locators or (keyword and str(keyword).strip()))
         leftover_nicks: list[str] = []
@@ -342,6 +357,9 @@ class PinMapComposer:
         eff_depth, eff_max_rows, soft_cap = resolve_view_budget(
             view, depth=depth, max_rows=max_rows
         )
+        page: dict | None = None
+        if walk_offset is not None and not soft_cap:
+            page = {"offset": walk_offset}
         rows = self.ss.store.context_pack(
             anchor_ids=seed_ids,
             depth=eff_depth,
@@ -349,7 +367,12 @@ class PinMapComposer:
             active_only=active_only,
             stale_warnings=stale_warnings,
             clip_notes=clip_notes,
+            relations=rel_filter,
+            direction=walk_dir,
+            page=page,
         )
+        if page is not None:
+            self.next_walk_offset = page.get("next")
         if soft_cap:
             before = rows
             rows = apply_shell_soft_cap(rows, anchor=seed_ids[0])
@@ -363,6 +386,117 @@ class PinMapComposer:
         if prefix:
             text = prefix + text
         return rows, text
+
+    def _one_node(
+        self,
+        *,
+        which: str,
+        nicks: list[str],
+        kind: str | None,
+        locators: list[tuple[str, str]],
+        keyword: str | None,
+    ) -> Record:
+        """The one node a path end names; refuse ``not_found`` / ``cue_conflict``."""
+        store = self.ss.store
+        hits: list[Record] = []
+        if nicks:
+            for nick in nicks:
+                for rec in store.match_nickname(nick):
+                    if rec not in hits:
+                        hits.append(rec)
+        elif kind or locators or (keyword and keyword.strip()):
+            found = bounded_match_find(
+                store, kind=kind, locators=list(locators), keyword=keyword, limit=2
+            )
+            hits = list(found.seeds)
+            if found.total > 1:
+                raise MemNetError(
+                    "cue_conflict", f"path {which} matches {found.total} nodes; narrow the cue"
+                )
+        else:
+            raise MemNetError("no_anchor", f"path needs a {which} cue")
+        if not hits:
+            raise MemNetError("not_found", f"path {which} matches no node")
+        if len(hits) > 1:
+            raise MemNetError("cue_conflict", f"path {which} matches {len(hits)} nodes")
+        return hits[0]
+
+    def compose_path(
+        self,
+        *,
+        anchors: list[str] | None = None,
+        kind: str | None = None,
+        locators: list[tuple[str, str]] | None = None,
+        keyword: str | None = None,
+        to: list[str] | None = None,
+        to_kind: str | None = None,
+        to_locators: list[tuple[str, str]] | None = None,
+        to_keyword: str | None = None,
+        depth: int = DEFAULT_QUERY_DEPTH,
+        relations: list[str] | None = None,
+        direction: str | None = None,
+        caller: str | None = None,
+        agent: str | None = None,
+    ) -> tuple[list[Record], str]:
+        """Shortest path between two nodes, as shaped lines in path order (#439).
+
+        Each end is one node, named by nickname cue(s) or by kind / locator /
+        keyword (refused ``not_found`` or ``cue_conflict`` otherwise). ``depth``
+        is the hop bound, clipped to ``max_depth`` (Truncation reason=depth).
+        The walk filters apply as in pin_map (MN-REQ-04.13). Reply: ``## Path
+        hops=N`` then the path's nodes and its edges, each in path order; or
+        ``## Path none within=D`` when there is none within the bound, or
+        ``## Path none within=D searched=partial`` with Truncation
+        reason=path_budget when the search budget ran out first.
+        """
+        from memnet.acl import check_permission
+
+        check_permission(
+            getattr(self.ss, "acl", None), caller=caller, permission="pin_map", agent=agent
+        )
+        rel_filter = resolve_relation_filter(self.ss, relations)
+        walk_dir = resolve_direction(direction)
+        if depth < 1:
+            raise MemNetError("limit_out_of_range", "path depth must be >= 1")
+        start = self._one_node(
+            which="start",
+            nicks=list(anchors or []),
+            kind=kind,
+            locators=list(locators or []),
+            keyword=keyword,
+        )
+        goal = self._one_node(
+            which="end",
+            nicks=list(to or []),
+            kind=to_kind,
+            locators=list(to_locators or []),
+            keyword=to_keyword,
+        )
+        store = self.ss.store
+        notes: list[dict] = []
+        max_hops = depth
+        if depth > store.caps.max_depth:
+            notes.append({"reason": "depth", "offered": depth, "kept": store.caps.max_depth})
+            max_hops = store.caps.max_depth
+        path, exhausted = store.shortest_path(
+            start.hid,
+            goal.hid,
+            max_hops=max_hops,
+            relations=rel_filter,
+            direction=walk_dir,
+        )
+        if exhausted:
+            notes.append({"reason": "path_budget"})
+        trunc = emit_truncation(notes, max_rows=max_hops) if notes else ""
+        if path is None:
+            tail = " searched=partial" if exhausted else ""
+            return [], f"{trunc}## Path none within={max_hops}{tail}\n"
+        nodes = [r for r in path if r.tag != "EDG"]
+        edges = [r for r in path if r.tag == "EDG"]
+        lines = [f"## Path hops={len(edges)}"]
+        lines += [record_to_gql_line(r, store=store) for r in nodes]
+        lines += [record_to_gql_line(r, store=store) for r in edges]
+        return path, trunc + "\n".join(lines) + "\n"
 
     def emit_gql(self, rows: list[Record]) -> str:
         """Emit shaped subgraph lines (laws, then nodes, then edges)."""
@@ -447,6 +581,50 @@ def compose_session_outline(
         hits = [r for r in exemplars if r.id in colliding_nicks]
         text += emit_cue_conflict(hits, cardinality=len(hits), store=store)
     return exemplars, text
+
+
+PIN_MAP_DIRECTIONS = ("out", "in", "both")
+
+
+def resolve_direction(direction: str | None) -> str:
+    """The walk direction for ``dir`` (default ``both``); refuse anything else.
+
+    Refusal: ``invalid_direction`` (the code the removed typed walk used).
+    """
+    if direction is None:
+        return "both"
+    if direction not in PIN_MAP_DIRECTIONS:
+        raise MemNetError(
+            "invalid_direction",
+            f"pin_map dir {direction!r} must be out, in or both",
+        )
+    return direction
+
+
+def resolve_relation_filter(session_store, relations: list[str] | None) -> frozenset[str] | None:
+    """Standard names of the ``relations`` filter, or None when not asked.
+
+    Each name is checked and folded as on a write (``invalid_relation`` for a
+    bad shape). A name that is neither in the session's relation set nor on any
+    stored edge is refused ``unknown_relation``, so a typo is not read as an
+    empty neighbourhood. A known type with no edges is allowed (empty result).
+    """
+    if not relations:
+        return None
+    from memnet.config import normalize_relation
+
+    known = set(getattr(session_store, "relations", None) or ())
+    store = session_store.store
+    out: set[str] = set()
+    for raw in relations:
+        rel = normalize_relation(str(raw).strip())
+        if rel not in known and not store.relation_present(rel):
+            raise MemNetError(
+                "unknown_relation",
+                f"{rel}: no edge of this type, and not in the session's relations",
+            )
+        out.add(rel)
+    return frozenset(out)
 
 
 def parse_find_locators(raw: list[str] | None) -> list[tuple[str, str]]:

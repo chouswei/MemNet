@@ -26,6 +26,15 @@
     MN-REQ-04.12       Housekeep orphan/dangling counts resolve edge ends by
                        hid and nickname; prune --apply refuses a referenced node
                        (stale/orphans/recyclable verbs removed in 1.0, #375)
+    MN-REQ-04.13       pin_map edge-type and direction filters (relations, dir =
+                       out | in | both) applied during the walk, before the fan-out
+                       and max_rows caps; unknown_relation / invalid_direction;
+                       replies unchanged without them (#436, #437; implemented;
+                       tests/test_pin_map_filters.py)
+    MN-REQ-04.14       pin_map path mode: one shortest path between two nodes
+                       within depth (ceiling max_depth), same walk filters; ## Path
+                       hops=N or none within=D; search budget signalled (#439;
+                       implemented; tests/test_pin_map_path.py)
     MN-REQ-04.15       Declared locator index: SCHEMA ; index=k (up to 4 fields,
                        never id) makes a pin_map kind + locator cue on k O(hits);
                        declaration saved, index rebuilt on load (#444; implemented;
@@ -84,7 +93,7 @@
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, housekeep prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
-    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py)
+    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists and, since #438, neighbourhoods (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py, tests/test_pin_map_neighbourhood_paging.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read (removed in 1.0, #376: pin-map is the one read)
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
@@ -792,6 +801,66 @@ package MemNetRequirements {
         attribute requirementId : String = "MN-REQ-04.12";
       }
 
+      requirement def MN_REQ_04_13_PinMapRelationAndDirectionFilters {
+        doc /*
+          Status: implemented (#436, #437; the graph engine for product part
+          graphs, owner decision 2026-12-21). pin_map (CLI query pin-map,
+          MCP pin_map; the gateway forwards the same argv) SHALL take two
+          optional walk filters:
+          relations (CLI --relation, repeatable; MCP relations=[...]): only
+          edges of those types, and the nodes reached through them, are
+          walked and returned. Each name is checked and folded as on a
+          write (invalid_relation for a bad name). A type that is neither in
+          the session's relation set nor on any stored edge SHALL be refused
+          unknown_relation, never read as an empty neighbourhood; a known
+          type with no edges gives an empty neighbourhood.
+          dir (CLI --dir, MCP dir) = out | in | both, default both: out
+          walks edges whose src is the current node, in edges whose dist
+          is, both either. Any other value SHALL be refused
+          invalid_direction.
+          Both filters SHALL apply during the walk, before the fan-out clamp
+          (MN-REQ-05.2) and max_rows, so a page fills with matching rows;
+          Truncation is still signalled. They read the store's adjacency
+          index (MemStore.typed_edges) for typed edges. They do not change
+          the seeds, CueConflict or the cue-list cursor (MN-REQ-14.13): like
+          depth and view they are not in the cursor fingerprint. Without
+          either filter the reply bytes SHALL be unchanged. The typed walk
+          that 1.0 removed (MN-REQ-14.3, #376) is not restored: pin_map stays
+          the one read.
+          Evidence: tests/test_pin_map_filters.py and
+          tests/test_mcp_gateway_transport.py. Verify: MN-VER-04-S07.
+        */
+        attribute requirementId : String = "MN-REQ-04.13";
+      }
+
+      requirement def MN_REQ_04_14_PinMapShortestPath {
+        doc /*
+          Status: implemented (#439; replaces the query path read removed in
+          1.0 without a second read verb: path is a pin_map mode). Given a
+          start node (the pin_map cue) and an end node (CLI --to nickname,
+          --to-kind, --to-locator, --to-keyword; MCP to, to_kind,
+          to_locators, to_keyword), pin_map SHALL return one shortest path
+          between them within depth hops, where depth is clipped to
+          max_depth (MEMNET_MAX_DEPTH, Truncation reason=depth). Each end
+          SHALL name exactly one node: none is refused not_found, more than
+          one cue_conflict; depth below 1 is refused limit_out_of_range.
+          The walk filters of MN-REQ-04.13 (relations, dir) apply. Reply:
+          "## Path hops=N", then the path's nodes, then its edges, each in
+          path order; or "## Path none within=D" when no path exists within
+          the bound. The search expands at most PATH_MAX_EXAMINED nodes
+          (200,000) with no fan-out clamp (a clamp would hide paths); when
+          the budget runs out first the reply says "searched=partial" and
+          carries Truncation reason=path_budget, so "none" is never claimed
+          without a full search. Ties between equally short paths go by
+          observable rank (MN-REQ-04.11), never hid or CREATE order. All
+          simple paths are not offered: in a graph with hubs their number
+          grows too fast to bound usefully. A path read is not paged.
+          As-is: MemStore.shortest_path, PinMapComposer.compose_path.
+          Evidence: tests/test_pin_map_path.py; verify case MN-VER-04-S08.
+        */
+        attribute requirementId : String = "MN-REQ-04.14";
+      }
+
       requirement def MN_REQ_04_15_DeclaredLocatorIndex {
         doc /*
           Status: implemented (#444). A map SCHEMA line MAY declare locator
@@ -837,7 +906,13 @@ package MemNetRequirements {
       requirement def MN_REQ_05_2_QueryFanoutCaps {
         doc /*
           SHALL enforce hard caps on pin-map/walk depth and fanout so token
-          cost stays bounded under misuse.
+          cost stays bounded under misuse. The fan-out cap (MEMNET_MAX_FANOUT,
+          default 256) SHALL apply to a node's incoming edges as well as its
+          outgoing edges, each direction clamped on its own: a high in-degree
+          hub SHALL return at most max_fanout incoming edges, warn
+          fanout_clamped and mark Truncation reason=fanout (#441; until
+          0.22.7 only outgoing edges were clamped). Verify: MN-VER-05-S11
+          (tests/test_pin_map_filters.py).
         */
         attribute requirementId : String = "MN-REQ-05.2";
       }
@@ -4085,9 +4160,9 @@ package MemNetRequirements {
           while hits remain and "-" when none (the CLI stat, also in the MCP
           pin_map stdout). What pages: the CueConflict seed list of a kind /
           locator / keyword cue (BoundedMatchFind with an offset); the true
-          count |Q| shows on every page. A cue that hits one node, a codebook
-          miss (Peak_L), a nickname cue and the empty-cue outline always
-          give "-".
+          count |Q| shows on every page. A codebook miss (Peak_L) and the
+          empty-cue outline always give "-"; a one-node hit or a nickname cue
+          pages its neighbourhood (below).
           Token. Opaque: "c_" plus base32 of a payload and a MAC. The payload
           holds a format version, the query kind, the resume position (a row
           count into the result, never an id or id order), the store
@@ -4105,9 +4180,24 @@ package MemNetRequirements {
           unchanged. Ranks are the observable rank; no id value or hid sets
           any order. The MCP pin_map tool has no next_cursor field: the
           token rides in the stat line.
+          Neighbourhood pages (#438). A cue that reaches a neighbourhood
+          (one node, or nickname cues) is paged too when paging is on:
+          max_rows rows of the one ranked neighbourhood (seeds, other nodes,
+          edges; MN-REQ-04.11 order) from the token's offset, LAW rows on the
+          first page only; a page cut is not a Truncation (fan-out and depth
+          clips still are). Query kind "pin_map_walk": its fingerprint holds
+          the cue and depth, view and the walk filters (MN-REQ-04.13), so any
+          of them changing is cursor_mismatch; max_rows may change. Pages
+          joined give the rows of one unpaged read with a large enough
+          max_rows while change_count is unchanged; rows tied on observables
+          emit identical lines, so a tie never shows as a duplicate or a gap.
+          A view with soft shell caps is not paged. Each page re-walks the
+          neighbourhood (no server state). Evidence:
+          tests/test_pin_map_neighbourhood_paging.py.
           Back-compat. Paging is opt-in: --paged or a cursor. A request that
           asks for neither gets the reply bytes it got before (tests pin
-          them).
+          them). With --paged, a one-node hit now ends with a token when more
+          rows remain, where it used to end "-" and clip at max_rows.
           Evidence: tests/test_paging_cursor.py.
           Verify: MN-VER-14-S13. Behaviour: PagedRead.
         */
@@ -4337,6 +4427,10 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_11_PinMapOrderFromObservables;
   requirement housekeepEndpointIdentityReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_12_HousekeepEndpointIdentity;
+  requirement pinMapRelationDirectionFiltersReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
+  requirement pinMapShortestPathReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath;
   requirement declaredLocatorIndexReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex;
 
@@ -4642,6 +4736,8 @@ package MemNetRequirements {
     end #derive ::> sessionOutlineEmptyCueReq;
     end #derive ::> peakLLastResortReq;
     end #derive ::> pinMapOrderFromObservablesReq;
+    end #derive ::> pinMapRelationDirectionFiltersReq;
+    end #derive ::> pinMapShortestPathReq;
     end #derive ::> declaredLocatorIndexReq;
   }
 

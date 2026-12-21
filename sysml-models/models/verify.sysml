@@ -2680,6 +2680,98 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_04_S07_PinMapRelationAndDirectionFilters {
+    doc /*
+      MN-REQ-04.13 (#436, #437) — pin_map walk filters. relations keeps
+      only edges of those types and the nodes reached through them; dir =
+      out | in | both keeps only that direction; both apply during the
+      walk, before max_rows, so a page fills with matching rows; unknown
+      types and directions are refused by name; without them the reply is
+      unchanged; the cue-list cursor ignores them; MCP and the gateway pass
+      them through. Runtime:
+      tests/test_pin_map_filters.py::test_relation_filter_keeps_only_that_type,
+      ::test_direction_out_and_in,
+      ::test_without_filters_reply_is_unchanged,
+      ::test_filter_applies_before_max_rows,
+      ::test_refusals,
+      ::test_known_relation_with_no_edges_gives_the_seed,
+      ::test_filters_leave_the_cue_list_cursor_alone,
+      ::test_mcp_pin_map_takes_relations_and_dir;
+      tests/test_mcp_gateway_transport.py::test_pin_map_filters_through_gateway.
+    */
+    attribute verificationId : String = "MN-VER-04-S07";
+
+    subject pinMap : PinMapShapedRead;
+
+    objective pinMapRelationDirectionFilters {
+      verify pinMapRelationDirectionFiltersReq;
+      require constraint {
+        pinMap.relationFilter == true
+          and pinMap.directionFilter == true
+          and pinMap.filtersBeforeCaps == true
+          and pinMap.filtersInCursorFingerprint == false
+          and pinMap.unfilteredReplyUnchanged == true
+          and pinMap.unknownRelationRefused == true
+      }
+    }
+  }
+
+  verification def MN_VER_04_S08_PinMapShortestPath {
+    doc /*
+      MN-REQ-04.14 (#439) — pin_map path mode. Given a cue and an end node,
+      pin_map returns one shortest path within depth ("## Path hops=N",
+      nodes then edges in path order) or "## Path none within=D"; the walk
+      filters (relations, dir) apply; depth is clipped to max_depth with
+      Truncation reason=depth; ends that name no node or several are
+      refused not_found / cue_conflict, depth 0 limit_out_of_range, a bad
+      direction invalid_direction, a cursor bad_cursor (a path is not
+      paged); a search that runs out of budget says searched=partial with
+      reason=path_budget instead of claiming none; MCP takes to. Runtime:
+      tests/test_pin_map_path.py::test_shortest_path_any_edge,
+      ::test_path_with_relation_filter_and_depth,
+      ::test_direction_is_honoured,
+      ::test_end_by_locator_and_depth_clip,
+      ::test_refusals,
+      ::test_budget_is_signalled,
+      ::test_mcp_path.
+    */
+    attribute verificationId : String = "MN-VER-04-S08";
+
+    subject pinMap : PinMapShapedRead;
+
+    objective pinMapShortestPath {
+      verify pinMapShortestPathReq;
+      require constraint {
+        pinMap.shortestPathMode == true
+          and pinMap.pathSearchBudget == 200000
+          and pinMap.allSimplePaths == false
+      }
+    }
+  }
+
+  verification def MN_VER_05_S11_FanoutClampBothDirections {
+    doc /*
+      MN-REQ-05.2 (#441) — max_fanout clamps incoming edges as well as
+      outgoing ones, each direction on its own, with fanout_clamped and
+      Truncation reason=fanout; a walk through a high in-degree hub stays
+      bounded. Runtime:
+      tests/test_pin_map_filters.py::test_inbound_hub_is_clamped_and_marked,
+      ::test_walk_through_an_inbound_hub_is_bounded,
+      ::test_outgoing_clamp_is_unchanged.
+    */
+    attribute verificationId : String = "MN-VER-05-S11";
+
+    subject walk : ShapeWalk;
+
+    objective fanoutClampBothDirections {
+      verify queryFanoutCapsReq;
+      require constraint {
+        walk.fanoutClampsOutgoing == true
+          and walk.fanoutClampsIncoming == true
+      }
+    }
+  }
+
   verification def MN_VER_06_S11_ServeRequestIsolation {
     doc /*
       MN-REQ-06.13 — each memnet serve command keeps its own
@@ -4025,13 +4117,27 @@ package MemNetVerification {
       write since the page makes the cursor stale_cursor, while reads do
       not (::test_cursor_stale_after_change,
       ::test_reads_do_not_stale_a_cursor); (e) a one-node hit, an empty
-      cue (outline), a nickname cue and a cue miss end with
-      pin_map_cursor|-|- (::test_single_hit_has_dash_cursor,
-      ::test_outline_nickname_and_miss_have_dash_cursor); (f) MCP pin_map
+      cue (outline) and a cue miss end with pin_map_cursor|-|-
+      (::test_single_hit_has_dash_cursor,
+      ::test_outline_nickname_and_miss_have_dash_cursor); since #438 a
+      one-node hit or nickname cue whose neighbourhood is larger than the
+      page pages it instead, and its pages join into one unpaged read; (f) MCP pin_map
       takes paged / cursor the same way (::test_mcp_pin_map_pages);
       (g) back-compat: pin-map without --paged or --cursor returns the
       bytes it returned before, with no stat line
-      (::test_backcompat_bytes_unchanged_without_paging).
+      (::test_backcompat_bytes_unchanged_without_paging); (h) since #438
+      a neighbourhood pages: pages join into the unpaged rows, a page cut
+      is not a Truncation, filters page too, a changed depth, view or
+      filter is cursor_mismatch, a write is stale_cursor, a foreign token
+      is bad_cursor, and without paging the reply is unchanged
+      (tests/test_pin_map_neighbourhood_paging.py::test_pages_join_into_the_unpaged_read,
+      ::test_a_page_cut_is_not_a_truncation,
+      ::test_filtered_neighbourhood_pages_too,
+      ::test_changed_walk_shape_is_cursor_mismatch,
+      ::test_write_since_the_page_is_stale_cursor,
+      ::test_foreign_or_bad_token_is_bad_cursor,
+      ::test_small_neighbourhood_ends_with_dash,
+      ::test_without_paging_the_reply_is_unchanged).
       Behaviour: PagedRead. Part: PagingCursor.
     */
     attribute verificationId : String = "MN-VER-14-S13";
@@ -4415,6 +4521,12 @@ package MemNetVerification {
     : MN_VER_06_S31_DeploymentDeclaresExpiredStore;
   verification housekeepEndpointIdentityVerify
     : MN_VER_04_S06_HousekeepEndpointIdentity;
+  verification pinMapRelationDirectionFiltersVerify
+    : MN_VER_04_S07_PinMapRelationAndDirectionFilters;
+  verification pinMapShortestPathVerify
+    : MN_VER_04_S08_PinMapShortestPath;
+  verification fanoutClampBothDirectionsVerify
+    : MN_VER_05_S11_FanoutClampBothDirections;
   verification whereRangeComparisonVerify
     : MN_VER_14_S01_WhereRangeComparison;
   verification pagedReadsPastCapVerify
