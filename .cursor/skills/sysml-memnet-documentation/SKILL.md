@@ -7,7 +7,7 @@ metadata:
   pattern: pipeline
   domain: sysml,memnet
   version: "1.11"
-  product: memnet-llm==0.22.7
+  product: memnet-llm==0.22.8
   pairs_with: [sysml-memnet-cache, sysml-modeling-workflow, mcp-memnet, memnet-format, sysml-gql, memnet-nested-sessions]
 token_guardrails: |
   - 6-step snap in sysml-memnet-snap.md. Read policy: topology from pin_map.
@@ -32,7 +32,7 @@ token_guardrails: |
 
 ## Prerequisites
 
-1. Install: `pip install 'memnet-llm[mcp]'` (pin `'memnet-llm[mcp]==0.22.7'`). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
+1. Install: `pip install 'memnet-llm[mcp]'` (pin `'memnet-llm[mcp]==0.22.8'`). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
 2. MemNet tools in the catalog. If absent: edit `.sysml` only.
 3. SysML map: the canonical map in [sysml-memnet-patterns.md](references/sysml-memnet-patterns.md). MemNet keeps no SysML reader and ships no SysML map (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 
