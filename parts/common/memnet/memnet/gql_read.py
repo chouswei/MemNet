@@ -372,7 +372,8 @@ class _PatternParser:
         i = self._ws(s, m.end())
         if i < len(s) and s[i] in "|*":
             raise _refuse(
-                "unsupported_pattern", "one relationship type and one hop (walk deeper with pin_map)"
+                "unsupported_pattern",
+                "one relationship type and one hop (walk deeper with pin_map)",
             )
         props: dict[str, str] = {}
         if i < len(s) and s[i] == "{":
