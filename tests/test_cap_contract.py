@@ -21,7 +21,6 @@ def test_defaults_match_library():
     d = defaults_record()
     assert d["max_rows"] == 5000
     assert d["max_relations"] == 200
-    assert d["max_law"] == 100
     assert d["max_tags"] == 64
     assert d["max_fields"] == 64
     assert d["max_value_bytes"] == 32768
@@ -71,11 +70,6 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     unk = by_name["unknown_relation"]
     assert unk.library_code == "unknown_relation"
     assert unk.wire.startswith("@ERR: unknown_relation|zz_new")
-
-    law = by_name["law_cap"]
-    assert law.library_code == "limit_exceeded"
-    assert law.library_message == "law|2/1"
-    assert law.wire == "@ERR: limit_exceeded|law 2/1"
 
     tags = by_name["tag_map_cap"]
     assert tags.wire == "@ERR: limit_exceeded|tags 2/1"

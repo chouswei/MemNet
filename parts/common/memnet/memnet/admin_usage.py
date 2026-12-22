@@ -37,7 +37,6 @@ _KNOWN_LIMIT_KINDS = (
     "sessions",
     "rows",
     "relations",
-    "law",
     "tags",
     "fields",
     "value_bytes",
