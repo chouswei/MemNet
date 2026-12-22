@@ -355,7 +355,11 @@ def test_same_records_same_iteration_order(memnet_temp, seed):
 
     rng = random.Random(1000 + seed)
     text = _snap(_random_rows(rng, 400 if seed else 3000))
+    from memnet.law_removed import strip_law
+
     _meta, map_lines, rel_lines, rec_lines = _parse_sections(text.splitlines())
+    # The loader drops old LAW rows, SCHEMA LAW and their edges before parsing (MN-REQ-16.2).
+    map_lines, rec_lines, _ = strip_law(map_lines, rec_lines)
     caps = Caps()
     tag_map = load_persisted_map_from_lines(map_lines, caps)
     rels = _parse_relations(rel_lines)

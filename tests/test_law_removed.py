@@ -172,7 +172,7 @@ def test_pin_map_walk_and_outline_ignore_dropped_law(memnet_temp):
     ss = load_snapshot_text(_snap(_OLD_ROWS))
     out = PinMapComposer(ss).compose(anchor="N01")[1]
     assert "LAW" not in out and "Guide" in out
-    outline = PinMapComposer(ss).compose()[1]
+    outline = PinMapComposer(ss).compose(anchor=None)[1]
     assert "LAW" not in outline
 
 

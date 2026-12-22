@@ -89,4 +89,5 @@ def has_law_rows(text: str) -> bool:
 def notice_law_dropped(n: int) -> None:
     """One counted notice for a load that dropped ``n`` LAW rows; silent when ``n`` is 0."""
     if n > 0:
-        emit_wrn("law_dropped", str(n))
+        # force: the per-command warning cap (12) must not swallow the one notice (MN-REQ-16.3).
+        emit_wrn("law_dropped", str(n), force=True)
