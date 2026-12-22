@@ -2,8 +2,7 @@
 
 With ``--paged`` a cue that reaches a neighbourhood returns ``--max-rows`` rows
 of it and a ``pin_map_cursor`` token while rows remain. Pages joined give the
-rows of one unpaged read, in the same order, with LAW rows on the first page
-only. The token is bound to the cue, depth, view and walk filters, and to the
+rows of one unpaged read, in the same order. The token is bound to the cue, depth, view and walk filters, and to the
 session's change counter.
 """
 

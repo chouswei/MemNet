@@ -238,13 +238,16 @@ def test_row_cap_exactly_full_loads(memnet_temp, monkeypatch):
     _assert_same_load(_snap(rows), monkeypatch)
 
 
-def test_law_cap_refused_same(memnet_temp, monkeypatch):
+def test_law_rows_dropped_same_and_cap_ignored(memnet_temp, monkeypatch):
+    """Old LAW rows are dropped on load by both paths; MEMNET_MAX_LAW no longer refuses."""
     monkeypatch.setenv("MEMNET_MAX_LAW", "1")
     rows = ["@LAW: LAW01|n|c|m|*", "@DOC: D1|a|b", "@LAW: LAW02|n|c|m|*"]
     bulk, old = _both(_snap(rows), monkeypatch)
-    assert isinstance(old, MemNetError) and old.message.startswith("law|")
-    assert _err(bulk) == _err(old)
+    assert not isinstance(old, MemNetError)
+    assert not isinstance(bulk, MemNetError)
     _assert_same_load(_snap(rows), monkeypatch)
+    store = materialise_snapshot_text(_snap(rows)).store
+    assert [r.tag for r in store.list_records(active_only=True)] == ["DOC"]
 
 
 def test_fallbacks_and_bulk_flag(memnet_temp, monkeypatch):

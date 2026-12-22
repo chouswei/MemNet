@@ -59,8 +59,7 @@ def test_max_rows_clip_emits_truncation(memnet_temp):
     assert "omitted=" in clip_text
     assert "_el" not in clip_text
     assert "_memnet_hid" not in clip_text
-    payload = [r for r in clip_rows if r.tag != "LAW"]
-    assert len(payload) <= 4
+    assert len(clip_rows) <= 4
 
 
 def test_cli_pin_map_truncation_when_m_clips(memnet_temp):

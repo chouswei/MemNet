@@ -121,31 +121,19 @@ def test_v2_union_under_one_m(memnet_temp):
             f"CREATE (t)-[:owns {{id: 'NEW'}}]->(m)"
         )
     _add(sid, "\n".join(batch) + "\n")
-    _add(
-        sid,
-        "CREATE (:LAW {id: 'LAW01', name: 'EDG', cycle: 'on_context', "
-        "mechanism: 'hide', constraint: 'settled_edg_unless_anchor'})\n",
-    )
     both = _pin(sid, "TSK_a", "TSK_b", max_rows=5)
     assert both.exit_code == 0, both.stderr
-    payload = [ln for ln in both.stdout.splitlines() if ln.startswith("(:")]
-    law_lines = [ln for ln in payload if ln.startswith("(:LAW")]
-    body = [ln for ln in payload if not ln.startswith("(:LAW")]
-    assert law_lines, both.stdout
-    assert both.stdout.count("(:LAW") == 1
-    assert "name: 'EDG'" in both.stdout
-    assert payload[: len(law_lines)] == law_lines
+    body = [ln for ln in both.stdout.splitlines() if ln.startswith("(:")]
+    assert "(:LAW" not in both.stdout
     assert len(body) <= 5
     mods = {ln for ln in body if "path:" in ln}
     assert len(mods) < 6, "both stars must not fully expand under one M"
 
 
-def test_v5_n_pin_maps_repeat_law(memnet_temp):
+def test_v5_n_pin_maps_repeat_cue_rows(memnet_temp):
     sid = _open_coding(memnet_temp)
     _add(
         sid,
-        "CREATE (:LAW {id: 'LAW01', name: 'EDG', cycle: 'on_context', "
-        "mechanism: 'hide', constraint: 'settled_edg_unless_anchor'})\n"
         "CREATE (:TSK {id: 'TSK_v5', goal: 'one-task', status: 'in_progress'})\n"
         "CREATE (:MOD {id: 'MOD_v5a', path: 'a.py', summary: 'a', status: 'active'})\n"
         "CREATE (:MOD {id: 'MOD_v5b', path: 'b.py', summary: 'b', status: 'active'})\n"
@@ -155,17 +143,13 @@ def test_v5_n_pin_maps_repeat_law(memnet_temp):
         "CREATE (t)-[:owns {id: 'NEW'}]->(b)\n",
     )
     anchors = ("TSK_v5", "MOD_v5a", "TSK_v5", "MOD_v5b", "TSK_v5")
-    law_hits = 0
     first_out = ""
     for i, aid in enumerate(anchors):
         r = _pin(sid, aid)
         assert r.exit_code == 0, r.stderr
-        n = r.stdout.count("(:LAW")
-        assert n == 1, r.stdout
-        law_hits += n
+        assert "(:LAW" not in r.stdout, r.stdout
         if i == 0:
             first_out = r.stdout
-    assert law_hits == 5
     assert "goal: 'one-task'" in first_out
 
 

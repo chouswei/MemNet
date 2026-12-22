@@ -10,7 +10,6 @@ import pytest
 from memnet.config import Caps
 from memnet.session import count_sessions, open_session
 from memnet_mcp.client import MemNetResponse, run_memnet
-from memnet_mcp.seed import supplement_seed_lines
 
 
 def _session_from_stdout(stdout: str) -> str:
@@ -215,30 +214,7 @@ def test_mcp_tool_names(monkeypatch):
     assert "leftover" in walk_doc.lower()
 
 
-def test_supplement_seed_lines():
-    out = supplement_seed_lines(None)
-    assert len(out) == 5
-    assert all(line.startswith("CREATE (:LAW") for line in out)
-    assert "name: 'EDG'" in out[0] or 'name: "EDG"' in out[0]
-    custom = [
-        "@LAW: LAW01|custom|on_add|x|y",
-        "@CFG: CFG01|a|CFG01|1|b|c",
-    ]
-    out2 = supplement_seed_lines(custom)
-    assert out2[0].startswith("@LAW: LAW02")
-    assert any("LAW01|custom" in line for line in out2)
-    assert any("CFG01" in line for line in out2)
-    gql_custom = [
-        "CREATE (:LAW {id: 'LAW01', name: 'custom', cycle: 'on_add', "
-        "mechanism: 'x', constraint: 'y'})",
-    ]
-    out3 = supplement_seed_lines(gql_custom)
-    assert out3[0].startswith("CREATE (:LAW")
-    assert "LAW02" in out3[0]
-    assert any("LAW01" in line and "custom" in line for line in out3)
-
-
-def test_session_open_default_law(memnet_temp, schema_file, monkeypatch):
+def test_session_open_has_no_default_law(memnet_temp, schema_file, monkeypatch):
     monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
     from memnet_mcp.server import pin_map, session_open
 
@@ -248,8 +224,7 @@ def test_session_open_default_law(memnet_temp, schema_file, monkeypatch):
     payload = json.loads(open_raw)
     assert payload["exit_code"] == 0, payload
     sid = payload["session_id"]
-    assert "LAW01" in payload["stdout"]
-    assert "LAW05" in payload["stdout"]
+    assert "LAW" not in payload["stdout"]
 
     warm_raw = asyncio.run(pin_map(anchor="PLR01", depth=1, session=sid))
     warm_payload = json.loads(warm_raw)
@@ -385,8 +360,6 @@ def test_session_open_seed_lines(memnet_temp, schema_file, monkeypatch):
 
     seed = [
         "@CFG: CFG01|daily_news|CFG01|3|digest|notes",
-        "@LAW: LAW01|atomise|on_add|tokens_only|no_sentences_in_fields",
-        "@LAW: LAW02|graph|on_add|use_edg|relations_via_EDG_not_field_lists",
     ]
     open_raw = asyncio.run(
         session_open(
@@ -399,13 +372,13 @@ def test_session_open_seed_lines(memnet_temp, schema_file, monkeypatch):
     sid = payload["session_id"]
     assert sid
     assert "CFG01" in payload["stdout"]
-    assert "LAW01" in payload["stdout"]
+    assert "LAW" not in payload["stdout"]
 
     warm_raw = asyncio.run(pin_map(anchor="CFG01", depth=1, session=sid))
     warm_payload = json.loads(warm_raw)
     assert warm_payload["exit_code"] == 0
     assert "daily_news" in warm_payload["stdout"] or "(:CFG" in warm_payload["stdout"]
-    assert "atomise" in warm_payload["stdout"] or "(:LAW" in warm_payload["stdout"]
+    assert "(:LAW" not in warm_payload["stdout"]
 
 
 def test_mcp_session_list_header_and_close_decrements(memnet_temp, schema_file, monkeypatch):
