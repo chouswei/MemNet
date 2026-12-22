@@ -17,7 +17,6 @@ REFERENCE_FIELDS: dict[str, str] = {
     "TEC": "id|name|domain|status|effect",
     "PRD": "id|name|type|cost|price|status",
     "EDG": "id|src|relation|dist|at|attrs|recycle",
-    "LAW": "id|name|cycle|mechanism|constraint",
 }
 
 ADD_SAMPLES: dict[str, str] = {
@@ -60,7 +59,6 @@ def guide_text(*, loose: bool = False) -> str:
             "Pin-map export: memnet export pin-map (cue GQL write-out; empty cue = outline).",
             "Transport: MCP in-process first; TCP serve fallback.",
             "leftover @TAG pipe still accepted as import-once; Layer/Tier A retired from accept.",
-            "MCP LawSeedHelper: GQL LAW01–LAW05 by default (pipe only to match pipe seed_lines).",
             "Create by labels+properties; MATCH/SET the same pattern. "
             "leftover id nickname is leftover.",
             "Forward docs: docs/grammar/gql-wire-profile.md; ADR-001.",

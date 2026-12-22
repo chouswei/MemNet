@@ -16,7 +16,7 @@ How it stays exact:
   token (hid or nickname) a changed row could affect.
 * Endpoint resolution is the scan's rule: the first node in table order that owns
   the token (its hid or nickname) wins; otherwise the unique-hid / unique-nickname
-  fallback of ``MemStore.resolve_one``, ignoring EDG and LAW rows.
+  fallback of ``MemStore.resolve_one``, ignoring EDG rows.
 * A table ``clear`` (load / restore) or a ``mark_dirty()`` with no hids forces one
   full rebuild, which is the only O(rows) case.
 """
@@ -31,7 +31,7 @@ from memnet.config import ORPHAN_EXEMPT_TAGS, RECYCLE_INACTIVE
 
 class _Snap(NamedTuple):
     nick: str
-    tokens: tuple[str, ...]  # tokens this row owns as a node (empty for EDG / LAW)
+    tokens: tuple[str, ...]  # tokens this row owns as a node (empty for EDG)
     recyclable: bool
     is_edge: bool
     src: str
@@ -44,7 +44,7 @@ def _snap(hid: str, rec) -> _Snap:
     nick = fields.get("id") or ""
     tag = rec.tag
     is_edge = tag == "EDG"
-    node = not is_edge and tag != "LAW"
+    node = not is_edge
     tokens: tuple[str, ...] = ()
     if node:
         tokens = tuple({t for t in (rec.hid, hid, nick) if t})
@@ -141,7 +141,7 @@ class StaleIndex:
                 if (r := dict.get(table, h)) is not None and r.fields.get("id") == token
             ]
             rec = hits[0] if len(hits) == 1 else None
-        if rec is None or rec.tag in ("EDG", "LAW"):
+        if rec is None or rec.tag == "EDG":
             return None
         return rec.hid
 

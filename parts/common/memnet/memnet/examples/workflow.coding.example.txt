@@ -2,15 +2,6 @@
 # leftover nickname `id` (CFG01, MOD_cli, E_cfg_root) is for CLI/MCP tests only
 # (store.get("CFG01")). Not GraphElement identity. Not store-key teach.
 # Product MATCH/SET by path/name/goal. Product 0.9.0 locators on MOD/SYM.
-# Domain LAWs are project-local (not MCP engine LAW01–LAW05).
-
-## Laws
-# leftover LAW text for tests — not product teach.
-CREATE (:LAW {id: 'LAW-CODE01', name: 'SYM', cycle: 'on_add', mechanism: 'verify_first', constraint: 'grep_or_lsp_before_first_sym_row'})
-CREATE (:LAW {id: 'LAW-CODE02', name: 'SYM', cycle: 'on_turn', mechanism: 'refresh_line', constraint: 'update_line_after_every_edit'})
-CREATE (:LAW {id: 'LAW-CODE03', name: '*', cycle: 'on_add', mechanism: 'no_bodies', constraint: 'path_line_signature_not_file_text'})
-CREATE (:LAW {id: 'LAW-CODE04', name: 'TSK', cycle: 'on_turn', mechanism: 'one_active', constraint: 'one_in_progress_tsk_per_session'})
-CREATE (:LAW {id: 'LAW-MEMNET01', name: '*', cycle: 'on_turn', mechanism: 'cli_before_mcp', constraint: 'wrap_existing_cli_not_reimplement'})
 
 ## Nodes
 CREATE (:CFG {id: 'CFG01', repo: 'MemNet', anchor: 'MOD_repo_root', version: '0.9.0', notes: 'coding_session_v0_9_0'})

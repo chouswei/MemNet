@@ -18,7 +18,7 @@ def test_split_join_roundtrip():
 def test_fixed_tags_present():
     tm = fixed_tag_map()
     assert "EDG" in tm.tags
-    assert "LAW" in tm.tags
+    assert "LAW" not in tm.tags
     assert tm.tags["EDG"].fields == [
         "id",
         "src",
@@ -74,7 +74,7 @@ def test_schema_emit_roundtrip():
     lines = tag_map_to_lines(tm)
     assert any(line.startswith("SCHEMA MOD ;") for line in lines)
     assert emit_schema_line("MOD", ["id", "path"]) == "SCHEMA MOD ; fields=id path"
-    # Snapshots emit fixed LAW/EDG too; persisted load skips them.
+    # Snapshots emit fixed EDG too; persisted load skips them.
     tm2 = load_persisted_map_from_lines(lines)
     assert tm2.tags["MOD"].fields == tm.tags["MOD"].fields
 

@@ -29,7 +29,7 @@ MISSION, LEASE = "M_fake", "lease_fake"
 _OPS = (
     "node", "node", "node", "edge", "edge", "edge_minted", "undeclared", "set",
     "rename", "merge", "absorb", "detach_delete", "edge_delete", "recreate",
-    "refused", "refused", "refused_rename", "law", "acl", "bind", "limits", "relation",
+    "refused", "refused", "refused_rename", "node_extra", "acl", "bind", "limits", "relation",
     "legacy_edge", "legacy_node",
     "bypass_delete", "bypass_rollback", "in_place",
 )  # fmt: skip
@@ -181,14 +181,8 @@ class Script:
         ]
         self._apply(lines, mode="mutate")
 
-    def _op_law(self) -> None:
-        self.n += 1
-        self._apply(
-            [
-                f"CREATE (:LAW {{id: 'LAW{self.n % 50:02d}', name: 'n', cycle: 'c', "
-                "mechanism: 'm', constraint: '*'})"
-            ]
-        )
+    def _op_node_extra(self) -> None:
+        self._apply([self._create()])
 
     def _op_acl(self) -> None:
         self.ss.grant_caller(CALLER)

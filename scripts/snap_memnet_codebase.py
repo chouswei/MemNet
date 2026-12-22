@@ -78,7 +78,7 @@ def main() -> int:
 
     ss = get_session(sid)
     rows = ss.store.row_count_non_law()
-    print(f"saved {OUT} ({rows} non-LAW rows)")
+    print(f"saved {OUT} ({rows} rows)")
     return 0
 
 

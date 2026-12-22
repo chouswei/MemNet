@@ -435,7 +435,7 @@ def test_snapshot_without_proxy_has_no_proxy_schema_line(two, tmp_path):
     write_snapshot(a, str(path))
     text = path.read_text(encoding="utf-8")
     assert "PROXY" not in text
-    assert "SCHEMA LAW ; fields=id name cycle mechanism constraint" in text
+    assert "LAW" not in text
 
 
 def test_proxy_session_survives_save_and_load_and_follow_still_works(two, tmp_path):
@@ -598,7 +598,7 @@ def test_upgrade_house_tags_omit_proxy_so_old_manifests_restore(memnet_temp, mon
         manifest = json.loads((tmp_path / MANIFEST_NAME).read_text(encoding="utf-8"))
         for row in manifest["sessions"]:
             assert "PROXY" not in row["house_tags"]
-            assert "LAW" in row["house_tags"] and "EDG" in row["house_tags"]
+            assert "LAW" not in row["house_tags"] and "EDG" in row["house_tags"]
         reset_registry()
         reset_drain_gate()
         report = restore_manifest(tmp_path)
@@ -636,14 +636,13 @@ def test_proxy_sessions_survive_admin_checkpoint_and_restore(memnet_temp, monkey
 def test_map_without_proxy_rejects_proxy_write_cleanly(memnet_temp):
     """An old server's map (no PROXY fixed tag) refuses the row unknown_tag."""
     from memnet.exceptions import MemNetError
-    from memnet.fixed_tags import EDG_FIELDS, LAW_FIELDS
+    from memnet.fixed_tags import EDG_FIELDS
     from memnet.models import TagDef, TagMap
     from memnet.tag_map import parse_line
 
     old = TagMap(
         tags={
             "EDG": TagDef(tag="EDG", fields=EDG_FIELDS, kind="edge"),
-            "LAW": TagDef(tag="LAW", fields=LAW_FIELDS, kind="node"),
             "TSK": TagDef(tag="TSK", fields=["id", "goal", "status"], kind="node"),
         }
     )

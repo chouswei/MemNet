@@ -191,7 +191,7 @@ package MemNetBehaviour {
   attribute def EvExportWorkingMemorySlice {
     doc /*
       Member WorkingMemorySliceExport: bounded slice (anchors required,
-      budget, LAW excluded). MUST NOT be a whole-store dump. LLM MAY choose
+      budget, session-local vocabulary excluded). MUST NOT be a whole-store dump. LLM MAY choose
       anchors.
     */
   }
@@ -325,7 +325,7 @@ package MemNetBehaviour {
       then loading;
 
     state opening {
-      doc /* SchemaRegistry merge, GraphStore create, optional LAW seed. */
+      doc /* SchemaRegistry merge, GraphStore create. No LAW seed: the LAW tag is removed (MN-REQ-16). */
     }
     transition opening_to_active
       first opening
@@ -1248,7 +1248,7 @@ package MemNetBehaviour {
     state pathBExporting {
       doc /*
         WorkingMemorySliceExport (engine hard): anchors required, slice
-        budget, LAW/vocab excluded — not whole store. LLM MAY choose anchors.
+        budget, session-local vocabulary excluded — not whole store. LLM MAY choose anchors.
       */
     }
     transition export_to_guard
@@ -1444,8 +1444,7 @@ package MemNetBehaviour {
       Neighbourhood pages (#438, MN-REQ-14.13): a one-node hit or a
       nickname cue whose neighbourhood is larger than the page is paged
       too, query kind pin_map_walk (paging.cursor_kind): max_rows rows of
-      the one ranked neighbourhood from the token's offset, LAW rows on
-      the first page only; its fingerprint holds the cue and depth, view
+      the one ranked neighbourhood from the token's offset; its fingerprint holds the cue and depth, view
       and the walk filters (MN-REQ-04.13), so a change of any of them is
       cursor_mismatch; max_rows may change. Each page re-walks (no server
       state). Evidence: tests/test_pin_map_neighbourhood_paging.py.

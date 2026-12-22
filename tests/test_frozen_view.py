@@ -167,7 +167,6 @@ def test_scripts_reach_every_header_and_row_kind(memnet_temp):
         "bind": r'"bind":\{',
         "id-less edge": r"^@EDG: \|",
         "widened SCHEMA": r"^SCHEMA (PRT|TSK) ;.*\b(extra|note|w)\b",
-        "LAW": r"^@LAW:",
         "sn_ nickname": r"\|sn_prt_",
         "added relation": r"^@REL: rel\d",
     }

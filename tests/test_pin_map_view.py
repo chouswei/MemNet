@@ -61,7 +61,6 @@ def test_apply_shell_soft_cap_unit():
     from memnet.models import Record
 
     rows = [
-        Record(tag="LAW", fields={"id": "LAW01", "name": "EDG"}),
         Record(tag="CST", fields={"id": "CST_Hub", "name": "hub"}),
     ]
     for i in range(10):
@@ -78,10 +77,8 @@ def test_apply_shell_soft_cap_unit():
             )
         )
     capped = apply_shell_soft_cap(rows, anchor="CST_Hub")
-    laws = [r for r in capped if r.tag == "LAW"]
-    nodes = [r for r in capped if r.tag != "LAW" and r.tag != "EDG"]
+    nodes = [r for r in capped if r.tag != "EDG"]
     edges = [r for r in capped if r.tag == "EDG"]
-    assert laws and laws[0].id == "LAW01"
     assert len(nodes) <= SHELL_MAX_NODES
     assert nodes[0].id == "CST_Hub"
     assert len(edges) <= SHELL_MAX_EDGES

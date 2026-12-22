@@ -33,14 +33,6 @@ MUD_MAP = """\
 @STEP: id|n|focus|recycle
 """
 
-LAW_LINES = [
-    "@LAW: LAW01|EDG|on_context|hide|settled_edg_unless_anchor",
-    "@LAW: LAW02|*|on_add|unique|one_id_add_then_update",
-    "@LAW: LAW-ATOM01|*|on_add|no_sentences|break_to_nodes_edges",
-    "@LAW: LAW-MUD01|ROM|on_turn|anchor|warm_anchor_rom_or_plr",
-]
-
-
 @dataclass
 class OpResult:
     ok: bool
@@ -66,8 +58,6 @@ def build_world(ss, *, rooms: int, players: int) -> tuple[list[str], list[str]]:
     relations = ss.relations
     relations.update({"exit", "located", "contains", "focus"})
 
-    for line in LAW_LINES:
-        ss.store.upsert(parse_line(line, schema), relations=relations)
     ss.store.upsert(
         parse_line("@STEP: STEP01|1|ROM0000|persistent", schema),
         relations=relations,
@@ -244,7 +234,7 @@ def summarize(stats: LoadStats, elapsed_s: float, rows: int, label: str, *, upda
     all_lat = [r.latency_ms for r in ok]
 
     print(f"\n=== {label} ===")
-    print(f"World rows (non-LAW): {rows}")
+    print(f"World rows: {rows}")
     print(f"Duration:             {elapsed_s:.2f} s")
     print(f"Total ops:            {len(stats.results)}  (failed: {len(fail)})")
     if fail_by_op:

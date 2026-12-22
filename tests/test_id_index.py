@@ -509,7 +509,7 @@ def _reference_find(store, *, kind, locators, keyword, limit):
     if kind_u:
         rows = store.list_records(kind_u, active_only=True)
     else:
-        rows = [r for r in store.list_records(active_only=True) if r.tag not in {"LAW", "EDG"}]
+        rows = [r for r in store.list_records(active_only=True) if r.tag != "EDG"]
     needle = (keyword or "").strip().lower()
 
     def _loc_ok(rec) -> bool:
@@ -673,12 +673,11 @@ def test_over_cap_write_still_refused_on_large_session(memnet_temp, monkeypatch)
     assert "y001" not in ss.store.get("C7").fields
 
 
-def test_fixed_tag_extra_refused_as_on_base(memnet_temp, monkeypatch):
+def test_law_write_refused_law_removed_on_base(memnet_temp, monkeypatch):
     ss = _large_cst_session(monkeypatch)
     rows = ss.store.row_count_non_law()
     with pytest.raises(MemNetError) as ei:
         _apply(ss, "CREATE (:LAW {id: 'LAW09', name: 'x', zzz: 'q'})")
-    assert ei.value.code == "snapshot_unsaveable"
-    assert ei.value.message == "LAW nick=LAW09 field=zzz fixed_tag extra"
+    assert ei.value.code == "law_removed"
     assert ss.store.get("LAW09") is None
     assert ss.store.row_count_non_law() == rows
