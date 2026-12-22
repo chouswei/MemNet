@@ -3493,7 +3493,7 @@ package MemNet {
       A session that this backend owns lives only here. SHALL NOT
       merge another backend's graph. Snapshot dir is this host's
       by default (shared NFS optional ops, not required).
-      Planned (MN-REQ-06.27, not shipped): the expire snapshot dir
+      Implemented (#431, MN-REQ-06.27): the expire snapshot dir
       becomes the deployment's one SharedExpiredSessionStore.
     */
     attribute hostKind : String = "lan-serve";
@@ -3623,7 +3623,8 @@ package MemNet {
 
   part def SharedExpiredSessionStore {
     doc /*
-      MN-REQ-06.27 (modelled, not shipped). The one expired-session
+      MN-REQ-06.27 (implemented #431, released in 0.22.7, with known gaps;
+      see the requirement). The one expired-session
       store of a deployment. Every node's expire-save and evict-save
       land here; any service node recalls from here. Only the store
       node's serve reads or writes the directory; other nodes reach it
@@ -3633,7 +3634,7 @@ package MemNet {
       Snapshot rules unchanged: @SNAP v2 ACL fail-closed, mode 0600,
       lossless round-trip, load restores the same ACL.
     */
-    attribute implemented : Boolean = false;
+    attribute implemented : Boolean = true;
     attribute oneStorePerDeployment : Boolean = true;
     attribute storeNode : String = "pi-labour";                 // deployment value
     attribute expiredStorePath : String = "/srv/labraid/memnet-expired";  // deployment value, config
