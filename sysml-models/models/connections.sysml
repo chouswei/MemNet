@@ -117,7 +117,7 @@ package MemNetConnections {
       SessionImportReceive. Carries
       sourceSessionId, anchors, depth/view, and shaped pin records (nodes
       then edges). Engine WorkingMemorySliceExport SHALL require anchors,
-      enforce slice budget, exclude LAW/vocab, and MUST NOT dump the whole
+      enforce slice budget, exclude session-local vocabulary, and MUST NOT dump the whole
       store. LLM MAY choose anchors/depth/view. Not N-server federation.
     */
     attribute sourceSessionId : String;
@@ -423,8 +423,8 @@ package MemNetConnections {
   item def LivePinMap {
     doc /*
       Turn-facing pin_map-class payload (MN-REQ-04): shaped subgraph
-      (ShapedSubgraph) for an ego/anchor within depth/max_rows/view budget;
-      engine-law rows prepended when present. Wraps GQL; emit is graph-shaped
+      (ShapedSubgraph) for an ego/anchor within depth/max_rows/view budget.
+      Wraps GQL; emit is graph-shaped
       Write = display. Not a full session dump.
       Recall window, not a store.
     */

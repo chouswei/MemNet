@@ -120,7 +120,7 @@ package MemNet {
     doc /*
         Size caps plus the shipped CapsPolicy ACL cut:
         As-is NOW (0.4.x engine): memnet.config.Caps supplies resource/query
-          size limits (rows, law, relations, kinds/fields, value/line/batch
+          size limits (rows, relations, kinds/fields, value/line/batch
           bytes, sessions, depth, fanout), and memnet.acl enforces, when
           session ACL is enabled, (1) who-check (CallerId ≈ role/user),
           (2) pin_map (≈ TRAVERSE/MATCH) versus mutate (≈ WRITE),
@@ -156,7 +156,6 @@ package MemNet {
     attribute maxRowsRaisedDefault : Integer = 0;                // 0 = off; operator sets e.g. 50000
     attribute maxRowsRaisedIsPerSessionOptIn : Boolean = true;
     attribute maxRowsRaisedOptInRefusedWhenOff : Boolean = true;
-    attribute maxLaw : Integer = 100;
     attribute maxRelations : Integer = 200;
     attribute maxSessions : Integer = 1024;
     // MN-REQ-05.5 session cap LRU evict: released in 0.19.26.
@@ -493,6 +492,11 @@ package MemNet {
       (current session) — not ImportAbsorb. Owns leftover IdAllocator
       (implemented=false TARGET). Layer/Tier A accept retired (M2).
       0.9 leftover invented store: leftover_by_id / leftover_NEW_mint.
+      Edge E-id minting: mutate_gate.py (IdAllocator) mints E-ids for
+      id-less edge CREATE and legacy EDG patches.
+      CLI write flags: --dry-run (skips durability and exclusive lock),
+      --allow-new-relation; shared CLI flags: --state-dir, --before,
+      --max-bytes, --loose.
     */
     port gqlIn : GqlWireInPort;
     port gqlOut : GqlWireOutPort;
@@ -734,7 +738,7 @@ package MemNet {
       Realizes ShapeWalk: k-hop from seed set Q; emits bounded shaped
       openCypher-family subgraph (ShapedSubgraph / LivePinMap) —
       redefined Write = display. Hide recyclable rows; depth/row/view
-      caps; prepend engine-law rows. Recall window only: not a store.
+      caps. Recall window only: not a store.
       SHALL NOT require a store-key
       anchor. Emit MAY omit {id:'…'}. Product compression = Shape
       (Recall X̃ of session S) — not host Snap. Nested under Recall /
@@ -1110,14 +1114,14 @@ package MemNet {
     doc /*
       Anchored walk hop lines over Node|Edge without loading whole graph.
       As-is: mem_store query walk (leftover hop debug, not goldfish).
-      Known mismatch: MemStore.context_walk_hops emits edge src/dist,
-      which are hidden handles (_elN), so @WALK lines carry hidden
-      handles although hiddenHandleOnWire=false elsewhere. Recorded,
-      not resolved here.
+      Hops emit display labels/nicknames (never hidden _elN handles;
+      hiddenHandleOnWire=false) and emit ## Truncation (reason=max_rows)
+      when clipped at max_rows (realised by PR fix/walk-handles-and-truncation).
     */
     port walkOut : WalkSliceOutPort;
     port errOut : ErrorSignalOutPort;
-    attribute walkEmitsHiddenHandles : Boolean = true;   // known mismatch with hiddenHandleOnWire=false
+    attribute walkEmitsHiddenHandles : Boolean = false;
+    attribute walkEmitsTruncation : Boolean = true;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_4_QueryOverNodeEdgeGraph;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_5_AnchoredWalk;
@@ -1139,6 +1143,8 @@ package MemNet {
       build it once while they load (StaleIndex._build, one pass), so the
       first command after a load does not. The full categorising pass (_categorise) stays as the
       reference and as the source for housekeep stats and prune dangling.
+      Note: housekeep prune dangling operates via the store path without
+      the incremental byte-budget path.
       Index and scan give the same warning text
       (tests/test_stale_index_random.py, tests/test_stale_scan_cache.py,
       tests/test_command_cost.py::test_stale_warnings_one_pass_same_lines).
@@ -2128,16 +2134,6 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_12_MultitaskMode::MN_REQ_12_2_SharedStoreTransport;
   }
 
-  part def LawSeedHelper {
-    doc /*
-      On MCP session_open, auto-seed engine-law rows when missing.
-      Target emit via GQL/shaped path.
-    */
-    port gqlOut : GqlWireOutPort;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_07_McpAgentBoundary::MN_REQ_07_4_McpLawSeedOnOpen;
-  }
-
   part def McpFacade {
     doc /*
       Generic FastMCP tools. TARGET commands are cue/pattern only
@@ -2262,7 +2258,6 @@ package MemNet {
     */
     part tools : McpFacade;
     part bridge : ServeBridge;
-    part seed : LawSeedHelper;
     port fromHost : GqlWireInPort;
     attribute fleetSingleton : Boolean = true;
     attribute defaultHostKind : String = "droplet";
@@ -2394,8 +2389,8 @@ package MemNet {
       SHALL export a bounded WorkingMemorySlice from a member session
       (export_working_memory_slice). In: anchors[+], depth, view, caps.
       Out: WorkingMemorySlice (nodes then edges). SHALL require ≥1 anchor;
-      SHALL enforce slice budget (max_rows × anchors); SHALL exclude LAW /
-      vocab rows; SHALL NOT dump the whole store. LLM MAY choose anchors /
+      SHALL enforce slice budget (max_rows × anchors); SHALL exclude session-local
+      vocabulary rows; SHALL NOT dump the whole store. LLM MAY choose anchors /
       depth / view. Not N-server federation.
     */
     attribute gateKind : String = "hard";
@@ -2431,9 +2426,9 @@ package MemNet {
 
   part def LawVocabExclude {
     doc /*
-      Engine SHALL: LAW / session-local vocabulary rows do not import (and
+      Engine SHALL: session-local vocabulary rows do not import (and
       are skipped on export). Who: engine. Soft guard MUST NOT reintroduce
-      LAW as payload.
+      session-local vocabulary as payload.
     */
     attribute gateKind : String = "hard";
     attribute 'actor' : String = "engine";
@@ -2745,7 +2740,7 @@ package MemNet {
       Soft* leaves = shared soft vocabulary (LLM MAY / host MAY).
       GuardPassthrough lives under the hook. Happy path A = shared session
       re-pin_map without this nest. MUST NOT replace engine hard gates
-      (schema, ACL, slice budget, id_policy, LAW exclude). Parent has no
+      (schema, ACL, slice budget, id_policy, session-local vocabulary exclude). Parent has no
       implemented flag; it lives on children only.
     */
     attribute gateKind : String = "soft";
@@ -3184,12 +3179,6 @@ package MemNet {
     doc /* housekeep_stats observe; no prune from the page. */
     end port source ::> memNetSystem.core.transport.inProcess.memory.sessions.housekeep.usageLookOut;
     end port sink ::> usageDashboard.housekeepLookIn;
-  }
-
-  connection importGuardArmedToDashboard : ImportGuardArmedLookFlow {
-    doc /* Removed in 1.0 (#375): the guard is gone; record only. */
-    end port source ::> memNetSystem.multitask.coordinator.importReceive.guard.cheapLlm.armedLookOut;
-    end port sink ::> usageDashboard.armedLookIn;
   }
 
   // =====================================================================
@@ -3694,7 +3683,6 @@ package MemNet {
     attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py::Caps.max_batch_lines; MN-REQ-05.1; mutate batch line cap
     attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py::Caps.max_depth; MN-REQ-05.2; query depth cap
     attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py::Caps.max_fanout; MN-REQ-05.2; query fanout cap
-    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py::Caps.max_law; MN-REQ-05.1; law record cap
     attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py::Caps.max_tags; MN-REQ-05.1; tags per record cap
     attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py::mcp_http_host; MN-REQ-06.22; streamable-HTTP listener host
     attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py::mcp_http_path; MN-REQ-06.22; listener path

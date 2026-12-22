@@ -26,12 +26,6 @@ _TIP_AS_FACE_TEACH = (
 )
 
 
-# The desk memnet model drops the LAW seed module (staged, unsaved); sysml-models/ is the
-# desk export and changes only with the export PR after the owner saves. Until then the
-# export still allocates seed.py, which this PR deletes. Drop this allowance with that export.
-_PENDING_DESK_REMOVAL = {"parts/memnet-mcp/software/memnet_mcp/seed.py"}
-
-
 def _impl_text() -> str:
     return IMPLEMENTATION.read_text(encoding="utf-8")
 
@@ -47,7 +41,7 @@ def test_ssot_to_code_paths_exist():
     missing = []
     for rel in paths:
         target = ROOT / rel
-        if not target.exists() and rel not in _PENDING_DESK_REMOVAL:
+        if not target.exists():
             missing.append(rel)
         assert "sysmledge" not in rel
         assert "sysml-edge" not in rel.lower()

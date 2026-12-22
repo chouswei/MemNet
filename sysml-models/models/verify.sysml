@@ -2828,6 +2828,7 @@ package MemNetVerification {
 
   verification def MN_VER_13_S01_RecallCommitTwoOperators {
     doc /*
+      Runtime: tests/test_same_thing_absorb.py::test_parse_same_thing_set_is_commit_not_verb.
       MN-REQ-13.1 — two-operator cut (math skeleton; leftover goldfish).
       Honesty: operatorCount == 2;
       Commit.oneGate == true; RSV removed in 1.0 (#375);
@@ -2853,6 +2854,8 @@ package MemNetVerification {
             .commit.absorbPathBOnly == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.implemented == true
+          // Note: shapedRead.find is the internal BoundedMatchFind engine part,
+          // distinct from the removed find CLI/MCP verb (tests/test_bounded_match_find.py::test_find_verbs_are_gone).
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.find.implemented == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -2875,6 +2878,7 @@ package MemNetVerification {
 
   verification def MN_VER_13_S02_RecallDoesNotAbsorb {
     doc /*
+      Runtime: tests/test_hotspot_equivalence.py::test_absorb_then_recall_matches_cold.
       MN-REQ-13.2 / MN-REQ-04.8 — Recall SHALL NOT absorb. RelativeSeed /
       the pin-map cue list emit Q honestly; CueConflict on shaped emit when |Q|>1 (Q listed,
       cardinality visible; not a product command). Same name is a candidate
@@ -3010,8 +3014,8 @@ package MemNetVerification {
       blob. File until user drop; session_load restores RAM, including
       loadByKnownSid; not Neo4j. Leftover fog stays off ProjectMemNet load.
       Dashboard remains look-only.
-      Today the expire file is in this node's
-      MEMNET_EXPIRE_SNAPSHOT_DIR; the implemented one store for all
+      As of 0.22.8, single-node expire files live in
+      MEMNET_EXPIRE_SNAPSHOT_DIR (runtime: tests/test_expire_save_keep.py); the implemented one store for all
       nodes is MN-VER-06-S30 (MN-REQ-06.27, implemented #431).
     */
     attribute verificationId : String = "MN-VER-01-S03";
@@ -3155,6 +3159,7 @@ package MemNetVerification {
 
   verification def MN_VER_01_S05_SessionLifecycleAclWho {
     doc /*
+      Runtime: tests/test_acl.py.
       MN-REQ-01.10 — session save / load-into-ACL / close who-check when
       session ACL is enabled. --caller / MEMNET_CALLER. Same codes.
     */
@@ -4189,7 +4194,7 @@ package MemNetVerification {
       tests/test_gql_read.py. Cases: (a) the Datumleaf
       lookup (spec records for a parameter under a condition, ordered by
       value) returns the expected rows in order, ASC and DESC, with
-      missing values last; (b) count(*), count(v), count(v.key) and
+      missing values last ascending and first descending; (b) count(*), count(v), count(v.key) and
       count(DISTINCT v.key) group by the other items, and a count over no
       rows with no other item is one row of 0; DISTINCT drops repeats;
       (c) property-to-property WHERE (a.lo < a.hi, a.k = b.k) matches,
@@ -4316,8 +4321,8 @@ package MemNetVerification {
       reason=target_missing; a non-PROXY id is not_proxy, an unknown id
       not_found; a target that is itself a PROXY is returned and not
       followed; ACL pin_map is checked on both sessions and a denial on the
-      target is acl_* with no target payload; follow_proxy is the one new
-      MCP tool and the 30 others keep their names.
+      target is acl_* with no target payload; follow_proxy is added alongside the 22 other shipped MCP tools
+      (23 MCP tools total after 1.0 verb removals).
       Behaviour: FollowProxy. Part: FollowProxy.
     */
     attribute verificationId : String = "MN-VER-15-S02";
@@ -4695,10 +4700,9 @@ package MemNetVerification {
       MERGE a per-write lookup of labels + properties
       (GraphStore.mergeByLabelsAndProps, mergeIsPerWriteLookup), and the
       update verb is gone
-      (tests/test_add_mutate.py::test_update_verb_is_gone). Known gap: a
-      MERGE after a CREATE of the same pattern in one batch does not see
-      the pending CREATE (mutate_gate.py MERGE expansion reads stored
-      rows only), so the batch stores two nodes.
+      (tests/test_add_mutate.py::test_update_verb_is_gone). Same-batch CREATE followed by MERGE of the same pattern sees the
+      pending CREATE and reuses it (no duplicate node; realised by PR
+      fix/mutate-same-batch-merge, tests/test_mutate_same_batch_merge.py).
     */
     attribute verificationId : String = "MN-VER-03-S04";
 
@@ -4716,9 +4720,10 @@ package MemNetVerification {
       no_anchor (walk_query.py::WalkQuery.hops). Runtime checks that the
       verb stays: tests/test_cut_unused_verbs.py::test_query_walk_and_follow_stay,
       tests/test_facade_leftover.py::test_leftover_query_walk_help_named_leftover.
-      Known defects: --max-rows clips hops silently (docs/cap-contract.md,
-      query_walk_max_rows); hop lines carry hidden handles
-      (WalkQuery.walkEmitsHiddenHandles=true).
+      Hops emit display labels (walkEmitsHiddenHandles=false) and emit
+      ## Truncation (reason=max_rows) when clipped at --max-rows
+      (realised by PR fix/walk-handles-and-truncation,
+      tests/test_walk_handles_truncation.py).
     */
     attribute verificationId : String = "MN-VER-04-S10";
 
@@ -4736,4 +4741,60 @@ package MemNetVerification {
     : MN_VER_03_S04_NoSilentUpsert;
   verification anchoredWalkVerify
     : MN_VER_04_S10_AnchoredWalk;
+
+  verification def MN_VER_16_S01_OldLawRowsDroppedOnLoad {
+    doc /*
+      MN-REQ-16.1 / 16.2 / 16.3, run by tests/test_law_removed.py.
+      Cases: a snapshot with SCHEMA LAW and @LAW: rows (and an edge to a
+      LAW row) loads; no LAW row or LAW edge is in the session; the load
+      reports one counted notice naming the dropped count; a map with
+      CREATE (:LAW ...) rows loads the same way; the 0.19.x and 0.21.0
+      fixtures with SCHEMA LAW load; a new session has no LAW rows and the
+      engine lists no LAW tag.
+    */
+    attribute verificationId : String = "MN-VER-16-S01";
+
+    subject system : MemNetSystem;
+
+    objective lawS01 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify lawOldRowsDroppedOnLoadReq;
+      verify lawOneCountedDropNoticeReq;
+      verify noBuiltInLawTagReq;
+    }
+  }
+
+  verification def MN_VER_16_S02_NewLawWriteRefused {
+    doc /*
+      MN-REQ-16.4, run by tests/test_law_removed.py. Cases: mutate
+      CREATE (:LAW ...) and MERGE (:LAW ...), a leftover @LAW: add and a
+      SCHEMA LAW declaration are each refused law_removed and write
+      nothing; MCP session_open with a LAW seed line is refused the same.
+    */
+    attribute verificationId : String = "MN-VER-16-S02";
+
+    subject system : MemNetSystem;
+
+    objective lawS02 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify newLawWriteRefusedReq;
+    }
+  }
+
+  verification def MN_VER_16_S03_NoLawSpecialCase {
+    doc /*
+      MN-REQ-16.5, run by tests/test_law_removed.py and the updated pin_map
+      and cap tests. Cases: pin_map pages and row counts treat every row
+      alike; the row cap counts every row; MEMNET_MAX_LAW has no effect;
+      caps and help text name no LAW cap.
+    */
+    attribute verificationId : String = "MN-VER-16-S03";
+
+    subject system : MemNetSystem;
+
+    objective lawS03 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify noLawSpecialCaseReq;
+    }
+  }
 }

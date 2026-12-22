@@ -46,7 +46,6 @@
 | mcpToolsToServer | `memNetSystem.mcp.tools` | `wheel.mcp` | `parts/memnet-mcp/software/memnet_mcp/server.py` | `memnet_mcp.server` | true |
 | mcpBridgeToMod | `memNetSystem.mcp.bridge` | `mcpBridgeMod` | `parts/memnet-mcp/software/memnet_mcp/client.py` | `memnet_mcp.client` | true |
 | mcpHttpToMod | `memNetSystem.multitask.sharedStore` | `mcpHttpMod` | `parts/memnet-mcp/software/memnet_mcp/http_transport.py` | `memnet_mcp.http_transport` | true |
-| lawSeedToMod | `memNetSystem.mcp.seed` | `lawSeedMod` | `parts/memnet-mcp/software/memnet_mcp/seed.py` | `memnet_mcp.seed` | true |
 | productGatewayToMod | `productGateway` | `productGatewayMod` | `parts/memnet-mcp/software/memnet_mcp/product_gateway.py` | `memnet_mcp.product_gateway` | true |
 | proxyNodeToMod | `…sessions.schema` | `proxyMod` | `parts/common/memnet/memnet/proxy.py` | `memnet.proxy` | true |
 | followProxyToMod | `…recall.shapedRead` | `proxyMod` | `parts/common/memnet/memnet/proxy.py` | `memnet.proxy` | true |

@@ -14,12 +14,6 @@ MODELS = ROOT / "sysml-models" / "models"
 MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 
-# The desk memnet model drops the LAW seed module (staged, unsaved); sysml-models/ is the
-# desk export and changes only with the export PR after the owner saves. Until then the
-# export still allocates seed.py, which this PR deletes. Drop this allowance with that export.
-_PENDING_DESK_REMOVAL = {"parts/memnet-mcp/software/memnet_mcp/seed.py"}
-
-
 def _text(name: str) -> str:
     return (MODELS / name).read_text(encoding="utf-8")
 
@@ -129,7 +123,7 @@ def test_allocations_name_live_paths_and_map_rows():
         assert f"allocation {alloc} : SoftwareAllocate" in imp, alloc
         assert f"| {alloc} |" in ledger, alloc
     for rel in re.findall(r'attribute \w*[pP]ath : String = "([^"]+)"', imp):
-        assert (ROOT / rel).exists() or rel in _PENDING_DESK_REMOVAL, rel
+        assert (ROOT / rel).exists(), rel
 
 
 def test_verify_cases_name_runtime_tests():

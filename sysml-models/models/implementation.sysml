@@ -42,13 +42,13 @@ package MemNetImplementation {
     doc /*
       Implementation ledger. Each SoftwareAllocate row tracks one
       SSOT part to a live path. Derived map:
-      sysml-models/outputs/ssot-to-code-allocate-map.md
+      docs/case-studies/ssot-to-code-allocate-map.md
       Cue TSK_model_alloc / qname=MemNetImplementation. A missing
       path fails honesty tests — that is the tracker. MUST NOT
       track cousin sysmledge (sysmlEdgeTracked=false).
     */
     attribute trackAllocateRows : Boolean = true;
-    attribute mapPath : String = "sysml-models/outputs/ssot-to-code-allocate-map.md";
+    attribute mapPath : String = "docs/case-studies/ssot-to-code-allocate-map.md";
     attribute sysmlEdgeTracked : Boolean = false;
     attribute missingPathFailsCi : Boolean = true;
 
@@ -399,10 +399,6 @@ package MemNetImplementation {
     attribute path : String = "parts/memnet-mcp/software/memnet_mcp/client.py";
     attribute pyName : String = "memnet_mcp.client";
   }
-  part def LawSeedHelperMod {
-    attribute path : String = "parts/memnet-mcp/software/memnet_mcp/seed.py";
-    attribute pyName : String = "memnet_mcp.seed";
-  }
   part def McpHttpTransportMod {
     doc /* Opt-in streamable-http; Multitask shared store with TCP. */
     attribute path : String = "parts/memnet-mcp/software/memnet_mcp/http_transport.py";
@@ -463,7 +459,6 @@ package MemNetImplementation {
   part proxyMod : ProxyNodeMod;
   part mcpFacadeMod : McpFacadeMod;
   part mcpBridgeMod : McpServeBridgeMod;
-  part lawSeedMod : LawSeedHelperMod;
   part mcpHttpMod : McpHttpTransportMod;
   part productGatewayMod : ProductGatewayMod;
   part sysmlEdgeAbsent : CousinSysMLEdgeNotInRepo;
@@ -642,10 +637,6 @@ package MemNetImplementation {
     doc /* Streamable-http sibling of ServeBridge; Multitask shared store. */
     end logical ::> memNetSystem.multitask.sharedStore;
     end code ::> mcpHttpMod;
-  }
-  allocation lawSeedToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.mcp.seed;
-    end code ::> lawSeedMod;
   }
   allocation productGatewayToMod : SoftwareAllocate {
     doc /* Shipped product gateway = the front desk (MN-REQ-06.22). #191 catalogue stays invent-only. */
@@ -958,8 +949,9 @@ package MemNetImplementation {
       housekeep stats (dangling_proxies; target pin_map ACL, ACL miss is
       not_reachable); follow checks the target ACL before TTL renew; prune
       dangling skips PROXY rows (prune orphans / stale removed, #375). MCP
-      memnet_mcp.server follow_proxy (the one new tool; the 30 others
-      unchanged). Gateway memnet_mcp.product_gateway _follow_hop: one second
+      memnet_mcp.server follow_proxy (23 MCP tools total after 1.0 verb
+      removals; note: action counterpart MemNetBehaviour::FollowProxy is
+      intentionally homonymous across packages). Gateway memnet_mcp.product_gateway _follow_hop: one second
       hop by the owners map only. serve_retry classes query follow a read.
     */
     attribute implemented : Boolean = true;
