@@ -18,6 +18,7 @@ from memnet.gql import (
 )
 from memnet.gql_codec import GqlCodec
 from memnet.id_allocator import AssignedIdMap, IdAllocator
+from memnet.law_removed import refuse_law_lines
 from memnet.legacy_pipe_import import import_pipe_lines, looks_like_pipe
 from memnet.models import Record
 from memnet.output import emit_record
@@ -201,6 +202,7 @@ class MutateGate:
             require=require_bind,
         )
         override = parse_write_scope(write_scope)
+        refuse_law_lines(lines)  # MN-REQ-16.4: before anything is parsed or written
         dialect = classify_batch(lines)
         if dialect == "empty":
             return MutateResult(dialect="empty")
@@ -1291,8 +1293,6 @@ class MutateGate:
 
     def _node_to_record(self, node: NodeRec) -> Record:
         kind = node.kind
-        if node.op == Op.LAW:
-            kind = "LAW"
         bound = None
         if node.op == Op.PATCH:
             hits = self._pattern_hits(node)

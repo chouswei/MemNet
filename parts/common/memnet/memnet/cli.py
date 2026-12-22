@@ -1545,7 +1545,7 @@ def query_pin_map(
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locator / keyword cue that
     lists CueConflict pages it, ``--max-rows`` hits a page. A cue that reaches a
     neighbourhood (one node, or nickname cues) pages that neighbourhood,
-    ``--max-rows`` rows a page, LAW rows on the first page only (#438); a page
+    ``--max-rows`` rows a page (#438); a page
     clip is not a Truncation. The token is ``-`` on the last page and when the
     cue misses or is empty (outline); a ``--view`` with soft shell caps is not
     paged. Pass the token as ``--cursor`` with the same cue (``--max-rows`` may
@@ -1628,7 +1628,7 @@ def _read_tag_of(ss):
         if tag_def is not None:
             return tag_def.tag
         tag = label.upper()
-        if tag in ss.store._by_tag or tag in {"LAW", "PROXY"}:
+        if tag in ss.store._by_tag or tag == "PROXY":
             return tag
         known = ",".join(ss.tag_map.tag_names())
         raise MemNetError("unknown_tag", f"{label} not in schema known: {known}")

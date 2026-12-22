@@ -22,7 +22,7 @@ class _Buckets:
     recyclable: list[Record] = field(default_factory=list)
     dangling: list[Record] = field(default_factory=list)
     orphans: list[Record] = field(default_factory=list)
-    rows_non_law: int = 0
+    rows: int = 0
     edges: int = 0
     referenced: set[str] = field(default_factory=set)
 
@@ -48,7 +48,7 @@ def _resolve_endpoint(store: SessionStore, token: str, token_to_hid: dict[str, s
     if hid is not None:
         return hid
     found = store.store.resolve_one(token)
-    if found is None or found.tag == "EDG" or found.tag == "LAW":
+    if found is None or found.tag == "EDG":
         return None
     return found.hid
 
@@ -58,7 +58,7 @@ def _refuse_referenced(rows: list[Record], referenced: set[str]) -> None:
     blocked = [
         rec
         for rec in rows
-        if rec.tag not in ("EDG", "LAW") and rec.kind == "node" and rec.hid in referenced
+        if rec.tag != "EDG" and rec.kind == "node" and rec.hid in referenced
     ]
     if not blocked:
         return
@@ -83,9 +83,7 @@ def _categorise(store: SessionStore) -> _Buckets:
     records: list[Record] = []
     buckets = _Buckets()
     for rid, rec in by_id.items():
-        if rec.tag == "LAW":
-            continue
-        buckets.rows_non_law += 1
+        buckets.rows += 1
         records.append(rec)
         if rec.tag != "EDG" and rec.kind == "node":
             for token in _node_tokens(rec, rid):
@@ -118,11 +116,8 @@ def _categorise(store: SessionStore) -> _Buckets:
 
 def _scan_stale_counts(store: SessionStore) -> tuple[int, int, int]:
     buckets = _categorise(store)
-    law_recyclable = sum(
-        1 for r in store.store._by_hid.values() if r.tag == "LAW" and r.is_recyclable()
-    )
     return (
-        len(buckets.recyclable) + law_recyclable,
+        len(buckets.recyclable),
         len(buckets.dangling),
         len(buckets.orphans),
     )
@@ -131,8 +126,7 @@ def _scan_stale_counts(store: SessionStore) -> tuple[int, int, int]:
 def stale_counts(store: SessionStore, *, use_cache: bool = True) -> tuple[int, int, int]:
     """(recyclable, dangling, orphans) counts from one categorising pass.
 
-    ``recyclable`` counts every row whose ``Record.is_recyclable()`` is true:
-    ``_categorise`` skips LAW rows, so recyclable LAW rows are added here.
+    ``recyclable`` counts every row whose ``Record.is_recyclable()`` is true.
 
     The counts depend on store contents only. The default reads an index the
     row table keeps current per write (``memnet.stale_index``): the cost is the
@@ -152,7 +146,7 @@ def dangling_rows(store: SessionStore) -> list[Record]:
 def stats(store: SessionStore) -> dict[str, int]:
     buckets = _categorise(store)
     return {
-        "rows": buckets.rows_non_law,
+        "rows": buckets.rows,
         "edges": buckets.edges,
         "relations": len(store.relations),
         "orphans": len(buckets.orphans),

@@ -738,10 +738,7 @@ class _Planner:
         if rec is None or rec.tag == "EDG" or rec.is_recyclable():
             return False
         pat = self.q.nodes[var]
-        if pat.tag:
-            if rec.tag != pat.tag:
-                return False
-        elif rec.tag == "LAW":
+        if pat.tag and rec.tag != pat.tag:
             return False
         fields = rec.fields
         for k, v in pat.props.items():

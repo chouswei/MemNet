@@ -12,14 +12,13 @@ def emit_cap_warnings(store: SessionStore, caps: Caps) -> None:
     max_rows = effective_max_rows(caps, store.store.row_cap, store.store.rows_raised)
     checks = [
         ("rows", store.store.row_count_non_law(), max_rows),
-        ("law", store.store.law_count(), caps.max_law),
         ("relations", len(store.relations), caps.max_relations),
     ]
     for name, current, maximum in checks:
         if maximum <= 0:
             continue
         pct = current / maximum
-        # The hint names no removed verb (#375): rows and law rows go with mutate.
+        # The hint names no removed verb (#375): rows go with mutate.
         if name == "relations":
             hint = "few relation types left"
         elif pct >= 0.95:

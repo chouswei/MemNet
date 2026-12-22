@@ -81,14 +81,11 @@ def apply_shell_soft_cap(
     max_nodes: int = SHELL_MAX_NODES,
     max_edges: int = SHELL_MAX_EDGES,
 ) -> list[Record]:
-    """Truncate NODE/EDGE payload to soft shell caps; keep LAW rows intact."""
-    laws: list[Record] = []
+    """Truncate NODE/EDGE payload to soft shell caps."""
     nodes: list[Record] = []
     edges: list[Record] = []
     for rec in rows:
-        if rec.tag == "LAW":
-            laws.append(rec)
-        elif rec.tag == "EDG" or getattr(rec, "kind", None) == "edge":
+        if rec.tag == "EDG" or getattr(rec, "kind", None) == "edge":
             edges.append(rec)
         else:
             nodes.append(rec)
@@ -105,7 +102,7 @@ def apply_shell_soft_cap(
         nodes = ranked(nodes)
     nodes = nodes[:max_nodes]
     kept = {r.hid for r in nodes}
-    resolve = resolve_from_rows(laws + nodes + edges)
+    resolve = resolve_from_rows(nodes + edges)
 
     def _edge_rank(e: Record) -> tuple:
         src = e.fields.get("src", "")
@@ -122,11 +119,11 @@ def apply_shell_soft_cap(
         if len(filtered) >= max_edges:
             break
 
-    return laws + nodes + filtered
+    return nodes + filtered
 
 
 def _payload_count(rows: list[Record]) -> int:
-    return sum(1 for r in rows if r.tag != "LAW")
+    return len(rows)
 
 
 def emit_truncation(
@@ -241,7 +238,6 @@ class PinMapComposer:
         max_rows: int = DEFAULT_QUERY_MAX_ROWS,
         active_only: bool = True,
         require_anchor: bool = False,
-        law_prepend: bool = True,
         view: str | None = None,
         caller: str | None = None,
         agent: str | None = None,
@@ -265,7 +261,6 @@ class PinMapComposer:
 
         self.next_offset = None
         self.next_walk_offset = None
-        del law_prepend  # store.context_pack already prepends laws
         check_permission(
             getattr(self.ss, "acl", None),
             caller=caller,
@@ -499,25 +494,19 @@ class PinMapComposer:
         return path, trunc + "\n".join(lines) + "\n"
 
     def emit_gql(self, rows: list[Record]) -> str:
-        """Emit shaped subgraph lines (laws, then nodes, then edges)."""
-        laws: list[Record] = []
+        """Emit shaped subgraph lines (nodes, then edges)."""
         nodes: list[Record] = []
         edges: list[Record] = []
         for rec in rows:
-            if rec.tag == "LAW":
-                laws.append(rec)
-            elif rec.tag == "EDG":
+            if rec.tag == "EDG":
                 edges.append(rec)
             else:
                 nodes.append(rec)
         store = self.ss.store
         resolve = store.resolve_one
-        laws = ranked(laws, resolve=resolve)
         nodes = ranked(nodes, resolve=resolve)
         edges = ranked(edges, resolve=resolve)
         lines: list[str] = []
-        for r in laws:
-            lines.append(record_to_gql_line(r, store=store))
         for r in nodes:
             lines.append(record_to_gql_line(r, store=store))
         for r in edges:
@@ -731,11 +720,11 @@ def bounded_match_find(
         if kind_u:
             rows = store.list_records(kind_u, active_only=True)
         else:
-            rows = [r for r in store.list_records(active_only=True) if r.tag not in {"LAW", "EDG"}]
+            rows = [r for r in store.list_records(active_only=True) if r.tag != "EDG"]
     elif kind_u:
         rows = [r for r in rows if r.tag == kind_u and not r.is_recyclable()]
     else:
-        rows = [r for r in rows if r.tag not in {"LAW", "EDG"} and not r.is_recyclable()]
+        rows = [r for r in rows if r.tag != "EDG" and not r.is_recyclable()]
     # Filter first, then rank only the hits.
     hits = [r for r in rows if _loc_ok(r) and _kw_ok(r)]
     hits = ranked(hits, resolve=getattr(store, "resolve_one", None))

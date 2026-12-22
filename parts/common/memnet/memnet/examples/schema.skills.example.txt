@@ -1,7 +1,7 @@
 # Session map for skills/rules pins written with mutate (the ingest skills
 # verb was removed in 1.0, #375).
 # session_open --map-file schema.skills.example.txt
-# Built-in LAW / EDG are merged automatically — do not redefine them here.
+# Built-in EDG is merged automatically — do not redefine them here.
 SCHEMA SKL ; fields=id name skill_id phrase path recycle
 SCHEMA RUL ; fields=id name skill_id phrase path recycle
 SCHEMA TSK ; fields=id goal anchor status recycle

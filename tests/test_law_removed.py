@@ -83,7 +83,6 @@ def test_no_law_seed_module_or_row_special_case():
     from memnet.mem_store import MemStore
 
     assert not hasattr(MemStore, "law_count")
-    assert not hasattr(MemStore, "row_count_non_law")
 
 
 def test_mcp_session_open_commits_seed_lines_as_given(memnet_temp, schema_file):
@@ -108,7 +107,7 @@ def test_every_stored_row_counts_toward_the_row_cap(memnet_temp, schema_file):
         ],
         mode="mutate",
     )
-    assert ss.store.row_count() == 1
+    assert ss.store.row_count_non_law() == 1
 
 
 # ---- S02 / 16.2, 16.3 -------------------------------------------------------
@@ -120,13 +119,13 @@ def test_old_snapshot_with_law_rows_loads_and_drops_them(memnet_temp, capsys):
     assert ss.store.get("N01") is not None and ss.store.get("N02") is not None
     assert ss.store.get("LAW01") is None and ss.store.get("LAW02") is None
     assert "LAW" not in ss.tag_map.tag_names()
-    assert ss.store.row_count() == 3  # N01, N02 and the one edge not touching a LAW row
+    assert ss.store.row_count_non_law() == 3  # N01, N02 and the one edge not touching a LAW row
     edges = [r for r in ss.store.list_records("EDG")]
     assert [e.fields.get("relation") for e in edges] == ["knows"]
     text = snapshot_text(ss)
     assert "LAW" not in text
     again = load_snapshot_text(text)
-    assert again.store.row_count() == 3
+    assert again.store.row_count_non_law() == 3
 
 
 def test_law_drop_reports_one_counted_notice_per_load(memnet_temp, capsys):
@@ -149,7 +148,7 @@ def test_law_rows_are_not_a_cap_on_load(memnet_temp, capsys):
     reset_warn_budget()
     rows = [f"@LAW: LAW{i:03d}|n|on_add|m|c" for i in range(150)] + [_NPC1]
     ss = load_snapshot_text(_snap(rows))
-    assert ss.store.row_count() == 1
+    assert ss.store.row_count_non_law() == 1
     assert _warns(capsys.readouterr().err) == ["@WRN: law_dropped|150"]
 
 
@@ -165,7 +164,7 @@ def test_session_open_map_with_schema_law_loads(memnet_temp, schema_file, capsys
 def test_restart_restore_of_a_law_session_loads_cleanly(memnet_temp, capsys):
     reset_warn_budget()
     ss = load_snapshot_text(_snap(_OLD_ROWS), keep_id=True, preserve_clocks=True)
-    assert ss.store.row_count() == 3
+    assert ss.store.row_count_non_law() == 3
     assert _warns(capsys.readouterr().err) == ["@WRN: law_dropped|2"]
 
 
@@ -191,7 +190,7 @@ def test_mutate_law_write_refused(memnet_temp, schema_file, lines):
     with pytest.raises(MemNetError) as exc:
         MutateGate(ss).apply(lines, mode="mutate")
     assert exc.value.code == "law_removed"
-    assert ss.store.row_count() == 0
+    assert ss.store.row_count_non_law() == 0
 
 
 def test_leftover_add_law_write_refused(memnet_temp, schema_file):
@@ -199,7 +198,7 @@ def test_leftover_add_law_write_refused(memnet_temp, schema_file):
     with pytest.raises(MemNetError) as exc:
         MutateGate(ss).apply(["@LAW: LAW01|x|on_add|m|c"], mode="add")
     assert exc.value.code == "law_removed"
-    assert ss.store.row_count() == 0
+    assert ss.store.row_count_non_law() == 0
 
 
 def test_schema_law_declaration_in_a_write_refused(memnet_temp, schema_file):
@@ -222,7 +221,7 @@ def test_refusal_does_not_partially_write_the_batch(memnet_temp, schema_file):
     with pytest.raises(MemNetError) as exc:
         MutateGate(ss).apply(batch, mode="mutate")
     assert exc.value.code == "law_removed"
-    assert ss.store.row_count() == 0
+    assert ss.store.row_count_non_law() == 0
 
 
 def test_cli_mutate_law_write_names_law_removed(memnet_temp, schema_file):

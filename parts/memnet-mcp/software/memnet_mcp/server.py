@@ -35,7 +35,6 @@ from memnet_mcp.http_transport import (
     mcp_http_port,
     run_streamable_http,
 )
-from memnet_mcp.seed import supplement_seed_lines
 
 # Stateless streamable-http (MN-REQ-06.19): no tool keeps per-MCP-session state (the
 # MemNet session is a tool argument), so a restart or a second process drops no session.
@@ -299,16 +298,15 @@ async def session_open(
     """Open a new MemNet session with a tag map (map_lines preferred over map_file).
 
     Optional seed_lines are committed immediately after open (leftover ``add``
-    path for Path-B / pipe seeds). Core LAW01–LAW05 are auto-included when missing
-    (GQL by default; pipe only when seed_lines are leftover @TAG) so every
-    pin_map carries engine invariants.
+    path for Path-B / pipe seeds) exactly as given; the engine adds no default
+    rows. A LAW row in seed_lines is refused ``law_removed`` (the tag is removed).
 
     Set allow_new_relation=True when seed_lines include EDG relations beyond
     relations.seed.txt (session_open default vocabulary); otherwise the seed batch will
     abort on the first unknown relation and roll back, leaving the session empty.
 
     When the seed batch fails, the session stays open but holds no seed rows
-    (LAW01–LAW05 included). The reply then fails with exit_code != 0 and its
+    The reply then fails with exit_code != 0 and its
     first error is ``@ERR: seed_rolled_back|session=<id> rows=0 cause=<code>``.
     When the cause is ``unknown_relation`` and allow_new_relation was left off,
     the line names the relation and ends ``fix=allow_new_relation=true`` (#17).
@@ -333,7 +331,7 @@ async def session_open(
         argv.extend(["--ttl", str(ttl)])
 
     open_resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv))
-    effective_seed = supplement_seed_lines(seed_lines)
+    effective_seed = list(seed_lines or [])  # committed as given: no default rows
     if open_resp.exit_code == 0 and open_resp.session_id and effective_seed:
         add_argv = ["add", "--stdin"]
         if allow_new_relation:
@@ -654,7 +652,7 @@ async def pin_map(
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locators / keyword cue that
     lists CueConflict pages it, ``max_rows`` hits a page. A cue that reaches a
     neighbourhood (one node, or nickname cues) pages the neighbourhood,
-    ``max_rows`` rows a page, LAW rows on the first page only. The token is
+    ``max_rows`` rows a page. The token is
     ``-`` on the last page and when the cue misses or is empty. Pass the
     token as ``cursor`` with the same cue (``max_rows`` may change; for a
     neighbourhood page a changed ``depth``, ``view``, ``relations`` or

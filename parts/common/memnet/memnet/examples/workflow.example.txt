@@ -1,15 +1,8 @@
 # GQL seed for schema.example.txt (gated openCypher-shaped).
-# leftover nickname `id` (CFG01, PLR01, LAW01…) is for CLI/MCP tests only
+# leftover nickname `id` (CFG01, PLR01…) is for CLI/MCP tests only
 # (store.get("CFG01") / MATCH {id}). Not GraphElement identity. Not store-key teach.
 # Product create is labels+properties; product MATCH/SET by name/qname/path/goal.
 # Live pin_map emits shaped present (nickname id off shaped read).
-
-## Laws
-# leftover LAW text for tests — not product teach (Layer-era constraint strings kept as fixture copy).
-CREATE (:LAW {id: 'LAW01', name: 'EDG', cycle: 'on_context', mechanism: 'hide', constraint: 'settled_edg_unless_anchor'})
-CREATE (:LAW {id: 'LAW02', name: '*', cycle: 'on_add', mechanism: 'unique', constraint: 'one_id_add_then_update'})
-CREATE (:LAW {id: 'LAW03', name: 'EDG', cycle: 'on_add', mechanism: 'validate', constraint: 'src_dist_exist_first'})
-CREATE (:LAW {id: 'LAW04', name: '*', cycle: 'on_add', mechanism: 'use_backslash', constraint: 'backslash_pipe_not_bare'})
 
 ## Nodes
 CREATE (:CFG {id: 'CFG01', world: 'Ming Syndicate', economy: 'Late Ming economy', identity: 'Beggar', core_ability: 'Soul Library (21C tech)', crisis: 'Faction warlords'})

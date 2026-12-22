@@ -16,7 +16,7 @@ from memnet.models import Record
 from memnet.observable_rank import node_rank_key
 
 CONTAINS_REL = "contains"
-_SKIP_TAGS = frozenset({"LAW", "EDG"})
+_SKIP_TAGS = frozenset({"EDG"})
 
 
 def _relation(edge: Record) -> str:
