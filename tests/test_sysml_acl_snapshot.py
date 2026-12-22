@@ -11,7 +11,7 @@ DEPLOY = MODELS / "deploy.sysml"
 REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 IMPLEMENTATION = MODELS / "implementation.sysml"
-MAP = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-map.md"
+MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 
 def test_requirement_and_index():

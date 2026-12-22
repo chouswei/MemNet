@@ -10,8 +10,8 @@ DEPLOY = MODELS / "deploy.sysml"
 REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 CONNECTIONS = MODELS / "connections.sysml"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
-STUDY = ROOT / "sysml-models" / "outputs" / "device-fleet-one-mcp-case-study.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "device-fleet-one-mcp-case-study.md"
 
 # Prescriptions that sold MemNet MCP as the product LLM face.
 # Kill rows may quote the bad teach; those quotes keep "MemNet" in the

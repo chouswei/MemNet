@@ -275,7 +275,7 @@ Design (retired): [`extras/memnet-host-search-nest.md`](extras/memnet-host-searc
 | [`grammar/math-skeleton.md`](grammar/math-skeleton.md) | 0.5 Recall/Commit math |
 | [`extras/memnet-host-search-nest.md`](extras/memnet-host-search-nest.md) | Host search nest (retired; no MemNet hook) |
 | [`application-notes/examples/inverting-amplifier-gql-case-study.md`](application-notes/examples/inverting-amplifier-gql-case-study.md) | InvAmp GQL case study |
-| [`../sysml-models/README.md`](../sysml-models/README.md) | Nested SysML outline |
+| [`../sysml-models/models/root.sysml`](../sysml-models/models/root.sysml) | Nested SysML outline |
 | [`../parts/memnet-mcp/README.md`](../parts/memnet-mcp/README.md) | HTTP env / Pi paste |
 | [`operations/multi-agent-sessions.md`](operations/multi-agent-sessions.md) | Multitask transport MUST |
 | [`../.cursor/mcp.json.example`](../.cursor/mcp.json.example) | `memnet-pi` primary |
