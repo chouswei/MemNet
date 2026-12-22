@@ -943,6 +943,13 @@ class MemStore:
         if old is None:
             raise MemNetError("not_found", f"id {old_id}|use add")
         target = self.resolve_one(new_id)
+        if target is None and new_id not in self._by_hid:
+            taken = [h for h in self.match_nickname(new_id) if h.hid != old.hid]
+            if len(taken) > 1:
+                raise MemNetError(
+                    "cue_conflict",
+                    f"rename to {new_id} |Q|={len(taken)}; nickname held by more than one node",
+                )
         if target is not None and target.hid != old.hid and not merge:
             raise MemNetError(
                 "id_occupied",
@@ -1530,16 +1537,30 @@ class MemStore:
         active_only: bool = False,
     ) -> list[tuple[str, str, str]]:
         """BFS walk hops from anchor: (src, relation, dst) tuples."""
+        return self.context_walk(
+            anchor_id=anchor_id, depth=depth, max_rows=max_rows, active_only=active_only
+        )[0]
+
+    def context_walk(
+        self,
+        *,
+        anchor_id: str | None = None,
+        depth: int = DEFAULT_QUERY_DEPTH,
+        max_rows: int = DEFAULT_QUERY_MAX_ROWS,
+        active_only: bool = False,
+    ) -> tuple[list[tuple[str, str, str]], bool]:
+        """BFS walk hops plus ``clipped``: True when a further hop was cut by max_rows."""
         depth = min(depth, self.caps.max_depth)
         rec0 = self.resolve_one(anchor_id) if anchor_id else None
         if rec0 is None:
-            return []
+            return [], False
         anchor_id = rec0.hid
         hops: list[tuple[str, str, str]] = []
         seen_edges: set[str] = set()
         visited: set[str] = {anchor_id}
         queue: deque[tuple[str, int]] = deque([(anchor_id, 0)])
-        while queue and len(hops) < max_rows:
+        clipped = False
+        while queue and not clipped:
             current, d = queue.popleft()
             if d >= depth:
                 continue
@@ -1560,9 +1581,10 @@ class MemStore:
                     continue
                 if current not in (src, dst):
                     continue
-                hops.append((src, rel, dst))
                 if len(hops) >= max_rows:
+                    clipped = True
                     break
+                hops.append((src, rel, dst))
                 for endpoint in (src, dst):
                     if endpoint in visited:
                         continue
@@ -1582,7 +1604,7 @@ class MemStore:
                 node_rank_key(dst_rec) if dst_rec is not None else ("", ()),
             )
 
-        return sorted(hops, key=_hop_key)
+        return sorted(hops, key=_hop_key), clipped
 
     def default_anchor(self) -> str | None:
         for rid in reversed(self.write_order):

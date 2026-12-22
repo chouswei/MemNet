@@ -10,10 +10,10 @@ DEPLOY = MODELS / "deploy.sysml"
 REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 IMPLEMENTATION = MODELS / "implementation.sysml"
-STUDY = ROOT / "sysml-models" / "outputs" / "safe-upgrade-case-study.md"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "safe-upgrade-case-study.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
 TEACH = ROOT / "docs" / "operations" / "safe-upgrade.md"
-MAP = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-map.md"
+MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 
 def test_safe_upgrade_parts():

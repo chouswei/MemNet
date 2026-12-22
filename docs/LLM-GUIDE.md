@@ -110,7 +110,7 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `unknown_relation` | Use a seeded verb. Retry once with `allow_new_relation=true` only if the verb is intended |
 | `seed_rolled_back` (`session_open` with `seed_lines`) | The seed wrote nothing, but the named session stays open, empty, and counts toward the session cap. `session_close` it first. Then, with `cause=unknown_relation ... fix=allow_new_relation=true`, open again with `allow_new_relation=true`; otherwise fix the seed line the next error names, then open again |
 | `present_on_mutate` | You sent a display line. Send `CREATE` / `MATCH ... SET` |
-| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once |
+| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once. If the nickname itself is duplicated, narrow by another property instead |
 | `not_found` | `MATCH` matched nothing. Re-run the `pin_map` cue. Do not `CREATE` a duplicate |
 | `no_limit` (`session_set_limits`) | Give `ttl`, `max_rows` or `max_bytes` |
 | `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or the session was written since. Read again without `cursor` |
@@ -240,7 +240,7 @@ When Multitask Mode or Task sub-agents are in play you **MUST** follow [`operati
 
 MemNet stays **shared working memory for agents**. It is not the structural model graph. Prefix is the host — not a README flip. Detail: [`application-notes/system/llm-system-dev-multitask.md`](application-notes/system/llm-system-dev-multitask.md).
 
-- **`modelbasedPrj-*`** (and this engine checkout): **repo-based**. git `sysml-models/` is model SSOT. MemNet Snap / relatives are a cache. **MUST NOT** use SysMLEdge as model SSOT.
+- **`modelbasedPrj-*`**: **repo-based**. git `sysml-models/` is model SSOT. MemNet Snap / relatives are a cache. **MUST NOT** use SysMLEdge as model SSOT. This engine checkout is desk-based: the desk `memnet` is the truth and `sysml-models/` is its export only (never hand-edit; export PR after each Save; repo lags until it merges).
 - **`SysMLEdgePrj-*`** and bound (`rev_status`: this `projectId`, `working_ssot=graph`): **SysMLEdge-based**. The SSOT graph is hosted by SysMLEdge. Read `ask` / `gql` / product `pin_map`; write `propose`. git `sysml-models/` is backup after human Save. Checkpoint model facts from the desk, not from tip MemNet `pin_map`. Operator README on that overlay states SysMLEdge-based.
 - Two `pin_map` tools. MUST NOT substitute SysMLEdge `pin_map` for MemNet `pin_map` (or the reverse). Tip MemNet is campaign goldfish; tip≠face.
 - **MUST NOT** invent `openProject` / `projectId` / upload-bind in this engine repo. Desk Save is human, not an agent finish.

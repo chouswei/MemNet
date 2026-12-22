@@ -61,7 +61,7 @@ Filler and property maps are optional. Property is any `<property name> : <value
 
 **Accept parse** is GraphGlot (`graphglot>=0.14.2`); the MemNet **product gate** still runs after a successful parse. GraphGlot gets each WHERE body as `true` (MN-REQ-14.15, #348): its parser backtracks, about 2.5x slower per bracket level, so MemNet's own WHERE parser accepts or refuses the WHERE (§1.2) and the gate still sees every clause after it. Grammar spelling/identity SSOT remains vendored [`openCypher.bnf`](openCypher.bnf). GraphGlot is not a second accept dialect and not a store.
 
-**Gated subset wins:** MemNet agent surface = `pin_map`-class read + gated mutate (§1) — **not** full language / every CIP / WITH / UNWIND / CALL / unbounded `MATCH` as goldfish. Vendoring the BNF is spelling/identity SSOT, **not** a promise to accept the whole language, **not** a second Python accept path (do **not** generate a parser/visitor from this BNF). SysML pointer: [`../../sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md) (`GqlCodec`).
+**Gated subset wins:** MemNet agent surface = `pin_map`-class read + gated mutate (§1) — **not** full language / every CIP / WITH / UNWIND / CALL / unbounded `MATCH` as goldfish. Vendoring the BNF is spelling/identity SSOT, **not** a promise to accept the whole language, **not** a second Python accept path (do **not** generate a parser/visitor from this BNF). SysML pointer: [`../../docs/case-studies/system-design-notes.md`](../../docs/case-studies/system-design-notes.md) (`GqlCodec`).
 
 ---
 
@@ -331,4 +331,4 @@ Shaped subgraph = ordered openCypher-family lines (or isomorphic structured grap
 | [`../cabinet/README.md`](../cabinet/README.md) | Retired durable cabinet (**M2.5** client removed) |
 | [`../application-notes/examples/inverting-amplifier-gql-case-study.md`](../application-notes/examples/inverting-amplifier-gql-case-study.md) | Worked GQL encoding |
 | [`memnet-session-strata.md`](../extras/memnet-session-strata.md) | Named sessions as strata (not Layer wire) |
-| [`../../sysml-models/README.md`](../../sysml-models/README.md) | Nested `GqlCodec` / `PinMapShapedRead` |
+| [`../../sysml-models/models/behaviour.sysml`](../../sysml-models/models/behaviour.sysml) | Nested `GqlCodec` / `PinMapShapedRead` |

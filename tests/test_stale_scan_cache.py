@@ -289,6 +289,7 @@ _STORE_NON_MUTATORS = {
     "_edges_to",
     "neighbors",
     "context_walk_hops",
+    "context_walk",
     "default_anchor",
     "_law_scope_mode",
     "_is_engine_law_id",

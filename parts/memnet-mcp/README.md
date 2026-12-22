@@ -25,7 +25,7 @@ prior map rows from the prompt; sparse Δ; env blobs stay in the harness.
 Optional additive `view=` — teach `shell` | `interior` **on a seed** (not
 session outline); soft-accept `flowchart` | `parts` | `statechart`
 (shell-like caps). Product write is **`mutate`** (gated GQL only); leftover
-`add` / `update` remain façades (Layer/Tier A retired). Pin-map export:
+`add` remains a façade (`update` is removed; Layer/Tier A retired). Pin-map export:
 **`export_pin_map`** (same cues; empty q = outline; ingest is not export). See
 `docs/grammar/gql-wire-profile.md`.
 

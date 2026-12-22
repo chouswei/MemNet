@@ -1613,7 +1613,7 @@ def query_walk(
         walk = WalkQuery(ss)
         try:
             hops = walk.hops(anchor=anchor or "", depth=depth, max_rows=max_rows)
-            touch_read(len(hops))
+            touch_read(sum(1 for ln in hops if ln.startswith("@WALK:")))
             for line in hops:
                 emit_stdout(line)
         except MemNetError as exc:
