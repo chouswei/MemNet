@@ -8,7 +8,7 @@ metadata:
   pattern: tool-wrapper
   version: "7.3"
   domain: memnet
-  product: memnet-llm==0.22.8
+  product: memnet-llm==0.23.0
 token_guardrails: |
   - Product read is pin_map from a cue (kind / locators / keyword / session). leftover anchor= is leftover.
   - Product write is mutate (CREATE/MERGE/SET/DELETE). leftover add / id:'NEW' are leftover façades.
