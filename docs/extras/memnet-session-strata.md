@@ -43,6 +43,8 @@ Mint \(S_{i+1}\) when **at least one** holds:
 
 **MUST NOT** mint a session per `TSK` (HiAgent subgoal replace is **settle in \(S\)**, not a new id). **MUST NOT** mint a session per source **file** as a coding habit (`MOD_*` stay nodes in the mission). **Exception:** a **model Snap** (below) **does** mint several sessions — those are partitions of **one** model, not one session per disk file. **MUST NOT** mint a session so the catalog “looks like RAG.” Empty catalog seed → skip.
 
+**Cross-session walk (#442, opt-in).** A graph that is sharded across sessions (Datumleaf's part graph split by manufacturer, say) is not a stack of strata: its cross-shard links are ordinary edges that happen to cross a session. For that case `pin_map --cross-hops N` (MCP `cross_hops`) follows PROXY nodes and `session=` + `qname=` / `requirementId=` locators into the target sessions, within the hop bound and the one reply's `max_rows`, and lists what it did not follow as `@FRONTIER` (LLM-GUIDE, "Cross-session walk"). It is not the default and it does not change the goldfish below: a catalog row with `session=` alone still names a whole session, which the walk never opens (`no_target`), and a strata read stays one catalog shell, then one interior `pin_map`.
+
 V5 still holds: \(N\) interior maps on overlapping egos waste LAW. Across strata, the goldfish is **one** catalog shell (or skip) **then** **one** `pin_map` on the chosen `session=`. Not \(N\) maps in one generate.
 
 ---

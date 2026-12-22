@@ -223,6 +223,10 @@ class PinMapComposer:
         # After compose with walk_offset: offset of the next neighbourhood page
         # (#438), or None (last page, or the read was a cue list / outline / miss).
         self.next_walk_offset: int | None = None
+        # After compose: the rows of the seeded neighbourhood read, or None when
+        # the reply was a cue list, a miss or the outline. The cross-session walk
+        # (#442) looks for links in these rows only.
+        self.walk_rows: list[Record] | None = None
 
     def compose(
         self,
@@ -261,6 +265,7 @@ class PinMapComposer:
 
         self.next_offset = None
         self.next_walk_offset = None
+        self.walk_rows = None
         check_permission(
             getattr(self.ss, "acl", None),
             caller=caller,
@@ -379,6 +384,7 @@ class PinMapComposer:
             kept_n = _payload_count(rows)
             if offered_n > kept_n:
                 clip_notes.append({"reason": "shell", "offered": offered_n, "kept": kept_n})
+        self.walk_rows = rows
         text = self.emit_gql(rows)
         trunc_text = emit_truncation(clip_notes, max_rows=eff_max_rows)
         prefix = honesty_prefix + trunc_text

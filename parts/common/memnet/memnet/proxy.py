@@ -5,8 +5,10 @@ A PROXY is a fixed node tag (``memnet.fixed_tags``) with the fields
 ``target`` are opaque ids: a write checks their shape only, never that the
 target exists. ``target_backend`` is a label; nothing routes by it.
 
-Existing reads (pin_map, walks) show a PROXY as a plain node and never
-follow it. ``memnet query follow`` (MCP ``follow_proxy``) resolves one hop:
+Existing reads (pin_map, walks) show a PROXY as a plain node and do not
+follow it, unless a pin_map asks for the cross-session walk (``--cross-hops``,
+#442, ``memnet.cross_session``). ``memnet query follow`` (MCP
+``follow_proxy``) resolves one hop:
 
 - ``ok``: the target session is in this process and the caller may read it;
   the target node is returned. A target that is itself a PROXY is returned
