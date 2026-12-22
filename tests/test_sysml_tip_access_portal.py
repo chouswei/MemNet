@@ -99,7 +99,8 @@ def test_requirement_verify_and_load():
     assert "TipMemNetAccessPortal" in root
     assert "private import MemNet::" in root
     # Retired: config.yaml "nests in deploy.sysml" (config.yaml is not in the desk export);
-    # the nesting fact is "TipMemNetAccessPortal MUST NOT nest here" in deploy.sysml, asserted above.
+    # the nesting fact is "TipMemNetAccessPortal MUST NOT nest here" in deploy.sysml,
+    # asserted above.
 
 
 def test_teach_and_soft_pass_kills():

@@ -78,7 +78,8 @@ def test_requirement_verify_and_load():
     assert "SliceHandCarry" in root
     assert "private import MemNet::" in root
     # config.yaml is not part of the desk export; the nesting fact is the deploy.sysml
-    # check in test_two_moves_parts_outside_system ("MemNetTwoMoves / SliceHandCarry MUST NOT nest here").
+    # check in test_two_moves_parts_outside_system
+    # ("MemNetTwoMoves / SliceHandCarry MUST NOT nest here").
 
 
 def test_teach_one_screen_contrast():

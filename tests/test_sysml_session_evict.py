@@ -412,5 +412,6 @@ def test_engine_code_reads_no_rule_flag():
 
 
 def test_no_lease_carried_wording_anywhere_in_models():
-    everything = "\n".join(_read(p) for p in MODELS.glob("*.sysml"))    assert "evictKeepsAclLease" not in everything
+    everything = "\n".join(_read(p) for p in MODELS.glob("*.sysml"))
+    assert "evictKeepsAclLease" not in everything
     assert "same ACL and lease" not in everything

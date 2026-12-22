@@ -57,8 +57,6 @@ def test_stamped_files_present_and_identical() -> None:
 def test_no_unstamped_files_under_sysml_models() -> None:
     _, _, files = _parse(STAMP.read_text(encoding="utf-8"))
     allowed = set(files) | {".desk-rev"}
-    present = {
-        p.relative_to(MODELS).as_posix() for p in MODELS.rglob("*") if p.is_file()
-    }
+    present = {p.relative_to(MODELS).as_posix() for p in MODELS.rglob("*") if p.is_file()}
     extra = sorted(present - allowed)
     assert not extra, f"files not in the desk export: {extra}"

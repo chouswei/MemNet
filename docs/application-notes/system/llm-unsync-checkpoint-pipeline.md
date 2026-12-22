@@ -97,7 +97,8 @@ Any of these fails the checkpoint:
 The Architect I/O gate is unchanged (thin `path` / `qname` pointers). Bind or the parent fills purpose, packages, part / port / `qname` from the model host ([`llm-system-dev-multitask.md`](llm-system-dev-multitask.md)):
 
 - **`SysMLEdgePrj-*`** and bound: product `pin_map` / `ask`, then `propose`. A human Saves; the agent does not finish the Save.
-- **`modelbasedPrj-*` / this MemNet engine checkout:** Implement edits `.sysml` after Bind ready, then outputs and allocated `parts/**`. **MUST NOT** use SysMLEdge as model SSOT on `modelbasedPrj-*`.
+- **`modelbasedPrj-*`:** Implement edits `.sysml` after Bind ready, then outputs and allocated `parts/**`. **MUST NOT** use SysMLEdge as model SSOT on `modelbasedPrj-*`.
+- **This MemNet engine checkout:** the desk memnet is the model truth; `sysml-models/` is its export only (never hand-edit); model changes go through the desk and an export PR.
 
 MemNet stays campaign working memory. The two `pin_map` tools MUST NOT substitute for each other.
 
