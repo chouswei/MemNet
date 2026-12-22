@@ -97,6 +97,7 @@
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (removed in 1.0, #376; restored, #440; implemented; tests/test_gql_read.py)
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
+    MN-REQ-15.1        Cross-session walk: opt-in pin_map --cross-hops N (0-3) follows PROXY nodes and session= + qname= / requirementId= locators within the hop bound and the reply's max_rows; @FRONTIER lists unfollowed links with a reason; gateway hops by owners map only, never another product; replies unchanged without it (#442; implemented; tests/test_cross_session_walk.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -4412,14 +4413,61 @@ package MemNetRequirements {
         half-live session. An older build refuses a PROXY write or a PROXY
         row unknown_tag and writes nothing corrupt; that whole session is
         then unavailable on 0.20.8 until it is opened on this build again.
-        Out of scope: multi-hop, auto-follow in pin_map / walk,
+        Out of scope: multi-hop follow, auto-follow in pin_map / walk,
         follow-result caching, session roots, a general cross-session join.
+        An opt-in, bounded pin_map walk across sessions is MN-REQ-15.1.
         Evidence: tests/test_proxy_nodes.py, tests/test_proxy_mcp.py,
         tests/test_product_gateway.py, tests/test_mixed_version_clients.py.
         Verify: MN-VER-15-S01 to MN-VER-15-S04. Behaviour: WriteProxy,
         FollowProxy. Parts: ProxyNode, FollowProxy.
       */
       attribute requirementId : String = "MN-REQ-15";
+
+      requirement def MN_REQ_15_1_CrossSessionWalk {
+        doc /*
+          Status: implemented (#442; owner priority 2026-12-21: MemNet,
+          through the gateway, is the graph engine for Datumleaf's part
+          graph, which may be sharded across sessions). Opt-in: pin_map
+          --cross-hops N (MCP cross_hops), N from 0 to CROSS_HOPS_MAX (3),
+          else limit_out_of_range. Without it the reply SHALL be unchanged.
+          After the usual read, pin_map SHALL follow the cross-session links
+          among the neighbourhood's nodes, breadth first, up to N session
+          hops. A link is a PROXY node (target in target_session, resolved
+          as query follow resolves it) or a catalog locator (a node with a
+          session field and a qname or requirementId field, #168; the target
+          is the one node of that session with the same value). A session
+          field alone names a whole session and SHALL NOT be followed
+          (reason no_target): the strata read for it stays a pin_map on that
+          session. Each followed link adds a section "## CrossSession hop=H
+          kind=K session=S target=T" with the target node's neighbourhood
+          (same depth, relations, dir; no LAW rows; view only on the first
+          read). Every link not followed SHALL be listed "@FRONTIER:
+          kind|session|target|reason", reason hop_bound, no_target,
+          not_reachable, dangling, cue_conflict, fanout (CROSS_FOLLOW_MAX =
+          16 links followed per read), rows or bytes (CROSS_MAX_BYTES = 256
+          KiB of sections), so the caller knows the result is incomplete.
+          The reply SHALL end "@STAT: cross_session|followed=N|frontier=M|
+          hops=H|rows=R" and the whole reply SHALL stay within max_rows
+          (LAW rows not counted). not_reachable covers a session not in
+          this process, one the caller may not read (pin_map ACL, checked
+          before any touch, as follow does) and, through the gateway, one
+          this product does not own: it never confirms that a session or
+          node exists or is gone. A serve reached directly follows into
+          sessions of its own process. Through the product gateway, the
+          source serve SHALL be asked with --cross-hops 0 and the gateway
+          SHALL make every hop itself, as a hop read (query pin-map
+          --cross-seed KIND=VALUE --cross-hops 0) on the backend its owners
+          map names for the target session, for the same product only, with
+          the same --caller; target_backend never routes. Not paged
+          (bad_cursor) and not with path mode (cross_session_mode). One
+          session lock at a time. As-is: memnet.cross_session (links_of,
+          read_seed, local_reader, walk), PinMapComposer.walk_rows, cli.py
+          query pin-map, memnet_mcp.server pin_map(cross_hops),
+          memnet_mcp.product_gateway _cross_pin_map / _cross_hop.
+          Evidence: tests/test_cross_session_walk.py; verify MN-VER-15-S05.
+        */
+        attribute requirementId : String = "MN-REQ-15.1";
+      }
     }
 
     requirement def MN_REQ_16_LawTagRemoved {
@@ -4809,6 +4857,8 @@ package MemNetRequirements {
 
   requirement proxyNodesReq
     : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;
+  requirement crossSessionWalkReq
+    : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk;
 
   requirement lawTagRemovedReq
     : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved;
