@@ -349,20 +349,31 @@ class MutateGate:
         # Do not copy hid onto NodeRec.id — ack/emit is labels+props / nickname only.
         merge_upsert_ids: set[str] = set()
         merge_bound: dict[int, Record] = {}
+        # MERGE items that match a node an earlier line of this batch CREATEs.
+        merge_pending: set[int] = set()
+        earlier_creates: list[Record] = []
         for it in doc.items:
+            if isinstance(it, NodeRec) and it.op == Op.CREATE:
+                earlier_creates.append(self._node_to_record(it))
+                continue
             if (
                 isinstance(it, NodeRec)
                 and it.op == Op.PATCH
                 and it.raw.upper().lstrip().startswith("MERGE")
             ):
                 hits = self._pattern_hits(it)
-                if len(hits) > 1:
+                batch_hits = self._batch_hits(it, earlier_creates)
+                if len(batch_hits) > 1:
                     raise MemNetError(
                         "cue_conflict",
-                        f"MERGE |Q|={len(hits)}; SHALL NOT pick one root or absorb",
+                        f"MERGE |Q|={len(batch_hits)}; SHALL NOT pick one root or absorb",
                     )
+                if not hits and batch_hits:
+                    merge_pending.add(id(it))
+                    continue
                 if not hits:
                     it.op = Op.CREATE
+                    earlier_creates.append(self._node_to_record(it))
                 else:
                     merge_upsert_ids.add(hits[0].hid)
                     merge_bound[id(it)] = hits[0]
@@ -535,6 +546,17 @@ class MutateGate:
                     bound = merge_bound.get(id(it))
                     if bound is None and it.id in merge_upsert_ids:
                         bound = self.ss.store._by_hid.get(it.id)
+                    if bound is None and id(it) in merge_pending:
+                        pend_hits = [
+                            h for h in self._batch_hits(it, pending) if any(h is p for p in pending)
+                        ]
+                        if len(pend_hits) > 1:
+                            raise MemNetError(
+                                "cue_conflict",
+                                f"MERGE |Q|={len(pend_hits)}; SHALL NOT pick one root or absorb",
+                            )
+                        if pend_hits:
+                            bound = pend_hits[0]
                 else:
                     hits = self._batch_hits(it, pending)
                     if len(hits) > 1:
@@ -545,29 +567,29 @@ class MutateGate:
                     if not hits:
                         raise MemNetError("not_found", "SET matched no element|use add")
                     bound = hits[0]
-                    if any(bound is p for p in pending):
-                        # Same-batch CREATE: merge into the pending row.
-                        merged_rec = self._item_to_record(
-                            NodeRec(
-                                op=it.op,
-                                kind=it.kind,
-                                id=it.id,
-                                fields=[f for f in kept if f.key != "id"],
-                                raw=it.raw,
-                                match_props=it.match_props,
-                            )
+                if bound is not None and any(bound is p for p in pending):
+                    # Same-batch CREATE: merge into the pending row.
+                    merged_rec = self._item_to_record(
+                        NodeRec(
+                            op=it.op,
+                            kind=it.kind,
+                            id=it.id,
+                            fields=[f for f in kept if f.key != "id"],
+                            raw=it.raw,
+                            match_props=it.match_props,
                         )
-                        bound.fields.update({k: v for k, v in merged_rec.fields.items() if v != ""})
-                        if rename_to is not None:
-                            bound.fields["id"] = rename_to
-                        ack_items.append(
-                            it
-                            if rename_to is None
-                            else NodeRec(
-                                op=Op.PATCH, kind=bound.tag, id=rename_to, fields=kept, raw=it.raw
-                            )
+                    )
+                    bound.fields.update({k: v for k, v in merged_rec.fields.items() if v != ""})
+                    if rename_to is not None:
+                        bound.fields["id"] = rename_to
+                    ack_items.append(
+                        it
+                        if rename_to is None
+                        else NodeRec(
+                            op=Op.PATCH, kind=bound.tag, id=rename_to, fields=kept, raw=it.raw
                         )
-                        continue
+                    )
+                    continue
                 patch_it = NodeRec(
                     op=it.op,
                     kind=it.kind,

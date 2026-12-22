@@ -110,7 +110,7 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `unknown_relation` | Use a seeded verb. Retry once with `allow_new_relation=true` only if the verb is intended |
 | `seed_rolled_back` (`session_open` with `seed_lines`) | The seed wrote nothing, but the named session stays open, empty, and counts toward the session cap. `session_close` it first. Then, with `cause=unknown_relation ... fix=allow_new_relation=true`, open again with `allow_new_relation=true`; otherwise fix the seed line the next error names, then open again |
 | `present_on_mutate` | You sent a display line. Send `CREATE` / `MATCH ... SET` |
-| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once |
+| `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once. If the nickname itself is duplicated, narrow by another property instead |
 | `not_found` | `MATCH` matched nothing. Re-run the `pin_map` cue. Do not `CREATE` a duplicate |
 | `no_limit` (`session_set_limits`) | Give `ttl`, `max_rows` or `max_bytes` |
 | `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or the session was written since. Read again without `cursor` |

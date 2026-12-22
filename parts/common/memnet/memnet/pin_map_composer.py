@@ -267,6 +267,10 @@ class PinMapComposer:
             permission="pin_map",
             agent=agent,
         )
+        if max_rows <= 0:
+            raise MemNetError("limit_out_of_range", "max_rows must be >= 1")
+        if depth < 0:
+            raise MemNetError("limit_out_of_range", "depth must be >= 0")
         rel_filter = resolve_relation_filter(self.ss, relations)
         walk_dir = resolve_direction(direction)
         seed_ids: list[str] = []

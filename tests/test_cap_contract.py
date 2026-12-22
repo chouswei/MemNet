@@ -14,7 +14,8 @@ from cap_contract_lib import (
     render_proof,
 )
 
-_DOC = Path("docs/cap-contract.md")
+# Resolved from this file, not the cwd: the suite must pass from any directory.
+_DOC = Path(__file__).resolve().parents[1] / "docs" / "cap-contract.md"
 
 
 def test_defaults_match_library():
@@ -121,9 +122,11 @@ def test_every_cap_and_write_proof(memnet_temp, tmp_path: Path):
     assert "reason=shell" in shell.wire
 
     walk = by_name["query_walk_max_rows"]
-    assert walk.kind == "silent_clip"
+    assert walk.kind == "signalled_clip"
     assert walk.extra["hop_count"] == "3"
-    assert walk.bug
+    assert walk.wire.startswith("## Truncation truncated=true")
+    assert "reason=max_rows" in walk.wire
+    assert not walk.bug
 
     outline = by_name["session_outline_max_rows"]
     assert "reason=max_rows" in outline.wire

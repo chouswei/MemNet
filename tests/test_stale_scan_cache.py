@@ -288,6 +288,7 @@ _STORE_NON_MUTATORS = {
     "_edges_to",
     "neighbors",
     "context_walk_hops",
+    "context_walk",
     "default_anchor",
     "context_pack",
     "to_jsonl_rows",

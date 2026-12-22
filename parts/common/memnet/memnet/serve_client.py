@@ -43,7 +43,12 @@ def _stdin_for_proxy(argv: list[str]) -> str | None:
         return None
     if hasattr(sys.stdin, "buffer"):
         raw = sys.stdin.buffer.read()
-        return raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        if not isinstance(raw, (bytes, bytearray)):
+            return str(raw)
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise MemNetError("encoding", "input must be UTF-8") from exc
     return sys.stdin.read()
 
 
@@ -54,7 +59,13 @@ def dispatch(argv: list[str] | None = None) -> int:
     if not _stateful(argv) or _inline_mode() or tuple(argv[:2]) in _CLIENT_SIDE:
         return _run_app(argv)
     if probe_tcp():
-        stdin_text = _stdin_for_proxy(argv)
+        try:
+            stdin_text = _stdin_for_proxy(argv)
+        except MemNetError as exc:
+            from memnet.output import emit_err
+
+            emit_err(exc)
+            return 2
         return _emit_proxy_response(send_command_tcp(argv, stdin=stdin_text))
     from memnet.output import emit_err
 
