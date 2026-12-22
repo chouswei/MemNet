@@ -159,7 +159,7 @@ package MemNet {
     attribute maxLaw : Integer = 100;
     attribute maxRelations : Integer = 200;
     attribute maxSessions : Integer = 1024;
-    // MN-REQ-05.5 session cap LRU evict: shipped in the unreleased engine.
+    // MN-REQ-05.5 session cap LRU evict: released in 0.19.26.
     // Each flag is a spec record; its runtime check is the pytest on the same
     // line in tests/test_session_evict.py.
     attribute evictShipped : Boolean = true;
@@ -786,7 +786,8 @@ package MemNet {
     attribute relationFilter : Boolean = true;
     attribute directionFilter : Boolean = true;
     attribute filtersBeforeCaps : Boolean = true;
-    attribute filtersInCursorFingerprint : Boolean = false;
+    attribute filtersInCursorFingerprint : Boolean = false;   // cue-list cursor only (MN-REQ-04.13)
+    attribute filtersInNeighbourhoodCursorFingerprint : Boolean = true;  // query kind pin_map_walk (#438, MN-REQ-14.13)
     attribute unfilteredReplyUnchanged : Boolean = true;
     attribute unknownRelationRefused : Boolean = true;
     attribute shortestPathMode : Boolean = true;      // #439, MN-REQ-04.14
@@ -1108,10 +1109,15 @@ package MemNet {
   part def WalkQuery {
     doc /*
       Anchored walk hop lines over Node|Edge without loading whole graph.
-      As-is: mem_store query walk.
+      As-is: mem_store query walk (leftover hop debug, not goldfish).
+      Known mismatch: MemStore.context_walk_hops emits edge src/dist,
+      which are hidden handles (_elN), so @WALK lines carry hidden
+      handles although hiddenHandleOnWire=false elsewhere. Recorded,
+      not resolved here.
     */
     port walkOut : WalkSliceOutPort;
     port errOut : ErrorSignalOutPort;
+    attribute walkEmitsHiddenHandles : Boolean = true;   // known mismatch with hiddenHandleOnWire=false
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_4_QueryOverNodeEdgeGraph;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_5_AnchoredWalk;
@@ -2013,7 +2019,7 @@ package MemNet {
       (+ serve_client). Command flow: every argv (in-process run_argv, as MCP uses it,
       serve request, serve_client fallback) runs on one click command
       built once per process (cli_command / invoke_cli,
-      in_process_engine.py:18, :39; serve.py:146, serve_client.py:87);
+      in_process_engine.py::cli_command, in_process_engine.py::invoke_cli; serve.py, serve_client.py call invoke_cli);
       a serve usage error keeps exit 2 and SystemExit codes are kept
       (tests/test_command_cost.py::test_run_argv_builds_click_command_once,
       ::test_serve_and_mcp_build_click_command_once,
@@ -3071,7 +3077,7 @@ package MemNet {
       (save_on_expire, expire_snapshot_dir_set) and the count of
       sessions held because expire-save failed
       (expire_snapshot_failed). Path redacted. Look only.
-      MN-REQ-05.5 (shipped, unreleased): sessions_evicted and
+      MN-REQ-05.5 (released in 0.19.26): sessions_evicted and
       sessions_unsaveable_held for cap evictions. Admin only: the evicted
       session's name or tag, never a real mn_ id. Caller results carry no
       eviction field. Runtime: tests/test_session_evict.py.
@@ -3194,13 +3200,16 @@ package MemNet {
 
   part def DropletHost {
     doc /*
-      DigitalOcean droplet. Hosts the fleet's one MemNetSystem, hence
+      Role: gateway host of an ops fleet (any machine; the type name
+      is historical). Hosts the fleet's one MemNetSystem, hence
       the one MemNetMcpServer (MemNet tip/ops engine face; tip≠face)
       plus local core / CompanyMemory. mcpCount=1 counts that MemNet
       MCP, not the product invent face. The product LLM face on this
       host is cousin SysMLEdge (`sysmledge`; MUST NOT nest under
       MemNetSystem; mustNotInventUploadBind). MUST NOT add a second
-      product MCP on this host.
+      product MCP on this host. Which machine fills the role, and its
+      addresses, is a deployment value (see InkMirageExampleDeployment).
+      The hostKind value "droplet" is the historical label of this role.
     */
     part memnet : MemNetSystem;
     attribute hostKind : String = "droplet";
@@ -3211,7 +3220,8 @@ package MemNet {
 
   part def MemNetDeviceHost {
     doc /*
-      Compute device (Pi, workstation, SBC). Hosts a MemNet service
+      Role: serve node of an ops fleet (any compute device: Pi,
+      workstation, SBC). Hosts a MemNet service
       (engine + serve + CLI) as a local notepad / device working set.
       MUST NOT nest a second product MCP. MUST NOT nest
       SysMLEdge-as-product on the device. mcpNested=false /
@@ -3219,8 +3229,7 @@ package MemNet {
       on ops tip. A tip MemNet MCP (memnet-mcp) MAY run here for
       engine ops and remains tip≠face (tipMcpLegal=true; not sold
       as product). Session registry is this host's own; MUST NOT
-      mash handles with the droplet. Software-only host (no ISQ/SI).
-      Illustrative first device: rpi5-syson.
+      mash handles with the gateway host. Software-only host (no ISQ/SI).
     */
     part service : MemNetCoreLibrary;
     attribute hostKind : String = "device";
@@ -3234,9 +3243,9 @@ package MemNet {
 
   part def MemNetOpsFleet {
     doc /*
-      OPS nest outside MemNetSystem (MN-REQ-06.6). Device hosts run
-      MemNetCoreLibrary services; the droplet hosts the one MemNet
-      MCP (tip/ops engine face; tip≠face; mcpCount=1). Product invent
+      OPS nest outside MemNetSystem (MN-REQ-06.6). Serve nodes (devices)
+      run MemNetCoreLibrary services; the gateway host (droplet) hosts
+      the one MemNet MCP (tip/ops engine face; tip≠face; mcpCount=1). Product invent
       face is cousin SysMLEdge (`sysmledge`; mustNotInventUploadBind).
       Dual-MCP remeter: product questions → sysmledge only; MemNet
       tip/ops → droplet MemNet MCP and/or Pi tip. MUST NOT answer
@@ -3628,17 +3637,15 @@ package MemNet {
       store of a deployment. Every node's expire-save and evict-save
       land here; any service node recalls from here. Only the store
       node's serve reads or writes the directory; other nodes reach it
-      through that serve over the tailnet (MN-REQ-06.27.1). InkMirage
-      deployment value: pi-labour, /srv/labraid/memnet-expired on the
-      RAID md127 mounted at /srv/labraid (read 2026-12-19).
+      through that serve over the tailnet (MN-REQ-06.27.1). The store
+      node, its directory and its path are deployment values, not
+      product values (see InkMirageExampleDeployment).
       Snapshot rules unchanged: @SNAP v2 ACL fail-closed, mode 0600,
       lossless round-trip, load restores the same ACL.
     */
     attribute implemented : Boolean = true;
     attribute oneStorePerDeployment : Boolean = true;
-    attribute storeNode : String = "pi-labour";                 // deployment value
-    attribute expiredStorePath : String = "/srv/labraid/memnet-expired";  // deployment value, config
-    attribute raidMount : String = "/srv/labraid";              // md127 raid10, read 2026-12-19
+    attribute storeDirectoryIsConfig : Boolean = true;          // path is configuration, not a code constant
     attribute reachedViaStoreNodeServe : Boolean = true;
     attribute networkFilesystemMount : Boolean = false;         // rejected alternative
     attribute recallLoaderBecomesOwner : Boolean = true;
@@ -3656,6 +3663,12 @@ package MemNet {
     attribute loadRestoresSameAcl : Boolean = true;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::reachViaStoreNodeServe;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::recallMovesOwnership;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::storeDownFailsLoud;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::deploymentDeclaresOneStore;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::undeclaredStoreRefusesStart;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::deployDocsSetupSteps;
   }
 
   part def EnvSurface {
@@ -3672,32 +3685,32 @@ package MemNet {
       #383 stays open until the live service drop-in no longer sets
       MEMNET_SERVE_HOST and MEMNET_SERVE_PORT.
     */
-    attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py:148; acl.py:55; MN-REQ-06.16; session ACL enabled for new sessions
-    attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py:74; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
-    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py:151,209; proxy.py:140; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
-    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py:347; cli.py:212; MN-REQ-06.16; session bind lease
-    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py:346; cli.py:211; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
-    attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py:140; MN-REQ-05.1; store lock wait in ms
-    attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py:136; MN-REQ-05.1; mutate batch line cap
-    attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py:138; MN-REQ-05.2; query depth cap
-    attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py:139; MN-REQ-05.2; query fanout cap
-    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py:129; MN-REQ-05.1; law record cap
-    attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py:131; MN-REQ-05.1; tags per record cap
-    attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py:28,56; MN-REQ-06.22; streamable-HTTP listener host
-    attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py:30,64; MN-REQ-06.22; listener path
-    attribute envMcpHttpPort : String = "MEMNET_MCP_HTTP_PORT";   // default 18766; http_transport.py:29,60; MN-REQ-06.22; listener port
-    attribute envMcpHttpTrustedHosts : String = "MEMNET_MCP_HTTP_TRUSTED_HOSTS";   // default unset (loopback only); http_transport.py:112-121; MN-REQ-06.22; extra Host allowlist; * / off / disable turns the Host check off
-    attribute envRequestLog : String = "MEMNET_REQUEST_LOG";   // default unset (off); config.py:185-189; MN-REQ-06.11; JSONL request log path for memnet serve
-    attribute envRequestLogBackups : String = "MEMNET_REQUEST_LOG_BACKUPS";   // default 3; config.py:195; MN-REQ-06.11; rotated request-log files kept
-    attribute envRequestLogMaxBytes : String = "MEMNET_REQUEST_LOG_MAX_BYTES";   // default 10485760; config.py:191; MN-REQ-06.11; request-log rotation size
-    attribute envServeAllowRemote : String = "MEMNET_SERVE_ALLOW_REMOTE";   // default off; config.py:199; MN-REQ-06.3; allow a non-loopback serve bind
-    attribute envServeIdleS : String = "MEMNET_SERVE_IDLE_S";   // default 60; serve.py:164-172; MN-REQ-06.3; kept-alive socket idle seconds
-    attribute envServeKeepalive : String = "MEMNET_SERVE_KEEPALIVE";   // default on (0/false/no/off disables); serve_pool.py:34; MN-REQ-06.3; ServePool socket keep-alive
-    attribute envServeMaxFrameBytes : String = "MEMNET_SERVE_MAX_FRAME_BYTES";   // default 4194304; config.py:170,182; MN-REQ-06.3; serve request frame ceiling
-    attribute envSession : String = "MEMNET_SESSION";   // default unset; cli.py:441; session.py:935; client.py:63; MN-REQ-06.3; default session id hint
-    attribute envSessionTtlMinutes : String = "MEMNET_SESSION_TTL_MINUTES";   // default 60; config.py:209; MN-REQ-05.6; default live session TTL
-    attribute envTestInline : String = "MEMNET_TEST_INLINE";   // default unset; client.py:119; serve_client.py:37; in_process_engine.py:88; MN-REQ-06.1; test-only in-process switch
-    attribute envUpgradeRetryAfterS : String = "MEMNET_UPGRADE_RETRY_AFTER_S";   // default 5; upgrade.py:47-75; MN-REQ-06.14; retry-after seconds in an upgrade refusal
+    attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py::Caps.acl_default_enabled; acl.py::acl_globally_enabled; MN-REQ-06.16; session ACL enabled for new sessions
+    attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py::skip_bind_allowed; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
+    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py::_acl_check; proxy.py::_acl; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py::check_bind; cli.py::_ingest_lines; MN-REQ-06.16; session bind lease
+    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py::check_bind; cli.py::_ingest_lines; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py::Caps.lock_timeout_ms; MN-REQ-05.1; store lock wait in ms
+    attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py::Caps.max_batch_lines; MN-REQ-05.1; mutate batch line cap
+    attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py::Caps.max_depth; MN-REQ-05.2; query depth cap
+    attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py::Caps.max_fanout; MN-REQ-05.2; query fanout cap
+    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py::Caps.max_law; MN-REQ-05.1; law record cap
+    attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py::Caps.max_tags; MN-REQ-05.1; tags per record cap
+    attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py::mcp_http_host; MN-REQ-06.22; streamable-HTTP listener host
+    attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py::mcp_http_path; MN-REQ-06.22; listener path
+    attribute envMcpHttpPort : String = "MEMNET_MCP_HTTP_PORT";   // default 18766; http_transport.py::mcp_http_port; MN-REQ-06.22; listener port
+    attribute envMcpHttpTrustedHosts : String = "MEMNET_MCP_HTTP_TRUSTED_HOSTS";   // default unset (loopback only); http_transport.py::mcp_http_trusted_hosts; MN-REQ-06.22; extra Host allowlist; * / off / disable turns the Host check off
+    attribute envRequestLog : String = "MEMNET_REQUEST_LOG";   // default unset (off); config.py::request_log_path; MN-REQ-06.11; JSONL request log path for memnet serve
+    attribute envRequestLogBackups : String = "MEMNET_REQUEST_LOG_BACKUPS";   // default 3; config.py::request_log_backups; MN-REQ-06.11; rotated request-log files kept
+    attribute envRequestLogMaxBytes : String = "MEMNET_REQUEST_LOG_MAX_BYTES";   // default 10485760; config.py::request_log_max_bytes; MN-REQ-06.11; request-log rotation size
+    attribute envServeAllowRemote : String = "MEMNET_SERVE_ALLOW_REMOTE";   // default off; config.py::serve_allow_remote; MN-REQ-06.3; allow a non-loopback serve bind
+    attribute envServeIdleS : String = "MEMNET_SERVE_IDLE_S";   // default 60; serve.py::serve_idle_s; MN-REQ-06.3; kept-alive socket idle seconds
+    attribute envServeKeepalive : String = "MEMNET_SERVE_KEEPALIVE";   // default on (0/false/no/off disables); serve_pool.py::keepalive_enabled; MN-REQ-06.3; ServePool socket keep-alive
+    attribute envServeMaxFrameBytes : String = "MEMNET_SERVE_MAX_FRAME_BYTES";   // default 4194304; config.py::serve_max_frame_bytes; MN-REQ-06.3; serve request frame ceiling
+    attribute envSession : String = "MEMNET_SESSION";   // default unset; cli.py::session_current; session.py::resolve_session_id; client.py::run_memnet; MN-REQ-06.3; default session id hint
+    attribute envSessionTtlMinutes : String = "MEMNET_SESSION_TTL_MINUTES";   // default 60; config.py::default_ttl_minutes; MN-REQ-05.6; default live session TTL
+    attribute envTestInline : String = "MEMNET_TEST_INLINE";   // default unset; client.py::_transport; serve_client.py::_inline_mode; in_process_engine.py::_run_argv; MN-REQ-06.1; test-only in-process switch
+    attribute envUpgradeRetryAfterS : String = "MEMNET_UPGRADE_RETRY_AFTER_S";   // default 5; upgrade.py::_retry_after_s; MN-REQ-06.14; retry-after seconds in an upgrade refusal
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_1_StoreResourceCaps;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps;
@@ -3710,7 +3723,7 @@ package MemNet {
 
   part def MemNetProductGateway {
     doc /*
-      THE front desk (MN-REQ-06.22): the one gateway on the droplet
+      THE front desk (MN-REQ-06.22): the one gateway on the gateway host
       for every desk built on MemNet (SysMLEdge, Endleaf, Atelier,
       Copperleaf) and for plain MCP. A cluster of memnet serves
       (ServeBackend, registry ids) sits behind it. No desk has its
@@ -3729,8 +3742,9 @@ package MemNet {
       transport MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py
       posts the serve envelope to the gateway (MEMNET_GATEWAY_URL,
       bearer MEMNET_GATEWAY_TOKEN), through HTTP_PROXY / HTTPS_PROXY
-      unless NO_PROXY matches (#398, MN-REQ-06.22 (2)). Backends: pi-serve, then
-      pi-labour. In-process and tcp are dev modes. Open gaps: the
+      unless NO_PROXY matches (#398, MN-REQ-06.22 (2)). The backend list
+      and its order are deployment values (see InkMirageExampleDeployment).
+      In-process and tcp are dev modes. Open gaps: the
       code default is still in-process (set by deployment env).
       serve_status on the gateway transport asks the front desk for
       `session expire-status` and no longer reads MEMNET_SERVE_HOST
@@ -3797,7 +3811,6 @@ package MemNet {
     attribute plainMcpGatewayOnProductDeployment : Boolean = true;
     attribute plainMcpInProcessIsDevModeOnly : Boolean = true;
     attribute plainMcpCodeDefaultIsGateway : Boolean = false;    // open gap: code default in-process
-    attribute gatewayBackendOrder : String = "pi-serve,pi-labour";
     attribute serveStatusBypassesGateway : Boolean = false;      // code path changed by #390 (gateway transport asks the desk); #383 stays open for the drop-in
     attribute probeEachBackend : Boolean = true;                 // #391: each_backend asks every backend of the product
     attribute serveStatusListsEachBackend : Boolean = true;      // #391: serve_status lists each backend by id
@@ -4159,4 +4172,156 @@ package MemNet {
 
   part sliceHandCarry : SliceHandCarry;
   part twoMoves : MemNetTwoMoves;
+
+  // =====================================================================
+  // DEPLOYMENT ROLES (generic; owner 2026-12-22 "generic the devices").
+  // Roles, not machines: gateway host, serve node, store node, agent
+  // host, tailnet transport. Outside MemNetSystem. The one example
+  // configuration that names real machines is InkMirageExampleDeployment.
+  // =====================================================================
+
+  part def TailnetTransport {
+    doc /*
+      The private network between deployment hosts. Listeners bind
+      loopback or the tailnet by default (MN-REQ-06.12, MN-REQ-06.22);
+      a node that does not hold the store reaches the store node's serve
+      over it (MN-REQ-06.27.1). Addresses are deployment values.
+    */
+    attribute loopbackOrTailnetOnly : Boolean = true;
+    attribute carriesStoreRequests : Boolean = true;
+  }
+
+  part def AgentHost {
+    doc /*
+      Role: a host that runs agents or desk products as MemNet clients.
+      On a product deployment its clients reach a serve only through the
+      gateway host (MN-REQ-06.22); in-process and tcp are dev modes.
+    */
+    attribute reachesServeOnlyThroughGateway : Boolean = true;
+    port gatewayOut : RoutedMcpCallOutPort;
+  }
+
+  part def GatewayHostRole {
+    doc /*
+      Role: the host of the one product gateway, the front desk
+      (MemNetProductGateway, MN-REQ-06.22) and, in the ops fleet, of the
+      one MemNet tip/ops MCP (DropletHost, MN-REQ-06.6). Routes each call
+      to the serve node that owns the session.
+    */
+    part gateway : MemNetProductGateway;
+    part fleetHost : DropletHost;
+    attribute oneFrontDesk : Boolean = true;
+    port agentIn : RoutedMcpCallInPort;
+    port backendOut : RoutedMcpCallOutPort;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
+  }
+
+  part def ServeNodeRole {
+    doc /*
+      Role: a host that runs a memnet serve (ServeBackend) with its own
+      session registry and owns the sessions placed on it. A serve node
+      that does not hold the expired-session store declares the store
+      node's serve as its remote store (MN-REQ-06.27.1, MN-REQ-06.27.4).
+    */
+    part backend : ServeBackend;
+    part service : MemNetDeviceHost;
+    attribute ownsItsSessions : Boolean = true;
+    attribute holdsExpiredStore : Boolean = false;
+    port gatewayIn : RoutedMcpCallInPort;
+    port storeOut : SessionSnapshotOutPort;
+  }
+
+  part def StoreNodeRole :> ServeNodeRole {
+    doc /*
+      Role: the one serve node of a deployment that holds the shared
+      expired-session store (SharedExpiredSessionStore, MN-REQ-06.27).
+      Its serve is the only process that reads or writes the store
+      directory; other serve nodes reach it through that serve over the
+      tailnet (MN-REQ-06.27.1). A single-node deployment is its own
+      store node (MN-REQ-06.27.4).
+    */
+    part expiredStore : SharedExpiredSessionStore;
+    attribute :>> holdsExpiredStore = true;
+    port storeIn : SessionSnapshotInPort;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+  }
+
+  part def MemNetDeployment {
+    doc /*
+      Generic deployment: agent hosts call the one gateway host, which
+      routes to serve nodes; every serve node's expire-save and
+      evict-save land in the one store node; hops between hosts run over
+      the tailnet transport. A single-node deployment has one serve node
+      that is also the store node.
+    */
+    part agentHosts : AgentHost[0..*];
+    part gatewayHost : GatewayHostRole;
+    part serveNodes : ServeNodeRole[0..*];
+    part storeNode : StoreNodeRole;
+    part tailnet : TailnetTransport;
+    attribute oneStorePerDeployment : Boolean = true;
+    attribute oneFrontDesk : Boolean = true;
+
+    connection agentsToGateway : RoutedMcpCallFlow {
+      doc /* Agent hosts and desks reach serves only through the gateway. */
+      end port source ::> agentHosts.gatewayOut;
+      end port sink ::> gatewayHost.agentIn;
+    }
+    connection gatewayToServeNodes : RoutedMcpCallFlow {
+      doc /* The gateway forwards a call to the owning serve node. */
+      end port source ::> gatewayHost.backendOut;
+      end port sink ::> serveNodes.gatewayIn;
+    }
+    connection gatewayToStoreNode : RoutedMcpCallFlow {
+      doc /* The store node is a serve node too and can own sessions. */
+      end port source ::> gatewayHost.backendOut;
+      end port sink ::> storeNode.gatewayIn;
+    }
+    connection serveNodesToStore : SessionSnapshotFlow {
+      doc /* Expire-save, evict-save and recall go to the store node's serve (MN-REQ-06.27.1). */
+      end port source ::> serveNodes.storeOut;
+      end port sink ::> storeNode.storeIn;
+    }
+  }
+
+  part deployment : MemNetDeployment;
+
+  // =====================================================================
+  // EXAMPLE CONFIGURATION (InkMirage lab). NOT product values: the only
+  // place in the model that names lab machines, addresses and paths.
+  // Read from repo docs and the model history; nothing probed.
+  // =====================================================================
+
+  part def InkMirageExampleDeployment :> MemNetDeployment {
+    doc /*
+      EXAMPLE ONLY. Gateway host: the droplet, gateway on loopback
+      127.0.0.1:18770 (product_gateway.py DEFAULT_PORT = 18770;
+      docs/operations/product-gateway-contract.md sample bind/port),
+      mcp-http on 127.0.0.1:18766 (README default). Serve nodes:
+      pi-endleaf 100.118.79.40:18795 (gateway registry sample) and
+      pi-serve 100.118.79.40:18765 (same host as pi-endleaf, other
+      port). Store node: pi-labour 100.71.172.111:18765, store
+      directory /srv/labraid/memnet-expired on the RAID mounted at
+      /srv/labraid (docs/operations/shared-expire-store.md). Agent
+      host: the bot box running the desk and MCP clients. Known model
+      drift: the gateway backend order previously recorded in the model
+      was "pi-serve,pi-labour"; the live registry id in the contract doc
+      is pi-endleaf.
+    */
+    attribute exampleOnly : Boolean = true;
+    attribute gatewayHostName : String = "droplet";
+    attribute gatewayListen : String = "127.0.0.1:18770";
+    attribute mcpHttpListen : String = "127.0.0.1:18766";
+    attribute serveNodeNames : String = "pi-endleaf,pi-serve";
+    attribute serveNodeAddresses : String = "100.118.79.40:18795,100.118.79.40:18765";
+    attribute storeNodeName : String = "pi-labour";
+    attribute storeNodeAddress : String = "100.71.172.111:18765";
+    attribute expiredStorePath : String = "/srv/labraid/memnet-expired";
+    attribute raidMount : String = "/srv/labraid";
+    attribute agentHostName : String = "bot box";
+  }
+
+  part inkMirageExample : InkMirageExampleDeployment;
 }
