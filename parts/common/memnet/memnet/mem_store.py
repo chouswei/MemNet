@@ -1594,8 +1594,8 @@ class MemStore:
         ``page`` turns on neighbourhood paging (#438, MN-REQ-14.13): pass
         ``{"offset": n}``; the rows kept are ``offset .. offset + max_rows`` of
         the one ranked neighbourhood (seeds, other nodes, edges) instead of the
-        first ``max_rows``, a page clip is not a Truncation, and ``page["next"]`` is set to the next offset, or
-        None on the last page. Pages joined give the rows of one read with a
+        first ``max_rows``, a page clip is not a Truncation, and ``page["next"]`` is set
+        to the next offset, or None on the last page. Pages joined give the rows of one read with a
         large enough max_rows while the store is unchanged.
         """
         if clip_notes is not None and depth > self.caps.max_depth:
