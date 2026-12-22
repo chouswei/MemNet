@@ -37,8 +37,8 @@
                        implemented; tests/test_pin_map_path.py)
     MN-REQ-04.15       Declared locator index: SCHEMA ; index=k (up to 4 fields,
                        never id) makes a pin_map kind + locator cue on k O(hits);
-                       declaration saved, index rebuilt on load (#444; implemented;
-                       tests not written yet)
+                       declaration saved, index rebuilt on load (#444, #450; implemented;
+                       MN-VER-04-S09, tests/test_declared_locator_index.py)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -53,7 +53,7 @@
     MN-REQ-09.2        Invalid wire refused, not stored: a bare $name value is refused parameter_unsupported (implemented; tests/test_gql_codec.py)
     MN-REQ-05.3        One decoded value_bytes cap on pipe mutate, GQL mutate, snapshot load
     MN-REQ-05.4        One effective-field cap (default 64) on SCHEMA register, mutate, snapshot save/load; save never stricter than write
-    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322); a load pins its snapshot across processes by flock on POSIX only (Windows: in-process only), and the prune usually skips a file a newer save replaced (#326)
+    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (released in 0.19.26); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322); a load pins its snapshot across processes by flock on POSIX only (Windows: in-process only), and the prune usually skips a file a newer save replaced (#326)
     MN-REQ-05.6        Live session TTL and size-cap change (session limits / set-limits); cap = min(override, process cap); below usage refuses, never drops rows; #@LIM snapshot line
     MN-REQ-06.11       Admin-only serve usage report (counts/caps; opaque session alias; not agent MCP)
     MN-REQ-06.12       Product gateway on memnet-mcp: per-product route to owning serve (not mn_tip_)
@@ -881,7 +881,8 @@ package MemNetRequirements {
           before. As-is: TagDef.index, tag_map.parse_schema_index,
           RecordTable value index (set_value_keys, value_hids),
           MemStore.match_value, pin_map_composer.bounded_match_find.
-          Evidence and verify case: not written yet (#444 PR).
+          Evidence and verify case: MN-VER-04-S09,
+          tests/test_declared_locator_index.py (#444, #450).
         */
         attribute requirementId : String = "MN-REQ-04.15";
       }
@@ -959,7 +960,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_05_5_SessionCapEvictLru {
         doc /*
-          Shipped in the unreleased engine. Runtime checks:
+          Released in 0.19.26. Runtime checks:
           tests/test_session_evict.py (no xfail).
 
           State (checked at 0.19.25 source). Session-scoped CLI commands
@@ -1011,8 +1012,10 @@ package MemNetRequirements {
           housekeep_dangling, query_follow (15); housekeep_stale,
           housekeep_orphans and housekeep_recyclable were removed in 1.0,
           #375) and the in-process
-          get_session. find, typed walks and the bounded GQL read were removed
-          in 1.0 (#376); pin_map is the one read. Every session-scoped CLI command in cli.py is a read,
+          get_session. find and typed walks were removed in 1.0 (#376);
+          the bounded GQL read was removed in #376 and restored as a
+          bounded lookup in #440 (#449, 0.22.8). pin_map is the
+          shaped read. Every session-scoped CLI command in cli.py is a read,
           a non-touch read, a maintenance save, or a non-read; the sync test fails
           on any other.
 
@@ -1688,13 +1691,13 @@ package MemNetRequirements {
           process accepts work. The operator does not run a
           separate retire command. Retire is an audit mark only
           ("retired": true and "retired_at"; the manifest keeps its
-          mtime, upgrade.py:745-770): a retired manifest SHALL stay
+          mtime, upgrade.py::retire_manifest): a retired manifest SHALL stay
           a restore candidate, so a later restart restores again
           from the newest valid set under MN-REQ-06.17. A failed
           restore SHALL NOT retire. Start-up reads both the upgrade
           manifest and the checkpoint manifest (MN-REQ-06.17);
           upgrade-prepare stamps "timestamp" in the ready manifest
-          and in the blocked report (upgrade.py:370, :349).
+          and in the blocked report (upgrade.py::prepare_upgrade).
           Restored sessions keep the same session id, CapsPolicy
           ACL bindings, TTL expiry clock, and house (the session
           tag map). Product label is kept with the passport.
@@ -1816,26 +1819,26 @@ package MemNetRequirements {
           startup_restore_or_exit unchanged.
           (1) Candidates. With state root R (MEMNET_STATE_DIR, else the
           default state dir), every serve start SHALL consider two
-          snapshot sets (upgrade.py:472-480): "checkpoint",
+          snapshot sets (upgrade.py::_candidate_paths): "checkpoint",
           R/checkpoint/checkpoint-manifest.json, whose row file SHALL be
           a single name under R/checkpoint (any other value makes the
-          set invalid, upgrade_manifest; upgrade.py:483-495); and
+          set invalid, upgrade_manifest; upgrade.py::_row_rel); and
           "upgrade", R/upgrade-manifest.json, whose row file is relative
           to R. upgrade-blocked.json is never a candidate.
           (2) Timestamp. A set's time SHALL be the manifest "timestamp"
           when it parses as ISO-8601 with a UTC offset or Z, else the
           manifest file mtime as UTC, recorded as timestamp_source
-          "manifest" or "mtime" (upgrade.py:459-469, :546-552). Legacy
+          "manifest" or "mtime" (upgrade.py::_check_candidate). Legacy
           upgrade manifests have no timestamp and fall back to mtime.
           (3) Order. Newest first; on an exact tie the upgrade set goes
           before the checkpoint set, because it was taken drained
-          (upgrade.py:446, :579-581).
+          (upgrade.py::_ranked).
           (4) Retired. "retired" SHALL NOT remove a candidate. It means
           the upgrade set was restored cleanly at least once and is kept
           for audit with "retired_at". Every later restart restores
           again. Restore SHALL NOT write the checkpoint manifest.
           (5) Pre-flight. Before anything is loaded, with no registry
-          change, each set SHALL be checked (upgrade.py:498-532): the
+          change, each set SHALL be checked (upgrade.py::_preflight): the
           JSON loads and is an object, else upgrade_manifest; for
           "upgrade", ready_to_stop is true, else upgrade_not_ready; the
           snapshot format is supported, else upgrade_snapshot_format;
@@ -1848,38 +1851,38 @@ package MemNetRequirements {
           failed SHALL be reported loudly, one line per set on stdout
           and on stderr, @WARN: restore_fallback|<source>|<code>|<detail>,
           and one {source, code, detail} entry in the report's
-          "rejected" (upgrade.py:689-695, :734-735). A corrupt newest set
+          "rejected" (upgrade.py::restore_manifest). A corrupt newest set
           therefore falls back to the older intact one and says so on
           every start.
           (7) None. No candidate file at all SHALL be skipped (a fresh
           state dir; 0 sessions, no line). Candidates present but none
           valid SHALL raise the newest set's own code: start-up prints
-          @ERR: <code>|<detail> and exits 3 (upgrade.py:696-698,
-          :728-731). A manifest on disk SHALL never give a silent 0.
+          @ERR: <code>|<detail> and exits 3 (upgrade.py::restore_manifest,
+          upgrade.py::startup_restore_or_exit). A manifest on disk SHALL never give a silent 0.
           (8) Load. The chosen set loads as before (keep_id,
           preserve_clocks; counts, house, session id and the
-          mutated-file rollback; upgrade.py:595-673). Checkpoint rows
+          mutated-file rollback; upgrade.py::_restore_one). Checkpoint rows
           have no passport: the ACL comes from the snapshot #@ACL line,
           the product from the row, and the clock check compares the
           row expires_at (upgrade_clock). A registry that is not empty
           is refused upgrade_restore_registry_busy. A failure while
           loading a set that passed pre-flight is a per-session failure:
-          start-up exits 3 with no fallback (upgrade.py:738-739).
+          start-up exits 3 with no fallback (upgrade.py::startup_restore_or_exit).
           (9) Empty. A valid newest set with no sessions wins: it
           records that nothing was loaded, so older sessions are not
           brought back.
           (10) Report. upgrade-restore.json keeps every key and adds
           source, timestamp, timestamp_source, manifest (path relative
-          to R) and rejected (upgrade.py:413-428). Start-up prints
+          to R) and rejected (upgrade.py::RestoreReport). Start-up prints
           @STAT: restore_source|<source>|<timestamp> and then the
           unchanged @STAT: upgrade_restore|ok|n|failed|m, each on stdout
           and stderr. Retire (MN-REQ-06.14) runs only when the source is
-          upgrade and failed = 0 (upgrade.py:740-742).
+          upgrade and failed = 0 (upgrade.py::startup_restore_or_exit).
           (11) Interface. RestoreCandidate (source, manifest_path,
           snap_root, timestamp, timestamp_source, error_code,
           error_detail) and restore_candidates(directory=None), newest
-          first, pre-flight done, read only (upgrade.py:431-440,
-          :585-587); RestoreReport gains source, timestamp, rejected;
+          first, pre-flight done, read only (upgrade.py::RestoreCandidate,
+          upgrade.py::restore_candidates); RestoreReport gains source, timestamp, rejected;
           restore_manifest, startup_restore_or_exit and retire_manifest
           keep their names and signatures.
           (12) Accepted risk. A restart replays the newest set, so a
@@ -1960,7 +1963,7 @@ package MemNetRequirements {
           python -m memnet_mcp SHALL call the same main
           (memnet_mcp/__main__.py). Before it parses any argument, main
           SHALL import mcp.server.fastmcp and then uvicorn
-          (memnet_mcp/entry.py:14-32).
+          (memnet_mcp/entry.py::require_mcp_extra).
           (2) On the first missing module it SHALL write exactly one
           line to stderr, nothing to stdout and no traceback, and exit
           2: @ERR: mcp_extra_missing|memnet-mcp needs the mcp extra
@@ -3744,9 +3747,7 @@ package MemNetRequirements {
         1.0 (#376). A target-only
         leaf is never counted as verified. Defects found on the way are
         recorded in MN-VER-14-D01 and MN-VER-14-D02, not as requirements.
-        Line refs in 14.1, 14.4 and 14.6 are at the #245 head (gql.py:388);
-        other refs below
-        are at bb4a4dc, parts/common/memnet/memnet/.
+        Line refs in 14.1, 14.4 and 14.6 now name code by symbol (file::symbol), not by line.
       */
       attribute requirementId : String = "MN-REQ-14";
 
@@ -3757,10 +3758,10 @@ package MemNetRequirements {
           and bb4a4dc). Rules: (1) < > <= >= SHALL be honoured in a node
           WHERE (also inline, MATCH (n:T WHERE ...)) and in a relationship
           WHERE, for WHERE ... SET and WHERE ... DELETE (MN-REQ-03.4;
-          gql.py:282-319). A node WHERE that matches no record is refused
+          gql.py::parse_where_clause). A node WHERE that matches no record is refused
           not_found, more than one cue_conflict; a relationship WHERE ...
           SET updates every match. A relationship WHERE ... DELETE is now
-          honoured (RelDropRec, gql.py:132; mutate_gate.py:996-1050): if it
+          honoured (RelDropRec, gql.py::RelDropRec; mutate_gate.py::MutateGate._resolve_edge_drop): if it
           matches no relationship it is refused not_found, if it matches
           more than one it is refused cue_conflict, and nothing is deleted;
           its WHERE takes predicates on the relationship only (a.* or b.*
@@ -3773,40 +3774,40 @@ package MemNetRequirements {
           on the id property of a node or relationship (n.id, r.id) is
           refused unsupported_predicate at parse time, number or string
           operand, bare or under AND / OR / NOT, with nothing written
-          (gql.py:287-289). Equality on id keeps working through the
+          (gql.py::_WhereParser._comparison). Equality on id keeps working through the
           nickname index (14.4). (4) A stored field counts as numeric iff
           it fully reads as a number (exponent allowed). Number compares
           with number, string with string by code point (for UTF-8 the same
           as byte order), with no locale collation. A non-finite numeric
           field (for example 1e999, which overflows to inf) never matches a
-          number range (gql.py:388); NaN does not read as a number
-          (gql.py:145), so it is a non-numeric value under rule (5). (5) Type
+          number range (gql.py::_eval_range); NaN does not read as a number
+          (gql.py::_RE_FIELD_NUM), so it is a non-numeric value under rule (5). (5) Type
           refusal (owner go 2026-11-04; replaces the #250 rule that a mixed
           pair silently does not match; code refs at d64bedf). A quoted
           operand whose text fully reads as a number ('123', '000123',
           '-2.5', '1e3') is refused at parse time, whatever the data, with
           @ERR: where_type_mismatch|WHERE <op> on <var>.<key>: quoted number
-          '<lit>'; use a number literal (gql.py:306-319); the id check of
+          '<lit>'; use a number literal (gql.py::_WhereParser._range_operand); the id check of
           rule (3) runs first, so n.id > '5' stays unsupported_predicate,
           and '' or ' 5' do not read as numbers and stay strings. A quoted
           (non-numeric) string operand against a stored value that reads as
           a number (rule (4), non-finite included, for example '5' or
           '1e999') is refused when evaluated with @ERR:
           where_type_mismatch|WHERE <op> on <var>.<key>: stored number vs
-          quoted string; use a number literal (gql.py:394-401); <op> is the
+          quoted string; use a number literal (gql.py::_eval_range); <op> is the
           operator as written. AND and OR evaluate every child before
-          combining (gql.py:347-356), so the refusal does not depend on
+          combining (gql.py::_eval3), so the refusal does not depend on
           sibling order, and one numeric row refuses the whole statement.
           The refusal is exit 1 like other WHERE refusals and covers node
           and relationship WHERE, SET and DELETE and inline WHERE (an
           inline WHERE refusal is not retried as a relationship MATCH,
-          gql.py:993-996; query typed-walk --where was removed in 1.0, #376). Kept as no match, not an
+          gql.py::_parse_match; query typed-walk --where was removed in 1.0, #376). Kept as no match, not an
           error: a missing property or an empty value; a number literal
           against a non-numeric value ('abc', '-', 'NaN', ' 5'); a
           non-finite numeric field against a number literal. Equality is
           unchanged: = <> != are exact text, so n.rowRev = 124 does not
           match '000124'. (6) WHERE is three-valued
-          (gql.py:321-399): a comparison on a missing or empty property, a
+          (gql.py::_eval3): a comparison on a missing or empty property, a
           number literal against a non-numeric value or a non-finite
           numeric field is UNKNOWN (so a non-finite field still matches
           through a true OR sibling, and never under AND), AND / OR / NOT
@@ -3814,7 +3815,7 @@ package MemNetRequirements {
           stays no match; a where_type_mismatch refusal is not UNKNOWN, it
           refuses the statement, under NOT too. (7) On any refusal nothing is written, so there
           is no partial write. (8) Agent MATCH ... RETURN stays
-          product-gated (gql_parse_front.py:34; paged reads are 14.2), so
+          product-gated (gql_parse_front.py::_FORBIDDEN; paged reads are 14.2), so
           the board wake read is not opened by this leaf. rowRev: a stored
           rowRev such as '000124' fully reads as a number, so it is numeric
           under rule (4); compare it with a number literal (n.rowRev > 123).
@@ -3830,8 +3831,8 @@ package MemNetRequirements {
       requirement def MN_REQ_14_2_PagedReadsPastCap {
         doc /*
           Status: PROPOSAL, PARKED for Elon's review (scope note r00002195);
-          not accepted. Today a read returns at most 50 rows (config.py:71)
-          and agent RETURN is forbidden (gql_parse_front.py:34, product
+          not accepted. Today a read returns at most 50 rows (config.py::DEFAULT_QUERY_MAX_ROWS)
+          and agent RETURN is forbidden (gql_parse_front.py::_FORBIDDEN, product
           gate). Proposed: a read past the cap SHALL be reachable by a
           cursor (opaque, session-bound) or by a since-filter (14.1) so the
           caller resumes without a gap or repeat while the session is
@@ -3879,14 +3880,15 @@ package MemNetRequirements {
           fields['id'] (match_nickname), not the store key (hid). MemStore
           SHALL keep a nickname index (nickname -> hids, so duplicate
           nicknames stay allowed); as built it is RecordTable
-          (mem_store.py:34), the store's hid -> record dict, which updates
+          (mem_store.py::RecordTable), the store's hid -> record dict, which updates
           the index on every write, rollback included, and is never stored
           in the snapshot. Lookups through the index (match_nickname,
           resolve_one, match_nodes by id, the pin-map id locator;
-          mem_store.py:423, :512, :523, pin_map_composer.py:494-512) SHALL
+          mem_store.py::MemStore.match_nickname, mem_store.py::MemStore.resolve_one,
+          mem_store.py::MemStore.match_nodes, pin_map_composer.py::bounded_match_find) SHALL
           return the same rows in the same order as the scan did. A
           snapshot SHALL load in time linear in records (load_records,
-          mem_store.py:205-232). Bounds (tests/test_id_index_perf.py): a
+          mem_store.py::MemStore.load_records). Bounds (tests/test_id_index_perf.py): a
           nickname lookup or resolve_one takes at most 0.02 ms at 5,000
           rows; loading 8,000 rows takes at most 8 x the 2,000-row time.
           The index serves equality lookup only; no range or order is
@@ -3906,7 +3908,7 @@ package MemNetRequirements {
           follows this model commit. 14.4 (linear snapshot load) is
           implemented (tests/test_id_index_perf.py::test_snapshot_load_is_linear),
           so the blocker is gone. A session holds at most 5,000 records,
-          nodes plus edges (MEMNET_MAX_ROWS, config.py:125), unless it opts in.
+          nodes plus edges (MEMNET_MAX_ROWS, config.py::Caps.max_rows), unless it opts in.
           (1) Ceiling. A second process setting MEMNET_MAX_ROWS_RAISED
           (Caps.max_rows_raised) is off when unset (0), and unset behaviour
           SHALL be exactly as before this requirement. The operator sets it,
@@ -3975,8 +3977,8 @@ package MemNetRequirements {
           refused batch's ids are burnt), across snapshot save / load and
           checkpoint restore. For that alone the store keeps a per-prefix
           high-water that is never lowered, clear() included
-          (mem_store.py:127-133), persisted as a snapshot "#@IDHW:" line
-          (snapshot.py:393-438); #@IDHW serves never-reuse only. Evidence:
+          (mem_store.py::RecordTable._hw, persisted as a snapshot "#@IDHW:" line
+          (snapshot.py::_idhw_line); #@IDHW serves never-reuse only. Evidence:
           tests/test_id_index.py (test_mint_* cases). UUIDv7 and
           tombstones stay target only.
           Verify: MN-VER-14-S06. Behaviour: IdMintAndRetire, IdLifecycle.
@@ -4029,7 +4031,7 @@ package MemNetRequirements {
           Status: implemented (tests/test_value_cap_32k.py,
           tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py);
           FLAGGED FOR ELON. The per-value cap
-          (MEMNET_MAX_VALUE_BYTES, config.py:130) rises from 4,096 to
+          (MEMNET_MAX_VALUE_BYTES, config.py::Caps.max_value_bytes) rises from 4,096 to
           32,768 bytes, one global value, no chunking, still overridable by
           env, because Atelier rows hold up to 8,000 characters, which is up
           to 32,000 bytes in UTF-8 (4 bytes per character). That is 768
@@ -4039,7 +4041,7 @@ package MemNetRequirements {
           with a clear error; the cap is counted in bytes. Snapshots written
           under the old cap SHALL still load. LINE CAP: a 32,768-byte value
           could not fit the old 32,768-byte line cap (MEMNET_MAX_LINE_BYTES,
-          config.py:131; the cap is now 135,168), because backslash and pipe are written twice
+          config.py::Caps.max_line_bytes; the cap is now 135,168), because backslash and pipe are written twice
           (docs/cap-contract.md:153-158 says a single value always fits a
           line, and caps a product raise at 16,384). 14.9 SHALL therefore
           also raise the default line cap (fixed interface, owner
@@ -4055,7 +4057,7 @@ package MemNetRequirements {
           value, after the write) and, if it exceeds the line cap, refuse
           limit_exceeded, message line_bytes|{n}/{max}, with nothing
           stored. The real cap applies to the whole physical line
-          (tag_map.py:291-298), so checking one value is not enough: a
+          (tag_map.py::check_value_bytes), so checking one value is not enough: a
           record whose fields each fit can still exceed the cap in total.
           With the whole-line check no accepted write makes a snapshot
           unsaveable, and a later change to the escape table cannot break
@@ -4137,7 +4139,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_12_IncrementalByteBudget {
         doc /*
-          Status: implemented (this PR). The budget check is incremental:
+          Status: implemented (#243, released in 0.20.3). The budget check is incremental:
           it re-encodes only what changed, total equal to a full recount.
           The session total of 14.10 SHALL be kept as a per-session running
           sum of escaped UTF-8 line bytes, updated on create, update,
@@ -4253,7 +4255,8 @@ package MemNetRequirements {
           when both sides are numbers, text as text only when neither is.
           RETURN: v.key [AS a], count(*), count(v), count(v.key),
           count(DISTINCT v.key); with a count the other items group. ORDER
-          BY: up to 4 keys, ASC / DESC, numbers before text, missing last;
+          BY: up to 4 keys, ASC / DESC, numbers before text, missing values last
+          ascending and first descending;
           never on id (unsupported_order), since ids are opaque. Refused
           with a named code: SKIP, WITH, UNWIND, CALL and every write clause
           (unsupported_clause), variable length or several types

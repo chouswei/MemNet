@@ -674,30 +674,30 @@ package MemNetImplementation {
       implemented and removed in 1.0 (#376); the other
       items are where a later cut would land, and the tracker MUST NOT
       list those as implemented.
-      14.1 range WHERE (implemented): parse gql.py:282-319 (range on id
-           refused unsupported_predicate, gql.py:287-289), three-valued
-           evaluation gql.py:321-399; relationship WHERE ... DELETE
-           RelDropRec gql.py:132 and gql.py:1252, resolved in
-           mutate_gate.py:996-1050.
-      14.2 paged reads (PARKED): config.py:71 cap; gql_parse_front.py:34.
+      14.1 range WHERE (implemented): parse gql.py::parse_where_clause (range on id
+           refused unsupported_predicate, gql.py::_WhereParser._comparison), three-valued
+           evaluation gql.py::_eval3; relationship WHERE ... DELETE
+           RelDropRec gql.py::RelDropRec and gql.py::_parse_match, resolved in
+           mutate_gate.py::MutateGate._resolve_edge_drop.
+      14.2 paged reads (PARKED): config.py::DEFAULT_QUERY_MAX_ROWS cap; gql_parse_front.py::_FORBIDDEN.
       14.3 typed directed walks (removed in 1.0, #376; the verb and
            typed_walk.py are gone): the adjacency index in RecordTable
            (MemStore.typed_edges, verify_indexes adjacency check) and the
            order-exact rollback (MutateGate._roll_back) stay; node handles
            moved to handles.py (still taken by query follow).
       14.4 id index and linear load (implemented): RecordTable
-           mem_store.py:34-175 (high-water kept by clear(), :127-133),
-           match_nickname :835, load_records :377, snapshot load
-           load_snapshot_rows :489-658; #@IDHW: line
-           snapshot.py:393-438 and load :795, :842; cue by id
+           mem_store.py::RecordTable (high-water kept by clear(), mem_store.py::RecordTable._hw),
+           match_nickname mem_store.py::MemStore.match_nickname, load_records mem_store.py::MemStore.load_records, snapshot load
+           load_snapshot_rows mem_store.py::MemStore.load_snapshot_rows; #@IDHW: line
+           snapshot.py::_idhw_line and load snapshot.py::_parse_idhw; cue by id
            (bounded_match_find) in pin_map_composer.py.
       14.5 record cap: config.py effective_max_rows / MEMNET_MAX_ROWS_RAISED; opt-in in session.py set_session_limits.
       14.6 id design (mint, tombstone, dup refusal): same index as 14.4.
       14.7 MCP surface: engine-side handle-to-id map; replies carry handles only.
       14.8 developer surface: separate listener/transport, own credential;
            replies carry real ids.
-      14.9 value cap: config.py:130 (4,096 -> 32,768 bytes) and line cap
-           config.py:131 (32,768 -> 135,168 = 4 x 32,768 + 4,096 bytes);
+      14.9 value cap: config.py::Caps.max_value_bytes (4,096 -> 32,768 bytes) and line cap
+           config.py::Caps.max_line_bytes (32,768 -> 135,168 = 4 x 32,768 + 4,096 bytes);
            mutate-time whole-line escaped-size line_bytes refusal; docs/cap-contract.md
            lines 153-158 change in the code PR (#238).
       14.10 per-session total-bytes cap (escaped snapshot line bytes): new knob
@@ -727,7 +727,7 @@ package MemNetImplementation {
 
   part def IdIndex {
     doc /*
-      Implemented (MN-REQ-14.4; RecordTable, mem_store.py:34, is
+      Implemented (MN-REQ-14.4; RecordTable, mem_store.py::RecordTable, is
       MemStore._by_hid; tests tests/test_id_index.py,
       tests/test_id_index_perf.py). In-memory index by nickname
       fields['id'] to hid, kept on every dict mutator (rollback included;
@@ -739,9 +739,9 @@ package MemNetImplementation {
       sequence, and a range WHERE on id is refused (MN-REQ-14.1). Minted
       ids are unique among live rows and never minted again, even after a
       delete or a refused batch; for that only, RecordTable keeps a
-      per-prefix high-water that is never lowered, clear() included
-      (mem_store.py:127-133). It persists through the snapshot "#@IDHW:"
-      line only (snapshot.py:393-438). Still target (MN-REQ-14.6): a real-id key, UUIDv7
+      per-prefix high-water that is never lowered, clear() 
+      (mem_store.py::RecordTable._hw). It persists through the snapshot "#@IDHW:"
+      line only (snapshot.py::_idhw_line). Still target (MN-REQ-14.6): a real-id key, UUIDv7
       minting, tombstones and refusal of a duplicate or tombstoned id.
     */
     attribute implemented : Boolean = true;

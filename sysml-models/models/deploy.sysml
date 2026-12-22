@@ -159,7 +159,7 @@ package MemNet {
     attribute maxLaw : Integer = 100;
     attribute maxRelations : Integer = 200;
     attribute maxSessions : Integer = 1024;
-    // MN-REQ-05.5 session cap LRU evict: shipped in the unreleased engine.
+    // MN-REQ-05.5 session cap LRU evict: released in 0.19.26.
     // Each flag is a spec record; its runtime check is the pytest on the same
     // line in tests/test_session_evict.py.
     attribute evictShipped : Boolean = true;
@@ -2013,7 +2013,7 @@ package MemNet {
       (+ serve_client). Command flow: every argv (in-process run_argv, as MCP uses it,
       serve request, serve_client fallback) runs on one click command
       built once per process (cli_command / invoke_cli,
-      in_process_engine.py:18, :39; serve.py:146, serve_client.py:87);
+      in_process_engine.py::cli_command, in_process_engine.py::invoke_cli; serve.py, serve_client.py call invoke_cli);
       a serve usage error keeps exit 2 and SystemExit codes are kept
       (tests/test_command_cost.py::test_run_argv_builds_click_command_once,
       ::test_serve_and_mcp_build_click_command_once,
@@ -3071,7 +3071,7 @@ package MemNet {
       (save_on_expire, expire_snapshot_dir_set) and the count of
       sessions held because expire-save failed
       (expire_snapshot_failed). Path redacted. Look only.
-      MN-REQ-05.5 (shipped, unreleased): sessions_evicted and
+      MN-REQ-05.5 (released in 0.19.26): sessions_evicted and
       sessions_unsaveable_held for cap evictions. Admin only: the evicted
       session's name or tag, never a real mn_ id. Caller results carry no
       eviction field. Runtime: tests/test_session_evict.py.
@@ -3672,32 +3672,32 @@ package MemNet {
       #383 stays open until the live service drop-in no longer sets
       MEMNET_SERVE_HOST and MEMNET_SERVE_PORT.
     */
-    attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py:148; acl.py:55; MN-REQ-06.16; session ACL enabled for new sessions
-    attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py:74; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
-    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py:151,209; proxy.py:140; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
-    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py:347; cli.py:212; MN-REQ-06.16; session bind lease
-    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py:346; cli.py:211; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
-    attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py:140; MN-REQ-05.1; store lock wait in ms
-    attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py:136; MN-REQ-05.1; mutate batch line cap
-    attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py:138; MN-REQ-05.2; query depth cap
-    attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py:139; MN-REQ-05.2; query fanout cap
-    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py:129; MN-REQ-05.1; law record cap
-    attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py:131; MN-REQ-05.1; tags per record cap
-    attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py:28,56; MN-REQ-06.22; streamable-HTTP listener host
-    attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py:30,64; MN-REQ-06.22; listener path
-    attribute envMcpHttpPort : String = "MEMNET_MCP_HTTP_PORT";   // default 18766; http_transport.py:29,60; MN-REQ-06.22; listener port
-    attribute envMcpHttpTrustedHosts : String = "MEMNET_MCP_HTTP_TRUSTED_HOSTS";   // default unset (loopback only); http_transport.py:112-121; MN-REQ-06.22; extra Host allowlist; * / off / disable turns the Host check off
-    attribute envRequestLog : String = "MEMNET_REQUEST_LOG";   // default unset (off); config.py:185-189; MN-REQ-06.11; JSONL request log path for memnet serve
-    attribute envRequestLogBackups : String = "MEMNET_REQUEST_LOG_BACKUPS";   // default 3; config.py:195; MN-REQ-06.11; rotated request-log files kept
-    attribute envRequestLogMaxBytes : String = "MEMNET_REQUEST_LOG_MAX_BYTES";   // default 10485760; config.py:191; MN-REQ-06.11; request-log rotation size
-    attribute envServeAllowRemote : String = "MEMNET_SERVE_ALLOW_REMOTE";   // default off; config.py:199; MN-REQ-06.3; allow a non-loopback serve bind
-    attribute envServeIdleS : String = "MEMNET_SERVE_IDLE_S";   // default 60; serve.py:164-172; MN-REQ-06.3; kept-alive socket idle seconds
-    attribute envServeKeepalive : String = "MEMNET_SERVE_KEEPALIVE";   // default on (0/false/no/off disables); serve_pool.py:34; MN-REQ-06.3; ServePool socket keep-alive
-    attribute envServeMaxFrameBytes : String = "MEMNET_SERVE_MAX_FRAME_BYTES";   // default 4194304; config.py:170,182; MN-REQ-06.3; serve request frame ceiling
-    attribute envSession : String = "MEMNET_SESSION";   // default unset; cli.py:441; session.py:935; client.py:63; MN-REQ-06.3; default session id hint
-    attribute envSessionTtlMinutes : String = "MEMNET_SESSION_TTL_MINUTES";   // default 60; config.py:209; MN-REQ-05.6; default live session TTL
-    attribute envTestInline : String = "MEMNET_TEST_INLINE";   // default unset; client.py:119; serve_client.py:37; in_process_engine.py:88; MN-REQ-06.1; test-only in-process switch
-    attribute envUpgradeRetryAfterS : String = "MEMNET_UPGRADE_RETRY_AFTER_S";   // default 5; upgrade.py:47-75; MN-REQ-06.14; retry-after seconds in an upgrade refusal
+    attribute envAcl : String = "MEMNET_ACL";   // default off (false); config.py::Caps.acl_default_enabled; acl.py::acl_globally_enabled; MN-REQ-06.16; session ACL enabled for new sessions
+    attribute envAclSkipBind : String = "MEMNET_ACL_SKIP_BIND";   // default off; acl.py::skip_bind_allowed; MN-REQ-06.16; skip the mission/lease bind check (in-process, test)
+    attribute envAgent : String = "MEMNET_AGENT";   // default unset; cli.py::_acl_check; proxy.py::_acl; MN-REQ-06.16; caller agent id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLease : String = "MEMNET_LEASE";   // default unset; acl.py::check_bind; cli.py::_ingest_lines; MN-REQ-06.16; session bind lease
+    attribute envMissionId : String = "MEMNET_MISSION_ID";   // default unset; acl.py::check_bind; cli.py::_ingest_lines; MN-REQ-06.16; session bind mission id; product-flavoured, REMOVAL CANDIDATE
+    attribute envLockTimeoutMs : String = "MEMNET_LOCK_TIMEOUT_MS";   // default 2000; config.py::Caps.lock_timeout_ms; MN-REQ-05.1; store lock wait in ms
+    attribute envMaxBatchLines : String = "MEMNET_MAX_BATCH_LINES";   // default 1000; config.py::Caps.max_batch_lines; MN-REQ-05.1; mutate batch line cap
+    attribute envMaxDepth : String = "MEMNET_MAX_DEPTH";   // default 4; config.py::Caps.max_depth; MN-REQ-05.2; query depth cap
+    attribute envMaxFanout : String = "MEMNET_MAX_FANOUT";   // default 256; config.py::Caps.max_fanout; MN-REQ-05.2; query fanout cap
+    attribute envMaxLaw : String = "MEMNET_MAX_LAW";   // default 100; config.py::Caps.max_law; MN-REQ-05.1; law record cap
+    attribute envMaxTags : String = "MEMNET_MAX_TAGS";   // default 64; config.py::Caps.max_tags; MN-REQ-05.1; tags per record cap
+    attribute envMcpHttpHost : String = "MEMNET_MCP_HTTP_HOST";   // default 127.0.0.1; http_transport.py::mcp_http_host; MN-REQ-06.22; streamable-HTTP listener host
+    attribute envMcpHttpPath : String = "MEMNET_MCP_HTTP_PATH";   // default /mcp; http_transport.py::mcp_http_path; MN-REQ-06.22; listener path
+    attribute envMcpHttpPort : String = "MEMNET_MCP_HTTP_PORT";   // default 18766; http_transport.py::mcp_http_port; MN-REQ-06.22; listener port
+    attribute envMcpHttpTrustedHosts : String = "MEMNET_MCP_HTTP_TRUSTED_HOSTS";   // default unset (loopback only); http_transport.py::mcp_http_trusted_hosts; MN-REQ-06.22; extra Host allowlist; * / off / disable turns the Host check off
+    attribute envRequestLog : String = "MEMNET_REQUEST_LOG";   // default unset (off); config.py::request_log_path; MN-REQ-06.11; JSONL request log path for memnet serve
+    attribute envRequestLogBackups : String = "MEMNET_REQUEST_LOG_BACKUPS";   // default 3; config.py::request_log_backups; MN-REQ-06.11; rotated request-log files kept
+    attribute envRequestLogMaxBytes : String = "MEMNET_REQUEST_LOG_MAX_BYTES";   // default 10485760; config.py::request_log_max_bytes; MN-REQ-06.11; request-log rotation size
+    attribute envServeAllowRemote : String = "MEMNET_SERVE_ALLOW_REMOTE";   // default off; config.py::serve_allow_remote; MN-REQ-06.3; allow a non-loopback serve bind
+    attribute envServeIdleS : String = "MEMNET_SERVE_IDLE_S";   // default 60; serve.py::serve_idle_s; MN-REQ-06.3; kept-alive socket idle seconds
+    attribute envServeKeepalive : String = "MEMNET_SERVE_KEEPALIVE";   // default on (0/false/no/off disables); serve_pool.py::keepalive_enabled; MN-REQ-06.3; ServePool socket keep-alive
+    attribute envServeMaxFrameBytes : String = "MEMNET_SERVE_MAX_FRAME_BYTES";   // default 4194304; config.py::serve_max_frame_bytes; MN-REQ-06.3; serve request frame ceiling
+    attribute envSession : String = "MEMNET_SESSION";   // default unset; cli.py::session_current; session.py::resolve_session_id; client.py::run_memnet; MN-REQ-06.3; default session id hint
+    attribute envSessionTtlMinutes : String = "MEMNET_SESSION_TTL_MINUTES";   // default 60; config.py::default_ttl_minutes; MN-REQ-05.6; default live session TTL
+    attribute envTestInline : String = "MEMNET_TEST_INLINE";   // default unset; client.py::_transport; serve_client.py::_inline_mode; in_process_engine.py::_run_argv; MN-REQ-06.1; test-only in-process switch
+    attribute envUpgradeRetryAfterS : String = "MEMNET_UPGRADE_RETRY_AFTER_S";   // default 5; upgrade.py::_retry_after_s; MN-REQ-06.14; retry-after seconds in an upgrade refusal
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_1_StoreResourceCaps;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps;
