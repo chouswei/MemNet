@@ -79,7 +79,7 @@ SysML: MemNet keeps no SysML reader and ships no SysML map (#377). A SysML tool 
 
 | Name | Status |
 |------|--------|
-| `add` / `update` | leftover façades; still registered. Prefer **`mutate`**. Path-B `session_open` seed still uses leftover `add` internally |
+| `add` | leftover façade; still registered (`update` was removed, #369). Prefer **`mutate`**. Path-B `session_open` seed still uses leftover `add` internally |
 | `query_walk` | leftover hop debug |
 | `anchor=` / `--anchor` | leftover nickname |
 | `read_get` | **not** on this MCP |

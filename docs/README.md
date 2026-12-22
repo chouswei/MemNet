@@ -65,7 +65,7 @@ Multitask rules (MUST) for this product. Index: [`operations/README.md`](operati
 
 | Doc | Role |
 |-----|------|
-| [`operations/multi-agent-sessions.md`](operations/multi-agent-sessions.md) | Multitask operating model (as-is 0.8; Path-B ingest shipped; full ACL modes to-be) |
+| [`operations/multi-agent-sessions.md`](operations/multi-agent-sessions.md) | Multitask operating model (as-is 0.8; Path-B ingest removed in 1.0; full ACL modes to-be) |
 | [`operations/tip-memnet-access-portal.md`](operations/tip-memnet-access-portal.md) | Sidecar: keyed tip MemNet MCP access (invite, Google, Bearer; tip≠face; not sysmledge) |
 | [`operations/memnet-lan-mcp-front.md`](operations/memnet-lan-mcp-front.md) | #191 (closed): ClusterRoute over N LAN serves; shipped cut is the product gateway, rest inventOnly (tip≠face) |
 | [`operations/product-gateway-contract.md`](operations/product-gateway-contract.md) | Product gateway on memnet-mcp (MN-REQ-06.12): route by product, house, or session |

@@ -72,7 +72,7 @@ Do not call MemNet a “shaped RAG” or a “shaped Cypher proxy”.
 
 ## People (0.8 teach; 1.0 claim)
 
-**0.8.0** is this shape **taught for people** in-repo: this file, GQL-only playbook, application-note contract, Multitask honesty (Path-B ingest shipped; full ACL modes still to-be; neighbourhood reserves removed in 1.0, #375).
+**0.8.0** is this shape **taught for people** in-repo: this file, GQL-only playbook, application-note contract, Multitask honesty (Path-B ingest removed in 1.0, #375 and #377; full ACL modes still to-be; neighbourhood reserves removed in 1.0, #375).
 
 **1.0.0** is **0.5 + 0.6 + 0.7 + 0.8** claimed — the shape is mature for people: one GQL dialect, goldfish `pin_map`, gated mutate, cue-then-shape (including find when there is no ego), a durable copy so \(S\) can outlive a process (file snapshot; the 0.7 cabinet client is removed). Not GraphRAG. Not cabinet-only. Map and **`a.b.c` law:** [`ROADMAP.md`](ROADMAP.md). **Honest install:** `pip install memnet-llm` (package **0.22.8**; extras 0.10–0.19; Neo4j retired #187). Release history: [`../CHANGELOG.md`](../CHANGELOG.md). Optional extra `[mcp]`. **1.0** stays unclaimed.
 

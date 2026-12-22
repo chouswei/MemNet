@@ -13,7 +13,7 @@ metadata:
 token_guardrails: |
   - This checkout: .sysml is structure; MemNet is relatives; AGENT-CONTEXT is session stub.
   - SysMLEdge-based overlays: bound desk hosts the model graph; MemNet stays campaign memory.
-  - pin_map before edit; mutate after validate. leftover add/update named leftover.
+  - pin_map before edit; mutate after validate. leftover add named leftover.
 ---
 
 # SysML MemNet cache

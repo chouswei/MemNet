@@ -24,7 +24,7 @@ Package **0.22.8**. Chat is never SSOT. Novel-writer is out of scope. **GQL only
 3. **Cue** — `kind` + labels+properties (`goal` / `name` / `qname` / `path` / `requirementId`) / keyword. Ego unknown: `pin_map(..., depth=0, max_rows=…)` for the seeds, then `pin_map` from that pattern. Prefer one live `TSK_*`. leftover `anchor=` is leftover. Empty cue = session outline (0.11), once at job start, not every turn. CueConflict when \(|Q|>1\) — do not pick one root.
 4. **`pin_map`** — one \(S\) per generate; complete Shape of **this** cue. **Drop** the prior map next turn.
 5. **Act** from that Shape plus the current request. Narrow-Read files at `SYM.line` / `SYM.path`.
-6. **Sparse Commit** — MCP/CLI **`mutate`** (`CREATE` / `MATCH`…`SET`/`DELETE`). leftover `add`/`update` / `id:'NEW'` are leftover-named.
+6. **Sparse Commit** — MCP/CLI **`mutate`** (`CREATE` / `MATCH`…`SET`/`DELETE`). leftover `add` / `id:'NEW'` are leftover-named.
 7. **Settle** finished `TSK_*` (`status=settled`; `recycle=delete_on_settle` when done).
 
 ## Core specialists (open on need)

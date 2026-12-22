@@ -84,7 +84,7 @@ Empty seed \(\Rightarrow\) **skip** (do not invent a node). Empty \(q\) \(\Right
 
 **Reconstruct** \(\tilde{X}\): \(k\)-hop from seed set \(Q\) (\(|Q|\le L\)), diameter \(\le k\), \(|\tilde{X}| \le M\) — **one** \(M\), not \(M\times|Q|\). Hide recycled. Emit the **same** shaped GQL family as mutate — not tabular `RETURN`.
 
-Engine leftover: `PinMapComposer.compose` / `context_pack` still take `anchor` plus optional `anchors` (0.9 by_id / require_anchor). TARGET ShapeWalk walks from \(Q\). Path-B `export_working_memory_slice` may budget \(M\times|\mathrm{anchors}|\) — that is **import payload**, not goldfish.
+Engine leftover: `PinMapComposer.compose` / `context_pack` still take `anchor` plus optional `anchors` (0.9 by_id / require_anchor). TARGET ShapeWalk walks from \(Q\).
 
 `pin_map` and `BoundedMatchFind` are the **same** Recall (RelativeSeed then ShapeWalk). Honesty: `PinMapShapedRead.implemented=true`; `BoundedMatchFind.implemented=true` (the `pin_map` cue list since `query find` / MCP `find` were folded in, #376 — MATCH_L seed elements, hard LIMIT; `--depth 0` stops there; otherwise ShapeWalk from \(Q\)). leftover 0.9 “copy find id then `pin_map(anchor=id)`” is leftover, not TARGET. \(\mathrm{Peak}_L\) is not a third operator.
 

@@ -78,7 +78,7 @@ MemNet is **mission working memory** — the **memory plane of an agent harness*
 | Layer | Job | This repo? |
 |-------|-----|------------|
 | Outer harness | Loop, tools, env blob, eval tape | **No** |
-| Memory plane | Named session \(S\); goldfish Shape; sparse mutate; Path-B Absorb | **Yes** — engine + `memnet-mcp` |
+| Memory plane | Named session \(S\); goldfish Shape; sparse mutate | **Yes** — engine + `memnet-mcp` |
 | Library RAG | Corpus → locators (Snap) | **No** — host's own search outside `MemNetSystem`; locators via mutate (0.17 hook code removed) |
 | Durable copy | Persist one \(S\) | File snapshot. Agens **0.7** cabinet client removed. Neo4j retired (#187) |
 

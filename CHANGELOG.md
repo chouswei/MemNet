@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** trim stale Path-B, `--ipc` and `update` verb lines left after #428. "Path-B ingest shipped" in `docs/SHAPE.md` and `docs/README.md` now says Path-B ingest was removed in 1.0; "Path-B Absorb" is dropped from the `docs/ROADMAP.md` memory-plane row; the Path-B `export_working_memory_slice` sentence is dropped from `docs/grammar/math-skeleton.md`; the Path-B ingest caps sentence is dropped from `docs/operations/one-session-per-document.md`; the removed `--ipc` door is dropped from `.cursor/skills/memnet-reference/SKILL.md`; and "leftover `update`" listed as still present is dropped from `AGENTS.md` and skill files (`update` was removed, #369). No code, wire or version change.
+
 ## [0.22.8] - 2026-12-21
 
 Upgrading from 0.22.7: no snapshot or persist format change; snapshots from 0.22.x load unchanged. A map may declare a locator index (`; index=...` on the SCHEMA line, which older builds read and ignore). Replies change in two places: `pin_map` now clamps a node's incoming edges at `max_fanout` as well as its outgoing edges, so a node with more than `MEMNET_MAX_FANOUT` (default 256) incoming edges returns fewer rows (#441), and with `--paged` a one-node hit now ends with a `pin_map_cursor` token when more neighbourhood rows remain (#438). New and opt-in: `pin_map` `relations` and `dir` walk filters (#436, #437), neighbourhood paging (#438), `pin_map` shortest path mode with `--to*` (#439), the bounded GQL read `query gql-read` / MCP `gql_read` is back (#440), and the declared locator index (#444). Docs only: how to carry a cross-session link's type, citation and state (#443).
