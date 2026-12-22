@@ -333,7 +333,10 @@ def run_serve(host: str | None = None, port: int | None = None) -> None:
     port = port or serve_port()
     validate_serve_bind_host(host)
     # Refuses to start on conflicting snapshot dirs (config_conflict, MN-REQ-05.5).
-    # MN-REQ-06.27.5: also refuses to start when no expired-session store is declared.
+    # MN-REQ-06.27.5 (owner Q2, 2026-12-20): a single node with no store flag starts and
+    # keeps the default store (<state dir>/expire-snapshots when save-on-expire is on).
+    # A cluster node must declare the shared store; config.check_expire_store_declaration
+    # refuses otherwise. Caps() runs that check.
     Caps()
     from memnet.expire_store import store_dir_ready
 
