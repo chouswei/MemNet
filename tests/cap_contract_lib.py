@@ -559,8 +559,10 @@ def case_query_walk_silent() -> Case:
         kind="silent_clip" if silent else "signalled_clip",
         default="50 (leftover query walk --max-rows)",
         knob="query_walk / WalkQuery.hops max_rows",
-        wire=f"hops_returned={len(hops)} (no Truncation mark)" if silent else blob,
-        extra={"hop_count": str(len(hops))},
+        wire=f"hops_returned={len(hops)} (no Truncation mark)"
+        if silent
+        else next(ln for ln in hops if ln.startswith("## Truncation")),
+        extra={"hop_count": str(sum(1 for ln in hops if ln.startswith("@WALK:")))},
         bug="leftover query walk clips hops at max_rows with no Truncation/@ERR/@WRN"
         if silent
         else "",
