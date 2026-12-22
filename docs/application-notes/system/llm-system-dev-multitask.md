@@ -30,7 +30,7 @@ Chat is never mission SSOT (MN-REQ-12.1; extends MN-REQ-10.1). Two MCP namespace
 
 | Host | Who has it | Model read / write | MemNet |
 |------|------------|--------------------|--------|
-| **repo-based** | `modelbasedPrj-*`; this engine checkout | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet relatives are a cache | Campaign `pin_map` / `mutate` |
+| **repo-based** | `modelbasedPrj-*` (this engine checkout is desk-based: `sysml-models/` is a desk export, never hand-edit) | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet relatives are a cache | Campaign `pin_map` / `mutate` |
 | **SysMLEdge-based** | `SysMLEdgePrj-*` with the product face **and** `rev_status` showing this `projectId` with `working_ssot=graph` | Read `rev_status` / `ask` / `gql` / product `pin_map`. Write `propose`. Desk Save is **human**; do not wait for it. Operator README on that overlay states SysMLEdge-based | Campaign `pin_map` only; **not** model SSOT |
 
 Rules for the SysMLEdge face (`user-sysmledge`; its own `pin_map`; many `projectId`s; human-gated `openProject`):

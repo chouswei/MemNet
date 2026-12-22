@@ -95,10 +95,10 @@ In downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** repos: adopt via doc 
 | Store | SSOT for |
 |-------|----------|
 | **MemNet session** (TCP/HTTP) | Shared working memory: `TSK_*`, `USR_*`, scoped `MOD_*` / `SYM_*`, `CLM_*` / `DEC_*`. **Not** the model graph. |
-| **Model host** | **`modelbasedPrj-*` / this engine:** git `sysml-models/` (**MUST NOT** use SysMLEdge as model SSOT). **`SysMLEdgePrj-*`** and bound: SysMLEdge graph (`ask` / product `pin_map` / `propose`). git is backup after human Save. |
+| **Model host** | **`modelbasedPrj-*`:** git `sysml-models/` (**MUST NOT** use SysMLEdge as model SSOT). **This engine:** the desk `memnet` is the truth; `sysml-models/` is its export only. **`SysMLEdgePrj-*`** and bound: SysMLEdge graph (`ask` / product `pin_map` / `propose`). git is backup after human Save. |
 | **Source tree** | Code and artefacts on disk |
 
-Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **repo-based** (`mustNotInventUploadBind`). **MUST NOT** copy a SysMLEdge host onto a `modelbasedPrj-*` tree. Recommended order when both model and code change: **SysML worker first**, then **code worker**. Full pattern: MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
+Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **desk-based** with a desk export in `sysml-models/` (`mustNotInventUploadBind`). **MUST NOT** copy a SysMLEdge host onto a `modelbasedPrj-*` tree. Recommended order when both model and code change: **SysML worker first**, then **code worker**. Full pattern: MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
 
 MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with **`mutate`**. Export: **`export_pin_map`**.
 

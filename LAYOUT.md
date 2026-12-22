@@ -9,7 +9,7 @@ This repository follows [SYSTEM-REPO-LAYOUT.md](../SYSTEM-REPO-LAYOUT.md) for **
 | `parts/common/<lib>/` | Core Python library `parts/common/memnet/` (shared by MCP hosts) |
 | `parts/<part>/software/` | Product surface: `memnet-mcp` |
 | `docs/` | Cross-part guides — index [`docs/README.md`](docs/README.md). Job folders: `grammar/` (wire), `cabinet/` (durable), `extras/` (numbered extras), `operations/` (Multitask), `application-notes/` (`system/` / `domains/` / `examples/`) |
-| `sysml-models/` | System SysML (`models/`, design notes under `outputs/`); libs pin may still be local |
+| `sysml-models/` | Desk memnet export only (`models/*.sysml` + `.desk-rev` stamp; never hand-edit; replaced by an export PR after each desk Save). Case studies and design notes: `docs/case-studies/`. Libs pin may still be local |
 | `pcba-libs/` | **N/A** — no hardware boards |
 | `project.toml` | System identity + SemVer; Python packaging remains in `pyproject.toml` |
 | `scripts/`, `tests/`, `data/` | Kept at repo root (tooling, tests, sample data) |

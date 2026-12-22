@@ -260,7 +260,7 @@ Details and trade-offs: [`docs/operations/live-persist.md`](docs/operations/live
 
 ## Model working copy
 
-The model of MemNet itself is SysML v2 text. Git `sysml-models/` is the source of truth. The working copy is the SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`), in Repo-SSOT mode.
+The model of MemNet itself is SysML v2 text. The source of truth is the SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`). Git `sysml-models/` is a desk export only (stamp `.desk-rev`); never hand-edit it.
 
 - Changes are staged and checked on the desk. A desk Save happens only on the owner's own yes.
 - After a desk Save, an export PR backs it up and touches only `sysml-models/models/`.

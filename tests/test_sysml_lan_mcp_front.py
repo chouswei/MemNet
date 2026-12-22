@@ -11,9 +11,8 @@ REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 CONNECTIONS = MODELS / "connections.sysml"
 ROOT_SYSML = MODELS / "root.sysml"
-CONFIG = ROOT / "sysml-models" / "config.yaml"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
-STUDY = ROOT / "sysml-models" / "outputs" / "lan-mcp-front-case-study.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "lan-mcp-front-case-study.md"
 TEACH = ROOT / "docs" / "operations" / "memnet-lan-mcp-front.md"
 
 _PROJECT = ROOT / "project.toml"
@@ -82,9 +81,8 @@ def test_requirement_verify_and_load():
     root = ROOT_SYSML.read_text(encoding="utf-8")
     assert "MemNetLanMcpFront" in root
     assert "private import MemNet::" in root
-    cfg = CONFIG.read_text(encoding="utf-8")
-    assert "deploy.sysml" in cfg
-    assert "MemNetLanMcpFront nests in deploy.sysml" in cfg
+    # Retired: config.yaml "nests in deploy.sysml" (config.yaml is not in the desk export);
+    # the nesting fact is "MemNetLanMcpFront MUST NOT nest here" in deploy.sysml, asserted above.
 
 
 def test_teach_contrasts_47_and_worth_building():

@@ -7,48 +7,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "sysml-models" / "models"
-CONFIG = ROOT / "sysml-models" / "config.yaml"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
 DEPLOY = MODELS / "deploy.sysml"
 ROOT_SYSML = MODELS / "root.sysml"
-ARCHIVE = MODELS / "archive.sysml"
 PARTS = ROOT / "parts"
 
 
-def test_archive_off_config_and_root_load():
-    cfg = CONFIG.read_text(encoding="utf-8")
-    assert "archive.sysml" not in [
-        line.split("#", 1)[0].strip().lstrip("- ").strip()
-        for line in cfg.splitlines()
-        if line.strip().startswith("- ")
-    ]
-    assert "archive.sysml is OFF this load" in cfg
+def test_archive_off_root_load():
+    # sysml-models/ is the desk export only (no config.yaml). The off-load fact is
+    # modelled in root.sysml and deploy.sysml (leftoverArchiveOffLoad, asserted below).
     root = ROOT_SYSML.read_text(encoding="utf-8")
     assert "private import MemNetArchive" not in root
     assert "MUST NOT import MemNetArchive" in root
 
 
-def test_archive_shelf_keeps_leftover_honesty():
-    text = ARCHIVE.read_text(encoding="utf-8")
-    assert "package MemNetArchive" in text
-    for name in (
-        "leftover_id_first",
-        "leftover_by_id",
-        "leftover_MERGE_by_id",
-        "leftover_NEW_mint",
-        "leftover_allocate_from_locator",
-        "leftover_require_anchor",
-        "leftover_empty_seed_skip",
-        "leftover_ingestIsIdRule",
-        "leftover_read_get",
-        "leftover_AssignedIdMap",
-        "TierACodec",
-        "LegacyPipeImport",
-        "Neo4jAdapter",
-        "Neo4jLibraryPort",
-        "liveNeo4jClaimed",
-    ):
-        assert f"part def {name}" in text
+# Retired: test_archive_shelf_keeps_leftover_honesty. Its subject, the repo-only
+# models/archive.sysml shelf (not on the desk), is no longer in the repo; history stays in git.
 
 
 def test_product_deploy_does_not_nest_leftover_fog():

@@ -4,7 +4,7 @@
 
 MemNet is **shared working memory**. The project-name prefix picks the model host:
 
-- **`modelbasedPrj-*`** (and this engine checkout) is **repo-based**: git `sysml-models/` / `.sysml` is the structural SSOT. **MUST NOT** use SysMLEdge as model SSOT there.
+- **`modelbasedPrj-*`** is **repo-based**: git `sysml-models/` / `.sysml` is the structural SSOT. **MUST NOT** use SysMLEdge as model SSOT there. This engine checkout is desk-based: `sysml-models/` is a desk export only (never hand-edit).
 - **`SysMLEdgePrj-*`** and bound is **SysMLEdge-based**: the model graph is on the bound desk and MemNet is campaign memory only. See [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md).
 
 Doctrine: [`docs/extras/memnet-session-strata.md`](../../extras/memnet-session-strata.md). Evidence: [`docs/case-studies/sysml-session-nest-cuts-case-study.md`](../../../docs/case-studies/sysml-session-nest-cuts-case-study.md).

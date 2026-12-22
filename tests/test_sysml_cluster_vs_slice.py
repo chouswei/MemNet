@@ -11,9 +11,8 @@ REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 CONNECTIONS = MODELS / "connections.sysml"
 ROOT_SYSML = MODELS / "root.sysml"
-CONFIG = ROOT / "sysml-models" / "config.yaml"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
-STUDY = ROOT / "sysml-models" / "outputs" / "cluster-route-vs-slice-hand-carry-case-study.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "cluster-route-vs-slice-hand-carry-case-study.md"
 TEACH = ROOT / "docs" / "operations" / "cluster-route-vs-slice-hand-carry.md"
 LAN_TEACH = ROOT / "docs" / "operations" / "memnet-lan-mcp-front.md"
 
@@ -78,9 +77,8 @@ def test_requirement_verify_and_load():
     assert "MemNetTwoMoves" in root
     assert "SliceHandCarry" in root
     assert "private import MemNet::" in root
-    cfg = CONFIG.read_text(encoding="utf-8")
-    assert "deploy.sysml" in cfg
-    assert "MemNetTwoMoves / SliceHandCarry nests in deploy.sysml" in cfg
+    # config.yaml is not part of the desk export; the nesting fact is the deploy.sysml
+    # check in test_two_moves_parts_outside_system ("MemNetTwoMoves / SliceHandCarry MUST NOT nest here").
 
 
 def test_teach_one_screen_contrast():

@@ -59,7 +59,7 @@ The parent coordinates. The parent MUST NOT do a worker role when that role appl
 4. MUST spawn **unsync** (background / Multitask) and MUST **end the turn**: no poll, no await. Transport and shared `session` id: memnet-multitask / [`multi-agent-sessions.md`](../../operations/multi-agent-sessions.md).
 5. The next coordinator turn is a **checkpoint**. Campaign: MemNet `pin_map` first; settle `TSK_*` / `USR_*` from that session. Model facts:
    - **SysMLEdge-based** (`SysMLEdgePrj-*`, bound): product `pin_map` / `ask` / `gql`. MemNet `pin_map` is campaign only, not model SSOT.
-   - **repo-based** (`modelbasedPrj-*` / this engine): git `sysml-models/`. **MUST NOT** use SysMLEdge as model SSOT.
+   - **repo-based** (`modelbasedPrj-*`; this engine is desk-based, `sysml-models/` is its export): git `sysml-models/`. **MUST NOT** use SysMLEdge as model SSOT.
 
    Then spawn the next wave or stop.
 6. Multitask Mode governs **spawn-async + end-turn only**. It MUST NOT change atom count or required role.
