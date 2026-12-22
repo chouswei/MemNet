@@ -38,4 +38,4 @@ Product write is **`mutate`**. leftover `add` / `id:'NEW'` / `anchor=` are lefto
 
 **MUST NOT** vendor hardware / PCBA / mermaid / generator / DigiKey skills here.
 
-Routing: [`SKILL-GRAPH.md`](SKILL-GRAPH.md). Hub: repo [`AGENTS.md`](../AGENTS.md). Docs index: [`docs/README.md`](../docs/README.md).
+Routing: [`SKILL-GRAPH.md`](SKILL-GRAPH.md). Hub: repo [`AGENTS.md`](../../AGENTS.md). Docs index: [`docs/README.md`](../../docs/README.md).

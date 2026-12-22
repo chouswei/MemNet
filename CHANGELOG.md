@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** agent prose audit (no-prose steps 1-2). AGENTS.md shrinks from 9022 to 6045 bytes and the agent-facing set from 160283 to 157183. Deleted or corrected stale lines: Path-B ingest "is shipped" (removed in 1.0), "leftover add/update" (MCP and CLI `update` are gone), `--ipc`, `gql_read` listed as removed (it is back, #440), MN-REQ-12 leaf range 12.1-12.13, a Windows path outside the repo, and 14 hard-coded package versions. New `tests/test_agent_prose_audit.py` fails when agent prose names a removed surface as live, cites a missing path, link or model id, drifts from the registered MCP tools, or pins a package version.
+
 ## [0.22.8] - 2026-12-21
 
 Upgrading from 0.22.7: no snapshot or persist format change; snapshots from 0.22.x load unchanged. A map may declare a locator index (`; index=...` on the SCHEMA line, which older builds read and ignore). Replies change in two places: `pin_map` now clamps a node's incoming edges at `max_fanout` as well as its outgoing edges, so a node with more than `MEMNET_MAX_FANOUT` (default 256) incoming edges returns fewer rows (#441), and with `--paged` a one-node hit now ends with a `pin_map_cursor` token when more neighbourhood rows remain (#438). New and opt-in: `pin_map` `relations` and `dir` walk filters (#436, #437), neighbourhood paging (#438), `pin_map` shortest path mode with `--to*` (#439), the bounded GQL read `query gql-read` / MCP `gql_read` is back (#440), and the declared locator index (#444). Docs only: how to carry a cross-session link's type, citation and state (#443).
