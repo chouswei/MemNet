@@ -4653,7 +4653,7 @@ package MemNetVerification {
 
   verification def MN_VER_03_S02_CreateAlwaysNewElement {
     doc /*
-      PENDING owner decision on MN-REQ-03.1 (research option (d)).
+      Owner decision t358s1971 (2026-12-22): option (d).
       MN-REQ-03.1 as reworded: CREATE always creates a new GraphElement;
       a CREATE whose optional nickname is already held by one or more live
       elements still succeeds, the elements stay distinct, and a later

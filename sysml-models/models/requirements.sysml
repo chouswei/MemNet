@@ -487,7 +487,7 @@ package MemNetRequirements {
           string-as-PK). Not-found (MN-REQ-03.2) remains valid only when
           an optional nickname is present; id-exists is a
           repeated-element (hid) or leftover pipe refusal, not a
-          nickname rule (PENDING owner decision on MN-REQ-03.1).
+          nickname rule (owner decision t358s1971 (2026-12-22): option (d)).
           0.9 leftover invented store (not TARGET SHALL): leftover_by_id,
           leftover_id_first, leftover_NEW_mint, leftover_MERGE_by_id,
           leftover_allocate_from_locator, leftover_ingestIsIdRule,
@@ -529,7 +529,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_03_1_AddFailsIfExists {
         doc /*
-          PENDING owner decision on MN-REQ-03.1 (research option (d)).
+          Owner decision t358s1971 (2026-12-22): option (d).
           CREATE SHALL always create a new GraphElement. When an optional
           nickname id is present on create and that nickname is already
           held by one or more live elements, CREATE SHALL still succeed;
