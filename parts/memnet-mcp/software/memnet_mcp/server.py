@@ -555,6 +555,7 @@ async def _pin_map(
     to_kind: str | None = None,
     to_locators: list[str] | None = None,
     to_keyword: str | None = None,
+    cross_hops: int | None = None,
 ) -> str:
     argv = [
         "query",
@@ -596,6 +597,8 @@ async def _pin_map(
         argv.extend(["--to-locator", loc])
     if to_keyword:
         argv.extend(["--to-keyword", to_keyword])
+    if cross_hops is not None:
+        argv.extend(["--cross-hops", str(cross_hops)])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
@@ -624,6 +627,7 @@ async def pin_map(
     to_kind: str | None = None,
     to_locators: list[str] | None = None,
     to_keyword: str | None = None,
+    cross_hops: int | None = None,
 ) -> str:
     """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
@@ -673,6 +677,19 @@ async def pin_map(
     filters: ``## Path hops=N`` then the path's nodes and edges in path
     order, or ``## Path none within=D``. Each end must name one node:
     refused ``not_found`` or ``cue_conflict``. Not paged.
+
+    Cross-session (opt-in, #442): ``cross_hops`` (0 to 3) follows the
+    cross-session links in the neighbourhood, PROXY nodes and catalog
+    locators (a ``session`` field with ``qname`` or ``requirementId``), up to
+    that many session hops, into sessions you may read (through the gateway:
+    sessions of your own product only), with the same ``depth``,
+    ``relations`` and ``dir``. Each followed link adds ``## CrossSession
+    hop=H kind=K session=S target=T`` and its rows; links not followed are
+    listed ``@FRONTIER: kind|session|target|reason`` (hop_bound, no_target,
+    not_reachable, dangling, cue_conflict, fanout, rows, bytes), so you know
+    the result is incomplete. Ends ``@STAT: cross_session|...``; the whole
+    reply stays within ``max_rows``. ``cross_hops=0`` lists the links
+    without following. Not paged, not with path mode.
     """
     return await _pin_map(
         cue,
@@ -694,6 +711,7 @@ async def pin_map(
         to_kind,
         to_locators,
         to_keyword,
+        cross_hops,
     )
 
 
@@ -794,7 +812,8 @@ async def follow_proxy(
     session: str | None = None,
     caller: str | None = None,
 ) -> str:
-    """Follow a PROXY node one hop (pin_map and walks never follow one).
+    """Follow a PROXY node one hop (pin_map and walks never follow one, unless
+    pin_map asks with ``cross_hops``).
 
     A PROXY (``CREATE (:PROXY {target_session: '<sid>', target: '<node id>'})``)
     points at a node in a session; the target need not exist when it is

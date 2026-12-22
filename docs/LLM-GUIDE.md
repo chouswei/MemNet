@@ -190,7 +190,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
 
 - `target_session` and `target` are required (non-empty, `A-Za-z0-9_.-`), else `proxy_shape` and nothing is written. `target_backend` is an optional label; nothing routes by it.
 - The target need not exist when you write the PROXY.
-- `pin_map` and walks do not follow a PROXY; they show it as a plain node.
+- `pin_map` and walks do not follow a PROXY unless you ask (`cross_hops`, below); they show it as a plain node.
 - `follow_proxy(id='P_spec', session=...)` (CLI `memnet query follow --id P_spec`) follows one hop. Results:
   - `follow|ok` + the target node.
   - `follow|dangling|reason=target_missing`: target session is here, node is gone.
@@ -198,7 +198,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}), (p:PROXY {id: 'P_spec'}) CREATE (t)-[:de
   - Errors: `not_proxy`, `not_found`, `acl_*`.
 - If the target is itself a PROXY you get that PROXY back. Call again to take the next hop.
 - ACL: you need `pin_map` on both sessions.
-- This is not a cross-session join: `pin_map` stays inside one session.
+- This is not a cross-session join: without `cross_hops`, `pin_map` stays inside one session.
 - `housekeep dangling` lists dangling PROXY rows. `prune dangling` never deletes a PROXY. Delete one yourself with `mutate`.
 
 Evidence on a cross-session link (#443). A PROXY's own fields are fixed (`id`, `target_session`, `target`, `target_backend`); any other field on it is refused at save. Put the link's type, citation and state on the edge from your node to the PROXY instead:
@@ -215,6 +215,28 @@ MATCH (a:PART {part_id: 'LM555'})-[r:equivalent]->(p:PROXY {id: 'P_ne555'}) SET 
 - Keep `;` and `=` out of the values (a sha256 or a short state word is fine): they separate the pairs, so a value holding them is read back wrong. A free-text citation belongs on a node: make a `CITATION` node in your map and link it.
 - Writing a property named `note` replaces all of them. Use `SET r.state = ...` to change one.
 - Following the PROXY gives the target node only. Read the evidence from the edge in your own session before or after you follow.
+
+#### Cross-session walk (opt-in, #442)
+
+When a graph is split across sessions (for example one session per manufacturer), `pin_map(cue=..., cross_hops=N)` (CLI `--cross-hops N`, N from 0 to 3) reads the neighbourhood as usual and then follows the cross-session links it found, up to N session hops:
+
+- a `PROXY` node: its `target` in its `target_session`;
+- a catalog locator: a node with a `session` field and a `qname` (or `requirementId`) field; the target is the one node of that session with the same value. A `session` field alone names a whole session and is not followed (`no_target`): read that session with its own `pin_map`.
+
+Each followed link adds one section: `## CrossSession hop=H kind=K session=S target=T`, then the target node's neighbourhood with the same `depth`, `relations` and `dir` (no LAW rows; `view` applies to your first read only). Each section's rows belong to the session named in its header.
+
+Links not followed are listed `@FRONTIER: kind|session|target|reason`, so you know the result is incomplete:
+
+- `hop_bound`: past `cross_hops`. Ask again with more hops, or start a `pin_map` in that session.
+- `no_target`: a bare `session=` row.
+- `not_reachable`: the session is not here, you may not read it, or (through the gateway) it is not your product's. This never means it is gone.
+- `dangling`: the session is readable but the node is not in it.
+- `cue_conflict`: the locator value names several nodes there.
+- `fanout` (more than 16 links), `rows` (`max_rows` used up), `bytes` (256 KiB of sections).
+
+The reply ends `@STAT: cross_session|followed=N|frontier=M|hops=H|rows=R`, and the whole reply stays within `max_rows`, so raise `max_rows` when you need more of the far side. `cross_hops=0` lists the links without following any. A cross-session read is not paged and does not combine with path mode. Without `cross_hops` nothing changes.
+
+Through the gateway (front desk) the gateway makes every hop, by its record of which product owns which session; another product's session is never followed or confirmed.
 
 ### Session copy
 
