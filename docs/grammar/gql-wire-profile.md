@@ -331,4 +331,4 @@ Shaped subgraph = ordered openCypher-family lines (or isomorphic structured grap
 | [`../cabinet/README.md`](../cabinet/README.md) | Retired durable cabinet (**M2.5** client removed) |
 | [`../application-notes/examples/inverting-amplifier-gql-case-study.md`](../application-notes/examples/inverting-amplifier-gql-case-study.md) | Worked GQL encoding |
 | [`memnet-session-strata.md`](../extras/memnet-session-strata.md) | Named sessions as strata (not Layer wire) |
-| [`../../sysml-models/README.md`](../../sysml-models/README.md) | Nested `GqlCodec` / `PinMapShapedRead` |
+| [`../../sysml-models/models/behaviour.sysml`](../../sysml-models/models/behaviour.sysml) | Nested `GqlCodec` / `PinMapShapedRead` |
