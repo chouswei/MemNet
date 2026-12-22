@@ -47,7 +47,7 @@ def test_active_only_filters_recyclable():
     assert all(r.id != "N99" for r in rows)
 
 
-def _store_with_linked_laws():
+def _store_with_linked_rules():
     tm = load_map_from_lines(
         [
             "@STEP: id|n|focus|recycle",
@@ -58,19 +58,18 @@ def _store_with_linked_laws():
     )
     store = MemStore(tm)
     lines = [
-        "@LAW: LAW06|*|on_context|law_scope|linked_from_anchor",
-        "@LAW: LAW-A|step|1|pipe_a|-",
-        "@LAW: LAW-B|usr|1|pipe_b|-",
-        "@LAW: LAW-C|orphan|1|pipe_c|-",
-        "@LAW: LAW-U|*|1|always|*",
+        "@USR: RUL-A|rule_a|1|persistent",
+        "@USR: RUL-B|rule_b|1|persistent",
+        "@USR: RUL-C|orphan|1|persistent",
+        "@USR: RUL-U|always|*|persistent",
         "@STEP: STEP01|1|SCN01|persistent",
         "@USR: USR01|scene|short|persistent",
         "@SCN: SCN01|door|beat|delete_on_settle",
         "@PLR: PLR01|hero|0|0|0|0|bag",
         "@EDG: ES01|STEP01|focus|SCN01||persistent",
-        "@EDG: EG01|STEP01|governs|LAW-A||persistent",
+        "@EDG: EG01|STEP01|governs|RUL-A||persistent",
         "@EDG: EG02|STEP01|governs|USR01||persistent",
-        "@EDG: EG03|USR01|governs|LAW-B||persistent",
+        "@EDG: EG03|USR01|governs|RUL-B||persistent",
         "@EDG: EG04|SCN01|features|PLR01||delete_on_settle",
     ]
     for line in lines:
@@ -82,19 +81,20 @@ def _store_with_linked_laws():
     return store
 
 
-def test_linked_law_scope_reduces_warm_laws():
-    store = _store_with_linked_laws()
+def test_context_pack_is_the_neighbourhood_only():
+    """No row is prepended outside the walk: a universal or unlinked rule row (once a
+    LAW row) is reached only when an edge leads to it (MN-REQ-16.5)."""
+    store = _store_with_linked_rules()
     rows = store.context_pack(anchor_id="STEP01", depth=2, active_only=True)
-    law_ids = [r.id for r in rows if r.tag == "LAW"]
-    assert law_ids.count("LAW-A") == 1
-    assert "LAW-A" in law_ids
-    assert "LAW-B" in law_ids
-    assert "LAW-U" in law_ids
-    assert "LAW-C" not in law_ids
+    ids = [r.id for r in rows if r.tag == "USR"]
+    assert ids.count("RUL-A") == 1
+    assert "RUL-B" in ids
+    assert "RUL-U" not in ids
+    assert "RUL-C" not in ids
 
 
 def test_context_walk_hops_from_anchor():
-    store = _store_with_linked_laws()
+    store = _store_with_linked_rules()
 
     def nick(hid: str) -> str:
         rec = store._by_hid.get(hid)
@@ -103,19 +103,8 @@ def test_context_walk_hops_from_anchor():
     hops = store.context_walk_hops(anchor_id="STEP01", depth=2, active_only=True)
     hop_set = {(nick(s), r, nick(d)) for s, r, d in hops}
     assert ("STEP01", "governs", "USR01") in hop_set
-    assert ("USR01", "governs", "LAW-B") in hop_set
+    assert ("USR01", "governs", "RUL-B") in hop_set
     assert ("STEP01", "focus", "SCN01") in hop_set
-
-
-def test_all_law_scope_without_law06():
-    store, _ = _store_with_plr()
-    law = parse_line(
-        "@LAW: LAW-X|*|1|demo|orphan_rule",
-        load_map_from_lines(["@PLR: id|identity|wealth|cashflow|monopoly|reputation|inventory"]),
-    )
-    store.upsert(law, relations=set())
-    rows = store.context_pack(anchor_id="PLR01", active_only=True)
-    assert any(r.id == "LAW-X" for r in rows if r.tag == "LAW")
 
 
 def test_edge_index_maintained_on_update_and_delete():
