@@ -31,6 +31,11 @@ A session is one graph with a TTL, a row cap and a byte cap. Open it with a map 
 - **Open:** `memnet session open --map-file map.txt`. The id goes to stderr as `MEMNET_SESSION=...`.
 - **Write, `mutate`:** send only what changed, as gated `CREATE`, `MERGE`, `SET` and `DELETE` statements in openCypher-shaped GQL: `memnet mutate --session "$SID" --stdin`. See the [wire profile](docs/grammar/gql-wire-profile.md).
 - **Read, `pin_map`:** give a cue (a kind, a field value or a keyword) and get a bounded neighbourhood around the matches: `memnet query pin-map --session "$SID" --kind TSK --depth 2`. `--depth 0` gives the seeds alone, and `--paged` pages a long reply.
+- **Other reads (0.22.8).** `pin_map` is still the memory read; these sit beside it or narrow it, all opt-in:
+  - Bounded lookup, `gql_read` (#449, MN-REQ-14.14): `memnet query gql-read --session "$SID" --query "MATCH (t:TSK) RETURN t.goal LIMIT 20"`. `LIMIT` is required, 1..500.
+  - Shortest path (#447, MN-REQ-04.14): name the other end with `--to`, `--to-kind`, `--to-locator` or `--to-keyword`, e.g. `memnet query pin-map --session "$SID" --kind TSK --locator goal=A --to-locator goal=B`.
+  - Walk filters (#445, MN-REQ-04.13): `--relation` (repeatable) keeps only those edge types, `--dir out|in|both` sets the direction, e.g. `memnet query pin-map --session "$SID" --kind TSK --relation dependsOn --dir out`.
+  - Neighbourhood paging (#446, MN-REQ-14.13): `--paged` returns `max_rows` rows and a `pin_map_cursor` token while rows remain, e.g. `memnet query pin-map --session "$SID" --kind TSK --depth 2 --paged`.
 - **Session outline:** `pin_map` with no cue returns the session outline, worth asking for once at the start of a job:
 
   ```text
@@ -255,7 +260,7 @@ Details and trade-offs: [`docs/operations/live-persist.md`](docs/operations/live
 
 ## Model working copy
 
-The model of MemNet itself is SysML v2 text. Git `sysml-models/` is the source of truth. The working copy is the SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`), in Repo-SSOT mode.
+The model of MemNet itself is SysML v2 text. The source of truth is the SysMLEdge desk `memnet` ([sysmledge.inkmirage.xyz](https://sysmledge.inkmirage.xyz/), MCP `sysmledge`). Git `sysml-models/` is a desk export only (stamp `.desk-rev`); never hand-edit it.
 
 - Changes are staged and checked on the desk. A desk Save happens only on the owner's own yes.
 - After a desk Save, an export PR backs it up and touches only `sysml-models/models/`.

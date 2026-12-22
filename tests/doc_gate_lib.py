@@ -477,7 +477,7 @@ def snapshot_load_cap_report() -> dict[str, Any]:
     bulk_body = store[store.find(bulk_fn) : store.find("\n    def ", store.find(bulk_fn) + 1)]
     return {
         "load_calls_parse_line": "parse_line(" in load_body,
-        # Load inserts through MemStore.load_snapshot_rows: the same row / LAW /
+        # Load inserts through MemStore.load_snapshot_rows: the same row /
         # relation checks as upsert, and any refused row is replayed through upsert.
         "load_calls_upsert": "store.load_snapshot_rows(" in load_body
         and "self.upsert(rec, relations=relations)" in store
@@ -494,7 +494,7 @@ def snapshot_load_cap_report() -> dict[str, Any]:
 
 
 def max_rows_count_report() -> dict[str, Any]:
-    """MEMNET_MAX_ROWS counts every non-LAW tag, including EDG."""
+    """MEMNET_MAX_ROWS counts every stored row, including EDG."""
     store = MEM_STORE_PY.read_text(encoding="utf-8")
     cfg = CONFIG_PY.read_text(encoding="utf-8")
     return {
@@ -502,10 +502,10 @@ def max_rows_count_report() -> dict[str, Any]:
         "default_value": 5000,
         "config_default_5000": 'self.max_rows = _env_int("MEMNET_MAX_ROWS", 5000)' in cfg,
         "row_count_sums_non_law_tags": (
-            'return sum(len(s) for t, s in self._by_tag.items() if t != "LAW")' in store
+            "return sum(len(s) for s in self._by_tag.values())" in store
         ),
         "upsert_edg_counts": (
-            'elif record.tag != "LAW" and not existing:' in store and "row_count_non_law()" in store
+            "if not existing:" in store and "self.row_count_non_law() >= max_rows" in store
         ),
         "counts_nodes_plus_edges": True,
     }

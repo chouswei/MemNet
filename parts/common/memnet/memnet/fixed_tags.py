@@ -1,4 +1,4 @@
-"""Built-in EDG + LAW + PROXY field definitions."""
+"""Built-in EDG + PROXY field definitions."""
 
 from __future__ import annotations
 
@@ -10,13 +10,11 @@ EDG_FIELDS = ["id", "src", "relation", "dist", "at", "attrs", "recycle"]
 # A snapshot's SCHEMA EDG line names the ones some row holds, after EDG_FIELDS,
 # so a snapshot with none of them stays byte-identical to 0.21.2.
 EDG_OPTIONAL_FIELDS = frozenset({"src_port", "dist_port", "carries", "wire"})
-LAW_FIELDS = ["id", "name", "cycle", "mechanism", "constraint"]
 # One-hop pointer to a node in a session (memnet.proxy). Not a reserved tag: it is written.
 PROXY_FIELDS = ["id", "target_session", "target", "target_backend"]
 
 FIXED_TAGS: dict[str, TagDef] = {
     "EDG": TagDef(tag="EDG", fields=EDG_FIELDS, kind="edge"),
-    "LAW": TagDef(tag="LAW", fields=LAW_FIELDS, kind="node"),
     "PROXY": TagDef(tag="PROXY", fields=PROXY_FIELDS, kind="node"),
 }
 

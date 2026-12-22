@@ -37,10 +37,10 @@
                        implemented; tests/test_pin_map_path.py)
     MN-REQ-04.15       Declared locator index: SCHEMA ; index=k (up to 4 fields,
                        never id) makes a pin_map kind + locator cue on k O(hits);
-                       declaration saved, index rebuilt on load (#444; implemented;
-                       tests not written yet)
+                       declaration saved, index rebuilt on load (#444, #450; implemented;
+                       MN-VER-04-S09, tests/test_declared_locator_index.py)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
-    MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) at the droplet; product face is sysmledge (tip≠face)
+    MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) on the gateway host; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
     MN-REQ-06.8        Tip MemNet access portal (ops): admin invite, Google login, Bearer for keyed tip MCP; tip≠face
     MN-REQ-06.9        LAN MCP front invent (#191, closed): ClusterRoute — where the session lives; one MCP catalogue, N LAN serves; cousin of #47; shipped cut is MN-REQ-06.12, rest inventOnly
@@ -53,7 +53,7 @@
     MN-REQ-09.2        Invalid wire refused, not stored: a bare $name value is refused parameter_unsupported (implemented; tests/test_gql_codec.py)
     MN-REQ-05.3        One decoded value_bytes cap on pipe mutate, GQL mutate, snapshot load
     MN-REQ-05.4        One effective-field cap (default 64) on SCHEMA register, mutate, snapshot save/load; save never stricter than write
-    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (shipped, unreleased); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322); a load pins its snapshot across processes by flock on POSIX only (Windows: in-process only), and the prune usually skips a file a newer save replaced (#326)
+    MN-REQ-05.5        Session cap evicts least-recently-touched saveable session (released in 0.19.26); save victim first; none evictable refuses limit_exceeded ("all sessions are in use"); restore: same ACL, no lease carried over; snapshot dir bounded by file count and bytes, oldest first (#322; default 100k files / 10 GiB applies to fallback dir only, operator-named dir defaults to 0/unbounded unless configured); a load pins its snapshot across processes by flock on POSIX only (Windows: in-process only), and the prune usually skips a file a newer save replaced (#326)
     MN-REQ-05.6        Live session TTL and size-cap change (session limits / set-limits); cap = min(override, process cap); below usage refuses, never drops rows; #@LIM snapshot line
     MN-REQ-06.11       Admin-only serve usage report (counts/caps; opaque session alias; not agent MCP)
     MN-REQ-06.12       Product gateway on memnet-mcp: per-product route to owning serve (not mn_tip_)
@@ -69,7 +69,7 @@
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-06.26       MCP reply lists @WRN lines in warnings beside errors (#19; implemented)
-    MN-REQ-06.27       Shared expired-session store: one store per deployment, any service node recalls from it; InkMirage store on pi-labour's RAID; declared at deploy, undeclared refuses start (modelled, not shipped)
+    MN-REQ-06.27       Shared expired-session store: one store per deployment, any service node recalls from it; declared at deploy, undeclared refuses start (implemented #431, released in 0.22.7, with known gaps)
     MN-REQ-11.16       Path-B pin ingest (ingest sysml): removed in 1.0 (#377)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15); 11.17 to 11.17.5 removed in 1.0 (#377)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
@@ -93,11 +93,10 @@
     MN-REQ-14.10       Per-session total-bytes cap: escaped snapshot line bytes (default 163,840,000 bytes)
     MN-REQ-14.11       Write paths that bypass the mutate gate enforce the same caps (import, housekeep prune; load and save budget)
     MN-REQ-14.12       Budget check is incremental: re-encodes changed nodes + their incident edges, total equal to a full recount (implemented; tests/test_session_bytes_incremental.py, test_join_payload_vectorised.py)
-    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists and, since #438, neighbourhoods (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py, tests/test_pin_map_neighbourhood_paging.py)
+    MN-REQ-14.13       Opaque paging cursor for pin-map cue lists, neighbourhoods (#438), and bounded GQL reads (kind: read, MN-REQ-14.14) (find and typed walks removed, #376): --paged / cursor in, @STAT: pin_map_cursor out; bad_cursor / cursor_mismatch / stale_cursor; opt-in, replies unchanged otherwise (implemented; tests/test_paging_cursor.py, tests/test_pin_map_neighbourhood_paging.py)
     MN-REQ-14.14       Bounded GQL read: query gql-read / MCP gql_read, MATCH..WHERE..RETURN props, count, ORDER BY, LIMIT 1..500, property-to-property WHERE, 20,000-read budget refuses (removed in 1.0, #376; restored, #440; implemented; tests/test_gql_read.py)
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
-    MN-REQ-15.1        Cross-session walk: opt-in pin_map --cross-hops N (0-3) follows PROXY nodes and session= + qname= / requirementId= locators within the hop bound and the reply's max_rows; @FRONTIER lists unfollowed links with a reason; gateway hops by owners map only, never another product; replies unchanged without it (#442; implemented; tests/test_cross_session_walk.py)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -297,7 +296,7 @@ package MemNetRequirements {
           column SHALL still save: the snapshot SCHEMA gains an
           id column and a minted nickname. Live session SCHEMA is
           unchanged until load. Fixed
-          tags EDG/LAW SHALL NOT widen; extras there SHALL fail
+          tag EDG SHALL NOT widen; extras there SHALL fail
           closed. A CREATE, SET, or MERGE that would make a tag's
           effective field set (declared SCHEMA fields, undeclared
           extras on any row of that tag, and the id column save
@@ -485,8 +484,10 @@ package MemNetRequirements {
           Create and pin_map MAY omit it. When present, id is a
           nickname only -- not identity. SHALL NOT invent a replacement
           application store key (locator-as-PK, qname-as-PK, minted
-          string-as-PK). Id-exists / not-found (MN-REQ-03.1 / 03.2)
-          remain valid only when an optional nickname is present.
+          string-as-PK). Not-found (MN-REQ-03.2) remains valid only when
+          an optional nickname is present; id-exists is a
+          repeated-element (hid) or leftover pipe refusal, not a
+          nickname rule (owner decision t358s1971 (2026-12-22): option (d)).
           0.9 leftover invented store (not TARGET SHALL): leftover_by_id,
           leftover_id_first, leftover_NEW_mint, leftover_MERGE_by_id,
           leftover_allocate_from_locator, leftover_ingestIsIdRule,
@@ -528,9 +529,13 @@ package MemNetRequirements {
 
       requirement def MN_REQ_03_1_AddFailsIfExists {
         doc /*
-          When an optional nickname id is present on create, SHALL fail with
-          an id-exists error if that nickname is already taken. SHALL NOT
-          require id on create. TARGET create is CREATE () / CREATE
+          Owner decision t358s1971 (2026-12-22): option (d).
+          CREATE SHALL always create a new GraphElement. When an optional
+          nickname id is present on create and that nickname is already
+          held by one or more live elements, CREATE SHALL still succeed;
+          the elements stay distinct, and later nickname lookup reports
+          CueConflict (|Q|>1). SHALL NOT require id on create. TARGET
+          create is CREATE () / CREATE
           (:Label {props}) without id; properties MAY be empty.
           leftover_NEW_mint / leftover_by_id is 0.9 as-is, not this
           contract.
@@ -582,8 +587,7 @@ package MemNetRequirements {
         neighbourhood and not leftover skip. 0.5 names this family
         Recall(q) (MN-REQ-13); pin_map seeds by nickname or by a
         bounded cue list (the former find, folded in by #376). Nickname id is optional.
-        Engine fixed-law rows (often LAW01-LAW05) are a current
-        realisation, not the contract identity.
+        The LAW tag (engine fixed-law rows) is removed (MN-REQ-16).
       */
       attribute requirementId : String = "MN-REQ-04";
 
@@ -612,15 +616,19 @@ package MemNetRequirements {
 
       requirement def MN_REQ_04_3_PinMapDepthAndRowCaps {
         doc /*
-          SHALL cap live pin map depth and row count.
+          SHALL cap live pin map depth and row count. Non-positive
+          --max-rows (<= 0) and negative --depth (< 0) SHALL be refused
+          with limit_out_of_range (realised by PR fix/cli-bounds-and-utf8).
         */
         attribute requirementId : String = "MN-REQ-04.3";
       }
 
       requirement def MN_REQ_04_4_EngineLawPrepend {
         doc /*
-          SHALL prepend session engine-law rows to the live pin map when
-          those rows are present in the store.
+          Removed (owner 2026-12-22, drop LAW): the LAW tag is removed
+          (MN-REQ-16), so no part satisfies this requirement. Kept as a
+          record. Was: SHALL prepend session engine-law rows to the live
+          pin map when those rows are present in the store.
         */
         attribute requirementId : String = "MN-REQ-04.4";
       }
@@ -629,6 +637,9 @@ package MemNetRequirements {
         doc /*
           Anchored walk hop lines over the NODE and EDGE graph SHOULD be
           available for relation enumeration without loading the whole graph.
+          Hop lines SHALL emit display labels (never hidden _elN handles)
+          and SHALL emit ## Truncation (reason=max_rows) when clipped at
+          max_rows (realised by PR fix/walk-handles-and-truncation).
         */
         attribute requirementId : String = "MN-REQ-04.5";
       }
@@ -823,8 +834,11 @@ package MemNetRequirements {
           (MN-REQ-05.2) and max_rows, so a page fills with matching rows;
           Truncation is still signalled. They read the store's adjacency
           index (MemStore.typed_edges) for typed edges. They do not change
-          the seeds, CueConflict or the cue-list cursor (MN-REQ-14.13): like
-          depth and view they are not in the cursor fingerprint. Without
+          the seeds, CueConflict or the cue-list cursor (MN-REQ-14.13): on
+          cue-list pages walk filters are intentionally not in the cursor
+          fingerprint (and ignored on cue-list paging), whereas
+          neighbourhood cursors include walk filters per MN-REQ-14.13 /
+          PagedRead. Without
           either filter the reply bytes SHALL be unchanged. The typed walk
           that 1.0 removed (MN-REQ-14.3, #376) is not restored: pin_map stays
           the one read.
@@ -882,7 +896,8 @@ package MemNetRequirements {
           before. As-is: TagDef.index, tag_map.parse_schema_index,
           RecordTable value index (set_value_keys, value_hids),
           MemStore.match_value, pin_map_composer.bounded_match_find.
-          Evidence and verify case: not written yet (#444 PR).
+          Evidence and verify case: MN-VER-04-S09,
+          tests/test_declared_locator_index.py (#444, #450).
         */
         attribute requirementId : String = "MN-REQ-04.15";
       }
@@ -898,7 +913,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_05_1_StoreResourceCaps {
         doc /*
-          SHALL enforce hard caps on rows, law rows, relations, tags, fields,
+          SHALL enforce hard caps on rows, relations, tags, fields,
           and value/line/batch bytes so the store cannot grow unbounded.
         */
         attribute requirementId : String = "MN-REQ-05.1";
@@ -960,7 +975,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_05_5_SessionCapEvictLru {
         doc /*
-          Shipped in the unreleased engine. Runtime checks:
+          Released in 0.19.26. Runtime checks:
           tests/test_session_evict.py (no xfail).
 
           State (checked at 0.19.25 source). Session-scoped CLI commands
@@ -1006,14 +1021,17 @@ package MemNetRequirements {
           can, so the fallback is not used.
 
           The READ-SURFACES, NON-TOUCH-READS and MAINTENANCE-SAVES lists cover
-          the MCP tools and the CLI-only surfaces. READ-SURFACES is MCP read
-          tools, CLI-only reads
+          the MCP tools and the CLI-only surfaces. READ-SURFACES intentionally mixes MCP read tool names, CLI-only
+          read identifiers, and in-process read helpers (parsed by
+          tests/test_sysml_session_evict.py): MCP read tools, CLI-only reads
           (tagmap_show, relations_list,
           housekeep_dangling, query_follow (15); housekeep_stale,
           housekeep_orphans and housekeep_recyclable were removed in 1.0,
           #375) and the in-process
-          get_session. find, typed walks and the bounded GQL read were removed
-          in 1.0 (#376); pin_map is the one read. Every session-scoped CLI command in cli.py is a read,
+          get_session. find and typed walks were removed in 1.0 (#376);
+          the bounded GQL read was removed in #376 and restored as a
+          bounded lookup in #440 (#449, 0.22.8). pin_map is the
+          shaped read. Every session-scoped CLI command in cli.py is a read,
           a non-touch read, a maintenance save, or a non-read; the sync test fails
           on any other.
 
@@ -1193,8 +1211,7 @@ package MemNetRequirements {
           process cap SHALL refuse limit_out_of_range, except that a session opted in
           to the raised row cap (MN-REQ-14.5; --raise-rows / raise_rows) is
           checked against MEMNET_MAX_ROWS_RAISED instead, and the opt-in
-          while that ceiling is off refuses limit_out_of_range. A cap below current usage (non-LAW
-          rows, or escaped snapshot bytes) SHALL refuse limit_below_usage and
+          while that ceiling is off refuses limit_out_of_range. A cap below current usage (rows, or escaped snapshot bytes) SHALL refuse limit_below_usage and
           SHALL NOT drop rows; a cap equal to usage is allowed. The row cap
           and the byte budget SHALL be enforced at the same points as the
           process caps (MN-REQ-05.1, MN-REQ-14.10).
@@ -1318,12 +1335,14 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_6_DeviceServicesOneDropletMcp {
         doc /*
-          A droplet-centred ops fleet SHALL run MemNet engine/serve
-          (MemNetCoreLibrary) on one or more device hosts (Pi,
-          workstation, SBC) as separate services, each with its own
+          A gateway-host-centred ops fleet SHALL run MemNet engine/serve
+          (MemNetCoreLibrary) on one or more serve nodes (device hosts:
+          Pi, workstation, SBC) as separate services, each with its own
           session registry. The fleet SHALL instantiate at most one
           MemNet MCP (MemNetMcpServer) as the MemNet tip/ops engine
-          face, and that MemNet MCP SHALL sit on the droplet host.
+          face, and that MemNet MCP SHALL sit on the gateway host
+          (role; the element names DropletHost and the value "droplet"
+          are historical labels of that role).
           That MemNet MCP is NOT the product invent face (tip≠face;
           tipIsFace=false). The product LLM face is the cousin
           SysMLEdge (`sysmledge` MCP on the droplet). MUST NOT invent
@@ -1365,7 +1384,7 @@ package MemNetRequirements {
           exists in this checkout). Maintainers SHALL update the row
           when a module ships or moves; a missing path SHALL fail
           honesty tests. The derived map
-          (sysml-models/outputs/ssot-to-code-allocate-map.md) SHALL
+          (docs/case-studies/ssot-to-code-allocate-map.md) SHALL
           list every row. Cousin sysmledge SHALL remain listed as
           not in this repo (sysmlEdgeTracked=false). MUST NOT invent
           upload/bind. MUST NOT be N-server federation (#47).
@@ -1578,7 +1597,7 @@ package MemNetRequirements {
           SysMLEdge later) SHALL reach a memnet serve only
           through this gateway. tip≠face. SHALL NOT nest under
           MemNetSystem. SHALL NOT bump SemVer for this cut.
-          Plain MCP on the product deployment (the droplet front
+          Plain MCP on the product deployment (the gateway host's front
           desk) SHALL go through this gateway (MN-REQ-06.22 (2)).
           When MEMNET_GATEWAY_CONFIG is unset (dev or single
           host), memnet-mcp SHALL keep a single backend:
@@ -1689,13 +1708,13 @@ package MemNetRequirements {
           process accepts work. The operator does not run a
           separate retire command. Retire is an audit mark only
           ("retired": true and "retired_at"; the manifest keeps its
-          mtime, upgrade.py:745-770): a retired manifest SHALL stay
+          mtime, upgrade.py::retire_manifest): a retired manifest SHALL stay
           a restore candidate, so a later restart restores again
           from the newest valid set under MN-REQ-06.17. A failed
           restore SHALL NOT retire. Start-up reads both the upgrade
           manifest and the checkpoint manifest (MN-REQ-06.17);
           upgrade-prepare stamps "timestamp" in the ready manifest
-          and in the blocked report (upgrade.py:370, :349).
+          and in the blocked report (upgrade.py::prepare_upgrade).
           Restored sessions keep the same session id, CapsPolicy
           ACL bindings, TTL expiry clock, and house (the session
           tag map). Product label is kept with the passport.
@@ -1817,26 +1836,26 @@ package MemNetRequirements {
           startup_restore_or_exit unchanged.
           (1) Candidates. With state root R (MEMNET_STATE_DIR, else the
           default state dir), every serve start SHALL consider two
-          snapshot sets (upgrade.py:472-480): "checkpoint",
+          snapshot sets (upgrade.py::_candidate_paths): "checkpoint",
           R/checkpoint/checkpoint-manifest.json, whose row file SHALL be
           a single name under R/checkpoint (any other value makes the
-          set invalid, upgrade_manifest; upgrade.py:483-495); and
+          set invalid, upgrade_manifest; upgrade.py::_row_rel); and
           "upgrade", R/upgrade-manifest.json, whose row file is relative
           to R. upgrade-blocked.json is never a candidate.
           (2) Timestamp. A set's time SHALL be the manifest "timestamp"
           when it parses as ISO-8601 with a UTC offset or Z, else the
           manifest file mtime as UTC, recorded as timestamp_source
-          "manifest" or "mtime" (upgrade.py:459-469, :546-552). Legacy
+          "manifest" or "mtime" (upgrade.py::_check_candidate). Legacy
           upgrade manifests have no timestamp and fall back to mtime.
           (3) Order. Newest first; on an exact tie the upgrade set goes
           before the checkpoint set, because it was taken drained
-          (upgrade.py:446, :579-581).
+          (upgrade.py::_ranked).
           (4) Retired. "retired" SHALL NOT remove a candidate. It means
           the upgrade set was restored cleanly at least once and is kept
           for audit with "retired_at". Every later restart restores
           again. Restore SHALL NOT write the checkpoint manifest.
           (5) Pre-flight. Before anything is loaded, with no registry
-          change, each set SHALL be checked (upgrade.py:498-532): the
+          change, each set SHALL be checked (upgrade.py::_preflight): the
           JSON loads and is an object, else upgrade_manifest; for
           "upgrade", ready_to_stop is true, else upgrade_not_ready; the
           snapshot format is supported, else upgrade_snapshot_format;
@@ -1849,38 +1868,38 @@ package MemNetRequirements {
           failed SHALL be reported loudly, one line per set on stdout
           and on stderr, @WARN: restore_fallback|<source>|<code>|<detail>,
           and one {source, code, detail} entry in the report's
-          "rejected" (upgrade.py:689-695, :734-735). A corrupt newest set
+          "rejected" (upgrade.py::restore_manifest). A corrupt newest set
           therefore falls back to the older intact one and says so on
           every start.
           (7) None. No candidate file at all SHALL be skipped (a fresh
           state dir; 0 sessions, no line). Candidates present but none
           valid SHALL raise the newest set's own code: start-up prints
-          @ERR: <code>|<detail> and exits 3 (upgrade.py:696-698,
-          :728-731). A manifest on disk SHALL never give a silent 0.
+          @ERR: <code>|<detail> and exits 3 (upgrade.py::restore_manifest,
+          upgrade.py::startup_restore_or_exit). A manifest on disk SHALL never give a silent 0.
           (8) Load. The chosen set loads as before (keep_id,
           preserve_clocks; counts, house, session id and the
-          mutated-file rollback; upgrade.py:595-673). Checkpoint rows
+          mutated-file rollback; upgrade.py::_restore_one). Checkpoint rows
           have no passport: the ACL comes from the snapshot #@ACL line,
           the product from the row, and the clock check compares the
           row expires_at (upgrade_clock). A registry that is not empty
           is refused upgrade_restore_registry_busy. A failure while
           loading a set that passed pre-flight is a per-session failure:
-          start-up exits 3 with no fallback (upgrade.py:738-739).
+          start-up exits 3 with no fallback (upgrade.py::startup_restore_or_exit).
           (9) Empty. A valid newest set with no sessions wins: it
           records that nothing was loaded, so older sessions are not
           brought back.
           (10) Report. upgrade-restore.json keeps every key and adds
           source, timestamp, timestamp_source, manifest (path relative
-          to R) and rejected (upgrade.py:413-428). Start-up prints
+          to R) and rejected (upgrade.py::RestoreReport). Start-up prints
           @STAT: restore_source|<source>|<timestamp> and then the
           unchanged @STAT: upgrade_restore|ok|n|failed|m, each on stdout
           and stderr. Retire (MN-REQ-06.14) runs only when the source is
-          upgrade and failed = 0 (upgrade.py:740-742).
+          upgrade and failed = 0 (upgrade.py::startup_restore_or_exit).
           (11) Interface. RestoreCandidate (source, manifest_path,
           snap_root, timestamp, timestamp_source, error_code,
           error_detail) and restore_candidates(directory=None), newest
-          first, pre-flight done, read only (upgrade.py:431-440,
-          :585-587); RestoreReport gains source, timestamp, rejected;
+          first, pre-flight done, read only (upgrade.py::RestoreCandidate,
+          upgrade.py::restore_candidates); RestoreReport gains source, timestamp, rejected;
           restore_manifest, startup_restore_or_exit and retire_manifest
           keep their names and signatures.
           (12) Accepted risk. A restart replays the newest set, so a
@@ -1961,7 +1980,7 @@ package MemNetRequirements {
           python -m memnet_mcp SHALL call the same main
           (memnet_mcp/__main__.py). Before it parses any argument, main
           SHALL import mcp.server.fastmcp and then uvicorn
-          (memnet_mcp/entry.py:14-32).
+          (parts/memnet-mcp/software/memnet_mcp/entry.py::require_mcp_extra).
           (2) On the first missing module it SHALL write exactly one
           line to stderr, nothing to stdout and no traceback, and exit
           2: @ERR: mcp_extra_missing|memnet-mcp needs the mcp extra
@@ -2276,7 +2295,7 @@ package MemNetRequirements {
           decision (t255s1553, lifts t206s1265): plain MCP goes
           through the product gateway. Owner goal: one door.
           MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
-          front desk on the droplet for every desk built on MemNet
+          front desk on the gateway host for every desk built on MemNet
           (SysMLEdge, Endleaf, Atelier, Copperleaf) and for plain
           MCP. A cluster of memnet serves (ServeBackend ids in the
           registry) SHALL sit behind it. No desk SHALL run its own
@@ -2292,8 +2311,9 @@ package MemNetRequirements {
           gateway). Same ownership, version pin, list filter and
           walls as every other product. On the product deployment
           plain MCP SHALL run with MEMNET_MCP_TRANSPORT=gateway
-          against the droplet front desk, whose backends are
-          pi-serve first, then pi-labour (registry ids). In-process
+          against the gateway host's front desk, whose backends are
+          the deployment's registry ids in their configured order.
+          In-process
           and one-serve tcp (MN-REQ-06.12) remain dev modes only.
           Open gap: the code default of MEMNET_MCP_TRANSPORT is
           still in-process (client.py), so the gateway path comes
@@ -2362,8 +2382,7 @@ package MemNetRequirements {
           the plain-mcp product: the owner lifted the earlier
           prohibition on a shared-team serve under a desk product
           (card t255s1553, 2026-12-16; lifts t206s1265: plain MCP
-          goes through the droplet front desk, Syson/pi-serve
-          first, pi-labour second). The walls between desks stay:
+          goes through the gateway host's front desk). The walls between desks stay:
           a session belongs to one product, and every other
           product is refused it (MN-REQ-06.12).
           (4) MemNetLanMcpFront (#191) stays inventOnly for the
@@ -2525,7 +2544,7 @@ package MemNetRequirements {
           (4) The CLI wire is unchanged: @WRN stays on stderr, and
           stdout stays shaped GQL (ADR-001).
           (5) A near_cap or near_cap_critical hint SHALL NOT name a
-          removed verb (#375): for rows and law it says to delete rows
+          removed verb (#375): for rows it says to delete rows
           with mutate; for relations it says few relation types are left.
           Verify: MN-VER-06-S29. Evidence: tests/test_mcp_warnings.py.
         */
@@ -2534,8 +2553,9 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_27_SharedExpiredSessionStore {
         doc /*
-          Status: modelled, not shipped (owner t326u, t327u, t328u,
-          2026-12-19). Today each serve writes its expire-save and
+          Status: implemented (#431, released in 0.22.7),
+          with known gaps (owner t326u, t327u, t328u,
+          2026-12-19). Before #431 each serve wrote its expire-save and
           evict-save files to its own MEMNET_EXPIRE_SNAPSHOT_DIR, so a
           session that expired on one node cannot be recalled on another.
 
@@ -2549,12 +2569,10 @@ package MemNetRequirements {
           recalled; a store that only its own node can read makes the
           recall depend on which node the caller reaches.
 
-          Deployment value (InkMirage cluster). The store is the
-          directory /srv/labraid/memnet-expired on pi-labour's RAID
-          (md127, raid10, mounted at /srv/labraid), read on pi-labour
-          2026-12-19; pi-labour's serve already sets
-          MEMNET_EXPIRE_SNAPSHOT_DIR to it. The path is configuration
-          (expiredStorePath), not a code constant.
+          Deployment value. The store node and its directory are chosen
+          per deployment, not by this requirement; the path is
+          configuration, not a code constant. One example is
+          InkMirageExampleDeployment (deploy.sysml).
 
           Unchanged. The store keeps the snapshot rules as they are:
           @SNAP version 2 with the ACL, fail-closed on a missing or
@@ -2562,16 +2580,29 @@ package MemNetRequirements {
           round-trip (MN-REQ-01.9); a later load restores the same ACL
           (MN-REQ-05.5).
 
+          Known gaps (PR #431 review, not implemented):
+          (a) behind the gateway, a recall on a node other than the
+          recorded owner needs the request pinned to that backend;
+          MCP clients do not send that pin, so through MCP the recall
+          runs on the recorded owner (06.27.2);
+          (b) an evict-save that fails because the store is down is
+          refused limit_exceeded, not expire_store_unreachable; it is
+          still loud and writes nothing locally (06.27.3);
+          (c) if the loading node dies mid-recall, a {sid}.snap.claim
+          file stays on the store node until renamed back by hand.
+
           Subrequirements MN-REQ-06.27.1 to 06.27.6 carry the design.
-          Verify: MN-VER-06-S30.
+          Verify: MN-VER-06-S30, MN-VER-06-S31. Runtime:
+          tests/test_shared_expire_store.py.
         */
         attribute requirementId : String = "MN-REQ-06.27";
 
         requirement reachViaStoreNodeServe {
           doc /*
+            MN-REQ-06.27.1 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.1 Design. A node that does not hold the store
             SHALL reach it only through the store node's serve over the
-            tailnet (pi-labour 100.71.172.111:18765), with the serve's
+            tailnet (the store node's tailnet address and serve port), with the serve's
             existing authenticated TCP wire. Only the store node's serve
             SHALL read or write the store directory.
             Reason. It reuses the serve transport and auth already in
@@ -2588,6 +2619,9 @@ package MemNetRequirements {
 
         requirement recallMovesOwnership {
           doc /*
+            MN-REQ-06.27.2 Status: implemented (#431, released in 0.22.7).
+            Gap (a) above: a gateway recall on a non-owner node needs a
+            backend pin that MCP clients do not send.
             MN-REQ-06.27.2 Design. On recall, the node that loads the
             expired session SHALL become its single owner, and the
             ClusterRoute SessionOwnerRegistry SHALL record that node as
@@ -2600,6 +2634,9 @@ package MemNetRequirements {
 
         requirement storeDownFailsLoud {
           doc /*
+            MN-REQ-06.27.3 Status: implemented (#431, released in 0.22.7).
+            Gap (b) above: a store-down evict-save is refused
+            limit_exceeded, not expire_store_unreachable.
             MN-REQ-06.27.3 Design. When the store node or the store is
             down or unreachable, an expire-save, evict-save or recall
             that needs the store SHALL fail loudly with an error. It
@@ -2613,6 +2650,7 @@ package MemNetRequirements {
 
         requirement deploymentDeclaresOneStore {
           doc /*
+            MN-REQ-06.27.4 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.4 Deployment (owner t328u: "when someone
             deploys memnet, he must set up the shared store"). Every
             MemNet deployment SHALL declare exactly one expired-session
@@ -2625,10 +2663,15 @@ package MemNetRequirements {
 
         requirement undeclaredStoreRefusesStart {
           doc /*
-            MN-REQ-06.27.5 Deployment. A serve that has no
-            expired-session store declared SHALL refuse to start, with
-            an error that names the missing setting and does not print
-            a path. It SHALL NOT start with a silent per-node default.
+            MN-REQ-06.27.5 Status: implemented (#431, released in 0.22.7).
+            MN-REQ-06.27.5 Deployment. A cluster serve (MEMNET_EXPIRE_STORE_CLUSTER)
+            or store-node serve (MEMNET_EXPIRE_STORE_NODE without dir) that
+            has no expired-session store declared SHALL refuse to start with
+            expire_store_undeclared, naming the missing setting without
+            printing a path. Single-node deployment follows owner decision
+            Q2 (2026-12-20) below: with MEMNET_SAVE_ON_EXPIRE off it starts
+            with no expire-save store (MN-REQ-01.3); with MEMNET_SAVE_ON_EXPIRE
+            on, <MEMNET_STATE_DIR>/expire-snapshots is its declared store.
             Choice: refuse at startup, as the existing config_conflict
             refusal does when MEMNET_EXPIRE_SNAPSHOT_DIR and
             MEMNET_SNAPSHOT_DIR name different paths (MN-REQ-05.5).
@@ -2648,15 +2691,15 @@ package MemNetRequirements {
 
         requirement deployDocsSetupSteps {
           doc /*
+            MN-REQ-06.27.6 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.6 Deployment docs. The deploy docs (README
             configuration and the operations docs that name
             MEMNET_EXPIRE_SNAPSHOT_DIR) SHALL list the setup of the one
             expired-session store as a required deploy step:
             (1) single node: declare the node's own local directory as
             the store;
-            (2) cluster: create the store directory on the store node
-            (InkMirage: /srv/labraid/memnet-expired on pi-labour's
-            RAID), owned by the serve user, mode 0700;
+            (2) cluster: create the store directory on the store node,
+            owned by the serve user, mode 0700;
             (3) cluster: point the store node's serve at that directory,
             and point every other node at the store node's serve over
             the tailnet, not at a mount;
@@ -2723,8 +2766,10 @@ package MemNetRequirements {
 
       requirement def MN_REQ_07_4_McpLawSeedOnOpen {
         doc /*
-          MCP session_open SHALL auto-seed engine-law rows when they are
-          missing from the session.
+          Removed (owner 2026-12-22, drop LAW): the LAW tag is removed
+          (MN-REQ-16), so no part satisfies this requirement. Kept as a
+          record. Was: MCP session_open SHALL auto-seed engine-law rows
+          when they are missing from the session.
         */
         attribute requirementId : String = "MN-REQ-07.4";
       }
@@ -3551,7 +3596,7 @@ package MemNetRequirements {
           keep|reject|remint keyed on store-key SHALL remain leftover
           engine honesty — MUST NOT nest as an McpFacade / CliFacade
           command (MN-REQ-07.5).
-          Edges after nodes; LAW/vocab SHALL NOT import; lead settles parent
+          Edges after nodes; session-local vocabulary SHALL NOT import; lead settles parent
           TSK_*. Chat/transcripts SHALL NOT be the payload (MN-REQ-12.10).
           Members SHALL NOT settle parent-owned TSK_* unless delegated.
           Product verb = import (SessionImport* only — no SessionMerge*).
@@ -3591,7 +3636,7 @@ package MemNetRequirements {
           shipped #63). Hook shipped ≠ cheap LLM alone. Path A SHALL
           re-pin_map without ImportGuard. LLM MAY: choose anchors, trim
           junk, advise keep vs remint. Soft guard SHALL NOT replace engine
-          hard gates (schema, ACL, slice budget, anchors, LAW exclude,
+          hard gates (schema, ACL, slice budget, anchors, session-local vocabulary exclude,
           id_policy). Guard chat SHALL NOT be SSOT — record
           ImportGuardDecision as structured atoms; lead session remains
           SSOT after import. costTier is a cost/latency class, not a
@@ -3647,7 +3692,7 @@ package MemNetRequirements {
           interact only with relevant slices. Prefer one pin_map on the
           live TSK (HiAgent current subgoal).           Extra topics: at most one view=shell survey, then interior on
           the task — SHALL NOT default to N serial full maps (duplicate
-          LAW / overlap). view=shell is not session outline (MN-REQ-04.9). Seed set |Q|≤L
+          rows / overlap). view=shell is not session outline (MN-REQ-04.9). Seed set |Q|≤L
           SHALL union k-hop under one M (not Path-B M×anchors). Goldfish
           SHALL emit a sparse Δ (CREATE/SET; leftover NEW sugar allowed
           on 0.9; SHALL NOT echo the fetched slice); the session SHALL take
@@ -3722,9 +3767,7 @@ package MemNetRequirements {
         1.0 (#376). A target-only
         leaf is never counted as verified. Defects found on the way are
         recorded in MN-VER-14-D01 and MN-VER-14-D02, not as requirements.
-        Line refs in 14.1, 14.4 and 14.6 are at the #245 head (gql.py:388);
-        other refs below
-        are at bb4a4dc, parts/common/memnet/memnet/.
+        Line refs in 14.1, 14.4 and 14.6 now name code by symbol (file::symbol), not by line.
       */
       attribute requirementId : String = "MN-REQ-14";
 
@@ -3735,10 +3778,10 @@ package MemNetRequirements {
           and bb4a4dc). Rules: (1) < > <= >= SHALL be honoured in a node
           WHERE (also inline, MATCH (n:T WHERE ...)) and in a relationship
           WHERE, for WHERE ... SET and WHERE ... DELETE (MN-REQ-03.4;
-          gql.py:282-319). A node WHERE that matches no record is refused
+          gql.py::parse_where_clause). A node WHERE that matches no record is refused
           not_found, more than one cue_conflict; a relationship WHERE ...
           SET updates every match. A relationship WHERE ... DELETE is now
-          honoured (RelDropRec, gql.py:132; mutate_gate.py:996-1050): if it
+          honoured (RelDropRec, gql.py::RelDropRec; mutate_gate.py::MutateGate._resolve_edge_drop): if it
           matches no relationship it is refused not_found, if it matches
           more than one it is refused cue_conflict, and nothing is deleted;
           its WHERE takes predicates on the relationship only (a.* or b.*
@@ -3751,40 +3794,40 @@ package MemNetRequirements {
           on the id property of a node or relationship (n.id, r.id) is
           refused unsupported_predicate at parse time, number or string
           operand, bare or under AND / OR / NOT, with nothing written
-          (gql.py:287-289). Equality on id keeps working through the
+          (gql.py::_WhereParser._comparison). Equality on id keeps working through the
           nickname index (14.4). (4) A stored field counts as numeric iff
           it fully reads as a number (exponent allowed). Number compares
           with number, string with string by code point (for UTF-8 the same
           as byte order), with no locale collation. A non-finite numeric
           field (for example 1e999, which overflows to inf) never matches a
-          number range (gql.py:388); NaN does not read as a number
-          (gql.py:145), so it is a non-numeric value under rule (5). (5) Type
+          number range (gql.py::_eval_range); NaN does not read as a number
+          (gql.py::_RE_FIELD_NUM), so it is a non-numeric value under rule (5). (5) Type
           refusal (owner go 2026-11-04; replaces the #250 rule that a mixed
           pair silently does not match; code refs at d64bedf). A quoted
           operand whose text fully reads as a number ('123', '000123',
           '-2.5', '1e3') is refused at parse time, whatever the data, with
           @ERR: where_type_mismatch|WHERE <op> on <var>.<key>: quoted number
-          '<lit>'; use a number literal (gql.py:306-319); the id check of
+          '<lit>'; use a number literal (gql.py::_WhereParser._range_operand); the id check of
           rule (3) runs first, so n.id > '5' stays unsupported_predicate,
           and '' or ' 5' do not read as numbers and stay strings. A quoted
           (non-numeric) string operand against a stored value that reads as
           a number (rule (4), non-finite included, for example '5' or
           '1e999') is refused when evaluated with @ERR:
           where_type_mismatch|WHERE <op> on <var>.<key>: stored number vs
-          quoted string; use a number literal (gql.py:394-401); <op> is the
+          quoted string; use a number literal (gql.py::_eval_range); <op> is the
           operator as written. AND and OR evaluate every child before
-          combining (gql.py:347-356), so the refusal does not depend on
+          combining (gql.py::_eval3), so the refusal does not depend on
           sibling order, and one numeric row refuses the whole statement.
           The refusal is exit 1 like other WHERE refusals and covers node
           and relationship WHERE, SET and DELETE and inline WHERE (an
           inline WHERE refusal is not retried as a relationship MATCH,
-          gql.py:993-996; query typed-walk --where was removed in 1.0, #376). Kept as no match, not an
+          gql.py::_parse_match; query typed-walk --where was removed in 1.0, #376). Kept as no match, not an
           error: a missing property or an empty value; a number literal
           against a non-numeric value ('abc', '-', 'NaN', ' 5'); a
           non-finite numeric field against a number literal. Equality is
           unchanged: = <> != are exact text, so n.rowRev = 124 does not
           match '000124'. (6) WHERE is three-valued
-          (gql.py:321-399): a comparison on a missing or empty property, a
+          (gql.py::_eval3): a comparison on a missing or empty property, a
           number literal against a non-numeric value or a non-finite
           numeric field is UNKNOWN (so a non-finite field still matches
           through a true OR sibling, and never under AND), AND / OR / NOT
@@ -3792,7 +3835,7 @@ package MemNetRequirements {
           stays no match; a where_type_mismatch refusal is not UNKNOWN, it
           refuses the statement, under NOT too. (7) On any refusal nothing is written, so there
           is no partial write. (8) Agent MATCH ... RETURN stays
-          product-gated (gql_parse_front.py:34; paged reads are 14.2), so
+          product-gated (gql_parse_front.py::_FORBIDDEN; paged reads are 14.2), so
           the board wake read is not opened by this leaf. rowRev: a stored
           rowRev such as '000124' fully reads as a number, so it is numeric
           under rule (4); compare it with a number literal (n.rowRev > 123).
@@ -3808,8 +3851,8 @@ package MemNetRequirements {
       requirement def MN_REQ_14_2_PagedReadsPastCap {
         doc /*
           Status: PROPOSAL, PARKED for Elon's review (scope note r00002195);
-          not accepted. Today a read returns at most 50 rows (config.py:71)
-          and agent RETURN is forbidden (gql_parse_front.py:34, product
+          not accepted. Today a read returns at most 50 rows (config.py::DEFAULT_QUERY_MAX_ROWS)
+          and agent RETURN is forbidden (gql_parse_front.py::_FORBIDDEN, product
           gate). Proposed: a read past the cap SHALL be reachable by a
           cursor (opaque, session-bound) or by a since-filter (14.1) so the
           caller resumes without a gap or repeat while the session is
@@ -3857,14 +3900,15 @@ package MemNetRequirements {
           fields['id'] (match_nickname), not the store key (hid). MemStore
           SHALL keep a nickname index (nickname -> hids, so duplicate
           nicknames stay allowed); as built it is RecordTable
-          (mem_store.py:34), the store's hid -> record dict, which updates
+          (mem_store.py::RecordTable), the store's hid -> record dict, which updates
           the index on every write, rollback included, and is never stored
           in the snapshot. Lookups through the index (match_nickname,
           resolve_one, match_nodes by id, the pin-map id locator;
-          mem_store.py:423, :512, :523, pin_map_composer.py:494-512) SHALL
+          mem_store.py::MemStore.match_nickname, mem_store.py::MemStore.resolve_one,
+          mem_store.py::MemStore.match_nodes, pin_map_composer.py::bounded_match_find) SHALL
           return the same rows in the same order as the scan did. A
           snapshot SHALL load in time linear in records (load_records,
-          mem_store.py:205-232). Bounds (tests/test_id_index_perf.py): a
+          mem_store.py::MemStore.load_records). Bounds (tests/test_id_index_perf.py): a
           nickname lookup or resolve_one takes at most 0.02 ms at 5,000
           rows; loading 8,000 rows takes at most 8 x the 2,000-row time.
           The index serves equality lookup only; no range or order is
@@ -3884,7 +3928,7 @@ package MemNetRequirements {
           follows this model commit. 14.4 (linear snapshot load) is
           implemented (tests/test_id_index_perf.py::test_snapshot_load_is_linear),
           so the blocker is gone. A session holds at most 5,000 records,
-          nodes plus edges (MEMNET_MAX_ROWS, config.py:125), unless it opts in.
+          nodes plus edges (MEMNET_MAX_ROWS, config.py::Caps.max_rows), unless it opts in.
           (1) Ceiling. A second process setting MEMNET_MAX_ROWS_RAISED
           (Caps.max_rows_raised) is off when unset (0), and unset behaviour
           SHALL be exactly as before this requirement. The operator sets it,
@@ -3953,8 +3997,8 @@ package MemNetRequirements {
           refused batch's ids are burnt), across snapshot save / load and
           checkpoint restore. For that alone the store keeps a per-prefix
           high-water that is never lowered, clear() included
-          (mem_store.py:127-133), persisted as a snapshot "#@IDHW:" line
-          (snapshot.py:393-438); #@IDHW serves never-reuse only. Evidence:
+          (mem_store.py::RecordTable._hw, persisted as a snapshot "#@IDHW:" line
+          (snapshot.py::_idhw_line); #@IDHW serves never-reuse only. Evidence:
           tests/test_id_index.py (test_mint_* cases). UUIDv7 and
           tombstones stay target only.
           Verify: MN-VER-14-S06. Behaviour: IdMintAndRetire, IdLifecycle.
@@ -4007,7 +4051,7 @@ package MemNetRequirements {
           Status: implemented (tests/test_value_cap_32k.py,
           tests/test_line_cap_whole_line.py, tests/test_line_cap_edge_schema.py);
           FLAGGED FOR ELON. The per-value cap
-          (MEMNET_MAX_VALUE_BYTES, config.py:130) rises from 4,096 to
+          (MEMNET_MAX_VALUE_BYTES, config.py::Caps.max_value_bytes) rises from 4,096 to
           32,768 bytes, one global value, no chunking, still overridable by
           env, because Atelier rows hold up to 8,000 characters, which is up
           to 32,000 bytes in UTF-8 (4 bytes per character). That is 768
@@ -4017,7 +4061,7 @@ package MemNetRequirements {
           with a clear error; the cap is counted in bytes. Snapshots written
           under the old cap SHALL still load. LINE CAP: a 32,768-byte value
           could not fit the old 32,768-byte line cap (MEMNET_MAX_LINE_BYTES,
-          config.py:131; the cap is now 135,168), because backslash and pipe are written twice
+          config.py::Caps.max_line_bytes; the cap is now 135,168), because backslash and pipe are written twice
           (docs/cap-contract.md:153-158 says a single value always fits a
           line, and caps a product raise at 16,384). 14.9 SHALL therefore
           also raise the default line cap (fixed interface, owner
@@ -4033,7 +4077,7 @@ package MemNetRequirements {
           value, after the write) and, if it exceeds the line cap, refuse
           limit_exceeded, message line_bytes|{n}/{max}, with nothing
           stored. The real cap applies to the whole physical line
-          (tag_map.py:291-298), so checking one value is not enough: a
+          (tag_map.py::check_value_bytes), so checking one value is not enough: a
           record whose fields each fit can still exceed the cap in total.
           With the whole-line check no accepted write makes a snapshot
           unsaveable, and a later change to the escape table cannot break
@@ -4115,7 +4159,7 @@ package MemNetRequirements {
 
       requirement def MN_REQ_14_12_IncrementalByteBudget {
         doc /*
-          Status: implemented (this PR). The budget check is incremental:
+          Status: implemented (#243, released in 0.20.3). The budget check is incremental:
           it re-encodes only what changed, total equal to a full recount.
           The session total of 14.10 SHALL be kept as a per-session running
           sum of escaped UTF-8 line bytes, updated on create, update,
@@ -4186,8 +4230,7 @@ package MemNetRequirements {
           Neighbourhood pages (#438). A cue that reaches a neighbourhood
           (one node, or nickname cues) is paged too when paging is on:
           max_rows rows of the one ranked neighbourhood (seeds, other nodes,
-          edges; MN-REQ-04.11 order) from the token's offset, LAW rows on the
-          first page only; a page cut is not a Truncation (fan-out and depth
+          edges; MN-REQ-04.11 order) from the token's offset; a page cut is not a Truncation (fan-out and depth
           clips still are). Query kind "pin_map_walk": its fingerprint holds
           the cue and depth, view and the walk filters (MN-REQ-04.13), so any
           of them changing is cursor_mismatch; max_rows may change. Pages
@@ -4231,7 +4274,8 @@ package MemNetRequirements {
           when both sides are numbers, text as text only when neither is.
           RETURN: v.key [AS a], count(*), count(v), count(v.key),
           count(DISTINCT v.key); with a count the other items group. ORDER
-          BY: up to 4 keys, ASC / DESC, numbers before text, missing last;
+          BY: up to 4 keys, ASC / DESC, numbers before text (reversed under DESC), missing values last
+          ascending and first descending;
           never on id (unsupported_order), since ids are opaque. Refused
           with a named code: SKIP, WITH, UNWIND, CALL and every write clause
           (unsupported_clause), variable length or several types
@@ -4315,7 +4359,7 @@ package MemNetRequirements {
         Status: implemented (owner approval t51s1; additive for houses that
         never defined a user PROXY tag). A PROXY node points from this
         session at one node in a session, which may be another session.
-        Shape: PROXY is a fixed node tag (merged like LAW and EDG, never
+        Shape: PROXY is a fixed node tag (merged like EDG, never
         user-defined: a map or 0.20.8 snapshot with SCHEMA PROXY is refused
         user_proxy_tag, nothing loaded or remapped; not a reserved tag, so
         it is written)
@@ -4368,62 +4412,73 @@ package MemNetRequirements {
         half-live session. An older build refuses a PROXY write or a PROXY
         row unknown_tag and writes nothing corrupt; that whole session is
         then unavailable on 0.20.8 until it is opened on this build again.
-        Out of scope: multi-hop follow, auto-follow in pin_map / walk,
+        Out of scope: multi-hop, auto-follow in pin_map / walk,
         follow-result caching, session roots, a general cross-session join.
-        An opt-in, bounded pin_map walk across sessions is MN-REQ-15.1.
         Evidence: tests/test_proxy_nodes.py, tests/test_proxy_mcp.py,
         tests/test_product_gateway.py, tests/test_mixed_version_clients.py.
         Verify: MN-VER-15-S01 to MN-VER-15-S04. Behaviour: WriteProxy,
         FollowProxy. Parts: ProxyNode, FollowProxy.
       */
       attribute requirementId : String = "MN-REQ-15";
+    }
 
-      requirement def MN_REQ_15_1_CrossSessionWalk {
+    requirement def MN_REQ_16_LawTagRemoved {
+      doc /*
+        Group: the built-in LAW tag (Layer-era rule rows
+        id|name|cycle|mechanism|constraint) is removed (owner 2026-12-22,
+        "drop LAW"). LAW rows are rules, not graph memory, and no product
+        reads them. Breaking change.
+      */
+      attribute requirementId : String = "MN-REQ-16";
+
+      requirement def MN_REQ_16_1_NoBuiltInLawTag {
         doc /*
-          Status: implemented (#442; owner priority 2026-12-21: MemNet,
-          through the gateway, is the graph engine for Datumleaf's part
-          graph, which may be sharded across sessions). Opt-in: pin_map
-          --cross-hops N (MCP cross_hops), N from 0 to CROSS_HOPS_MAX (3),
-          else limit_out_of_range. Without it the reply SHALL be unchanged.
-          After the usual read, pin_map SHALL follow the cross-session links
-          among the neighbourhood's nodes, breadth first, up to N session
-          hops. A link is a PROXY node (target in target_session, resolved
-          as query follow resolves it) or a catalog locator (a node with a
-          session field and a qname or requirementId field, #168; the target
-          is the one node of that session with the same value). A session
-          field alone names a whole session and SHALL NOT be followed
-          (reason no_target): the strata read for it stays a pin_map on that
-          session. Each followed link adds a section "## CrossSession hop=H
-          kind=K session=S target=T" with the target node's neighbourhood
-          (same depth, relations, dir; no LAW rows; view only on the first
-          read). Every link not followed SHALL be listed "@FRONTIER:
-          kind|session|target|reason", reason hop_bound, no_target,
-          not_reachable, dangling, cue_conflict, fanout (CROSS_FOLLOW_MAX =
-          16 links followed per read), rows or bytes (CROSS_MAX_BYTES = 256
-          KiB of sections), so the caller knows the result is incomplete.
-          The reply SHALL end "@STAT: cross_session|followed=N|frontier=M|
-          hops=H|rows=R" and the whole reply SHALL stay within max_rows
-          (LAW rows not counted). not_reachable covers a session not in
-          this process, one the caller may not read (pin_map ACL, checked
-          before any touch, as follow does) and, through the gateway, one
-          this product does not own: it never confirms that a session or
-          node exists or is gone. A serve reached directly follows into
-          sessions of its own process. Through the product gateway, the
-          source serve SHALL be asked with --cross-hops 0 and the gateway
-          SHALL make every hop itself, as a hop read (query pin-map
-          --cross-seed KIND=VALUE --cross-hops 0) on the backend its owners
-          map names for the target session, for the same product only, with
-          the same --caller; target_backend never routes. Not paged
-          (bad_cursor) and not with path mode (cross_session_mode). One
-          session lock at a time. As-is: memnet.cross_session (links_of,
-          read_seed, local_reader, walk), PinMapComposer.walk_rows, cli.py
-          query pin-map, memnet_mcp.server pin_map(cross_hops),
-          memnet_mcp.product_gateway _cross_pin_map / _cross_hop.
-          Evidence: tests/test_cross_session_walk.py; verify MN-VER-15-S05.
+          The engine SHALL NOT define LAW as a built-in tag, SHALL NOT seed
+          LAW rows on MCP session_open, and SHALL have no LAW cap
+          (MEMNET_MAX_LAW).
         */
-        attribute requirementId : String = "MN-REQ-15.1";
+        attribute requirementId : String = "MN-REQ-16.1";
+      }
+
+      requirement def MN_REQ_16_2_OldLawRowsDroppedOnLoad {
+        doc /*
+          Loading an old snapshot or map that holds LAW rows (SCHEMA LAW,
+          @LAW: lines, or CREATE (:LAW ...)) SHALL succeed: the LAW rows and
+          their SCHEMA LAW line are dropped, and the edges that touch a
+          dropped LAW row are dropped with them.
+        */
+        attribute requirementId : String = "MN-REQ-16.2";
+      }
+
+      requirement def MN_REQ_16_3_OneCountedDropNotice {
+        doc /*
+          When a load drops LAW rows, the engine SHALL report it once per
+          load as one counted notice (for example @WRN law_dropped|<n> or a
+          stat), never one notice per row.
+        */
+        attribute requirementId : String = "MN-REQ-16.3";
+      }
+
+      requirement def MN_REQ_16_4_NewLawWriteRefused {
+        doc /*
+          A new write of a LAW row (mutate CREATE or MERGE of (:LAW ...),
+          a leftover @LAW: add, or a SCHEMA LAW declaration) SHALL be
+          refused with the named error law_removed, and SHALL write
+          nothing.
+        */
+        attribute requirementId : String = "MN-REQ-16.4";
+      }
+
+      requirement def MN_REQ_16_5_NoLawSpecialCase {
+        doc /*
+          pin_map, walk, outline, the row caps, the row counts and
+          housekeeping SHALL NOT special-case LAW rows: every stored row
+          counts toward the row cap and the counts.
+        */
+        attribute requirementId : String = "MN-REQ-16.5";
       }
     }
+
   }
 
   // --- Requirement usages + #derivation (SysML v2 deriveReqt) ---
@@ -4754,8 +4809,19 @@ package MemNetRequirements {
 
   requirement proxyNodesReq
     : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;
-  requirement crossSessionWalkReq
-    : MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk;
+
+  requirement lawTagRemovedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved;
+  requirement noBuiltInLawTagReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_1_NoBuiltInLawTag;
+  requirement lawOldRowsDroppedOnLoadReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_2_OldLawRowsDroppedOnLoad;
+  requirement lawOneCountedDropNoticeReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_3_OneCountedDropNotice;
+  requirement newLawWriteRefusedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_4_NewLawWriteRefused;
+  requirement noLawSpecialCaseReq
+    : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_5_NoLawSpecialCase;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -5213,6 +5279,15 @@ package MemNetRequirements {
     end #original ::> memoryNetGraphReq;
     end #original ::> sessionAsSsotHandleReq;
     end #derive ::> proxyNodesReq;
+  }
+
+  #derivation connection deriveLawTagRemoved {
+    end #original ::> lawTagRemovedReq;
+    end #derive ::> noBuiltInLawTagReq;
+    end #derive ::> lawOldRowsDroppedOnLoadReq;
+    end #derive ::> lawOneCountedDropNoticeReq;
+    end #derive ::> newLawWriteRefusedReq;
+    end #derive ::> noLawSpecialCaseReq;
   }
 
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---

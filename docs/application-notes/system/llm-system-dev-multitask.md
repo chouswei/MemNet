@@ -10,7 +10,7 @@
 Read next:
 
 - [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine
-- [`sysml-models/outputs/multitask-case-study.md`](../../../sysml-models/outputs/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
+- [`docs/case-studies/multitask-case-study.md`](../../../docs/case-studies/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
 - [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) — SysML loop; parallel interiors need TCP / IPC / HTTP
 - [`llm-software-development.md`](llm-software-development.md) — single-agent coding memory
 - [`llm-unsync-checkpoint-pipeline.md`](llm-unsync-checkpoint-pipeline.md) — unsync waves, Bind atoms, checkpoint kinds
@@ -30,7 +30,7 @@ Chat is never mission SSOT (MN-REQ-12.1; extends MN-REQ-10.1). Two MCP namespace
 
 | Host | Who has it | Model read / write | MemNet |
 |------|------------|--------------------|--------|
-| **repo-based** | `modelbasedPrj-*`; this engine checkout | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet relatives are a cache | Campaign `pin_map` / `mutate` |
+| **repo-based** | `modelbasedPrj-*` (this engine checkout is desk-based: `sysml-models/` is a desk export, never hand-edit) | Edit git `.sysml`. **MUST NOT** use SysMLEdge as model SSOT. MemNet relatives are a cache | Campaign `pin_map` / `mutate` |
 | **SysMLEdge-based** | `SysMLEdgePrj-*` with the product face **and** `rev_status` showing this `projectId` with `working_ssot=graph` | Read `rev_status` / `ask` / `gql` / product `pin_map`. Write `propose`. Desk Save is **human**; do not wait for it. Operator README on that overlay states SysMLEdge-based | Campaign `pin_map` only; **not** model SSOT |
 
 Rules for the SysMLEdge face (`user-sysmledge`; its own `pin_map`; many `projectId`s; human-gated `openProject`):
@@ -107,7 +107,7 @@ When the SysML parent shell is already clear (children named, `session=` assigne
 
 ## 6. Adopting MN-REQ-12 in a system repo
 
-The product models Multitask in `MemNetRequirements::MN_REQ_12_*` and `MemNetVerification` (MN-VER-12-G00, S01…S09). A `modelbasedPrj-*` or `SysMLEdgePrj-*` repo picks one:
+The product models Multitask in `MemNetRequirements::MN_REQ_12_*` and `MemNetVerification` (MN-VER-12-G00, S01…S14). A `modelbasedPrj-*` or `SysMLEdgePrj-*` repo picks one:
 
 | Approach | Do |
 |----------|----|

@@ -1,7 +1,7 @@
 # Session map for PCBA Atopile .ato pins written with mutate (the ingest pcba
 # verb was removed in 1.0, #375).
 # session_open --map-file schema.pcba.example.txt
-# Built-in LAW / EDG are merged automatically — do not redefine them here.
+# Built-in EDG is merged automatically — do not redefine them here.
 SCHEMA CMP ; fields=id name refdes path ato_type recycle
 SCHEMA NET ; fields=id name net path recycle
 SCHEMA PIN ; fields=id name refdes pin path recycle

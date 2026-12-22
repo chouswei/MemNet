@@ -17,7 +17,7 @@ token_guardrails: |
 
 # MemNet formats
 
-Pair with [mcp-memnet](../mcp-memnet/SKILL.md). Formal SSOT: `docs/grammar/gql-wire-profile.md`. Package **0.22.8**.
+Pair with [mcp-memnet](../mcp-memnet/SKILL.md). Formal SSOT: `docs/grammar/gql-wire-profile.md`.
 
 **GQL only.** Node / edge / property. Do not teach Layer, Tier A, pipe `@TAG`, or TOON/TRON. leftover `id:'NEW'` / leftover `anchor=` are leftover.
 
@@ -38,7 +38,7 @@ Loop: cue → `pin_map` → reason → `mutate` → `pin_map`. Drop the prior ma
 
 ## Mutate
 
-Product tool: MCP/CLI **`mutate`**. leftover `add`/`update` wrap the same envelope — do not teach them as TARGET.
+Product tool: MCP/CLI **`mutate`**. leftover `add` wraps the same envelope — do not teach it as TARGET.
 
 ```cypher
 CREATE (t:TSK {goal:'Clear warehouse', status:'in_progress'})

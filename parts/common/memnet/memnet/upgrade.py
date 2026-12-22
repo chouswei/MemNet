@@ -28,6 +28,7 @@ from memnet.admin_usage import authenticate
 from memnet.atomic_file import atomic_write_bytes
 from memnet.exceptions import MemNetError
 from memnet.fixed_tags import SNAPSHOT_OMIT_SCHEMA
+from memnet.law_removed import has_law_rows
 from memnet.registry import count, get_entry, list_entries, remove_entry
 from memnet.snapshot import (
     SNAPSHOT_FORMAT,
@@ -207,8 +208,8 @@ def _house_tags(tag_map: Any) -> list[str]:
     """Tag names a snapshot writes (SNAPSHOT_OMIT_SCHEMA left out).
 
     PROXY is a fixed tag the loader merges back in, so it is never a SCHEMA
-    line. A 0.20.8 passport listed LAW/EDG/user tags only; comparing the
-    in-memory map as-is would fail restore with upgrade_house.
+    line. A passport from a build that still had the LAW tag lists it;
+    restore compares without LAW (MN-REQ-16.2).
     """
     return sorted(tag for tag in tag_map.tags.keys() if tag not in SNAPSHOT_OMIT_SCHEMA)
 
@@ -692,11 +693,16 @@ def _restore_one(
             return
         rows = entry.store.row_count_non_law()
         edges = _edge_count(entry.store)
-        if rows != int(row.get("rows", -1)) or edges != int(row.get("edges", -1)):
+        # A snapshot that held LAW rows loads without them and without their edges
+        # (MN-REQ-16.2): the saved edge count and the LAW tag name no longer match.
+        law_dropped = has_law_rows(body)
+        if rows != int(row.get("rows", -1)) or (
+            not law_dropped and edges != int(row.get("edges", -1))
+        ):
             _fail_session(report, sid, "upgrade_counts", "row or edge count mismatch")
             return
         house = _house_tags(entry.tag_map)
-        if house != list(row.get("house_tags") or []):
+        if house != [t for t in (row.get("house_tags") or []) if t != "LAW"]:
             _fail_session(report, sid, "upgrade_house", "house tag map mismatch")
             return
         if path.read_bytes() != before:
@@ -880,7 +886,7 @@ def _load_live(
             return "upgrade_restore"
         rows = entry.store.row_count_non_law()
         edges = _edge_count(entry.store)
-        if rows != base.get("rows") or edges != base.get("edges"):
+        if rows != base.get("rows") or (not has_law_rows(text) and edges != base.get("edges")):
             return "persist_counts"
         entry.meta.product = man["product"] if "product" in man else product
         loaded_sid = ""

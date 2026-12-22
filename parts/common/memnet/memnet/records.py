@@ -12,7 +12,6 @@ class Op(str, Enum):  # noqa: UP042
     CREATE = "+"
     PATCH = "~"
     DROP = "-"
-    LAW = "LAW"
     PRESENT = ""  # pin-map display: bare atom (no mutate op)
 
 

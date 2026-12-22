@@ -308,7 +308,6 @@ _BATCH = [
     "MATCH (a {id:'DNEW1'}), (b {id:'D1'}) CREATE (a)-[:contains {id:'ENEW1'}]->(b)",
     "MATCH (a {id:'DNEW1'}), (b {id:'D2'}) CREATE (a)-[:dependsOn]->(b)",
     "MATCH (n {id:'D3'}) DETACH DELETE n",
-    "CREATE (:LAW {id:'LAW09', name:'n', cycle:'c', mechanism:'m', constraint:'*'})",
     "MATCH (a {id:'DNEW1'}), (b {id:'D1'}) CREATE (a)-[:notARelation {id:'EBAD'}]->(b)",
     "MATCH (n {id:'D11'}) SET n.id = 'D11x'",
     "MATCH (n {id:'D13'}) SET n.extra = 'zz|y'",

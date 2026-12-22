@@ -29,6 +29,7 @@ from memnet.fixed_tags import (
     capped_field_count,
     fixed_extra_refused,
 )
+from memnet.law_removed import notice_law_dropped, strip_law
 from memnet.mem_store import MemStore, _split_suffix
 from memnet.models import Record, SessionMeta, TagDef, TagMap
 from memnet.output import emit_wrn
@@ -182,7 +183,7 @@ def first_over_field_cap(
 ) -> tuple[str, int, int] | None:
     """First tag whose effective field count exceeds ``max_fields``, else None.
 
-    Mutate skips fixed tags (EDG/LAW): their declared width is engine-defined
+    Mutate skips fixed tags (EDG, PROXY): their declared width is engine-defined
     and is not a write the caller made. Save still checks every tag.
     """
     max_fields = ss.caps.max_fields
@@ -1021,7 +1022,7 @@ def _drop_empty_edge_keys(rec: Record) -> Record:
 def snapshot_locator_schema_warnings(ss: SessionStore) -> list[str]:
     """Extras persist by widening snapshot SCHEMA. Warn only if save cannot.
 
-    Fixed-tag extras (EDG / LAW) cannot widen; save refuses instead. The
+    Fixed-tag extras (EDG / PROXY) cannot widen; save refuses instead. The
     optional EDG keys (``EDG_OPTIONAL_FIELDS``) do widen, so they do not warn.
     """
     msgs: list[str] = []
@@ -1245,6 +1246,7 @@ def load_snapshot_text(
     caps = caps or Caps()
     lines = split_snapshot_lines(text)
     meta, map_lines, rel_lines, rec_lines = _parse_sections(lines)
+    map_lines, rec_lines, law_dropped = strip_law(map_lines, rec_lines)  # MN-REQ-16.2
     acl = _parse_acl(lines)
     limits = _clamped_limits(_parse_lim(lines), caps)
     refuse_snapshot_text_budget(map_lines, rec_lines, caps)  # MN-REQ-14.11
@@ -1311,6 +1313,7 @@ def load_snapshot_text(
     loaded = SessionStore(session_id, caps)
     loaded.restored = True
     _freeze_loaded_heap()
+    notice_law_dropped(law_dropped)  # once per load, never per row (MN-REQ-16.3)
     return loaded
 
 
@@ -1564,6 +1567,7 @@ def materialise_snapshot_text(text: str, *, caps: Caps | None = None) -> Session
     caps = caps or Caps()
     lines = split_snapshot_lines(text)
     meta, map_lines, rel_lines, rec_lines = _parse_sections(lines)
+    map_lines, rec_lines, _ = strip_law(map_lines, rec_lines)  # no notice: a throwaway verify
     # Parsed so checkpoint-verify fails on a corrupt ACL line; the throwaway entry keeps it.
     acl = _parse_acl(lines)
     limits = _parse_lim(lines)  # a corrupt LIM line fails checkpoint-verify too

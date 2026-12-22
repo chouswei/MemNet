@@ -27,7 +27,7 @@ def test_demo_gql_seed_keeps_nickname_lookup(memnet_temp):
     header = (_EXAMPLES / "workflow.example.txt").read_text(encoding="utf-8")[:800]
     assert _NICK_BANNER in header.lower() or "leftover nickname" in header
     assert "not GraphElement identity" in header or "Not GraphElement identity" in header
-    assert "leftover LAW text" in header
+    assert "LAW" not in header
     ss = open_session(map_file=str(_EXAMPLES / "schema.example.txt"))
     result = MutateGate(ss).apply(
         (_EXAMPLES / "workflow.example.txt").read_text(encoding="utf-8").splitlines(),

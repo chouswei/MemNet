@@ -34,8 +34,7 @@ Only two product parts (novel-writer is out of scope; see root `DROP-NOVEL-WRITE
 |------------|--------|-------|
 | McpFacade | `server.py` | Generic tools only |
 | ServeBridge | `client.py` (TCP path) | Optional; default in-process |
-| LawSeedHelper | `seed.py` | LAW seed on open |
 
 Set `MEMNET_MCP_TRANSPORT=tcp` to force TCP serve client; default is in-process.
 
-Authority for target architecture: `sysml-models/models/deploy.sysml` and `sysml-models/outputs/system-design-notes.md`.
+Authority for target architecture: `sysml-models/models/deploy.sysml` and `docs/case-studies/system-design-notes.md`.

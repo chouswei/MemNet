@@ -11,8 +11,8 @@ REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 CONNECTIONS = MODELS / "connections.sysml"
 IMPLEMENTATION = MODELS / "implementation.sysml"
-STUDY = ROOT / "sysml-models" / "outputs" / "admin-usage-report-case-study.md"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "admin-usage-report-case-study.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
 TEACH = ROOT / "docs" / "operations" / "admin-usage-report.md"
 
 

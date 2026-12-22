@@ -107,7 +107,7 @@
   Defect records:
     MN-VER-14-D01 two-step walk up to about 42% slower, ee36a95 to bb4a4dc
     MN-VER-14-D02 WHERE on a relationship with SET refused with a DELETE message (FIXED)
-  Session cap LRU evict (MN-VER-05-S03..S09, shipped, unreleased):
+  Session cap LRU evict (MN-VER-05-S03..S09, released in 0.19.26):
   MN-REQ-05.5 — oldest-touch pick; save first then drop; skip
   unsaveable; none evictable refuses limit_exceeded (all sessions are in
   use); self, write-locked and open-bind exempt; name not mn_ id on admin
@@ -999,7 +999,7 @@ package MemNetVerification {
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.requireAnchorId == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
-            .recall.shapedRead.pinMap.leftoverRequireAnchor == true
+            .recall.shapedRead.pinMap.leftoverRequireAnchor == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .commit.createRequiresId == false
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -1639,7 +1639,7 @@ package MemNetVerification {
       Outside MemNetSystem. inventOnly; implemented=false.
       Caps / truncation survive both. No import_slice(from_url).
       No shared graph DB. Commit stays on the owning serve.
-      Planned (MN-REQ-06.27.2, not shipped): a recall from the
+      Implemented (#431, MN-REQ-06.27.2): a recall from the
       shared expired-session store makes the loading node the one
       owner and writes the registry.
     */
@@ -2750,6 +2750,38 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_04_S09_DeclaredLocatorIndex {
+    doc /*
+      MN-REQ-04.15 (#444, #450) — declared locator index. A map line may
+      declare up to 4 fields to index ("SCHEMA PART ; fields=id part_id name ;
+      index=part_id"): never id, which is always indexed, and each key a field
+      of the kind. A pin_map cue with that kind and a locator on a declared
+      key reads the matching rows from the index, O(hits), instead of scanning
+      every row of the kind; an undeclared key scans as before. The cue gives
+      the same answer with or without the declaration. The declaration is
+      written on the SCHEMA line of a saved session and is back after load,
+      with the index rebuilt. An invalid declaration (id, a key that is not a
+      field, more than 4 keys) refuses invalid_schema. Runtime:
+      tests/test_declared_locator_index.py::test_declaration_parsed,
+      ::test_cue_on_declared_key_is_lookup_not_scan,
+      ::test_cue_on_undeclared_key_still_scans,
+      ::test_cue_same_answer_without_declaration,
+      ::test_declaration_survives_session_save_load,
+      ::test_invalid_declaration_refuses_invalid_schema,
+      ::test_invalid_declaration_refuses_on_cli_open.
+    */
+    attribute verificationId : String = "MN-VER-04-S09";
+
+    subject cueMatch : BoundedMatchFind;
+
+    objective declaredLocatorIndex {
+      verify declaredLocatorIndexReq;
+      require constraint {
+        cueMatch.declaredLocatorIndex == true
+      }
+    }
+  }
+
   verification def MN_VER_05_S11_FanoutClampBothDirections {
     doc /*
       MN-REQ-05.2 (#441) — max_fanout clamps incoming edges as well as
@@ -2796,6 +2828,7 @@ package MemNetVerification {
 
   verification def MN_VER_13_S01_RecallCommitTwoOperators {
     doc /*
+      Runtime: tests/test_same_thing_absorb.py::test_parse_same_thing_set_is_commit_not_verb.
       MN-REQ-13.1 — two-operator cut (math skeleton; leftover goldfish).
       Honesty: operatorCount == 2;
       Commit.oneGate == true; RSV removed in 1.0 (#375);
@@ -2821,6 +2854,8 @@ package MemNetVerification {
             .commit.absorbPathBOnly == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.pinMap.implemented == true
+          // Note: shapedRead.find is the internal BoundedMatchFind engine part,
+          // distinct from the removed find CLI/MCP verb (tests/test_bounded_match_find.py::test_find_verbs_are_gone).
           and system.core.transport.inProcess.memory.sessions.recallCommit
             .recall.shapedRead.find.implemented == true
           and system.core.transport.inProcess.memory.sessions.recallCommit
@@ -2843,6 +2878,7 @@ package MemNetVerification {
 
   verification def MN_VER_13_S02_RecallDoesNotAbsorb {
     doc /*
+      Runtime: tests/test_hotspot_equivalence.py::test_absorb_then_recall_matches_cold.
       MN-REQ-13.2 / MN-REQ-04.8 — Recall SHALL NOT absorb. RelativeSeed /
       the pin-map cue list emit Q honestly; CueConflict on shaped emit when |Q|>1 (Q listed,
       cardinality visible; not a product command). Same name is a candidate
@@ -2978,9 +3014,9 @@ package MemNetVerification {
       blob. File until user drop; session_load restores RAM, including
       loadByKnownSid; not Neo4j. Leftover fog stays off ProjectMemNet load.
       Dashboard remains look-only.
-      Today the expire file is in this node's
-      MEMNET_EXPIRE_SNAPSHOT_DIR; the planned one store for all
-      nodes is MN-VER-06-S30 (MN-REQ-06.27, not shipped).
+      As of 0.22.8, single-node expire files live in
+      MEMNET_EXPIRE_SNAPSHOT_DIR (runtime: tests/test_expire_save_keep.py); the implemented one store for all
+      nodes is MN-VER-06-S30 (MN-REQ-06.27, implemented #431).
     */
     attribute verificationId : String = "MN-VER-01-S03";
 
@@ -3123,6 +3159,7 @@ package MemNetVerification {
 
   verification def MN_VER_01_S05_SessionLifecycleAclWho {
     doc /*
+      Runtime: tests/test_acl.py.
       MN-REQ-01.10 — session save / load-into-ACL / close who-check when
       session ACL is enabled. --caller / MEMNET_CALLER. Same codes.
     */
@@ -3282,7 +3319,7 @@ package MemNetVerification {
 
   verification def MN_VER_05_S03_SessionCapEvictOldestTouch {
     doc /*
-      MN-REQ-05.5 R1 (shipped, unreleased) — at MEMNET_MAX_SESSIONS on open
+      MN-REQ-05.5 R1 (released in 0.19.26) — at MEMNET_MAX_SESSIONS on open
       or load, after purge_expired, evict the live session with the oldest
       last touch, ordered by (modified_at, touch_seq). Any caller read in
       READ-SURFACES and any write is a touch; reads in NON-TOUCH-READS and
@@ -3730,8 +3767,8 @@ package MemNetVerification {
       MN-REQ-14.2 (PROPOSAL, PARKED for Elon's review) — on a session of
       more than 50 matching rows, repeated reads by cursor or since-filter
       return every row once, in order, each page at most the cap
-      (config.py:71), with agent RETURN still forbidden
-      (gql_parse_front.py:34). Not accepted; shape only until reviewed.
+      (config.py::DEFAULT_QUERY_MAX_ROWS), with agent RETURN still forbidden
+      (gql_parse_front.py::_FORBIDDEN). Not accepted; shape only until reviewed.
       Elon's since-filter (keyset paging on 14.1, more-rows flag, unique
       increasing key) is a NOTE on the leaf, not yet this case.
       Behaviour: BoardWakeRead.
@@ -3804,7 +3841,7 @@ package MemNetVerification {
   verification def MN_VER_14_S04_IdIndexAndLinearLoad {
     doc /*
       MN-REQ-14.4 (implemented) — MemStore keeps a nickname index
-      (RecordTable, mem_store.py:34), kept on every write, rollback,
+      (RecordTable, mem_store.py::RecordTable), kept on every write, rollback,
       rename, save / load and checkpoint restore, never stored, with
       verify_indexes() empty after each
       (tests/test_id_index.py::test_index_after_create through
@@ -4157,7 +4194,7 @@ package MemNetVerification {
       tests/test_gql_read.py. Cases: (a) the Datumleaf
       lookup (spec records for a parameter under a condition, ordered by
       value) returns the expected rows in order, ASC and DESC, with
-      missing values last; (b) count(*), count(v), count(v.key) and
+      missing values last ascending and first descending; (b) count(*), count(v), count(v.key) and
       count(DISTINCT v.key) group by the other items, and a count over no
       rows with no other item is one row of 0; DISTINCT drops repeats;
       (c) property-to-property WHERE (a.lo < a.hi, a.k = b.k) matches,
@@ -4284,8 +4321,8 @@ package MemNetVerification {
       reason=target_missing; a non-PROXY id is not_proxy, an unknown id
       not_found; a target that is itself a PROXY is returned and not
       followed; ACL pin_map is checked on both sessions and a denial on the
-      target is acl_* with no target payload; follow_proxy is the one new
-      MCP tool and the 30 others keep their names.
+      target is acl_* with no target payload; follow_proxy is added alongside the 22 other shipped MCP tools
+      (23 MCP tools total after 1.0 verb removals).
       Behaviour: FollowProxy. Part: FollowProxy.
     */
     attribute verificationId : String = "MN-VER-15-S02";
@@ -4326,45 +4363,6 @@ package MemNetVerification {
     }
   }
 
-  verification def MN_VER_15_S05_CrossSessionWalk {
-    doc /*
-      MN-REQ-15.1 (#442), run by tests/test_cross_session_walk.py. Cases:
-      without --cross-hops the reply is unchanged (and with it, the first
-      read is the same text); one hop follows a PROXY and a qname locator
-      and lists a bare session= row as no_target and the next PROXY as
-      hop_bound; two hops follow it, zero hops lists every link as
-      hop_bound; a missing target is dangling, an unknown session
-      not_reachable, a locator on two nodes cue_conflict; an ACL-protected
-      target is not_reachable and its TTL is not renewed; the whole reply
-      stays within max_rows (reason rows); the follow cap gives fanout;
-      refusals limit_out_of_range, bad_cursor, cross_session_mode,
-      bad_locator; the --cross-seed hop read; MCP cross_hops; through the
-      gateway the source serve is asked with --cross-hops 0, hops go to
-      the owning backend by the owners map, and another product's session
-      is never read (not_reachable).
-      Runtime: tests/test_cross_session_walk.py::test_without_the_flag_the_reply_is_unchanged,
-      ::test_one_hop_follows_proxy_and_qname_locator,
-      ::test_two_hops_and_zero_hops,
-      ::test_unreachable_dangling_and_conflict,
-      ::test_acl_protected_target_is_not_reachable_and_not_touched,
-      ::test_the_whole_reply_stays_within_max_rows,
-      ::test_follow_cap,
-      ::test_refusals,
-      ::test_cross_seed_hop_read,
-      ::test_mcp_cross_hops,
-      ::test_gateway_walks_by_owners_map_only.
-      Behaviour: CrossSessionWalk. Part: CrossSessionWalk.
-    */
-    attribute verificationId : String = "MN-VER-15-S05";
-
-    subject system : MemNetSystem;
-
-    objective crossSessionWalkS05 {
-      doc /* Implemented: tests/test_cross_session_walk.py. */
-      verify crossSessionWalkReq;
-    }
-  }
-
   verification def MN_VER_15_S04_ProxyUpgradeSafety {
     doc /*
       MN-REQ-15, run by tests/test_proxy_nodes.py and
@@ -4394,7 +4392,7 @@ package MemNetVerification {
       +41.7%) from ee36a95 (235 ms) to
       bb4a4dc (333 ms) for the same 19,593 elements, in every run of
       bench/memnet-engine.py (platform-plan repo, not this one). Cause not investigated; #230 changed only the write
-      side and match_nodes (now mem_store.py:523). Open until a run
+      side and match_nodes (mem_store.py::MemStore.match_nodes). Open until a run
       identifies the change.
     */
     attribute verificationId : String = "MN-VER-14-D01";
@@ -4444,27 +4442,31 @@ package MemNetVerification {
 
   verification def MN_VER_06_S30_SharedExpiredSessionStore {
     doc /*
-      MN-REQ-06.27 (modelled, not shipped). Objectives:
-      (1) a session expired or evicted on pi-serve is recalled by
-      session_load on pi-labour, and one expired on pi-labour is
-      recalled on pi-serve, with the same content and the same ACL;
+      MN-REQ-06.27 (implemented #431, released in 0.22.7). Objectives:
+      (1) a session expired or evicted on one serve node is recalled by
+      session_load on the store node, and one expired on the store node
+      is recalled on another serve node, with the same content and the
+      same ACL;
       (2) after recall the loading node is the one owner in the
       ClusterRoute registry, and the store copy is gone;
-      (3) with pi-labour or the store down, expire-save, evict-save
+      (3) with the store node or the store down, expire-save, evict-save
       and recall fail loudly, no per-node file appears, no dual write;
       (4) a snapshot with a missing or malformed @SNAP v2 ACL line is
       refused on recall; store files are mode 0600.
-      Runtime: none yet.
+      Runtime: tests/test_shared_expire_store.py.
     */
     attribute verificationId : String = "MN-VER-06-S30";
 
     subject store : SharedExpiredSessionStore;
 
     objective sharedExpiredSessionStore {
-      doc /* Not shipped: modelled only. */
+      doc /* Implemented #431: tests/test_shared_expire_store.py. */
       verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+      verify requirement reachViaStoreNodeServeReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::reachViaStoreNodeServe;
+      verify requirement storeDownFailsLoudReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::storeDownFailsLoud;
+      verify requirement recallMovesOwnershipReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::recallMovesOwnership;
       require constraint {
-        store.implemented == false
+        store.implemented == true
           and store.oneStorePerDeployment == true
           and store.reachedViaStoreNodeServe == true
           and store.networkFilesystemMount == false
@@ -4484,7 +4486,7 @@ package MemNetVerification {
 
   verification def MN_VER_06_S31_DeploymentDeclaresExpiredStore {
     doc /*
-      MN-REQ-06.27.4 / 06.27.5 (modelled, not shipped). Objectives:
+      MN-REQ-06.27.4 / 06.27.5 (implemented #431, released in 0.22.7). Objectives:
       (1) a serve started with no expired-session store declared
       refuses to start and names the missing setting;
       (2) a single-node serve that declares its own local directory
@@ -4492,17 +4494,20 @@ package MemNetVerification {
       (3) a cluster node that declares the shared store starts, and
       one that declares a second, different store is refused;
       (4) the deploy docs and setup steps name the one store to
-      declare. Runtime: none yet.
+      declare. Runtime: tests/test_shared_expire_store.py.
     */
     attribute verificationId : String = "MN-VER-06-S31";
 
     subject store : SharedExpiredSessionStore;
 
     objective deploymentDeclaresExpiredStore {
-      doc /* Not shipped: modelled only. */
+      doc /* Implemented #431: tests/test_shared_expire_store.py. */
       verify requirement sharedStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore;
+      verify requirement deploymentDeclaresOneStoreReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::deploymentDeclaresOneStore;
+      verify requirement undeclaredStoreRefusesStartReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::undeclaredStoreRefusesStart;
+      verify requirement deployDocsSetupStepsReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore::deployDocsSetupSteps;
       require constraint {
-        store.implemented == false
+        store.implemented == true
           and store.oneStorePerDeployment == true
           and store.undeclaredStoreRefusesStart == true
           and store.singleNodeLocalDirIsStore == true
@@ -4604,6 +4609,8 @@ package MemNetVerification {
     : MN_VER_04_S07_PinMapRelationAndDirectionFilters;
   verification pinMapShortestPathVerify
     : MN_VER_04_S08_PinMapShortestPath;
+  verification declaredLocatorIndexVerify
+    : MN_VER_04_S09_DeclaredLocatorIndex;
   verification fanoutClampBothDirectionsVerify
     : MN_VER_05_S11_FanoutClampBothDirections;
   verification whereRangeComparisonVerify
@@ -4644,10 +4651,150 @@ package MemNetVerification {
     : MN_VER_15_S03_GatewayHopAndHousekeep;
   verification proxyUpgradeSafetyVerify
     : MN_VER_15_S04_ProxyUpgradeSafety;
-  verification crossSessionWalkVerify
-    : MN_VER_15_S05_CrossSessionWalk;
   verification twoStepWalkRegressionVerify
     : MN_VER_14_D01_TwoStepWalkRegression;
   verification whereRelationSetRefusedAsDeleteVerify
     : MN_VER_14_D02_WhereRelationSetRefusedAsDelete;
+
+  verification def MN_VER_03_S02_CreateAlwaysNewElement {
+    doc /*
+      Owner decision t358s1971 (2026-12-22): option (d).
+      MN-REQ-03.1 as reworded: CREATE always creates a new GraphElement;
+      a CREATE whose optional nickname is already held by one or more live
+      elements still succeeds, the elements stay distinct, and a later
+      nickname lookup reports CueConflict (|Q|>1). Runtime:
+      tests/test_add_mutate.py::test_add_two_same_nickname_gql,
+      tests/test_identity_cut.py::test_two_same_nickname_stay_two,
+      tests/test_goldfish_paradox.py::test_v6_two_same_nickname_stay_two,
+      tests/test_identity_cut.py::test_pin_map_cue_conflict_when_q_gt_1.
+    */
+    attribute verificationId : String = "MN-VER-03-S02";
+
+    subject mutate : MutateGate;
+
+    objective createAlwaysNewElement {
+      verify requirement addFailsIfExistsReq : MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists;
+    }
+  }
+
+  verification def MN_VER_03_S03_ReplaceAbsentIsNotFound {
+    doc /*
+      MN-REQ-03.2: SET or DELETE whose match (by optional nickname or by
+      label + properties) hits nothing is refused not_found and writes
+      nothing. Runtime: tests/test_add_mutate.py::test_mutate_set_not_found,
+      tests/test_range_where.py::test_node_range_zero_hits_not_found,
+      tests/test_mutate_same_batch_visibility.py::test_stored_delete_still_works_and_absent_is_not_found.
+    */
+    attribute verificationId : String = "MN-VER-03-S03";
+
+    subject mutate : MutateGate;
+
+    objective replaceAbsentIsNotFound {
+      verify requirement updateFailsIfAbsentReq : MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_2_UpdateFailsIfAbsent;
+    }
+  }
+
+  verification def MN_VER_03_S04_NoSilentUpsert {
+    doc /*
+      MN-REQ-03.3: no silent upsert. Model level only: MutateGate keeps
+      MERGE a per-write lookup of labels + properties
+      (GraphStore.mergeByLabelsAndProps, mergeIsPerWriteLookup), and the
+      update verb is gone
+      (tests/test_add_mutate.py::test_update_verb_is_gone). Same-batch CREATE followed by MERGE of the same pattern sees the
+      pending CREATE and reuses it (no duplicate node; realised by PR
+      fix/mutate-same-batch-merge, tests/test_mutate_same_batch_merge.py).
+    */
+    attribute verificationId : String = "MN-VER-03-S04";
+
+    subject mutate : MutateGate;
+
+    objective noSilentUpsert {
+      verify requirement noSilentUpsertReq : MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_3_NoSilentUpsert;
+    }
+  }
+
+  verification def MN_VER_04_S10_AnchoredWalk {
+    doc /*
+      MN-REQ-04.5: query walk from --anchor lists hop lines over NODE and
+      EDGE without loading the whole graph; no --anchor is refused
+      no_anchor (walk_query.py::WalkQuery.hops). Runtime checks that the
+      verb stays: tests/test_cut_unused_verbs.py::test_query_walk_and_follow_stay,
+      tests/test_facade_leftover.py::test_leftover_query_walk_help_named_leftover.
+      Hops emit display labels (walkEmitsHiddenHandles=false) and emit
+      ## Truncation (reason=max_rows) when clipped at --max-rows
+      (realised by PR fix/walk-handles-and-truncation,
+      tests/test_walk_handles_truncation.py).
+    */
+    attribute verificationId : String = "MN-VER-04-S10";
+
+    subject walk : WalkQuery;
+
+    objective anchoredWalk {
+      verify anchoredWalkReq;
+    }
+  }
+  verification createAlwaysNewElementVerify
+    : MN_VER_03_S02_CreateAlwaysNewElement;
+  verification replaceAbsentIsNotFoundVerify
+    : MN_VER_03_S03_ReplaceAbsentIsNotFound;
+  verification noSilentUpsertVerify
+    : MN_VER_03_S04_NoSilentUpsert;
+  verification anchoredWalkVerify
+    : MN_VER_04_S10_AnchoredWalk;
+
+  verification def MN_VER_16_S01_OldLawRowsDroppedOnLoad {
+    doc /*
+      MN-REQ-16.1 / 16.2 / 16.3, run by tests/test_law_removed.py.
+      Cases: a snapshot with SCHEMA LAW and @LAW: rows (and an edge to a
+      LAW row) loads; no LAW row or LAW edge is in the session; the load
+      reports one counted notice naming the dropped count; a map with
+      CREATE (:LAW ...) rows loads the same way; the 0.19.x and 0.21.0
+      fixtures with SCHEMA LAW load; a new session has no LAW rows and the
+      engine lists no LAW tag.
+    */
+    attribute verificationId : String = "MN-VER-16-S01";
+
+    subject system : MemNetSystem;
+
+    objective lawS01 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify lawOldRowsDroppedOnLoadReq;
+      verify lawOneCountedDropNoticeReq;
+      verify noBuiltInLawTagReq;
+    }
+  }
+
+  verification def MN_VER_16_S02_NewLawWriteRefused {
+    doc /*
+      MN-REQ-16.4, run by tests/test_law_removed.py. Cases: mutate
+      CREATE (:LAW ...) and MERGE (:LAW ...), a leftover @LAW: add and a
+      SCHEMA LAW declaration are each refused law_removed and write
+      nothing; MCP session_open with a LAW seed line is refused the same.
+    */
+    attribute verificationId : String = "MN-VER-16-S02";
+
+    subject system : MemNetSystem;
+
+    objective lawS02 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify newLawWriteRefusedReq;
+    }
+  }
+
+  verification def MN_VER_16_S03_NoLawSpecialCase {
+    doc /*
+      MN-REQ-16.5, run by tests/test_law_removed.py and the updated pin_map
+      and cap tests. Cases: pin_map pages and row counts treat every row
+      alike; the row cap counts every row; MEMNET_MAX_LAW has no effect;
+      caps and help text name no LAW cap.
+    */
+    attribute verificationId : String = "MN-VER-16-S03";
+
+    subject system : MemNetSystem;
+
+    objective lawS03 {
+      doc /* Planned: tests/test_law_removed.py. */
+      verify noLawSpecialCaseReq;
+    }
+  }
 }

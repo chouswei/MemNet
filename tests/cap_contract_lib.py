@@ -124,7 +124,6 @@ def defaults_record() -> dict[str, str | int]:
     return {
         "max_rows": caps.max_rows,
         "max_relations": caps.max_relations,
-        "max_law": caps.max_law,
         "max_tags": caps.max_tags,
         "max_fields": caps.max_fields,
         "max_value_bytes": caps.max_value_bytes,
@@ -305,39 +304,6 @@ def case_unknown_relation() -> Case:
             library_message=exc.message,
             wire=format_err(exc.code, exc.message),
         )
-
-
-def case_law_cap() -> Case:
-    _clean()
-    with env_caps(MEMNET_MAX_LAW="1"):
-        ss = _open(Caps())
-        gate = MutateGate(ss)
-        gate.apply(
-            [
-                "CREATE (:LAW {id: 'LAW_A', name: 'one', cycle: '*', "
-                "mechanism: 'x', constraint: '*'})"
-            ],
-            mode="add",
-        )
-        try:
-            gate.apply(
-                [
-                    "CREATE (:LAW {id: 'LAW_B', name: 'two', cycle: '*', "
-                    "mechanism: 'y', constraint: '*'})"
-                ],
-                mode="add",
-            )
-            raise AssertionError("expected law cap")
-        except MemNetError as exc:
-            return Case(
-                name="law_cap",
-                kind="hard_refuse",
-                default="100",
-                knob="MEMNET_MAX_LAW",
-                library_code=exc.code,
-                library_message=exc.message,
-                wire=format_err(exc.code, exc.message),
-            )
 
 
 def case_tag_and_field_caps() -> list[Case]:
@@ -559,8 +525,10 @@ def case_query_walk_silent() -> Case:
         kind="silent_clip" if silent else "signalled_clip",
         default="50 (leftover query walk --max-rows)",
         knob="query_walk / WalkQuery.hops max_rows",
-        wire=f"hops_returned={len(hops)} (no Truncation mark)" if silent else blob,
-        extra={"hop_count": str(len(hops))},
+        wire=f"hops_returned={len(hops)} (no Truncation mark)"
+        if silent
+        else next(ln for ln in hops if ln.startswith("## Truncation")),
+        extra={"hop_count": str(sum(1 for ln in hops if ln.startswith("@WALK:")))},
         bug="leftover query walk clips hops at max_rows with no Truncation/@ERR/@WRN"
         if silent
         else "",
@@ -1011,7 +979,6 @@ def collect_all(tmp_path: Path) -> list[Case]:
         case_row_cap_batch_rollback(),
         case_relation_cap_safe(),
         case_unknown_relation(),
-        case_law_cap(),
         *case_tag_and_field_caps(),
         *case_pipe_value_and_line_bytes(),
         case_batch_lines(),

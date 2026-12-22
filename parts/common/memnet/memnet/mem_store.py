@@ -26,9 +26,6 @@ from memnet.verb_usage import touch_write
 # Nodes a shortest-path read (#439) may expand before it stops and says so.
 PATH_MAX_EXAMINED = 200_000
 
-_ENGINE_LAW_IDS = frozenset({"LAW01", "LAW02", "LAW03", "LAW04", "LAW05"})
-_LAW_LINK_RELATIONS = frozenset({"governs", "features", "constrains", "applies_to"})
-_ENGINE_LAW_ID_RE = re.compile(r"^LAW0[1-5]$")
 _ID_TOKEN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _NUM_SUFFIX_RE = re.compile(r"^([A-Za-z_]+)(\d+)$")
 
@@ -513,14 +510,13 @@ class MemStore:
         touch_write(len(loaded))
 
     def row_count_non_law(self) -> int:
-        return sum(len(s) for t, s in self._by_tag.items() if t != "LAW")
+        """Every stored row. The name predates the LAW removal (MN-REQ-16.5) and stays
+        so callers do not churn; no row is excluded any more."""
+        return sum(len(s) for s in self._by_tag.values())
 
     def effective_max_rows(self) -> int:
         """The row cap in force (MN-REQ-05.6, MN-REQ-14.5)."""
         return effective_max_rows(self.caps, self.row_cap, self.rows_raised)
-
-    def law_count(self) -> int:
-        return len(self._by_tag.get("LAW", set()))
 
     def upsert(
         self,
@@ -544,13 +540,7 @@ class MemStore:
                 "id_conflict",
                 f"id {rid} already used by tag {existing.tag}",
             )
-        if record.tag == "LAW" and not existing:
-            if self.law_count() >= self.caps.max_law:
-                raise MemNetError(
-                    "limit_exceeded",
-                    f"law|{self.law_count() + 1}/{self.caps.max_law}",
-                )
-        elif record.tag != "LAW" and not existing:
+        if not existing:
             max_rows = self.effective_max_rows()
             if self.row_count_non_law() >= max_rows:
                 raise MemNetError(
@@ -609,11 +599,10 @@ class MemStore:
         if dict.__len__(by_hid) or self.write_order or self._by_tag:
             return self._upsert_each(records, relations)
         max_rows = self.effective_max_rows()
-        max_law = self.caps.max_law
         seen: set[str] = set()
         # nickname -> hid of the only earlier row that has it ("" once two do)
         nick_first: dict[str, str] = {}
-        rows = laws = 0
+        rows = 0
         rel_memo: dict[str, str] = {}
         edge_fix: list[tuple[Record, str | None, str | None, str | None]] = []
         for rec in records:
@@ -632,14 +621,9 @@ class MemStore:
                         ends.append(token)
                     else:
                         ends.append(nick_first.get(token) or None)
-            if tag == "LAW":
-                if laws >= max_law:
-                    return self._upsert_each(records, relations)
-                laws += 1
-            else:
-                if rows >= max_rows:
-                    return self._upsert_each(records, relations)
-                rows += 1
+            if rows >= max_rows:
+                return self._upsert_each(records, relations)
+            rows += 1
             if tag == "EDG":
                 rel = fields.get("relation")
                 if rel:
@@ -943,6 +927,13 @@ class MemStore:
         if old is None:
             raise MemNetError("not_found", f"id {old_id}|use add")
         target = self.resolve_one(new_id)
+        if target is None and new_id not in self._by_hid:
+            taken = [h for h in self.match_nickname(new_id) if h.hid != old.hid]
+            if len(taken) > 1:
+                raise MemNetError(
+                    "cue_conflict",
+                    f"rename to {new_id} |Q|={len(taken)}; nickname held by more than one node",
+                )
         if target is not None and target.hid != old.hid and not merge:
             raise MemNetError(
                 "id_occupied",
@@ -1530,16 +1521,30 @@ class MemStore:
         active_only: bool = False,
     ) -> list[tuple[str, str, str]]:
         """BFS walk hops from anchor: (src, relation, dst) tuples."""
+        return self.context_walk(
+            anchor_id=anchor_id, depth=depth, max_rows=max_rows, active_only=active_only
+        )[0]
+
+    def context_walk(
+        self,
+        *,
+        anchor_id: str | None = None,
+        depth: int = DEFAULT_QUERY_DEPTH,
+        max_rows: int = DEFAULT_QUERY_MAX_ROWS,
+        active_only: bool = False,
+    ) -> tuple[list[tuple[str, str, str]], bool]:
+        """BFS walk hops plus ``clipped``: True when a further hop was cut by max_rows."""
         depth = min(depth, self.caps.max_depth)
         rec0 = self.resolve_one(anchor_id) if anchor_id else None
         if rec0 is None:
-            return []
+            return [], False
         anchor_id = rec0.hid
         hops: list[tuple[str, str, str]] = []
         seen_edges: set[str] = set()
         visited: set[str] = {anchor_id}
         queue: deque[tuple[str, int]] = deque([(anchor_id, 0)])
-        while queue and len(hops) < max_rows:
+        clipped = False
+        while queue and not clipped:
             current, d = queue.popleft()
             if d >= depth:
                 continue
@@ -1560,9 +1565,10 @@ class MemStore:
                     continue
                 if current not in (src, dst):
                     continue
-                hops.append((src, rel, dst))
                 if len(hops) >= max_rows:
+                    clipped = True
                     break
+                hops.append((src, rel, dst))
                 for endpoint in (src, dst):
                     if endpoint in visited:
                         continue
@@ -1582,106 +1588,14 @@ class MemStore:
                 node_rank_key(dst_rec) if dst_rec is not None else ("", ()),
             )
 
-        return sorted(hops, key=_hop_key)
+        return sorted(hops, key=_hop_key), clipped
 
     def default_anchor(self) -> str | None:
         for rid in reversed(self.write_order):
             rec = self._by_hid.get(rid)
-            if rec and rec.tag != "LAW":
+            if rec:
                 return rid
         return None
-
-    def _law_scope_mode(self) -> str:
-        """Return ``linked`` when LAW06 requests EDG-scoped warm; else ``all``."""
-        for rid in self._by_tag.get("LAW", set()):
-            rec = self._by_hid.get(rid)
-            if rec and rec.fields.get("mechanism") == "law_scope":
-                mode = rec.fields.get("constraint", "all")
-                return "linked" if mode == "linked_from_anchor" else "all"
-        return "all"
-
-    @staticmethod
-    def _is_engine_law_id(law_id: str) -> bool:
-        return law_id in _ENGINE_LAW_IDS or bool(_ENGINE_LAW_ID_RE.match(law_id))
-
-    @staticmethod
-    def _is_universal_law(rec: Record) -> bool:
-        return rec.fields.get("constraint") == "*"
-
-    def _collect_linked_law_ids(
-        self,
-        anchor_id: str | None,
-        context_node_ids: set[str],
-        *,
-        link_depth: int,
-        active_only: bool,
-    ) -> set[str]:
-        law_ids: set[str] = set()
-        for rid in self._by_tag.get("LAW", set()):
-            rec = self._by_hid.get(rid)
-            if not rec:
-                continue
-            if self._is_engine_law_id(rec.id) or self._is_universal_law(rec):
-                law_ids.add(rid)
-
-        seeds = set(context_node_ids)
-        if anchor_id:
-            seeds.add(anchor_id)
-
-        queue: deque[tuple[str, int]] = deque()
-        seen: set[str] = set()
-        for sid in seeds:
-            if sid in self._by_hid and sid not in seen:
-                seen.add(sid)
-                queue.append((sid, 0))
-
-        while queue:
-            nid, d = queue.popleft()
-            rec = self._by_hid.get(nid)
-            if rec and rec.tag == "LAW":
-                law_ids.add(nid)
-            if d >= link_depth:
-                continue
-            for edge in self._edges_from(nid) + self._edges_to(nid):
-                if active_only and edge.is_recyclable():
-                    continue
-                rel = standard_relation(edge.fields.get("relation", ""))
-                if rel not in _LAW_LINK_RELATIONS:
-                    continue
-                src = edge.fields.get("src", "")
-                dist = edge.fields.get("dist", "")
-                other = dist if src == nid else src if dist == nid else None
-                if not other or other not in self._by_hid:
-                    continue
-                if other not in seen:
-                    seen.add(other)
-                    queue.append((other, d + 1))
-        return law_ids
-
-    def _law_rows_for_context(
-        self,
-        *,
-        anchor_id: str | None,
-        context_node_ids: set[str],
-        depth: int,
-        active_only: bool,
-    ) -> list[Record]:
-        if self._law_scope_mode() == "linked":
-            link_depth = max(depth + 2, 4)
-            linked = self._collect_linked_law_ids(
-                anchor_id,
-                context_node_ids,
-                link_depth=link_depth,
-                active_only=active_only,
-            )
-            return ranked(
-                (self._by_hid[i] for i in linked if i in self._by_hid),
-                resolve=self.resolve_one,
-            )
-        return ranked(
-            (self._by_hid[i] for i in self._by_tag.get("LAW", set()) if i in self._by_hid),
-            resolve=self.resolve_one,
-        )
 
     def context_pack(
         self,
@@ -1697,14 +1611,13 @@ class MemStore:
         direction: str = "both",
         page: dict | None = None,
     ) -> list[Record]:
-        """Bounded neighbourhood of the anchors (LAW rows first), max_rows rows.
+        """Bounded neighbourhood of the anchors, max_rows rows.
 
         ``page`` turns on neighbourhood paging (#438, MN-REQ-14.13): pass
         ``{"offset": n}``; the rows kept are ``offset .. offset + max_rows`` of
         the one ranked neighbourhood (seeds, other nodes, edges) instead of the
-        first ``max_rows``, LAW rows come on the first page only, a page clip is
-        not a Truncation, and ``page["next"]`` is set to the next offset, or
-        None on the last page. Pages joined give the rows of one read with a
+        first ``max_rows``, a page clip is not a Truncation, and ``page["next"]`` is set
+        to the next offset, or None on the last page. Pages joined give the rows of one read with a
         large enough max_rows while the store is unchanged.
         """
         if clip_notes is not None and depth > self.caps.max_depth:
@@ -1737,7 +1650,6 @@ class MemStore:
             )
         ]
         payload: list[Record] = []
-        context_node_ids: set[str] = set()
         seen: set[str] = set()
         for aid in ids:
             if aid not in self._by_hid:
@@ -1771,8 +1683,6 @@ class MemStore:
                     continue
                 seen.add(rec.hid)
                 payload.append(rec)
-                if rec.kind == "node":
-                    context_node_ids.add(rec.hid)
         seed_set = set(ids)
         nodes = [r for r in payload if r.kind == "node"]
         edges = [r for r in payload if r.kind == "edge"]
@@ -1797,19 +1707,7 @@ class MemStore:
             for rec in combined:
                 if rec.is_recyclable():
                     stale_warnings.append((rec, "stale_in_context"))
-        law_anchor = ids[0] if ids else None
-        law_rows = self._law_rows_for_context(
-            anchor_id=law_anchor,
-            context_node_ids=context_node_ids,
-            depth=depth,
-            active_only=active_only,
-        )
-        if self._law_scope_mode() == "linked":
-            law_ids = {r.hid for r in law_rows}
-            combined = [r for r in combined if r.tag != "LAW" or r.hid not in law_ids]
-        if page is not None and int(page.get("offset") or 0) > 0:
-            return combined
-        return law_rows + combined
+        return combined
 
     def to_jsonl_rows(self) -> list[dict]:
         rows: list[dict] = []

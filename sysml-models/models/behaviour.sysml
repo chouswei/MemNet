@@ -101,7 +101,7 @@ package MemNetBehaviour {
   }
   attribute def EvEvictForCap {
     doc /*
-      MN-REQ-05.5 (shipped, unreleased): session cap full on open or
+      MN-REQ-05.5 (released in 0.19.26): session cap full on open or
       load, after purge_expired; this live session is the oldest-touched
       evictable victim. The victim lock is taken at pick and held through
       save, drop and registry removal. Save first, then drop from RAM.
@@ -109,7 +109,7 @@ package MemNetBehaviour {
   }
   attribute def EvEvictSaved {
     doc /*
-      MN-REQ-05.5 (shipped, unreleased): the victim's snapshot is complete
+      MN-REQ-05.5 (released in 0.19.26): the victim's snapshot is complete
       (temp file, fsync, rename, fsync dir). Only this event drops the victim
       from RAM. Runtime check: tests/test_session_evict.py.
     */
@@ -191,7 +191,7 @@ package MemNetBehaviour {
   attribute def EvExportWorkingMemorySlice {
     doc /*
       Member WorkingMemorySliceExport: bounded slice (anchors required,
-      budget, LAW excluded). MUST NOT be a whole-store dump. LLM MAY choose
+      budget, session-local vocabulary excluded). MUST NOT be a whole-store dump. LLM MAY choose
       anchors.
     */
   }
@@ -325,7 +325,7 @@ package MemNetBehaviour {
       then loading;
 
     state opening {
-      doc /* SchemaRegistry merge, GraphStore create, optional LAW seed. */
+      doc /* SchemaRegistry merge, GraphStore create. No LAW seed: the LAW tag is removed (MN-REQ-16). */
     }
     transition opening_to_active
       first opening
@@ -1248,7 +1248,7 @@ package MemNetBehaviour {
     state pathBExporting {
       doc /*
         WorkingMemorySliceExport (engine hard): anchors required, slice
-        budget, LAW/vocab excluded — not whole store. LLM MAY choose anchors.
+        budget, session-local vocabulary excluded — not whole store. LLM MAY choose anchors.
       */
     }
     transition export_to_guard
@@ -1399,10 +1399,10 @@ package MemNetBehaviour {
     doc /*
       PROPOSAL (MN-REQ-14.1 / 14.2 / 14.3 / 14.4; verify MN-VER-14-S01, S02, S03). Board wake: MATCH rows WHERE
       toBot = $me AND rowRev > $since, ordered by rowRev, one page of at
-      most the read cap (50, config.py:71). The range predicate itself is
+      most the read cap (50, config.py::DEFAULT_QUERY_MAX_ROWS). The range predicate itself is
       now honoured on WHERE ... SET / DELETE (14.1, RangeWhereCompare), but
       this read stays refused: agent MATCH ... RETURN is product-gated
-      (gql_parse_front.py:34; tests/test_range_where.py::test_range_return_refused_product_gate)
+      (gql_parse_front.py::_FORBIDDEN; tests/test_range_where.py::test_range_return_refused_product_gate)
       and paging is PARKED (14.2); the caller code path over internal
       indexes is outside the GQL contract. Steps: (1) parse range predicate
       (14.1, built for SET / DELETE only); (2) resolve rows through an index,
@@ -1439,8 +1439,15 @@ package MemNetBehaviour {
       CueConflict and walks from them as usual. (5) If seeds remain,
       paging.encode_cursor at offset + page with the current change_count,
       sent as @STAT: pin_map_cursor|<token>|-; otherwise the token is -
-      (also for a one-node hit, an empty cue, a nickname cue or a miss).
+      (also for an empty cue or a miss).
       No id value or hid sets any position.
+      Neighbourhood pages (#438, MN-REQ-14.13): a one-node hit or a
+      nickname cue whose neighbourhood is larger than the page is paged
+      too, query kind pin_map_walk (paging.cursor_kind): max_rows rows of
+      the one ranked neighbourhood from the token's offset; its fingerprint holds the cue and depth, view
+      and the walk filters (MN-REQ-04.13), so a change of any of them is
+      cursor_mismatch; max_rows may change. Each page re-walks (no server
+      state). Evidence: tests/test_pin_map_neighbourhood_paging.py.
     */
   }
 
@@ -1494,53 +1501,23 @@ package MemNetBehaviour {
     out item result : String;
   }
 
-  action def CrossSessionWalk {
-    doc /*
-      Implemented (MN-REQ-15.1, #442; verify MN-VER-15-S05;
-      tests/test_cross_session_walk.py). Entry: query pin-map --cross-hops
-      N (MCP pin_map cross_hops). Steps: (1) the usual pin_map read under
-      the source session lock; when it read a neighbourhood, copy the
-      cross-session links of its nodes (PROXY; session= with qname= or
-      requirementId=; a bare session= is no_target) in rank order and
-      release the lock. (2) Breadth first, hop 1 to N: for each new link,
-      list it as frontier when past the hop bound, past 16 follows, out of
-      rows (the reply's max_rows less the rows so far) or, after its read,
-      past 256 KiB of sections; else read it. (3) A read: the target
-      session (this one, or a live session of this process after the
-      pin_map ACL check, opened with a touch; otherwise not_reachable),
-      under its lock alone, resolves the target node (PROXY target as
-      follow resolves it; a locator by field value: none dangling, several
-      cue_conflict) and takes its neighbourhood with the same depth,
-      relations and dir, without LAW rows. (4) Emit one "## CrossSession"
-      section per read, then "@FRONTIER" lines, then "@STAT:
-      cross_session". (5) Through the product gateway the source serve
-      reads with --cross-hops 0 and the gateway runs steps 2 to 4,
-      reading each link with query pin-map --cross-seed on the backend
-      that owns the target session for this product (owners map only);
-      any other session, a backend that is down or a refused hop read is
-      not_reachable.
-    */
-    in item cue : String;
-    out item shaped : String;
-  }
-
   action def SessionLoadLinear {
     doc /*
       Implemented (MN-REQ-14.4; verify MN-VER-14-S04; tests
       tests/test_id_index.py, tests/test_id_index_perf.py). Snapshot load
-      and restore (MemStore.load_snapshot_rows, mem_store.py:489-658) keep
+      and restore (MemStore.load_snapshot_rows, mem_store.py::MemStore.load_snapshot_rows) keep
       one nickname -> hid map of the rows so far and resolve each edge end
       by dict lookup, then build every index in one pass, so time is
       linear in records: the same store as upsert per row, to which a
       refused row falls back (tests/test_snapshot_bulk_load.py). Before
       14.4: a hid set rebuilt per edge end, quadratic; 31k records 34.9 s
       on bb4a4dc. The nickname index lives
-      in RecordTable (mem_store.py:34) and is rebuilt as rows are stored;
+      in RecordTable (mem_store.py::RecordTable) and is rebuilt as rows are stored;
       it is never written to the snapshot. Reads return the same rows in
-      the same order as a scan (match_nickname, mem_store.py:835). Pass
+      the same order as a scan (match_nickname, mem_store.py::MemStore.match_nickname). Pass
       bar: tests/test_id_index_perf.py::test_snapshot_load_is_linear
       (8,000 rows at most 8 x the 2,000-row time). The record cap (5,000
-      default, MEMNET_MAX_ROWS, config.py:125) is raisable per session, opt in,
+      default, MEMNET_MAX_ROWS, config.py::Caps.max_rows) is raisable per session, opt in,
       up to MEMNET_MAX_ROWS_RAISED now that this action holds (14.5, amended).
     */
     in item snapshotText : String;
@@ -1562,9 +1539,9 @@ package MemNetBehaviour {
       never minted again, even after a delete or a refused batch (its id
       is burnt). To keep never-reuse, RecordTable keeps a per-prefix
       high-water that is never lowered, clear() included
-      (mem_store.py:127-133); snapshot save writes it as a "#@IDHW:" line
+      (mem_store.py::RecordTable._hw; snapshot save writes it as a "#@IDHW:" line
       only when it is above the live ids and load raises it back
-      (snapshot.py:393, :408, :795). The mutate gate seeds
+      (snapshot.py::_idhw_line, snapshot.py::_parse_idhw). The mutate gate seeds
       IdAllocator.from_high_water with MemStore.id_high_water plus the
       batch ids, never a scan of every id (mutate_gate.py
       _edge_id_allocator, id_allocator.py). #@IDHW serves never-reuse only. Tests:
@@ -1605,7 +1582,7 @@ package MemNetBehaviour {
       Implemented (MN-REQ-14.1; verify MN-VER-14-S01; tests
       tests/test_range_where.py, tests/test_id_opaque_range.py,
       tests/test_range_type_refusal.py). Parse
-      (gql.py:282-319): p < | > | <= | >= on a node WHERE (also inline,
+      (gql.py::parse_where_clause): p < | > | <= | >= on a node WHERE (also inline,
       MATCH (n:T WHERE ...)) or a
       relationship WHERE, for SET and DELETE. The left side is a property;
       the right operand is a number literal (-?digits[.digits]) or a
@@ -1613,39 +1590,39 @@ package MemNetBehaviour {
       literal on the left, is refused unsupported_predicate. A range on
       the id property (n.id, r.id) is refused unsupported_predicate at
       parse time, number or string operand, bare or under AND / OR / NOT
-      (gql.py:287-289): an id is opaque identity, no meaning from its
+      (gql.py::_WhereParser._comparison): an id is opaque identity, no meaning from its
       value, order or sequence; equality on id keeps working through the
       index. Type refusal (code refs at d64bedf): after the id check, a
       quoted operand that fully reads as a number ('123', '000123', '-2.5',
       '1e3') is refused at parse, where_type_mismatch, "WHERE <op> on
       <var>.<key>: quoted number '<lit>'; use a number literal"
-      (gql.py:306-319). Evaluate (gql.py:321-399): three-valued; AND and
-      OR evaluate every child before combining (gql.py:347-356), so a
+      (gql.py::_WhereParser._range_operand). Evaluate (gql.py::_eval3): three-valued; AND and
+      OR evaluate every child before combining (gql.py::_eval3), so a
       refusal does not depend on sibling order. A quoted string against a
       stored value that reads as a number (non-finite included) is refused
       where_type_mismatch, "WHERE <op> on <var>.<key>: stored number vs
-      quoted string; use a number literal" (gql.py:394-401), and nothing
+      quoted string; use a number literal" (gql.py::_eval_range), and nothing
       is written. A range on a missing or empty field, or a number literal
       against a non-numeric value ('abc', '-', 'NaN', ' 5'), is UNKNOWN,
       AND / OR / NOT carry UNKNOWN, and UNKNOWN is no match (so NOT over a
       no-match stays no match). A stored field is numeric iff it fully
       reads as a number (exponent allowed); number compares with number,
       string with string by code point. A non-finite numeric field (for
-      example 1e999) never matches a number range (gql.py:388 at the #250
+      example 1e999) never matches a number range (gql.py::_eval_range at the #250
       head); a number range on a non-finite field is UNKNOWN, so it still
       matches through a true OR sibling and never under AND
       (tests/test_range_where_nonfinite_or.py). NaN does not read as a
-      number (gql.py:145), so it is a non-numeric value. Equality (= <>
+      number (gql.py::_RE_FIELD_NUM), so it is a non-numeric value. Equality (= <>
       !=) stays exact text: n.rowRev = 124 does not match '000124'.
       Cardinality: a node WHERE ...
       SET / DELETE that matches none is refused not_found, more than one
       cue_conflict; a relationship WHERE ... SET updates every match; a
-      relationship WHERE ... DELETE (RelDropRec, gql.py:132; resolved in
-      MutateGate._resolve_edge_drop, mutate_gate.py:996-1050, over the
+      relationship WHERE ... DELETE (RelDropRec, gql.py::RelDropRec; resolved in
+      MutateGate._resolve_edge_drop, mutate_gate.py::MutateGate._resolve_edge_drop, over the
       attrs view) refuses none not_found and more than one cue_conflict,
       and takes predicates on r only (a.* / b.* refused
       unsupported_predicate). Nothing is written on a refusal. Agent
-      MATCH ... RETURN stays product-gated (gql_parse_front.py:34). rowRev:
+      MATCH ... RETURN stays product-gated (gql_parse_front.py::_FORBIDDEN). rowRev:
       a stored '000124' fully reads as a number, so compare it with a
       number literal (n.rowRev > 123); a quoted operand (n.rowRev >
       '000123') is refused where_type_mismatch.
@@ -1677,7 +1654,7 @@ package MemNetBehaviour {
     doc /*
       Implemented (MN-REQ-06.17; verify MN-VER-06-S15; tests
       tests/test_restart_restore.py). Every serve start
-      (startup_restore_or_exit, upgrade.py:725-742; code refs at d64bedf).
+      (upgrade.py::startup_restore_or_exit; code refs at d64bedf).
       (1) Candidates: checkpoint/checkpoint-manifest.json (rows a single
       file name under checkpoint/) and upgrade-manifest.json under the
       state root; upgrade-blocked.json never. A retired upgrade manifest
@@ -1875,7 +1852,7 @@ package MemNetBehaviour {
       all fields (tag, field names, separators and every value after the
       write), is checked against the line cap, and over it the write is
       refused limit_exceeded, message line_bytes|{n}/{max}; a record whose
-      fields each fit can still be refused here (tag_map.py:291-298 caps
+      fields each fit can still be refused here (tag_map.py::check_value_bytes caps
       the whole physical line); the per-record bound is the line cap; (3) a write
       over the per-session byte budget (14.10) is refused
       limit_exceeded|session_bytes (event EvSessionBytesRefused). A refused write stores nothing, so no

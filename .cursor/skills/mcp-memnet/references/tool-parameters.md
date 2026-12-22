@@ -1,6 +1,6 @@
 # MemNet MCP — tool parameters
 
-Product **`memnet-llm` 0.22.8**. Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`.
+Tools return JSON text. Arg **`session`** (not `session_id`). SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`; `tests/test_agent_prose_audit.py` fails if this table and the registered tools differ. Each tool's docstring holds its full argument contract.
 
 Optional extra HTTP `memnet-pi` is a human-machine path — not this cloud VM.
 
@@ -20,6 +20,7 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 | Tool | Required | Optional | Notes |
 |------|----------|----------|-------|
 | `serve_status` | — | — | `{running, host, port, save_on_expire, expire_snapshot_dir_set}` |
+| `serve_load_report` | — | — | Counts only: sessions, rows, bytes, rss, caps, free slots |
 | `session_open` | `map_lines` **or** `map_file` | `ttl`, `seed_lines`, `allow_new_relation` | A refused seed writes nothing: first error `seed_rolled_back` (`fix=allow_new_relation=true` when an unknown relation caused it) |
 | `session_list` | — | — | `@STAT: sessions|n/max` then live ids (named strata; not ANN; default max **1024**) |
 | `session_close` | `session` | — | Close that id; does not dump \(S\) |
@@ -29,7 +30,8 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 | `session_copy` | `session` (the source) | `caller` | New id in `@SESSION` and `MEMNET_SESSION=`; `@STAT: copied`, `nodes`, `edges`; no file |
 | `session_load` | `file` **or** `session` | `keep_id`, `ttl` | Resume. Omit `file` + pass known `session` to load expire-dir `{sid}.snap` (`keep_id`). |
 | `session_current` | — | `session` | |
-| `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `paged`, `cursor`, `cross_hops`, `session`, `caller`, leftover `anchor`/`anchors` | The one read. `cross_hops=N` (0-3, #442) follows PROXY and `session=` + `qname=` locator links into other sessions: `## CrossSession` sections, `@FRONTIER` lines for links not followed, `@STAT: cross_session|...`; not paged. `depth=0` = seed node(s) only. `paged=true` / `cursor=` pages a cue's seed list (page = `max_rows`): reply ends `@STAT: pin_map_cursor|<token>|-` (`-` = no more); same cue with the token; `bad_cursor` / `cursor_mismatch` / `stale_cursor` |
+| `pin_map` | cue: `kind` / `locators` / `keyword` / `cue` / empty outline | `depth`, `max_rows`, `view`, `paged`, `cursor`, `relations`, `dir`, `cross_hops`, `to` / `to_kind` / `to_locators` / `to_keyword`, `session`, `caller`, leftover `anchor`/`anchors` | The memory read. `depth=0` = seed node(s) only. `paged=true` / `cursor=` pages a cue's seed list or neighbourhood (page = `max_rows`): reply ends `@STAT: pin_map_cursor|<token>|-` (`-` = no more); same cue with the token. `relations` / `dir` filter the walk. `cross_hops=N` (0-3, #442) follows PROXY and `session=` + `qname=` locator links into other sessions: `## CrossSession` sections, `@FRONTIER` lines for links not followed, `@STAT: cross_session|...`; not paged. `to*` names the other end: one shortest path within `depth`. |
+| `gql_read` | `query` | `session`, `caller`, `cursor`, `paged` | Bounded lookup (`MATCH … RETURN … LIMIT n`), beside `pin_map`, not the memory read. Back in #440 |
 | `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
@@ -38,8 +40,8 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 | `session_acl_enable` | — | `session` | CapsPolicy opt-in |
 | `session_acl_grant` | `caller` | `pin_map`, `mutate`, `write_scope`, `session` | |
 | `session_acl_bind` | `mission_id`, `lease` | `session` | `lease` is `read` or `write`. No `caller` on bind |
-
-leftover façades (registered, not TARGET): `add`, `update`, `query_walk`. **No** `read_get`.
+| `add` | `wire_lines` | as `mutate` | leftover create-only façade, registered, not TARGET; prefer `mutate` |
+| `query_walk` | `cue` | `anchor`, `depth`, `max_rows`, `session` | leftover hop debug, registered, not TARGET |
 
 ## Envelope (all except `serve_status`)
 

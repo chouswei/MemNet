@@ -101,7 +101,7 @@ The Snap is of **one model** (a load tree / root package). The sessions are **st
 
 MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Below, Snap is that caller's job, not a MemNet verb.
 
-**As-is (1.0).** The `ingest_sysml` / `snap model` reader (MN-REQ-11.16, 11.17), its `ingest_budget` refusal and the bundled SysML map were removed in 1.0 (#377). **This engine checkout and `modelbasedPrj-*` are repo-based: `.sysml` stays structural SSOT here. MUST NOT use SysMLEdge as model SSOT on that family.** Downstream `SysMLEdgePrj-*` bound overlays: the desk graph is working model SSOT; MemNet remains a campaign cache.
+**As-is (1.0).** The `ingest_sysml` / `snap model` reader (MN-REQ-11.16, 11.17), its `ingest_budget` refusal and the bundled SysML map were removed in 1.0 (#377). **`modelbasedPrj-*` are repo-based: `.sysml` stays structural SSOT there; MUST NOT use SysMLEdge as model SSOT on that family. This engine checkout is different: the desk memnet is the model truth and `sysml-models/` is its export only.** Downstream `SysMLEdgePrj-*` bound overlays: the desk graph is working model SSOT; MemNet remains a campaign cache.
 
 **Wrong reading of “strata”.** Opening a new session for each file on disk and calling that Snap. That is N ingests, not **one model Snap**. Files are how this repo **stores** packages; they are not the Snap cardinality.
 
@@ -195,4 +195,4 @@ Fits **0.15 Catalog Snap** (in package 0.19.3; engine removed in 1.0, #377). **S
 | [`../multi-agent-sessions.md`](../operations/multi-agent-sessions.md) | Path A / Path B |
 | [`../cabinet/README.md`](../cabinet/README.md) | Retired cabinet; file snapshot is the durable copy |
 | [`../application-notes/llm-sysml-v2-modeling.md`](../application-notes/system/llm-sysml-v2-modeling.md) | Loop: relatives + sub-unit sessions |
-| [`../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md`](../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |
+| [`../../docs/case-studies/sysml-session-nest-cuts-case-study.md`](../../docs/case-studies/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |

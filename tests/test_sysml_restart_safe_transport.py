@@ -11,7 +11,7 @@ VERIFY = MODELS / "verify.sysml"
 IMPLEMENTATION = MODELS / "implementation.sysml"
 DEPLOY = MODELS / "deploy.sysml"
 BEHAVIOUR = MODELS / "behaviour.sysml"
-MAP = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-map.md"
+MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 
 def test_requirement_verify_allocate():

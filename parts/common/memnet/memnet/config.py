@@ -9,7 +9,7 @@ from pathlib import Path
 from memnet.exceptions import MemNetError
 
 RESERVED_TAGS = frozenset({"SESSION", "ERR", "WRN", "STAT", "REL", "DEL"})
-ORPHAN_EXEMPT_TAGS = frozenset({"LAW", "CFG", "SYS", "PLR", "PROXY"})
+ORPHAN_EXEMPT_TAGS = frozenset({"CFG", "SYS", "PLR", "PROXY"})
 RECYCLE_INACTIVE = frozenset({"delete_on_settle", "delete_on_expire"})
 ID_PATTERN = r"^[A-Za-z0-9_.-]+$"
 # The one relation-name rule for every write path: lowerCamel (inFile), UPPER_SNAKE
@@ -99,7 +99,6 @@ class Caps:
 
     max_rows: int
     max_rows_raised: int
-    max_law: int
     max_relations: int
     max_tags: int
     max_fields: int
@@ -123,7 +122,6 @@ class Caps:
         self.max_rows = _env_int("MEMNET_MAX_ROWS", 5000)
         # MN-REQ-14.5: ceiling for sessions that opt in. 0 (unset) = off.
         self.max_rows_raised = _env_int("MEMNET_MAX_ROWS_RAISED", 0)
-        self.max_law = _env_int("MEMNET_MAX_LAW", 100)
         self.max_relations = _env_int("MEMNET_MAX_RELATIONS", 200)
         self.max_tags = _env_int("MEMNET_MAX_TAGS", 64)
         self.max_fields = _env_int("MEMNET_MAX_FIELDS", 64)

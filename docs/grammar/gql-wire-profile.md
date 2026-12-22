@@ -61,7 +61,7 @@ Filler and property maps are optional. Property is any `<property name> : <value
 
 **Accept parse** is GraphGlot (`graphglot>=0.14.2`); the MemNet **product gate** still runs after a successful parse. GraphGlot gets each WHERE body as `true` (MN-REQ-14.15, #348): its parser backtracks, about 2.5x slower per bracket level, so MemNet's own WHERE parser accepts or refuses the WHERE (§1.2) and the gate still sees every clause after it. Grammar spelling/identity SSOT remains vendored [`openCypher.bnf`](openCypher.bnf). GraphGlot is not a second accept dialect and not a store.
 
-**Gated subset wins:** MemNet agent surface = `pin_map`-class read + gated mutate (§1) — **not** full language / every CIP / WITH / UNWIND / CALL / unbounded `MATCH` as goldfish. Vendoring the BNF is spelling/identity SSOT, **not** a promise to accept the whole language, **not** a second Python accept path (do **not** generate a parser/visitor from this BNF). SysML pointer: [`../../sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md) (`GqlCodec`).
+**Gated subset wins:** MemNet agent surface = `pin_map`-class read + gated mutate (§1) — **not** full language / every CIP / WITH / UNWIND / CALL / unbounded `MATCH` as goldfish. Vendoring the BNF is spelling/identity SSOT, **not** a promise to accept the whole language, **not** a second Python accept path (do **not** generate a parser/visitor from this BNF). SysML pointer: [`../../docs/case-studies/system-design-notes.md`](../../docs/case-studies/system-design-notes.md) (`GqlCodec`).
 
 ---
 
@@ -155,7 +155,7 @@ Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NE
 - Refusals: `bad_cursor` (malformed, forged, another session's or another query kind's token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since; reads do not count). MN-REQ-14.13.
 - Without `--paged` / `--cursor` the reply bytes are unchanged.
 
-**Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), `memnet query typed-walk` / MCP `typed_walk` and `memnet query gql-read` / MCP `gql_read` (MN-REQ-14.3 and MN-REQ-14.14). Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).
+**Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), and `memnet query typed-walk` / MCP `typed_walk` (MN-REQ-14.3). `memnet query gql-read` / MCP `gql_read` was removed in 1.0 (#376) and is back as a bounded lookup (#440, MN-REQ-14.14); `pin_map` stays the memory read. Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).
 
 The limit codes are the same on every verb (#350): a missing limit refuses `no_limit` and a limit outside its range refuses `limit_out_of_range`, on Peak_L and `session set-limits`. `bad_limit` is retired.
 
@@ -331,4 +331,4 @@ Shaped subgraph = ordered openCypher-family lines (or isomorphic structured grap
 | [`../cabinet/README.md`](../cabinet/README.md) | Retired durable cabinet (**M2.5** client removed) |
 | [`../application-notes/examples/inverting-amplifier-gql-case-study.md`](../application-notes/examples/inverting-amplifier-gql-case-study.md) | Worked GQL encoding |
 | [`memnet-session-strata.md`](../extras/memnet-session-strata.md) | Named sessions as strata (not Layer wire) |
-| [`../../sysml-models/README.md`](../../sysml-models/README.md) | Nested `GqlCodec` / `PinMapShapedRead` |
+| [`../../sysml-models/models/behaviour.sysml`](../../sysml-models/models/behaviour.sysml) | Nested `GqlCodec` / `PinMapShapedRead` |

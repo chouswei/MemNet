@@ -85,7 +85,7 @@ Multitask rules (MUST) for this product. Index: [`operations/README.md`](operati
 | [`design/serve-concurrency.md`](design/serve-concurrency.md) | Serve concurrency under desk load (proposal; nothing built) |
 | [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; worker, restart restore from live and save spacing built, off by default; stage 2 delta log planned, not approved) |
 
-Product skill: [`.cursor/skills/memnet-reference/`](../.cursor/skills/memnet-reference/). SysML trail for MN-REQ-12: [`sysml-models/outputs/multitask-case-study.md`](../sysml-models/outputs/multitask-case-study.md).
+Product skill: [`.cursor/skills/memnet-reference/`](../.cursor/skills/memnet-reference/). SysML trail for MN-REQ-12: [`docs/case-studies/multitask-case-study.md`](../docs/case-studies/multitask-case-study.md).
 
 ---
 
@@ -101,7 +101,7 @@ Shared contract: [`application-notes/README.md`](application-notes/README.md). D
 | [`application-notes/system/llm-unsync-checkpoint-pipeline.md`](application-notes/system/llm-unsync-checkpoint-pipeline.md) | Unsync checkpoint pipeline (roles, Bind atoms, checkpoint kinds; cite, do not fork transport) |
 | [`application-notes/system/llm-software-development.md`](application-notes/system/llm-software-development.md) | Multi-turn coding |
 | [`application-notes/system/llm-sysml-v2-modeling.md`](application-notes/system/llm-sysml-v2-modeling.md) | SysML model host; relatives + sub-unit sessions; MemNet is campaign memory |
-| [`../sysml-models/outputs/sysml-session-nest-cuts-case-study.md`](../sysml-models/outputs/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |
+| [`../docs/case-studies/sysml-session-nest-cuts-case-study.md`](../docs/case-studies/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |
 | [`application-notes/system/llm-build-on-memnet.md`](application-notes/system/llm-build-on-memnet.md) | Custom MCP + skill pack |
 
 ### Domains

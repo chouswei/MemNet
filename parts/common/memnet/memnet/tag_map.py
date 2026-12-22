@@ -8,6 +8,7 @@ import re
 from memnet.config import ID_PATTERN, RESERVED_TAGS, Caps, normalize_relation
 from memnet.exceptions import MemNetError
 from memnet.fixed_tags import FIXED_TAGS, SNAPSHOT_OMIT_SCHEMA
+from memnet.law_removed import drop_law_map_lines
 from memnet.models import Record, TagDef, TagMap
 from memnet.wire import emit_record_line, escaped_utf8_len, parse_tag_line, split_payload
 
@@ -173,7 +174,7 @@ def _register_user_tag(
 def load_user_map(lines: list[str], caps: Caps | None = None) -> dict[str, TagDef]:
     caps = caps or Caps()
     user: dict[str, TagDef] = {}
-    for raw in lines:
+    for raw in drop_law_map_lines(lines):  # an old map's SCHEMA LAW is dropped (MN-REQ-16.2)
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -195,7 +196,7 @@ def load_persisted_map_from_lines(lines: list[str], caps: Caps | None = None) ->
     """Load tag_map.txt from session dir (may include fixed tags — skip those)."""
     caps = caps or Caps()
     user: dict[str, TagDef] = {}
-    for raw in lines:
+    for raw in drop_law_map_lines(lines):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue

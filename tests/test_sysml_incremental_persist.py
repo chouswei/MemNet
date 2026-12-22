@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "sysml-models" / "models"
-MAP = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-map.md"
+MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 
 def _text(name: str) -> str:

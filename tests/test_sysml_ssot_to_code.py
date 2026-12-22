@@ -10,12 +10,11 @@ MODELS = ROOT / "sysml-models" / "models"
 IMPLEMENTATION = MODELS / "implementation.sysml"
 REQUIREMENTS = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
-CONFIG = ROOT / "sysml-models" / "config.yaml"
 ROOT_SYSML = MODELS / "root.sysml"
 PYPROJECT = ROOT / "pyproject.toml"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
-STUDY = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-case-study.md"
-MAP = ROOT / "sysml-models" / "outputs" / "ssot-to-code-allocate-map.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
+STUDY = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-case-study.md"
+MAP = ROOT / "docs" / "case-studies" / "ssot-to-code-allocate-map.md"
 
 _PATH_RE = re.compile(r'attribute path : String = "([^"]+)"')
 _CODE_END_RE = re.compile(r"end code ::> ([A-Za-z0-9_.]+);")
@@ -106,15 +105,8 @@ def test_ssot_to_code_requirement_verify_load():
     assert "tracker.missingPathFailsCi == true" in ver
     assert "implementation tracker" in req
     assert "private import MemNetImplementation::*;" in ver
-    cfg = CONFIG.read_text(encoding="utf-8")
-    files = [
-        line.split("#", 1)[0].strip().lstrip("- ").strip()
-        for line in cfg.splitlines()
-        if line.strip().startswith("- ") and line.strip().endswith(".sysml")
-    ]
-    assert "implementation.sysml" in files
-    assert files.index("deploy.sysml") < files.index("implementation.sysml")
-    assert files.index("implementation.sysml") < files.index("verify.sysml")
+    # Retired: config.yaml load order (config.yaml is not in the desk export);
+    # the load fact is the root.sysml import below.
     root = ROOT_SYSML.read_text(encoding="utf-8")
     assert "private import MemNetImplementation::*;" in root
     assert "private import MemNetArchive" not in root

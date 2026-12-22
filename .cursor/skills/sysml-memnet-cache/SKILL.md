@@ -13,7 +13,7 @@ metadata:
 token_guardrails: |
   - This checkout: .sysml is structure; MemNet is relatives; AGENT-CONTEXT is session stub.
   - SysMLEdge-based overlays: bound desk hosts the model graph; MemNet stays campaign memory.
-  - pin_map before edit; mutate after validate. leftover add/update named leftover.
+  - pin_map before edit; mutate after validate. leftover add named leftover.
 ---
 
 # SysML MemNet cache
@@ -29,11 +29,11 @@ Specialist `sysml-*` skills **read/write here**. They do not keep a parallel mem
 
 Copy the live root from `AGENTS.md`. Stale `path=` in an old snap is not SSOT.
 
-## Three stores (this checkout is repo-based)
+## Three stores (desk memnet is the model truth; `sysml-models/` is its export)
 
 | Store | Holds |
 |-------|-------|
-| `models/*.sysml` | Structure, satisfy — edit first (model SSOT **here**) |
+| `models/*.sysml` | Structure, satisfy — desk export only, never hand-edit; change the model on the desk, then export PR |
 | MemNet | Relatives — cue `pin_map` then `mutate` (campaign working memory, not the model graph) |
 | `AGENT-CONTEXT.md` | Session id only |
 

@@ -21,8 +21,8 @@ CLI: every `memnet` subcommand except `serve` needs a running serve process, and
 
 | Owner | Owns | Does **not** own |
 |-------|------|------------------|
-| **Engine** (`memnet serve`) | Graph state, LAW enforcement, TCP / IPC | MCP knowledge, domain logic |
-| **`memnet-mcp`** | CLI argv shape, JSON envelope, engine-LAW supplementation on `session_open` | Domain tools |
+| **Engine** (`memnet serve`) | Graph state, TCP / IPC | MCP knowledge, domain logic |
+| **`memnet-mcp`** | CLI argv shape, JSON envelope | Domain tools |
 | **Domain MCP** (optional, separate package) | Domain side-effects (file I/O, gates, metrics) | Graph state (stays in `memnet-mcp`) |
 | **Skill pack** | Trigger phrases, token guardrails, references | Code execution |
 
@@ -36,7 +36,6 @@ Copy the pattern in `server.py`: `@mcp.tool()` function → build argv → `_run
 |------|------|
 | `server.py` | `@mcp.tool()` wrappers; no graph-mutation logic |
 | `client.py` | `run_memnet(argv)` CLI bridge; `MemNetResponse`; transport switch |
-| `seed.py` | `supplement_seed_lines()`: adds engine rows LAW01–LAW05 on `session_open` |
 | `parse.py` | Extracts `session_id` and error lines from CLI stderr |
 | `entry.py` | Console-script entry point |
 
@@ -57,9 +56,9 @@ Every tool returns `MemNetResponse.to_json()`:
 
 Branch on `exit_code` and `errors[]`. Parse `stdout` for shaped GQL / `pin_map` rows. Wire text passes through verbatim: do not translate it to JSON graphs. Never paste a real session id into docs or PRs; write `mn_<masked>`.
 
-### LAW supplementation
+### No engine seed
 
-`session_open` prepends engine rows LAW01–LAW05 when they are missing (`supplement_seed_lines` in `seed.py`). If your domain MCP wraps `session_open`, call `supplement_seed_lines` too. Never hand-write LAW rows.
+`session_open` commits `seed_lines` as given. There is no LAW tag: a LAW row in `seed_lines` is refused `law_removed` (MN-REQ-16.4).
 
 ### Console script
 
@@ -157,8 +156,7 @@ Expected: the envelope has all five fields (`exit_code`, `stdout`, `stderr`, `se
 | `SKILL.md` over 200 lines | Move per-domain content to `references/<name>.md` |
 | No `token_guardrails` | The agent will not limit its own prose |
 | Generic triggers (`"agent"`) | They collide with other skills; use domain phrases |
-| Custom `session_open` wrapper skips `supplement_seed_lines` | Agents lose LAW01–LAW05; the loop breaks |
-| LAW rows in `description` | Wrong place: guardrails go in `token_guardrails`; LAW comes from the seed |
+| Rule text in `description` | Wrong place: guardrails go in `token_guardrails` |
 | No `metadata.version` bump on a breaking reference change | Stale installs keep old guardrails |
 | Skill names a server key that is not in `mcp.json` | The agent looks for a server that does not exist |
 | `MEMNET_TEST_INLINE` in `mcp.json` | See §5 |

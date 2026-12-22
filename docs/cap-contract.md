@@ -21,7 +21,7 @@ Never log a session id. MCP JSON may include one; redact it at the gate.
 
 ## Commit gate (writes)
 
-`MutateGate` (`memnet/mutate_gate.py`) applies a batch, then on `MemNetError` deletes added hids, restores replaced rows, restores deleted rows, and inverts renames. **A refused write is all-or-nothing for that batch.** Separate successful calls that already returned stay. Session row cap does **not** evict; it refuses the next new non-LAW row (nodes **and** edges).
+`MutateGate` (`memnet/mutate_gate.py`) applies a batch, then on `MemNetError` deletes added hids, restores replaced rows, restores deleted rows, and inverts renames. **A refused write is all-or-nothing for that batch.** Separate successful calls that already returned stay. Session row cap does **not** evict; it refuses the next new row (nodes **and** edges).
 
 MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #377). A SysML tool maps its model to nodes and edges itself and writes them with `mutate`, so the mutate caps below apply.
 
@@ -41,9 +41,9 @@ MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #37
 
 | | |
 |--|--|
-| Default | `5000` non-LAW records (nodes **and** edges) |
+| Default | `5000` records (nodes **and** edges) |
 | Knob | `MEMNET_MAX_ROWS` (baked into `Caps` at session open) |
-| Kind | Hard refuse of the **next new** non-LAW row. Updates of existing rows still apply. **No eviction** |
+| Kind | Hard refuse of the **next new** row. Updates of existing rows still apply. **No eviction** |
 | Library | `limit_exceeded` / `rows\|{n}/{max}` |
 | Wire | `@ERR: limit_exceeded\|rows {n}/{max}` (pipe in the message becomes a space) |
 | Mutate extra | `ok=0 fail=1` on stderr |
@@ -56,9 +56,9 @@ MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #37
 | Gate should | Housekeep, split sessions, or raise `MEMNET_MAX_ROWS` **before** open |
 | Gate must not | Retry the same CREATE; assume old rows were dropped |
 
-Source: `MemStore.upsert` in `memnet/mem_store.py`. LAW rows use `max_law` instead.
+Source: `MemStore.upsert` in `memnet/mem_store.py`. `MEMNET_MAX_LAW` is ignored (the LAW tag was removed, MN-REQ-16).
 
-Near-cap advisories on session load: `@WRN: near_cap` at 80%, `@WRN: near_cap_critical` at 95% (`memnet/warnings.py`). For rows and law rows the hint says to delete rows with `mutate`; for relations it says few relation types are left. MCP replies also list these lines in `warnings` (MN-REQ-06.26).
+Near-cap advisories on session load: `@WRN: near_cap` at 80%, `@WRN: near_cap_critical` at 95% (`memnet/warnings.py`). For rows the hint says to delete rows with `mutate`; for relations it says few relation types are left. MCP replies also list these lines in `warnings` (MN-REQ-06.26).
 
 ## Relation-type cap (`maxRelations`)
 
@@ -84,15 +84,6 @@ Source: `MemStore.upsert` relation branch; `session._seed_relations`.
 | Kind | Hard refuse |
 | Wire | `@ERR: unknown_relation\|{rel} known: {comma-list}` |
 | Gate should | Use a known type or pass `allow_new_relation=true` |
-
-## LAW cap
-
-| | |
-|--|--|
-| Default | `100` |
-| Knob | `MEMNET_MAX_LAW` |
-| Kind | Hard refuse of a **new** LAW row |
-| Wire | `@ERR: limit_exceeded\|law {n}/{max}` |
 
 ## Tag-map caps
 
@@ -141,7 +132,7 @@ Snapshot emit escapes every Python `str.splitlines()` separator (LF, CR, VT, FF,
 
 Mutate stdin, leftover pipe batches, and GQL statement breaks use that same LF-only split (one optional trailing CR is stripped). A raw VT, FF, FS, GS, RS, NEL, LS, or PS inside a value stays inside the value. It does not start another statement. An embedded CR is not a break. A raw LF still separates statements. This matches snapshot load (#202): the separator is kept literally, not refused.
 
-**Undeclared properties.** GQL mutate may store keys that are absent from the live tag SCHEMA (GraphElement extras; Path-B locators such as `qname`). Those keys stay in RAM. Snapshot save persists them by widening the **snapshot** SCHEMA (live session SCHEMA is unchanged). The widen keys extras by the canonical SCHEMA tag, so a CREATE label whose spelling differs in case from the SCHEMA tag still persists. After load, the restored map includes the extra columns. Extras on fixed tags `EDG` / `LAW` refuse `snapshot_unsaveable` and write no file. A mutate that would widen a tag over `max_fields` refuses `limit_exceeded|fields {n}/{max}` and writes nothing. Save uses the same effective-field count; `snapshot_unsaveable` wrapping `fields|{n}/{max}` remains the backstop if RAM still exceeds the cap.
+**Undeclared properties.** GQL mutate may store keys that are absent from the live tag SCHEMA (GraphElement extras; Path-B locators such as `qname`). Those keys stay in RAM. Snapshot save persists them by widening the **snapshot** SCHEMA (live session SCHEMA is unchanged). The widen keys extras by the canonical SCHEMA tag, so a CREATE label whose spelling differs in case from the SCHEMA tag still persists. After load, the restored map includes the extra columns. Extras on the fixed tag `EDG` refuse `snapshot_unsaveable` and write no file. A mutate that would widen a tag over `max_fields` refuses `limit_exceeded|fields {n}/{max}` and writes nothing. Save uses the same effective-field count; `snapshot_unsaveable` wrapping `fields|{n}/{max}` remains the backstop if RAM still exceeds the cap.
 
 A live SCHEMA that omits `id` is accepted at open (`id` need not be present or first). Save still succeeds: the snapshot SCHEMA appends an `id` column and the row gets a minted nickname. The live map is unchanged until that snapshot is loaded. A property key that does not survive the SCHEMA whitespace split (for example `foo bar`) cannot reload, so save refuses `snapshot_unsaveable` and writes no file. A 64-field map with no `id` becomes 65 columns and refuses `fields|65/64`.
 

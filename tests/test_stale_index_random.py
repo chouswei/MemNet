@@ -71,7 +71,7 @@ def _rows(ss, tag=None):
 
 def _step(ss, rng: random.Random, n: int, trace: list[str]) -> None:
     store = ss.store
-    nodes = [r for r in _rows(ss) if r.tag not in ("EDG", "LAW")]
+    nodes = [r for r in _rows(ss) if r.tag != "EDG"]
     edges = _rows(ss, "EDG")
     op = rng.choice(
         ["node", "node", "node", "edge", "edge", "edge", "dup", "del", "del", "rename",

@@ -21,7 +21,7 @@ This checkout **vendors** the Multitask skill. Pair with [mcp-memnet](../mcp-mem
 
 **Product ops SSOT (MemNet repo, developers):** `docs/operations/multi-agent-sessions.md`.
 **System-repo adoption (applications):** MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
-**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (package **0.22.8**; **1.0** = 0.5–0.8 claimed).
+**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (**1.0** = 0.5–0.8 claimed).
 **Docs index:** MemNet `docs/README.md`. Chat is **never** mission SSOT.
 
 ## When to load
@@ -84,9 +84,9 @@ When working **in** the MemNet engine repository:
 
 | Step | Path |
 |------|------|
-| Requirements group | `sysml-models/models/requirements.sysml` -- **MN-REQ-12** leaves 12.1-12.8 |
+| Requirements group | `sysml-models/models/requirements.sysml` -- **MN-REQ-12** leaves 12.1-12.13 |
 | Verify package | `sysml-models/models/verify.sysml` -- **MN-VER-12-G00** + **S01…S14** |
-| Worked scenario | `sysml-models/outputs/multitask-case-study.md` |
+| Worked scenario | `docs/case-studies/multitask-case-study.md` |
 
 In downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** repos: adopt via doc pointer or thin local mirror -- **do not** import `MemNetRequirements` into the product load tree unless the project owns a merged model. Detail: MemNet `docs/application-notes/system/llm-system-dev-multitask.md` section 6.
 
@@ -95,14 +95,14 @@ In downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** repos: adopt via doc 
 | Store | SSOT for |
 |-------|----------|
 | **MemNet session** (TCP/HTTP) | Shared working memory: `TSK_*`, `USR_*`, scoped `MOD_*` / `SYM_*`, `CLM_*` / `DEC_*`. **Not** the model graph. |
-| **Model host** | **`modelbasedPrj-*` / this engine:** git `sysml-models/` (**MUST NOT** use SysMLEdge as model SSOT). **`SysMLEdgePrj-*`** and bound: SysMLEdge graph (`ask` / product `pin_map` / `propose`). git is backup after human Save. |
+| **Model host** | **`modelbasedPrj-*`:** git `sysml-models/` (**MUST NOT** use SysMLEdge as model SSOT). **This engine:** the desk `memnet` is the truth; `sysml-models/` is its export only. **`SysMLEdgePrj-*`** and bound: SysMLEdge graph (`ask` / product `pin_map` / `propose`). git is backup after human Save. |
 | **Source tree** | Code and artefacts on disk |
 
-Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **repo-based** (`mustNotInventUploadBind`). **MUST NOT** copy a SysMLEdge host onto a `modelbasedPrj-*` tree. Recommended order when both model and code change: **SysML worker first**, then **code worker**. Full pattern: MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
+Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **desk-based** with a desk export in `sysml-models/` (`mustNotInventUploadBind`). **MUST NOT** copy a SysMLEdge host onto a `modelbasedPrj-*` tree. Recommended order when both model and code change: **SysML worker first**, then **code worker**. Full pattern: MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
 
 MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with **`mutate`**. Export: **`export_pin_map`**.
 
-## Shipped vs still design (package 0.22.8)
+## Shipped vs still design
 
 | Capability | Status |
 |------------|--------|

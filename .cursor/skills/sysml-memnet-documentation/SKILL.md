@@ -18,7 +18,7 @@ token_guardrails: |
 
 **Cache defer:** [sysml-memnet-cache](../sysml-memnet-cache/SKILL.md). Tools: [mcp-memnet](../mcp-memnet/SKILL.md). Wire: [memnet-format](../memnet-format/SKILL.md). Nest: [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md).
 
-`.sysml` is structure **in this repo-based engine checkout**. MemNet holds locators, claims, backlog (campaign working memory). **Do not** re-read whole `deploy.sysml` on a warm hit. Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT — [`llm-system-dev-multitask.md`](../../../docs/application-notes/system/llm-system-dev-multitask.md).
+`.sysml` is structure; in this engine checkout `sysml-models/` is the desk memnet export only (never hand-edit). MemNet holds locators, claims, backlog (campaign working memory). **Do not** re-read whole `deploy.sysml` on a warm hit. Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT — [`llm-system-dev-multitask.md`](../../../docs/application-notes/system/llm-system-dev-multitask.md).
 
 ## Load order
 
@@ -32,7 +32,7 @@ token_guardrails: |
 
 ## Prerequisites
 
-1. Install: `pip install 'memnet-llm[mcp]'` (pin `'memnet-llm[mcp]==0.22.8'`). Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
+1. Install: `pip install 'memnet-llm[mcp]'`. Neo4j extra is retired (#187). Contributors: `pip install -e ".[mcp]"`.
 2. MemNet tools in the catalog. If absent: edit `.sysml` only.
 3. SysML map: the canonical map in [sysml-memnet-patterns.md](references/sysml-memnet-patterns.md). MemNet keeps no SysML reader and ships no SysML map (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`.
 

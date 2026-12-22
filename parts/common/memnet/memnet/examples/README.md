@@ -7,7 +7,7 @@ CLI: `memnet examples path | map | workflow | agent-guide`.
 
 ## Session maps (`session_open --map-file`)
 
-SCHEMA lines list kinds and property names. Built-in `LAW` / `EDG` are merged automatically — do not redefine them here. leftover `@TAG` pipe maps still load; do not teach pipe as mutate.
+SCHEMA lines list kinds and property names. Built-in `EDG` is merged automatically — do not redefine them here. leftover `@TAG` pipe maps still load; do not teach pipe as mutate.
 
 | File | Role |
 |------|------|

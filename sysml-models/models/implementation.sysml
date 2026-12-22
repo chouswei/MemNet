@@ -1,7 +1,7 @@
 /*
   MemNet implementation allocate — SSOT parts → live code in this checkout.
 
-  One Hatch wheel (memnet-llm) for many hosts (droplet + devices).
+  One Hatch wheel (memnet-llm) for many hosts (gateway host + serve nodes).
   MemNet MCP module = tip/ops (tip≠face). Cousin sysmledge is NOT
   allocated here (thisRepoHasProductFace=false; mustNotInventUploadBind).
   Not N-server federation (#47). LAN MCP front catalogue (#191) stays
@@ -42,13 +42,13 @@ package MemNetImplementation {
     doc /*
       Implementation ledger. Each SoftwareAllocate row tracks one
       SSOT part to a live path. Derived map:
-      sysml-models/outputs/ssot-to-code-allocate-map.md
+      docs/case-studies/ssot-to-code-allocate-map.md
       Cue TSK_model_alloc / qname=MemNetImplementation. A missing
       path fails honesty tests — that is the tracker. MUST NOT
       track cousin sysmledge (sysmlEdgeTracked=false).
     */
     attribute trackAllocateRows : Boolean = true;
-    attribute mapPath : String = "sysml-models/outputs/ssot-to-code-allocate-map.md";
+    attribute mapPath : String = "docs/case-studies/ssot-to-code-allocate-map.md";
     attribute sysmlEdgeTracked : Boolean = false;
     attribute missingPathFailsCi : Boolean = true;
 
@@ -388,11 +388,6 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/proxy.py";
     attribute pyName : String = "memnet.proxy";
   }
-  part def CrossSessionWalkMod {
-    doc /* Opt-in pin_map walk across sessions: links, hop read, walk (MN-REQ-15.1, #442). */
-    attribute path : String = "parts/common/memnet/memnet/cross_session.py";
-    attribute pyName : String = "memnet.cross_session";
-  }
 
   // ----- MCP surface modules -----
 
@@ -403,10 +398,6 @@ package MemNetImplementation {
   part def McpServeBridgeMod {
     attribute path : String = "parts/memnet-mcp/software/memnet_mcp/client.py";
     attribute pyName : String = "memnet_mcp.client";
-  }
-  part def LawSeedHelperMod {
-    attribute path : String = "parts/memnet-mcp/software/memnet_mcp/seed.py";
-    attribute pyName : String = "memnet_mcp.seed";
   }
   part def McpHttpTransportMod {
     doc /* Opt-in streamable-http; Multitask shared store with TCP. */
@@ -466,10 +457,8 @@ package MemNetImplementation {
   part snapMod : SnapshotStoreMod;
   part housekeepMod : HousekeepSettleMod;
   part proxyMod : ProxyNodeMod;
-  part crossSessionMod : CrossSessionWalkMod;
   part mcpFacadeMod : McpFacadeMod;
   part mcpBridgeMod : McpServeBridgeMod;
-  part lawSeedMod : LawSeedHelperMod;
   part mcpHttpMod : McpHttpTransportMod;
   part productGatewayMod : ProductGatewayMod;
   part sysmlEdgeAbsent : CousinSysMLEdgeNotInRepo;
@@ -487,7 +476,7 @@ package MemNetImplementation {
     end code ::> wheel.mcp;
   }
   allocation fleetToWheel : SoftwareAllocate {
-    doc /* One wheel, many hosts (droplet + devices). */
+    doc /* One wheel, many hosts (gateway host + serve nodes). */
     end logical ::> opsFleet;
     end code ::> wheel;
   }
@@ -608,11 +597,6 @@ package MemNetImplementation {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.shapedRead;
     end code ::> proxyMod;
   }
-  allocation crossSessionWalkToMod : SoftwareAllocate {
-    doc /* pin_map --cross-hops walk and --cross-seed hop read (MN-REQ-15.1, #442). */
-    end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.shapedRead;
-    end code ::> crossSessionMod;
-  }
   allocation mutateToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.mutate;
     end code ::> mutateMod;
@@ -654,10 +638,6 @@ package MemNetImplementation {
     end logical ::> memNetSystem.multitask.sharedStore;
     end code ::> mcpHttpMod;
   }
-  allocation lawSeedToMod : SoftwareAllocate {
-    end logical ::> memNetSystem.mcp.seed;
-    end code ::> lawSeedMod;
-  }
   allocation productGatewayToMod : SoftwareAllocate {
     doc /* Shipped product gateway = the front desk (MN-REQ-06.22). #191 catalogue stays invent-only. */
     end logical ::> productGateway;
@@ -673,7 +653,7 @@ package MemNetImplementation {
   // tests/test_id_index.py, tests/test_id_index_perf.py);
   // 14.3 (typed walks) was removed in 1.0 (#376); 14.14 (bounded GQL read) was removed
   // too and restored by #440 (BoundedGqlRead); the adjacency index stays (tests/test_walk_index.py);
-  // 14.5 is amended to an opt-in per-session raise (code in this PR: config.py effective_max_rows,
+  // 14.5 is amended to an opt-in per-session raise (config.py effective_max_rows,
   // mem_store.py, session.py set_session_limits, snapshot.py, persist.py _full_limit);
   // 14.6-14.8 are PROPOSAL target only: no SoftwareAllocate, no CodeModule path.
   // 14.2 is PARKED.
@@ -685,30 +665,30 @@ package MemNetImplementation {
       implemented and removed in 1.0 (#376); the other
       items are where a later cut would land, and the tracker MUST NOT
       list those as implemented.
-      14.1 range WHERE (implemented): parse gql.py:282-319 (range on id
-           refused unsupported_predicate, gql.py:287-289), three-valued
-           evaluation gql.py:321-399; relationship WHERE ... DELETE
-           RelDropRec gql.py:132 and gql.py:1252, resolved in
-           mutate_gate.py:996-1050.
-      14.2 paged reads (PARKED): config.py:71 cap; gql_parse_front.py:34.
+      14.1 range WHERE (implemented): parse gql.py::parse_where_clause (range on id
+           refused unsupported_predicate, gql.py::_WhereParser._comparison), three-valued
+           evaluation gql.py::_eval3; relationship WHERE ... DELETE
+           RelDropRec gql.py::RelDropRec and gql.py::_parse_match, resolved in
+           mutate_gate.py::MutateGate._resolve_edge_drop.
+      14.2 paged reads (PARKED): config.py::DEFAULT_QUERY_MAX_ROWS cap; gql_parse_front.py::_FORBIDDEN.
       14.3 typed directed walks (removed in 1.0, #376; the verb and
            typed_walk.py are gone): the adjacency index in RecordTable
            (MemStore.typed_edges, verify_indexes adjacency check) and the
            order-exact rollback (MutateGate._roll_back) stay; node handles
            moved to handles.py (still taken by query follow).
       14.4 id index and linear load (implemented): RecordTable
-           mem_store.py:34-175 (high-water kept by clear(), :127-133),
-           match_nickname :835, load_records :377, snapshot load
-           load_snapshot_rows :489-658; #@IDHW: line
-           snapshot.py:393-438 and load :795, :842; cue by id
+           mem_store.py::RecordTable (high-water kept by clear(), mem_store.py::RecordTable._hw),
+           match_nickname mem_store.py::MemStore.match_nickname, load_records mem_store.py::MemStore.load_records, snapshot load
+           load_snapshot_rows mem_store.py::MemStore.load_snapshot_rows; #@IDHW: line
+           snapshot.py::_idhw_line and load snapshot.py::_parse_idhw; cue by id
            (bounded_match_find) in pin_map_composer.py.
       14.5 record cap: config.py effective_max_rows / MEMNET_MAX_ROWS_RAISED; opt-in in session.py set_session_limits.
       14.6 id design (mint, tombstone, dup refusal): same index as 14.4.
       14.7 MCP surface: engine-side handle-to-id map; replies carry handles only.
       14.8 developer surface: separate listener/transport, own credential;
            replies carry real ids.
-      14.9 value cap: config.py:130 (4,096 -> 32,768 bytes) and line cap
-           config.py:131 (32,768 -> 135,168 = 4 x 32,768 + 4,096 bytes);
+      14.9 value cap: config.py::Caps.max_value_bytes (4,096 -> 32,768 bytes) and line cap
+           config.py::Caps.max_line_bytes (32,768 -> 135,168 = 4 x 32,768 + 4,096 bytes);
            mutate-time whole-line escaped-size line_bytes refusal; docs/cap-contract.md
            lines 153-158 change in the code PR (#238).
       14.10 per-session total-bytes cap (escaped snapshot line bytes): new knob
@@ -738,7 +718,7 @@ package MemNetImplementation {
 
   part def IdIndex {
     doc /*
-      Implemented (MN-REQ-14.4; RecordTable, mem_store.py:34, is
+      Implemented (MN-REQ-14.4; RecordTable, mem_store.py::RecordTable, is
       MemStore._by_hid; tests tests/test_id_index.py,
       tests/test_id_index_perf.py). In-memory index by nickname
       fields['id'] to hid, kept on every dict mutator (rollback included;
@@ -750,9 +730,9 @@ package MemNetImplementation {
       sequence, and a range WHERE on id is refused (MN-REQ-14.1). Minted
       ids are unique among live rows and never minted again, even after a
       delete or a refused batch; for that only, RecordTable keeps a
-      per-prefix high-water that is never lowered, clear() included
-      (mem_store.py:127-133). It persists through the snapshot "#@IDHW:"
-      line only (snapshot.py:393-438). Still target (MN-REQ-14.6): a real-id key, UUIDv7
+      per-prefix high-water that is never lowered, clear() 
+      (mem_store.py::RecordTable._hw). It persists through the snapshot "#@IDHW:"
+      line only (snapshot.py::_idhw_line). Still target (MN-REQ-14.6): a real-id key, UUIDv7
       minting, tombstones and refusal of a duplicate or tombstoned id.
     */
     attribute implemented : Boolean = true;
@@ -969,8 +949,9 @@ package MemNetImplementation {
       housekeep stats (dangling_proxies; target pin_map ACL, ACL miss is
       not_reachable); follow checks the target ACL before TTL renew; prune
       dangling skips PROXY rows (prune orphans / stale removed, #375). MCP
-      memnet_mcp.server follow_proxy (the one new tool; the 30 others
-      unchanged). Gateway memnet_mcp.product_gateway _follow_hop: one second
+      memnet_mcp.server follow_proxy (23 MCP tools total after 1.0 verb
+      removals; note: action counterpart MemNetBehaviour::FollowProxy is
+      intentionally homonymous across packages). Gateway memnet_mcp.product_gateway _follow_hop: one second
       hop by the owners map only. serve_retry classes query follow a read.
     */
     attribute implemented : Boolean = true;
@@ -986,39 +967,6 @@ package MemNetImplementation {
     perform action follow : MemNetBehaviour::FollowProxy;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;
-  }
-
-  part def CrossSessionWalk {
-    doc /*
-      Implemented (MN-REQ-15.1, #442; behaviour CrossSessionWalk; verify
-      MN-VER-15-S05). Engine memnet.cross_session: links_of (PROXY and
-      session= locators among a read's nodes), read_seed (one hop read
-      under one session lock), local_reader (sessions of this process,
-      ACL before touch), walk (breadth first, hop bound, follow cap, row
-      and byte budgets, frontier and stat lines). PinMapComposer.walk_rows
-      gives the first read's rows. CLI query pin-map --cross-hops and the
-      gateway's hop read --cross-seed. MCP pin_map cross_hops. Gateway
-      memnet_mcp.product_gateway _cross_pin_map / _cross_hop: the source
-      serve reads with --cross-hops 0 and the gateway makes every hop by
-      the owners map, same product only.
-    */
-    attribute implemented : Boolean = true;
-    attribute optIn : Boolean = true;
-    attribute maxHops : Integer = 3;               // CROSS_HOPS_MAX
-    attribute maxFollows : Integer = 16;           // CROSS_FOLLOW_MAX
-    attribute maxSectionBytes : Integer = 262144;  // CROSS_MAX_BYTES
-    attribute followsBareSessionLocator : Boolean = false;
-    attribute gatewayMakesEveryHop : Boolean = true;
-    attribute followsOtherProduct : Boolean = false;
-    attribute routesByTargetBackend : Boolean = false;
-    attribute path : String = "parts/common/memnet/memnet/cross_session.py";
-    attribute cliPath : String = "parts/common/memnet/memnet/cli.py";
-    attribute mcpPath : String = "parts/memnet-mcp/software/memnet_mcp/server.py";
-    attribute gatewayPath : String = "parts/memnet-mcp/software/memnet_mcp/product_gateway.py";
-
-    perform action walk : MemNetBehaviour::CrossSessionWalk;
-
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk;
   }
 
   part def AtelierBoardTargetEngine {

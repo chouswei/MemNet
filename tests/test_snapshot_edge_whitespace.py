@@ -180,6 +180,18 @@ def _fixture_session() -> str:
     return sid
 
 
+def _fixture_after_law_drop(fixture: str) -> str:
+    """The 0.21.0 fixture as this build resaves it: its SCHEMA LAW line is dropped on load.
+
+    Every old snapshot carries SCHEMA LAW, because LAW was a fixed tag in every map.
+    MN-REQ-16.2 drops that line, so an old snapshot resaves without it; a snapshot
+    this build writes has no SCHEMA LAW and still resaves byte for byte.
+    """
+    return "".join(
+        ln for ln in fixture.splitlines(keepends=True) if not ln.startswith("SCHEMA LAW ")
+    )
+
+
 def _body(text: str) -> str:
     """From the map section on, minted nicks masked: the header carries the session
     id and clocks, and a minted nick hashes the process-wide row handle."""
@@ -188,14 +200,16 @@ def _body(text: str) -> str:
 
 def test_session_without_edge_whitespace_emits_the_0_21_0_bytes(memnet_temp):
     fixture = FIXTURE.read_text(encoding="utf-8")
-    assert _body(snapshot_text(SessionStore(_fixture_session()))) == _body(fixture)
+    assert _body(snapshot_text(SessionStore(_fixture_session()))) == _body(
+        _fixture_after_law_drop(fixture)
+    )
 
 
 def test_old_snapshot_loads_the_same_graph_and_resaves_byte_identical(memnet_temp):
     fixture = FIXTURE.read_text(encoding="utf-8")
     loaded = load_snapshot_text(fixture, keep_id=True, preserve_clocks=True)
     assert _values(loaded) == _values(SessionStore(_fixture_session()))
-    assert snapshot_text(loaded) == fixture
+    assert snapshot_text(loaded) == _fixture_after_law_drop(fixture)
 
 
 # --- the 0.21.0 loader reads the new lines

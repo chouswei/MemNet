@@ -902,7 +902,7 @@ def item_e12_max_rows(tmp: Path) -> ItemResult:
         verdict=verdict,
         notes=[
             "Caps.max_rows default 5000 (MEMNET_MAX_ROWS). row_count_non_law sums every "
-            "tag except LAW; upsert treats EDG as a non-LAW row. pin_map --max-rows is a "
+            "stored row, EDG included. pin_map --max-rows is a "
             "different clip (DEFAULT_QUERY_MAX_ROWS=50).",
             f"housekeep after 3 nodes + 1 edge: rows={rows4} edges={edges4}",
             "SET of an existing hid still works at the cap.",

@@ -440,7 +440,6 @@ def test_index_is_never_written_to_a_snapshot(star, tmp_path: Path):
     assert lines[lines.index("# records") + 1 :] == _STAR_RECORDS
     assert lines[lines.index("# map") + 1 : lines.index("# relations")] == [
         "SCHEMA EDG ; fields=id src relation dist at attrs recycle",
-        "SCHEMA LAW ; fields=id name cycle mechanism constraint",
         *sorted(_MAP),
     ]
     assert all(ln.startswith(_SNAP_LINE_PREFIXES) or ln == "" for ln in lines), lines
