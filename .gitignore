@@ -49,8 +49,8 @@ _ref_*/
 
 # SysML local OMG junction / validate scratch (pin libs via submodule later)
 sysml-models/libs/
-sysml-models/outputs/_*
-sysml-models/outputs/_validate_bundle.sysml
+docs/case-studies/_*
+docs/case-studies/_validate_bundle.sysml
 **/_validate*.json
 **/validate_*.json
 

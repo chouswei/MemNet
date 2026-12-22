@@ -17,7 +17,7 @@ token_guardrails: |
 
 # SSOT → code (implementation tracker)
 
-This MemNet checkout. Logical parts live in `sysml-models/models/deploy.sysml`. **Which file realises them** is `SoftwareAllocate` in `sysml-models/models/implementation.sysml` plus the derived ledger `sysml-models/outputs/ssot-to-code-allocate-map.md` (`ImplementationTracker`; MN-REQ-06.7 / MN-VER-06-S04).
+This MemNet checkout. Logical parts live in `sysml-models/models/deploy.sysml`. **Which file realises them** is `SoftwareAllocate` in `sysml-models/models/implementation.sysml` plus the derived ledger `docs/case-studies/ssot-to-code-allocate-map.md` (`ImplementationTracker`; MN-REQ-06.7 / MN-VER-06-S04).
 
 **Not** codebase `:MOD` / `:SYM` snap. **Not** cousin sysmledge. **Not** N-server (#47). One Hatch wheel (`memnet-llm`) for many hosts. MemNet MCP stays tip/ops (`tipIsFace=false`).
 
@@ -50,4 +50,4 @@ If the task is only **using** MemNet, stop and load [memnet-use](../memnet-use/S
 
 ## Related
 
-[sysml-modeling-workflow](../sysml-modeling-workflow/SKILL.md) · [memnet-reference](../memnet-reference/SKILL.md) · [sysml-gql](../sysml-gql/SKILL.md) · case study `sysml-models/outputs/ssot-to-code-allocate-case-study.md`
+[sysml-modeling-workflow](../sysml-modeling-workflow/SKILL.md) · [memnet-reference](../memnet-reference/SKILL.md) · [sysml-gql](../sysml-gql/SKILL.md) · case study `docs/case-studies/ssot-to-code-allocate-case-study.md`

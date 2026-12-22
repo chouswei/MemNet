@@ -10,8 +10,8 @@ Companions: [company-memory-case-study.md](company-memory-case-study.md) (Role D
 
 | Path (ai-investor) | Role |
 |--------------------|------|
-| `sysml-models/outputs/system-design-report/25-evidence-centre-architecture.md` | EvidenceCentre nest (Library, Wanted, Requisition, DelayQueue, MissionDock) |
-| `sysml-models/outputs/system-design-report/30-behaviour.md` | Librarian / cataloguer / mission-dock arcs |
+| `docs/case-studies/system-design-report/25-evidence-centre-architecture.md` | EvidenceCentre nest (Library, Wanted, Requisition, DelayQueue, MissionDock) |
+| `docs/case-studies/system-design-report/30-behaviour.md` | Librarian / cataloguer / mission-dock arcs |
 | `docs/memnet-role.md` | Roles A–D; MemNet vs ledger dual SSOT |
 
 ## 1. Product vs application
