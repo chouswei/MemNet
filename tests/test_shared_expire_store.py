@@ -472,6 +472,24 @@ def test_single_node_default_is_the_declared_store_and_works(tmp_path: Path, sch
         node.stop()
 
 
+def test_single_node_save_on_expire_off_starts_without_store(tmp_path: Path, schema_file: Path):
+    # MN-REQ-06.27.5 (owner Q2, 2026-12-20) + MN-REQ-01.3: a single node with
+    # MEMNET_SAVE_ON_EXPIRE=0 and no store declared starts cleanly with no default store.
+    # At cap 1, opening a second session refuses limit_exceeded (MN-REQ-05.5: unsaveable
+    # sessions are never dropped) and nothing is written under the state dir.
+    node = _spawn(tmp_path, "solo-off", {"MEMNET_SAVE_ON_EXPIRE": "0"})
+    try:
+        sid = _sid(node.send(["session", "open", "--map-file", str(schema_file)]))
+        assert node.send(["add", "--stdin", "--session", sid], stdin=ROW)["exit_code"] == 0
+        second = node.send(["session", "open", "--map-file", str(schema_file)])
+        assert second["exit_code"] != 0, second
+        assert "limit_exceeded" in second["stderr"]
+        assert not node.state.exists() or not any(node.state.rglob("*.snap"))
+        assert not (node.state / "expire-snapshots").exists()
+    finally:
+        node.stop()
+
+
 def test_cluster_node_declaring_the_shared_store_starts(cluster: Cluster, tmp_path: Path):
     extra = {
         "MEMNET_EXPIRE_STORE_CLUSTER": "1",
