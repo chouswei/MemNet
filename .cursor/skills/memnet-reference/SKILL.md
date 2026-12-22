@@ -19,7 +19,7 @@ Repo skill for **building** MemNet in **this** repository. Doctrine SSOT is `doc
 
 This checkout **vendors** agent skills under `.cursor/skills/` (core: `memnet-use` + MCP/format/nested/multitask). Load those when **using** MemNet; load **this** skill only when changing the engine, generic MCP, grammar, product SysML, or packaging. Which file realises a SysML part: [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md) (allocate ledger; do not keep a second code map here).
 
-**Product:** **0.22.8** (`memnet-llm==0.22.8`, CLI `memnet`). Version map: `docs/ROADMAP.md`. Shape: `docs/SHAPE.md`. **1.0** = 0.5–0.8 claimed (do not tag from this skill).
+**Product:** CLI `memnet`. Version map: `docs/ROADMAP.md`. Shape: `docs/SHAPE.md`. **1.0** = 0.5–0.8 claimed (do not tag from this skill).
 
 **`a.b.c` (ROADMAP law).** `a` = claim / generation (`0` = 1.0 unclaimed; `1` = claim of 0.5–0.8). `a` moves only if the contract breaks (Recall=`pin_map` / Commit=`mutate`, GraphElement identity, GQL-only wire). `b` = usage-method revision (new required loop step, new product tool, cue/outline/identity law, new goldfish verb). Historical extras **0.10–0.19** were `b`. N-server (#47) is not a `b`. `c` = same-method cut (honesty, leftover naming, docs/skills, wheel/tag, caps, façade, faster same `cue → pin_map → mutate`). Efficiency on the current loop is **`0.19.c`**, not `0.20`. Do not invent a 0.20 extra. Do not claim 1.0.
 
@@ -46,17 +46,13 @@ Do **not** keep a second code-map table in this skill. Logical parts → live mo
 | Allocate structure | `sysml-models/models/implementation.sysml` |
 | Skill | [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md) |
 
-Console entries: `memnet.cli:main` (`parts/common/memnet/memnet/cli.py`) and `memnet_mcp.server:main`. Serve daemon: `memnet/serve.py`. TCP `:18765`; `--ipc`. When you add, move, or drop a shipped module: update the allocate row, sync the map, run `pytest tests/test_sysml_ssot_to_code.py`. MUST NOT invent a `sysmledge` path.
+Console entries: `memnet.cli:main` (`parts/common/memnet/memnet/cli.py`) and `memnet_mcp.server:main`. Serve daemon: `memnet/serve.py`. When you add, move, or drop a shipped module: update the allocate row, sync the map, run `pytest tests/test_sysml_ssot_to_code.py`. MUST NOT invent a `sysmledge` path.
 
 Wire: `docs/grammar/gql-wire-profile.md`. ADR: `docs/adr/ADR-001-gql-agent-wire.md`.
 
 ## Development checks
 
-```bash
-source .venv/bin/activate
-pytest
-ruff check parts/common/memnet parts/memnet-mcp/software tests
-```
+Commands: `.github/workflows/ci.yml` (authority); `.claude/skills/memnet-repo/SKILL.md`.
 
 ## MUSTNOT (contributors)
 

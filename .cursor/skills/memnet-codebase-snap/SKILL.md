@@ -11,7 +11,7 @@ metadata:
 token_guardrails: |
   - Verify on disk (Grep/Read) before mutate; never invent paths or call edges.
   - Mutate only confirmed facts (ingest_codebase was removed in 1.0, #375).
-  - Product write is mutate; leftover add/update / NEW named leftover.
+  - Product write is mutate; leftover add / NEW named leftover.
 ---
 
 # MemNet codebase snap

@@ -6,7 +6,7 @@ Cursor (stdio) → memnet-mcp
                  └─ TCP → memnet serve (MEMNET_MCP_TRANSPORT=tcp)
 ```
 
-- Product **0.22.8**. Cue then `pin_map`. Write **`mutate`**. leftover `add`/`update` / `anchor=` named leftover.
+- Cue then `pin_map`. Write **`mutate`**. leftover `add` / `anchor=` named leftover.
 - Multitask **MUST NOT** use in-process MCP for a shared session.
 - No durable cabinet: the 0.7 AgensGraph client is removed; `session_save` is the durable copy. Neo4j is retired (#187). `export_pin_map` shipped. Path-B ingest and `snap_model` were removed in 1.0 (#375, #377): MemNet keeps no SysML reader. Neighbourhood reserves (RSV) were removed in 1.0 (#375).
 - Novel-writer MCP is dropped.
@@ -24,9 +24,7 @@ Do **not** set serve host/port unless `MEMNET_MCP_TRANSPORT=tcp`. This repo vend
 
 ## Tools (product)
 
-`serve_status`, `session_open` / `list` / `close` / `save` / `load` / `current`, `pin_map`, `mutate`, `export_pin_map`, `read_list`, `housekeep_stats`, CapsPolicy `session_acl_*` opt-in.
-
-leftover: `add`, `update`, `query_walk`. No `read_get`.
+The tool list and arguments live in [tool-parameters.md](tool-parameters.md) (checked against `server.py`). CapsPolicy `session_acl_*` is opt-in.
 
 Args: [tool-parameters.md](tool-parameters.md). Wire: [wire-format.md](wire-format.md).
 

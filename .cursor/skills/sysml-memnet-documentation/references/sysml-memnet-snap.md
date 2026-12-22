@@ -18,7 +18,7 @@ Copy the live root from repo `AGENTS.md`. **This MemNet repo:** `sysml-models/`.
 | Store | Authority for | Agent rule |
 |-------|---------------|------------|
 | `<model-root>/models/*.sysml` | Structure, syntax, satisfy links | Edit here first. Validate the textual model. |
-| MemNet (MCP) | Symbol index, locators, rationale, backlog | cue `pin_map` before edit; **`mutate`** after validate. leftover `add`/`update` named leftover. |
+| MemNet (MCP) | Symbol index, locators, rationale, backlog | cue `pin_map` before edit; **`mutate`** after validate. leftover `add` named leftover. |
 | `AGENT-CONTEXT.md` | Human stub only | Session id + anchor only. Never duplicate topology/backlog. |
 
 **Snap** = grep the `.sysml` files (§Initial snap), then sparse **`mutate`**. MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with `mutate`. Do **not** paste snap contents into chat.
