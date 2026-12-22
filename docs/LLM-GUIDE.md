@@ -240,7 +240,7 @@ When Multitask Mode or Task sub-agents are in play you **MUST** follow [`operati
 
 MemNet stays **shared working memory for agents**. It is not the structural model graph. Prefix is the host — not a README flip. Detail: [`application-notes/system/llm-system-dev-multitask.md`](application-notes/system/llm-system-dev-multitask.md).
 
-- **`modelbasedPrj-*`** (and this engine checkout): **repo-based**. git `sysml-models/` is model SSOT. MemNet Snap / relatives are a cache. **MUST NOT** use SysMLEdge as model SSOT.
+- **`modelbasedPrj-*`**: **repo-based**. git `sysml-models/` is model SSOT. MemNet Snap / relatives are a cache. **MUST NOT** use SysMLEdge as model SSOT. This engine checkout is desk-based: the desk `memnet` is the truth and `sysml-models/` is its export only (never hand-edit; export PR after each Save; repo lags until it merges).
 - **`SysMLEdgePrj-*`** and bound (`rev_status`: this `projectId`, `working_ssot=graph`): **SysMLEdge-based**. The SSOT graph is hosted by SysMLEdge. Read `ask` / `gql` / product `pin_map`; write `propose`. git `sysml-models/` is backup after human Save. Checkpoint model facts from the desk, not from tip MemNet `pin_map`. Operator README on that overlay states SysMLEdge-based.
 - Two `pin_map` tools. MUST NOT substitute SysMLEdge `pin_map` for MemNet `pin_map` (or the reverse). Tip MemNet is campaign goldfish; tip≠face.
 - **MUST NOT** invent `openProject` / `projectId` / upload-bind in this engine repo. Desk Save is human, not an agent finish.

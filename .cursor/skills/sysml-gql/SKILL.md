@@ -18,7 +18,7 @@ token_guardrails: |
 
 # SysML × MemNet GQL
 
-**Stores:** this engine checkout is **repo-based** — `.sysml` = structure and satisfy. MemNet = atomised relatives for the next turn (campaign working memory). Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT; do not substitute product `pin_map` for MemNet `pin_map`.
+**Stores:** in this engine checkout the SysMLEdge desk memnet is the model truth and `sysml-models/*.sysml` (structure and satisfy) is its export only. MemNet = atomised relatives for the next turn (campaign working memory). Downstream **SysMLEdge-based** bound overlays: the desk graph is working model SSOT; do not substitute product `pin_map` for MemNet `pin_map`.
 
 ## Turn loop
 

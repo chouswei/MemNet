@@ -14,7 +14,7 @@ graph-database RBAC maps onto MemNet CapsPolicy ACL as:
 
 Agent wire remains gated GQL only. MUST NOT: a graph-database driver
 protocol as agent wire, or MemNet as a query proxy to another store.
-Canonical table: ``sysml-models/outputs/system-design-notes.md``
+Canonical table: ``docs/case-studies/system-design-notes.md``
 (CapsPolicy ACL — privilege grain).
 
 In-process trusted path MAY skip bind match (MEMNET_SERVE_INTERNAL=1 or

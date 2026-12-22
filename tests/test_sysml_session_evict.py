@@ -33,7 +33,6 @@ from test_read_touch_regression import SURFACE_PARAMS
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "sysml-models" / "models"
-README = ROOT / "sysml-models" / "README.md"
 DEPLOY = MODELS / "deploy.sysml"
 REQ = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
@@ -219,8 +218,9 @@ def test_evict_saving_closes_only_on_evict_saved():
     assert re.search(active, text)
 
 
-def test_readme_points_at_runtime_file():
-    assert "tests/test_session_evict.py" in _read(README)
+def test_model_points_at_runtime_file():
+    # sysml-models/README.md is not in the desk export; the pointer is modelled in behaviour.sysml.
+    assert "tests/test_session_evict.py" in _read(BEHAVIOUR)
 
 
 def _block_names(text: str, name: str) -> list[str]:
@@ -412,6 +412,6 @@ def test_engine_code_reads_no_rule_flag():
 
 
 def test_no_lease_carried_wording_anywhere_in_models():
-    everything = "\n".join(_read(p) for p in MODELS.glob("*.sysml")) + _read(README)
+    everything = "\n".join(_read(p) for p in MODELS.glob("*.sysml"))
     assert "evictKeepsAclLease" not in everything
     assert "same ACL and lease" not in everything

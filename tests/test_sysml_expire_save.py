@@ -6,12 +6,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "sysml-models" / "models"
-NEST = ROOT / "sysml-models" / "outputs" / "product-nest-one-page.md"
+NEST = ROOT / "docs" / "case-studies" / "product-nest-one-page.md"
 DEPLOY = MODELS / "deploy.sysml"
 REQ = MODELS / "requirements.sysml"
 VERIFY = MODELS / "verify.sysml"
 BEHAVIOUR = MODELS / "behaviour.sysml"
-CONFIG = ROOT / "sysml-models" / "config.yaml"
 ROOT_SYSML = MODELS / "root.sysml"
 ENGINE_CONFIG = ROOT / "parts" / "common" / "memnet" / "memnet" / "config.py"
 
@@ -71,15 +70,10 @@ def test_behaviour_expire_ttl_fork():
 
 
 def test_leftover_archive_still_off_load():
-    cfg = _read(CONFIG)
-    assert "archive.sysml is OFF this load" in cfg
-    assert "archive.sysml" not in [
-        line.split("#", 1)[0].strip().lstrip("- ").strip()
-        for line in cfg.splitlines()
-        if line.strip().startswith("- ")
-    ]
+    # config.yaml is not part of the desk export; the off-load fact lives in root.sysml.
     root = _read(ROOT_SYSML)
     assert "private import MemNetArchive" not in root
+    assert "MUST NOT import MemNetArchive" in root
     deploy = _read(DEPLOY)
     assert "leftoverFogNested : Boolean = false" in deploy
     assert "leftoverArchiveOffLoad : Boolean = true" in deploy

@@ -8,7 +8,6 @@ description = "Mission working memory for LLM agents: session graph + pin_map, n
 # sysml-models/libs/omg: local junction until [deps.sysml_libs] is pinned.
 
 [sysml]
-config = "sysml-models/config.yaml"
 models_dir = "sysml-models/models"
 libs_dir = "sysml-models/libs"
 
