@@ -193,4 +193,4 @@ Fits **0.15 Catalog Snap** (in package 0.19.3; engine removed in 1.0, #377). **S
 | [`../multi-agent-sessions.md`](../operations/multi-agent-sessions.md) | Path A / Path B |
 | [`../cabinet/README.md`](../cabinet/README.md) | Retired cabinet; file snapshot is the durable copy |
 | [`../application-notes/llm-sysml-v2-modeling.md`](../application-notes/system/llm-sysml-v2-modeling.md) | Loop: relatives + sub-unit sessions |
-| [`../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md`](../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |
+| [`../../docs/case-studies/sysml-session-nest-cuts-case-study.md`](../../docs/case-studies/sysml-session-nest-cuts-case-study.md) | Evidence: Turns A–I |

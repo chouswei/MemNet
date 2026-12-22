@@ -10,7 +10,7 @@
 Read next:
 
 - [`docs/operations/multi-agent-sessions.md`](../../operations/multi-agent-sessions.md) — enforceable Multitask doctrine
-- [`sysml-models/outputs/multitask-case-study.md`](../../../sysml-models/outputs/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
+- [`docs/case-studies/multitask-case-study.md`](../../../docs/case-studies/multitask-case-study.md) — product SysML walk-through (MN-REQ-12)
 - [`llm-sysml-v2-modeling.md`](llm-sysml-v2-modeling.md) — SysML loop; parallel interiors need TCP / IPC / HTTP
 - [`llm-software-development.md`](llm-software-development.md) — single-agent coding memory
 - [`llm-unsync-checkpoint-pipeline.md`](llm-unsync-checkpoint-pipeline.md) — unsync waves, Bind atoms, checkpoint kinds

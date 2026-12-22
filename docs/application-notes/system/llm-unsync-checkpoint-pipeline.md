@@ -109,4 +109,4 @@ MemNet stays campaign working memory. The two `pin_map` tools MUST NOT substitut
 | System-dev two-store + Multitask | [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md) |
 | memnet-multitask skill | [`.cursor/skills/memnet-multitask/`](../../../.cursor/skills/memnet-multitask/) |
 | GQL wire | [`.cursor/skills/memnet-format/`](../../../.cursor/skills/memnet-format/) · [`gql-wire-profile.md`](../../grammar/gql-wire-profile.md) |
-| MN-REQ-12 case study | [`sysml-models/outputs/multitask-case-study.md`](../../../sysml-models/outputs/multitask-case-study.md) |
+| MN-REQ-12 case study | [`docs/case-studies/multitask-case-study.md`](../../../docs/case-studies/multitask-case-study.md) |

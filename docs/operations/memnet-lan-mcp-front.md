@@ -6,7 +6,7 @@ Research [#191](https://github.com/chouswei/MemNet/issues/191) (closed): **one f
 
 **Two moves, do not conflate:** ClusterRoute (this note) is **not** SliceHandCarry. Contrast: [`cluster-route-vs-slice-hand-carry.md`](cluster-route-vs-slice-hand-carry.md).
 
-Model: `MemNetLanMcpFront` outside `MemNetSystem` (`MN-REQ-06.9` / `MN-VER-06-S07`). Case study: [`sysml-models/outputs/lan-mcp-front-case-study.md`](../../sysml-models/outputs/lan-mcp-front-case-study.md).
+Model: `MemNetLanMcpFront` outside `MemNetSystem` (`MN-REQ-06.9` / `MN-VER-06-S07`). Case study: [`docs/case-studies/lan-mcp-front-case-study.md`](../../docs/case-studies/lan-mcp-front-case-study.md).
 
 **Cousin, not the same invent:** [#47](https://github.com/chouswei/MemNet/issues/47) / **SliceHandCarry** is a bounded copy into **another** session (handoff ≠ live hop; `import_slice` was removed in 1.0, #375). This note is **one MCP catalogue + N backends** (where the session lives). Cross-host slice still uses export→file copy→`mutate`, or `session_save` / `session_load`. `import_slice(from_url=…)` is **not** shipped.
 

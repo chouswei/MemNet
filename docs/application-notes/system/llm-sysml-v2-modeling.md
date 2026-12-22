@@ -7,7 +7,7 @@ MemNet is **shared working memory**. The project-name prefix picks the model hos
 - **`modelbasedPrj-*`** (and this engine checkout) is **repo-based**: git `sysml-models/` / `.sysml` is the structural SSOT. **MUST NOT** use SysMLEdge as model SSOT there.
 - **`SysMLEdgePrj-*`** and bound is **SysMLEdge-based**: the model graph is on the bound desk and MemNet is campaign memory only. See [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md).
 
-Doctrine: [`docs/extras/memnet-session-strata.md`](../../extras/memnet-session-strata.md). Evidence: [`sysml-models/outputs/sysml-session-nest-cuts-case-study.md`](../../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md).
+Doctrine: [`docs/extras/memnet-session-strata.md`](../../extras/memnet-session-strata.md). Evidence: [`docs/case-studies/sysml-session-nest-cuts-case-study.md`](../../../docs/case-studies/sysml-session-nest-cuts-case-study.md).
 
 ## 1. Two laws (MN-REQ-00)
 
@@ -146,7 +146,7 @@ CREATE (:SYM {id:'SYM_PDUController', name:'PDUController', kind:'partDef', path
 ## 7. Related
 
 - [`.cursor/skills/memnet-nested-sessions/`](../../../.cursor/skills/memnet-nested-sessions/) — look loop, already-built `session=`
-- [`sysml-session-nest-cuts-case-study.md`](../../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md) — official examples, Turns A–I
+- [`sysml-session-nest-cuts-case-study.md`](../../../docs/case-studies/sysml-session-nest-cuts-case-study.md) — official examples, Turns A–I
 - [`memnet-session-strata.md`](../../extras/memnet-session-strata.md)
 - [`llm-system-dev-multitask.md`](llm-system-dev-multitask.md) — shared session transport
 - [`llm-software-development.md`](llm-software-development.md) — coding when SysML is SSOT

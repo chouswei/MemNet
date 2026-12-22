@@ -86,7 +86,7 @@ When working **in** the MemNet engine repository:
 |------|------|
 | Requirements group | `sysml-models/models/requirements.sysml` -- **MN-REQ-12** leaves 12.1-12.13 |
 | Verify package | `sysml-models/models/verify.sysml` -- **MN-VER-12-G00** + **S01…S14** |
-| Worked scenario | `sysml-models/outputs/multitask-case-study.md` |
+| Worked scenario | `docs/case-studies/multitask-case-study.md` |
 
 In downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** repos: adopt via doc pointer or thin local mirror -- **do not** import `MemNetRequirements` into the product load tree unless the project owns a merged model. Detail: MemNet `docs/application-notes/system/llm-system-dev-multitask.md` section 6.
 

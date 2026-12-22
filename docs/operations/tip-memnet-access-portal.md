@@ -1,6 +1,6 @@
 # Tip MemNet access portal
 
-Ops access for **tip MemNet MCP** keys (tip≠face). This is **not** the SysMLEdge product face and **not** an `openProject` key page. Model: `TipMemNetAccessPortal` outside `MemNetSystem` (`MN-REQ-06.8` / `MN-VER-06-S05`). Case study: [`sysml-models/outputs/tip-memnet-access-portal-case-study.md`](../../sysml-models/outputs/tip-memnet-access-portal-case-study.md).
+Ops access for **tip MemNet MCP** keys (tip≠face). This is **not** the SysMLEdge product face and **not** an `openProject` key page. Model: `TipMemNetAccessPortal` outside `MemNetSystem` (`MN-REQ-06.8` / `MN-VER-06-S05`). Case study: [`docs/case-studies/tip-memnet-access-portal-case-study.md`](../../docs/case-studies/tip-memnet-access-portal-case-study.md).
 
 **Live sidecar.** `portalWebImplemented=true`. `inventOnly=false`. Code: [`ops/tip_access_portal/`](../../ops/tip_access_portal/). Console script: `memnet-tip-portal`. The `memnet-llm` Hatch version is unchanged. `pin_map` and engine operators are unchanged. Do not sell this as invent_2_green (`sellsInvent2Green=false`). Google client secrets and Bearer plaintext stay in the environment and the one-time browser page. The server stores hashes.
 
