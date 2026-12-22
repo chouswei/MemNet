@@ -155,7 +155,7 @@ Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NE
 - Refusals: `bad_cursor` (malformed, forged, another session's or another query kind's token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since; reads do not count). MN-REQ-14.13.
 - Without `--paged` / `--cursor` the reply bytes are unchanged.
 
-**Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), `memnet query typed-walk` / MCP `typed_walk` and `memnet query gql-read` / MCP `gql_read` (MN-REQ-14.3 and MN-REQ-14.14). Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).
+**Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), and `memnet query typed-walk` / MCP `typed_walk` (MN-REQ-14.3). `memnet query gql-read` / MCP `gql_read` was removed in 1.0 (#376) and is back as a bounded lookup (#440, MN-REQ-14.14); `pin_map` stays the memory read. Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).
 
 The limit codes are the same on every verb (#350): a missing limit refuses `no_limit` and a limit outside its range refuses `limit_out_of_range`, on Peak_L and `session set-limits`. `bad_limit` is retired.
 

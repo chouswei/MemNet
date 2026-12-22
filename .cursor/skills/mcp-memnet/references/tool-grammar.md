@@ -1,6 +1,6 @@
 # MCP tools ↔ MemNet GQL wire
 
-SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`. Product **0.22.8**. Wire: [memnet-format](../../memnet-format/SKILL.md); `docs/grammar/gql-wire-profile.md`.
+SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`. Wire: [memnet-format](../../memnet-format/SKILL.md); `docs/grammar/gql-wire-profile.md`.
 
 Envelope JSON is transport. **`stdout` / `wire_lines`** carry GQL. `serve_status` is the only non-envelope JSON.
 
@@ -14,7 +14,7 @@ Envelope JSON is transport. **`stdout` / `wire_lines`** carry GQL. `serve_status
 | `export_pin_map` | Cue map write-out | shaped GQL; not Absorb |
 | `read_list` | Enumerate | rows |
 
-leftover: `add`/`update` (façades), `query_walk`. **No** `read_get`. leftover `anchor=` is leftover.
+All tools and arguments: [tool-parameters.md](tool-parameters.md). leftover `anchor=` is leftover.
 
 | Situation | Tool |
 |-----------|------|

@@ -50,7 +50,7 @@ leftover nickname `id` / `MOD_*` mint is leftover.
 
 1. `pin_map` on the current `TSK` (`kind` + `goal`) or `MOD` / `SYM` (`path` / `name`).
 2. **grep/LSP** if you need fresh truth on disk.
-3. **`mutate`** when path/line/signature or task status changes. leftover `add`/`update` named leftover.
+3. **`mutate`** when path/line/signature or task status changes. leftover `add` named leftover.
 4. **`session_save`** after substantive turns.
 5. Settle task (`status=done`, `recycle=delete_on_settle`) when finished.
 

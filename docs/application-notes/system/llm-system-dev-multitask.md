@@ -107,7 +107,7 @@ When the SysML parent shell is already clear (children named, `session=` assigne
 
 ## 6. Adopting MN-REQ-12 in a system repo
 
-The product models Multitask in `MemNetRequirements::MN_REQ_12_*` and `MemNetVerification` (MN-VER-12-G00, S01…S09). A `modelbasedPrj-*` or `SysMLEdgePrj-*` repo picks one:
+The product models Multitask in `MemNetRequirements::MN_REQ_12_*` and `MemNetVerification` (MN-VER-12-G00, S01…S14). A `modelbasedPrj-*` or `SysMLEdgePrj-*` repo picks one:
 
 | Approach | Do |
 |----------|----|

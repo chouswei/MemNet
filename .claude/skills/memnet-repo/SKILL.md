@@ -24,7 +24,7 @@ Repo context lives in the repo (owner rule t275u). This file points; it does not
 
 ## Standing conventions
 - Ids are opaque: never read meaning from an id's value, order or sequence; only uniqueness and never-reuse count. No range comparisons on ids (equality lookup is fine).
-- Link and relation types are camelCase (e.g. `inFile`): `docs/operations/honesty-c-wire-audit.md`.
+- Link and relation types are camelCase (e.g. `inFile`).
 - Every change ends in a PR from a branch; only the owner merges. No push to master, no force-push.
 - British English in new docs (`AGENTS.md` policy 4).
 - Part-based folders; novel-writer stays dropped (`AGENTS.md` policies 1 and 2).

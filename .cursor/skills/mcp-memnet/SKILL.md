@@ -11,7 +11,7 @@ metadata:
   product: memnet-llm==0.22.8
 token_guardrails: |
   - Product read is pin_map from a cue (kind / locators / keyword / session). leftover anchor= is leftover.
-  - Product write is mutate (CREATE/MERGE/SET/DELETE). leftover add/update / id:'NEW' are leftover façades.
+  - Product write is mutate (CREATE/MERGE/SET/DELETE). leftover add / id:'NEW' are leftover façades.
   - Parse envelope stdout. Wire SSOT: memnet-format + docs/grammar/gql-wire-profile.md.
 ---
 
@@ -19,7 +19,7 @@ token_guardrails: |
 
 **Use** MemNet via MCP. This checkout vendors the skill. Tool SSOT: `parts/memnet-mcp/software/memnet_mcp/server.py`. Wire: [memnet-format](../memnet-format/SKILL.md). Nest: [memnet-nested-sessions](../memnet-nested-sessions/SKILL.md). Hub: [memnet-use](../memnet-use/SKILL.md).
 
-Package **0.22.8**. Arg **`session`** (the id), not `session_id` (envelope may still *return* `session_id`). Novel-writer is out of scope.
+Arg **`session`** (the id), not `session_id` (envelope may still *return* `session_id`). Novel-writer is out of scope.
 
 ## Transport
 
@@ -68,7 +68,8 @@ SysML: MemNet keeps no SysML reader and ships no SysML map (#377). A SysML tool 
 | `session_save` / `session_load` / `session_current` | Snapshot / resume. `session_load(session=sid)` restores expire-dir snap |
 | `session_copy` | Exact in-memory copy under a new id (MN-REQ-01.11); same reads, order included; source untouched; needs pin_map when ACL is on |
 | `follow_proxy` | Follow a `PROXY` node one hop (`pin_map` / walks never follow); `ok`, `dangling`, or `not_reachable` + `@FOLLOW:` |
-| `pin_map` | The one read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline. `depth=0` = seeds only; `paged` / `cursor` page the seed list. `find`, `typed_walk`, `gql_read` removed in 1.0 (#376) |
+| `pin_map` | The one read, only when the turn needs memory, with a real cue. Empty q = outline (once at job start). `view=shell` is grain on a seed, not outline. `depth=0` = seeds only; `paged` / `cursor` page; `relations` / `dir` filter the walk; `to*` returns a shortest path. `find` and `typed_walk` were removed in 1.0 (#376) |
+| `gql_read` | Bounded lookup beside `pin_map` (back in #440); not the memory read |
 | `mutate` | Product Commit |
 | `export_pin_map` | Write out a cue `pin_map` as GQL. Not ingest. Not Absorb. Not `.sysml` reverse |
 | `read_list` | Enumerate by kind / where |
@@ -79,7 +80,7 @@ SysML: MemNet keeps no SysML reader and ships no SysML map (#377). A SysML tool 
 
 | Name | Status |
 |------|--------|
-| `add` / `update` | leftover façades; still registered. Prefer **`mutate`**. Path-B `session_open` seed still uses leftover `add` internally |
+| `add` | leftover façade; still registered. Prefer **`mutate`** |
 | `query_walk` | leftover hop debug |
 | `anchor=` / `--anchor` | leftover nickname |
 | `read_get` | **not** on this MCP |

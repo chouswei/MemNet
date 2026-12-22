@@ -104,7 +104,7 @@ Link report atoms with edges (`mentions` -> CON/PRT) in the same batch as model 
 
 ## Diagram placement task
 
-Use when building or updating **interconnection Mermaid** in `outputs/**/*.md`. Full algorithm: [mermaid/references/mermaid-placement-by-degree.md](../../mermaid/references/mermaid-placement-by-degree.md).
+Use when building or updating **interconnection Mermaid** in `outputs/**/*.md`. Full algorithm: the user-pack `mermaid` skill (not vendored here).
 
 **Parent:** `TSK_diagram_<figureId>` `childOf` -> `TSK_model_<short>` · `documents` -> section atom · `delete_on_settle` until `p6:settle`.
 

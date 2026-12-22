@@ -20,5 +20,5 @@ Load in-repo skill **`memnet-multitask`** (`.cursor/skills/memnet-multitask/SKIL
 ## MUST NOT
 
 - Treat chat as durable state; poll workers; assume full ACL modes / `session_token`.
-- Treat Path-B ingest as unshipped — it is shipped. Neighbourhood reserves (RSV) were removed in 1.0 (#375); serialise overlapping writers. CapsPolicy ACL is off by default (ships when enabled).
+- Rely on neighbourhood reserves (RSV; removed in 1.0, #375): serialise overlapping writers. CapsPolicy ACL is off by default.
 - Snap-on-session / `rag_query`; dump \(S\) into a worker prompt.

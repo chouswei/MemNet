@@ -21,7 +21,7 @@ This checkout **vendors** the Multitask skill. Pair with [mcp-memnet](../mcp-mem
 
 **Product ops SSOT (MemNet repo, developers):** `docs/operations/multi-agent-sessions.md`.
 **System-repo adoption (applications):** MemNet `docs/application-notes/system/llm-system-dev-multitask.md`.
-**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (package **0.22.8**; **1.0** = 0.5–0.8 claimed).
+**Product shape / 0.8 teach:** MemNet `docs/SHAPE.md`. **Version map:** MemNet `docs/ROADMAP.md` (**1.0** = 0.5–0.8 claimed).
 **Docs index:** MemNet `docs/README.md`. Chat is **never** mission SSOT.
 
 ## When to load
@@ -84,7 +84,7 @@ When working **in** the MemNet engine repository:
 
 | Step | Path |
 |------|------|
-| Requirements group | `sysml-models/models/requirements.sysml` -- **MN-REQ-12** leaves 12.1-12.8 |
+| Requirements group | `sysml-models/models/requirements.sysml` -- **MN-REQ-12** leaves 12.1-12.13 |
 | Verify package | `sysml-models/models/verify.sysml` -- **MN-VER-12-G00** + **S01…S14** |
 | Worked scenario | `sysml-models/outputs/multitask-case-study.md` |
 
@@ -102,7 +102,7 @@ Two `pin_map` tools MUST NOT substitute. This MemNet engine repo is **repo-based
 
 MemNet keeps no SysML reader (#377): a SysML tool maps its model to nodes and edges itself, opens a session with its own map and writes with **`mutate`**. Export: **`export_pin_map`**.
 
-## Shipped vs still design (package 0.22.8)
+## Shipped vs still design
 
 | Capability | Status |
 |------------|--------|

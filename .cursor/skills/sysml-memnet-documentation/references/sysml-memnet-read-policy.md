@@ -83,7 +83,7 @@ Still ambiguous after warm + one grep?
 | Read `deploy*.sysml` at start of every user message | Graph already has `@PRT`/`@CON` | `pin_map` |
 | Grep known part names across repo each turn | Redundant after delta push | Warm on the relevant `@PRT_*` / `@CON_*` |
 | Read requirements + deploy + root before one link rename | Blast radius is in MemNet + sysmledgraph | Warm `@CON_*` + grep link name |
-| Sync outputs by re-reading all of deploy | Report pipeline: warm + **one** section | [memnet-report-pipeline.md](../../system-design-report-generator/references/memnet-report-pipeline.md) M1–M3 |
+| Sync outputs by re-reading all of deploy | Report pipeline: warm + **one** section | user-pack `system-design-report-generator` skill (not vendored), `memnet-report-pipeline` M1–M3 |
 | Skip MemNet write after multi-file session | Next turn forces full re-read | Step 6 delta + `session_save` / wire push |
 
 ---
