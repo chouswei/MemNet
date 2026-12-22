@@ -56,9 +56,7 @@ def _resolve_endpoint(store: SessionStore, token: str, token_to_hid: dict[str, s
 def _refuse_referenced(rows: list[Record], referenced: set[str]) -> None:
     """Do not delete a node that any edge still names."""
     blocked = [
-        rec
-        for rec in rows
-        if rec.tag != "EDG" and rec.kind == "node" and rec.hid in referenced
+        rec for rec in rows if rec.tag != "EDG" and rec.kind == "node" and rec.hid in referenced
     ]
     if not blocked:
         return

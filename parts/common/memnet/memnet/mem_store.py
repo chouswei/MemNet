@@ -625,7 +625,7 @@ class MemStore:
                 return self._upsert_each(records, relations)
             rows += 1
             if tag == "EDG":
-                rel =fields.get("relation")
+                rel = fields.get("relation")
                 if rel:
                     norm = rel_memo.get(rel)
                     if norm is None:

@@ -204,9 +204,7 @@ def test_leftover_add_law_write_refused(memnet_temp, schema_file):
 def test_schema_law_declaration_in_a_write_refused(memnet_temp, schema_file):
     ss = open_session(map_file=str(schema_file))
     with pytest.raises(MemNetError) as exc:
-        MutateGate(ss).apply(
-            ["SCHEMA LAW ; fields=id name cycle mechanism constraint"], mode="add"
-        )
+        MutateGate(ss).apply(["SCHEMA LAW ; fields=id name cycle mechanism constraint"], mode="add")
     assert exc.value.code == "law_removed"
     assert "LAW" not in ss.tag_map.tag_names()
 
