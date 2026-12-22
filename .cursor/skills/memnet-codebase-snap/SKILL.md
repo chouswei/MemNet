@@ -7,7 +7,7 @@ metadata:
   pattern: pipeline
   version: "0.7"
   domain: memnet,codebase
-  product: memnet-llm==0.22.8
+  product: memnet-llm==0.23.0
 token_guardrails: |
   - Verify on disk (Grep/Read) before mutate; never invent paths or call edges.
   - Mutate only confirmed facts (ingest_codebase was removed in 1.0, #375).

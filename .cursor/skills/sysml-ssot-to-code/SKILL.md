@@ -8,7 +8,7 @@ metadata:
   pattern: pipeline
   domain: sysml,memnet
   version: "1.0"
-  product: "0.22.8"
+  product: "0.23.0"
   pairs_with: [sysml-modeling-workflow, memnet-reference, sysml-gql, mcp-memnet]
 token_guardrails: |
   - Ledger: implementation.sysml + outputs/ssot-to-code-allocate-map.md.
