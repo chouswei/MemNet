@@ -33,7 +33,7 @@ MCP: `session_open(map_lines=["SCHEMA TSK ; fields=goal status recycle", "SCHEMA
 
 Business keys: if you cue a kind by a key of your own (`part_id`, `spec_id`), declare it as an index in the map: `SCHEMA PART ; fields=id part_id name ; index=part_id` (up to 4 keys, each a field of the kind, never `id`, which is always indexed). Then `pin_map(kind="PART", locators=["part_id=LM555"])` is a lookup, not a scan of every PART. Without the declaration the same cue still works, but it reads every row of the kind. The declaration is saved with the session.
 
-- A map is required (`map_lines` or `map_file`), else `@ERR: no_map`. A ready map: `memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt`, then `--map-file map.txt` (the filter drops the built-in kinds, which `session_open` refuses to redefine: `fixed_tag` for EDG/LAW, `user_proxy_tag` for PROXY).
+- A map is required (`map_lines` or `map_file`), else `@ERR: no_map`. A ready map: `memnet examples map | grep -v '^SCHEMA \(EDG\|PROXY\) ' > map.txt`, then `--map-file map.txt` (the filter drops the built-in kinds, which `session_open` refuses to redefine: `fixed_tag` for EDG, `user_proxy_tag` for PROXY). There is no built-in LAW kind: a LAW write is refused `law_removed`, and an old snapshot's LAW rows are dropped on load with one `@WRN: law_dropped|<n>`.
 - Every kind you CREATE needs a `SCHEMA` line, else `unknown_tag`. Write only fields the line declares.
 - Read the session id from `session_id` in the reply (CLI: `MEMNET_SESSION=mn_...` on stderr).
 - Pass that id as `session=<id>` on every MCP call and `--session <id>` on every CLI call. No call binds a session for you.
@@ -134,7 +134,7 @@ MATCH (t:TSK {goal:'Clear warehouse'}) SET t.status = 'settled', t.recycle = 'de
 MATCH ()-[e {id:'E1'}]->() SET e.recycle = 'delete_on_settle'
 ```
 
-Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` also prepends engine LAW rows and excludes rows with `recycle=delete_on_settle` or `delete_on_expire`. To switch task: settle the old `TSK`, then `pin_map` the next one.
+Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` excludes rows with `recycle=delete_on_settle` or `delete_on_expire`. To switch task: settle the old `TSK`, then `pin_map` the next one.
 
 ### Do not use (legacy)
 
@@ -165,7 +165,7 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 
 - A `kind` / `locators` / `keyword` cue that matches more nodes than `max_rows` lists one page of seeds under `## CueConflict`. Pass `paged=true` (CLI `--paged`) and the reply ends `@STAT: pin_map_cursor|<token>|-`.
 - `-` as the token means nothing remains. Otherwise pass the token back as `cursor` (CLI `--cursor`) with the same cue; `max_rows` may change. Never parse or build a cursor.
-- A cue that reaches a neighbourhood (one node, or nickname cues) pages that neighbourhood with `paged=true`: `max_rows` rows a page, in the same order as one unpaged read, LAW rows on the first page only. A page cut is not a Truncation; the token is the continuation. For a neighbourhood token only `max_rows` may change: a changed `depth`, `view`, `relations` or `dir` is `cursor_mismatch`. A `view` with soft shell caps is not paged.
+- A cue that reaches a neighbourhood (one node, or nickname cues) pages that neighbourhood with `paged=true`: `max_rows` rows a page, in the same order as one unpaged read. A page cut is not a Truncation; the token is the continuation. For a neighbourhood token only `max_rows` may change: a changed `depth`, `view`, `relations` or `dir` is `cursor_mismatch`. A `view` with soft shell caps is not paged.
 - A miss and an empty cue (outline) always end `pin_map_cursor|-|-`.
 - Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since: read again without `cursor`).
 
@@ -180,7 +180,7 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 
 ### PROXY nodes (one-hop pointer to another session)
 
-`PROXY` is a built-in kind (like `LAW`); never declare it in your map. It points at one node in a session, possibly another session:
+`PROXY` is a built-in kind (like `EDG`); never declare it in your map. It points at one node in a session, possibly another session:
 
 ```cypher
 CREATE (:PROXY {id: 'P_spec', target_session: '<session id>', target: '<node nickname>'})
@@ -268,7 +268,7 @@ Endpoint, `/status` probe and admin flow are operator facts kept in the note abo
 Run one `memnet serve` (TCP), then from another terminal:
 
 ```bash
-memnet examples map | grep -v '^SCHEMA \(EDG\|LAW\|PROXY\) ' > map.txt   # drop built-in kinds
+memnet examples map | grep -v '^SCHEMA \(EDG\|PROXY\) ' > map.txt   # drop built-in kinds
 memnet session open --map-file map.txt      # stderr: MEMNET_SESSION=mn_<masked>
 memnet query pin-map --session "$SID" --kind TSK
 ```
