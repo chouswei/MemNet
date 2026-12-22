@@ -943,6 +943,13 @@ class MemStore:
         if old is None:
             raise MemNetError("not_found", f"id {old_id}|use add")
         target = self.resolve_one(new_id)
+        if target is None and new_id not in self._by_hid:
+            taken = [h for h in self.match_nickname(new_id) if h.hid != old.hid]
+            if len(taken) > 1:
+                raise MemNetError(
+                    "cue_conflict",
+                    f"rename to {new_id} |Q|={len(taken)}; nickname held by more than one node",
+                )
         if target is not None and target.hid != old.hid and not merge:
             raise MemNetError(
                 "id_occupied",
