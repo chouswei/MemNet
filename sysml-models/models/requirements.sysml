@@ -69,7 +69,7 @@
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
     MN-REQ-06.26       MCP reply lists @WRN lines in warnings beside errors (#19; implemented)
-    MN-REQ-06.27       Shared expired-session store: one store per deployment, any service node recalls from it; InkMirage store on pi-labour's RAID; declared at deploy, undeclared refuses start (modelled, not shipped)
+    MN-REQ-06.27       Shared expired-session store: one store per deployment, any service node recalls from it; InkMirage store on pi-labour's RAID; declared at deploy, undeclared refuses start (implemented #431, released in 0.22.7, with known gaps)
     MN-REQ-11.16       Path-B pin ingest (ingest sysml): removed in 1.0 (#377)
     MN-REQ-11.17       Catalog Snap / model Snap — session strata (0.15); 11.17 to 11.17.5 removed in 1.0 (#377)
     MN-REQ-11.17.1     Cross-cut satisfy locators on the catalog; SysMLEdge
@@ -2533,8 +2533,9 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_27_SharedExpiredSessionStore {
         doc /*
-          Status: modelled, not shipped (owner t326u, t327u, t328u,
-          2026-12-19). Today each serve writes its expire-save and
+          Status: implemented (#431, released in 0.22.7),
+          with known gaps (owner t326u, t327u, t328u,
+          2026-12-19). Before #431 each serve wrote its expire-save and
           evict-save files to its own MEMNET_EXPIRE_SNAPSHOT_DIR, so a
           session that expired on one node cannot be recalled on another.
 
@@ -2561,13 +2562,26 @@ package MemNetRequirements {
           round-trip (MN-REQ-01.9); a later load restores the same ACL
           (MN-REQ-05.5).
 
+          Known gaps (PR #431 review, not implemented):
+          (a) behind the gateway, a recall on a node other than the
+          recorded owner needs the request pinned to that backend;
+          MCP clients do not send that pin, so through MCP the recall
+          runs on the recorded owner (06.27.2);
+          (b) an evict-save that fails because the store is down is
+          refused limit_exceeded, not expire_store_unreachable; it is
+          still loud and writes nothing locally (06.27.3);
+          (c) if the loading node dies mid-recall, a {sid}.snap.claim
+          file stays on the store node until renamed back by hand.
+
           Subrequirements MN-REQ-06.27.1 to 06.27.6 carry the design.
-          Verify: MN-VER-06-S30.
+          Verify: MN-VER-06-S30, MN-VER-06-S31. Runtime:
+          tests/test_shared_expire_store.py.
         */
         attribute requirementId : String = "MN-REQ-06.27";
 
         requirement reachViaStoreNodeServe {
           doc /*
+            MN-REQ-06.27.1 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.1 Design. A node that does not hold the store
             SHALL reach it only through the store node's serve over the
             tailnet (pi-labour 100.71.172.111:18765), with the serve's
@@ -2587,6 +2601,9 @@ package MemNetRequirements {
 
         requirement recallMovesOwnership {
           doc /*
+            MN-REQ-06.27.2 Status: implemented (#431, released in 0.22.7).
+            Gap (a) above: a gateway recall on a non-owner node needs a
+            backend pin that MCP clients do not send.
             MN-REQ-06.27.2 Design. On recall, the node that loads the
             expired session SHALL become its single owner, and the
             ClusterRoute SessionOwnerRegistry SHALL record that node as
@@ -2599,6 +2616,9 @@ package MemNetRequirements {
 
         requirement storeDownFailsLoud {
           doc /*
+            MN-REQ-06.27.3 Status: implemented (#431, released in 0.22.7).
+            Gap (b) above: a store-down evict-save is refused
+            limit_exceeded, not expire_store_unreachable.
             MN-REQ-06.27.3 Design. When the store node or the store is
             down or unreachable, an expire-save, evict-save or recall
             that needs the store SHALL fail loudly with an error. It
@@ -2612,6 +2632,7 @@ package MemNetRequirements {
 
         requirement deploymentDeclaresOneStore {
           doc /*
+            MN-REQ-06.27.4 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.4 Deployment (owner t328u: "when someone
             deploys memnet, he must set up the shared store"). Every
             MemNet deployment SHALL declare exactly one expired-session
@@ -2624,6 +2645,7 @@ package MemNetRequirements {
 
         requirement undeclaredStoreRefusesStart {
           doc /*
+            MN-REQ-06.27.5 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.5 Deployment. A serve that has no
             expired-session store declared SHALL refuse to start, with
             an error that names the missing setting and does not print
@@ -2647,6 +2669,7 @@ package MemNetRequirements {
 
         requirement deployDocsSetupSteps {
           doc /*
+            MN-REQ-06.27.6 Status: implemented (#431, released in 0.22.7).
             MN-REQ-06.27.6 Deployment docs. The deploy docs (README
             configuration and the operations docs that name
             MEMNET_EXPIRE_SNAPSHOT_DIR) SHALL list the setup of the one
