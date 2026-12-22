@@ -42,7 +42,7 @@ Do **not** keep a second code-map table in this skill. Logical parts → live mo
 
 | Need | Path |
 |------|------|
-| Ledger (every allocate row) | `sysml-models/outputs/ssot-to-code-allocate-map.md` |
+| Ledger (every allocate row) | `docs/case-studies/ssot-to-code-allocate-map.md` |
 | Allocate structure | `sysml-models/models/implementation.sysml` |
 | Skill | [sysml-ssot-to-code](../sysml-ssot-to-code/SKILL.md) |
 

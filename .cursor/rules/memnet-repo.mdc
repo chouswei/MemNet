@@ -3,4 +3,4 @@ description: MemNet repo context pointer
 alwaysApply: true
 ---
 
-Follow the repo skill `.claude/skills/memnet-repo/SKILL.md` and `AGENTS.md`, then apply the task delta. SysML: git `sysml-models/` is the model SSOT (repo-based); the SysMLEdge desk `memnet` is its working copy, kept level by desk Save plus export PR (`AGENTS.md` policy 6). Vendored skills: `.cursor/skills/SKILL-GRAPH.md`.
+Follow the repo skill `.claude/skills/memnet-repo/SKILL.md` and `AGENTS.md`, then apply the task delta. SysML: the SysMLEdge desk `memnet` is the model truth; `sysml-models/` is a desk export only (never hand-edit), replaced by an export PR after each desk Save, with `.desk-rev` updated (`AGENTS.md` policy 6). Vendored skills: `.cursor/skills/SKILL-GRAPH.md`.

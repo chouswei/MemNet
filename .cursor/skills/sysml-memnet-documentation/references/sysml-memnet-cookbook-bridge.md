@@ -5,7 +5,7 @@ Links in-repo MemNet skills to the upstream SysML v2 modeling cookbook. **Do not
 ## Upstream source
 
 **Path (this repo):** [`docs/application-notes/system/llm-sysml-v2-modeling.md`](../../../../docs/application-notes/system/llm-sysml-v2-modeling.md)  
-**Evidence:** [`sysml-models/outputs/sysml-session-nest-cuts-case-study.md`](../../../../sysml-models/outputs/sysml-session-nest-cuts-case-study.md)
+**Evidence:** [`docs/case-studies/sysml-session-nest-cuts-case-study.md`](../../../../docs/case-studies/sysml-session-nest-cuts-case-study.md)
 
 Do not use the old root path `application-notes/` (part-based layout: `docs/application-notes/`).
 

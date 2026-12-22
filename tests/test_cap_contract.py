@@ -14,7 +14,8 @@ from cap_contract_lib import (
     render_proof,
 )
 
-_DOC = Path("docs/cap-contract.md")
+# Resolved from this file, not the cwd: the suite must pass from any directory.
+_DOC = Path(__file__).resolve().parents[1] / "docs" / "cap-contract.md"
 
 
 def test_defaults_match_library():

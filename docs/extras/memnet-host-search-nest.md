@@ -41,4 +41,4 @@ The SysML model no longer carries a `HostSearchBridgePart` nest: it was removed 
 | [#77](https://github.com/chouswei/MemNet/issues/77) | Research |
 | [`math-skeleton.md`](../grammar/math-skeleton.md) | Product math |
 | [`gql-wire-profile.md`](../grammar/gql-wire-profile.md) | Goldfish = `pin_map` / Recall |
-| [`../../sysml-models/outputs/host-search-nest-case-study.md`](../../sysml-models/outputs/host-search-nest-case-study.md) | Retired evidence walk |
+| [`../../docs/case-studies/host-search-nest-case-study.md`](../../docs/case-studies/host-search-nest-case-study.md) | Retired evidence walk |

@@ -9,12 +9,12 @@ sub-agents. The CapsPolicy ACL cut (who / `pin_map`-vs-mutate /
 `WorkerWriteScope` hard reject / optional bind) is **shipped when session ACL
 is enabled** via `memnet.acl`; ACL remains off by default. Privilege grain
 (TRAVERSE≈`pin_map`, WRITE≈mutate, label/id GRANT≈scope) is named once in
-[`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md)
+[`docs/case-studies/system-design-notes.md`](../../docs/case-studies/system-design-notes.md)
 — steal grain, not Neo4j/AgensGraph as product; GQL only. Path-B ingest
 was removed in 1.0 (#375, #377). Neighbourhood reserves (RSV) were removed in 1.0 (#375).
 Full ACL modes remain deferred — see `docs/extras/memnet-security-multi-agent.md`.
 
-**SysML trail (doctrine ↔ model):** group **MN-REQ-12** (`sysml-models/models/requirements.sysml`) → verify **MN-VER-12-G00** + step cases **S01…S14** (`sysml-models/models/verify.sysml`) → worked scenario [`sysml-models/outputs/multitask-case-study.md`](../../sysml-models/outputs/multitask-case-study.md). Downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** adoption: [`application-notes/llm-system-dev-multitask.md`](../application-notes/system/llm-system-dev-multitask.md).
+**SysML trail (doctrine ↔ model):** group **MN-REQ-12** (`sysml-models/models/requirements.sysml`) → verify **MN-VER-12-G00** + step cases **S01…S14** (`sysml-models/models/verify.sysml`) → worked scenario [`docs/case-studies/multitask-case-study.md`](../../docs/case-studies/multitask-case-study.md). Downstream **`modelbasedPrj-*`** / **`SysMLEdgePrj-*`** adoption: [`application-notes/llm-system-dev-multitask.md`](../application-notes/system/llm-system-dev-multitask.md).
 
 ## Principle
 
@@ -126,7 +126,7 @@ Shipped vs to-be. Full ACL modes stay design-only:
 | Path-B codebase, PCBA and skills/rules ingests | MN-REQ-11.6–11.12, 11.14–11.15 | **Removed in 1.0** (#375) — read the files and `mutate` checked pins |
 | Pin-map export | MN-REQ-11.4, 11.13 | **Shipped (0.19)** — CLI `export pin-map` / MCP `export_pin_map` (cue GQL; empty q = outline). `mutate` it into another session later. SysML v2 text export and round-trip (MN-REQ-11.1–11.3, 11.5) are SysMLEdge's, not MemNet's (#66). |
 
-Also see gaps in [`sysml-models/outputs/system-design-notes.md`](../../sysml-models/outputs/system-design-notes.md).
+Also see gaps in [`docs/case-studies/system-design-notes.md`](../../docs/case-studies/system-design-notes.md).
 
 ## Related
 
@@ -134,7 +134,7 @@ Also see gaps in [`sysml-models/outputs/system-design-notes.md`](../../sysml-mod
 - `docs/extras/memnet-security-multi-agent.md` — target ACL model
 - `sysml-models/models/requirements.sysml` — **MN-REQ-12** group + leaves 12.1–12.8
 - `sysml-models/models/verify.sysml` — **MN-VER-12-G00** (group) + **S01…S14**
-- `sysml-models/outputs/multitask-case-study.md` — worked scenario + verify table
+- `docs/case-studies/multitask-case-study.md` — worked scenario + verify table
 - `docs/application-notes/system/llm-system-dev-multitask.md` — Multitask pattern for `modelbasedPrj-*` / `SysMLEdgePrj-*` system repos
 - `.cursor/skills/memnet-reference/SKILL.md` — product development skill
 - `.cursor/skills/memnet-multitask/` — application Multitask skill (vendored in this repo)

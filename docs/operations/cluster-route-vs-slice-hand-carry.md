@@ -20,6 +20,6 @@ Agents keep conflating two moves. They are not the same invent. **tip≠face.** 
 | **Shared graph DB** | No (Neo4j retired [#189](https://github.com/chouswei/MemNet/issues/189)) | No |
 | **Result** | Same session, one owner | Dest session absorbs a copy; source still lives on source |
 
-Model: `MemNetTwoMoves` outside `MemNetSystem` (`MN-VER-06-S08`). Cluster detail: [`memnet-lan-mcp-front.md`](memnet-lan-mcp-front.md). Case study: [`sysml-models/outputs/cluster-route-vs-slice-hand-carry-case-study.md`](../../sysml-models/outputs/cluster-route-vs-slice-hand-carry-case-study.md).
+Model: `MemNetTwoMoves` outside `MemNetSystem` (`MN-VER-06-S08`). Cluster detail: [`memnet-lan-mcp-front.md`](memnet-lan-mcp-front.md). Case study: [`docs/case-studies/cluster-route-vs-slice-hand-carry-case-study.md`](../../docs/case-studies/cluster-route-vs-slice-hand-carry-case-study.md).
 
 `inventOnly=true`; `implemented=false`; `codeApproved=false`.
