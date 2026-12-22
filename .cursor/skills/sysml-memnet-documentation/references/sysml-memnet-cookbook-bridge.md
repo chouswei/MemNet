@@ -58,4 +58,4 @@ Session `.snap` file: [sysml-memnet-snap.md](sysml-memnet-snap.md). Never paste 
 
 - [sysml-memnet-documentation/SKILL.md](../SKILL.md) — hub
 - [memnet-format](../../memnet-format/SKILL.md) — wire-format cheat sheet
-- [sysml-new-project](../../sysml-new-project/SKILL.md) — step 12 session_open map
+- user-pack `sysml-new-project` skill (not vendored here) — step 12 session_open map

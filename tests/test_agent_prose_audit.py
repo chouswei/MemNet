@@ -22,10 +22,6 @@ TOOL_TABLE = ROOT / ".cursor" / "skills" / "mcp-memnet" / "references" / "tool-p
 REQUIREMENTS = ROOT / "sysml-models" / "models" / "requirements.sysml"
 VERIFY = ROOT / "sysml-models" / "models" / "verify.sysml"
 
-# Paths cited in prose that are known not to exist yet, fixed by a follow-up edit the
-# owner applies (the .claude/ tree is write-protected for the audit run). Remove the entry
-# when the citation is deleted; an entry that now exists or is no longer cited is harmless.
-KNOWN_STALE_PATHS = {"docs/operations/honesty-c-wire-audit.md"}
 
 _ROOTS = r"(?:docs|parts|sysml-models|tests|ops|scripts|refs|\.cursor|\.claude|\.github)"
 _PATH_RE = re.compile(r"`(" + _ROOTS + r"/[^`\s*<>{}…|]+)`")
@@ -58,6 +54,19 @@ _STALE_STATEMENTS = [
 ]
 
 
+_REQUIRED = (
+    "AGENTS.md",
+    "AGENT-CONTEXT.md",
+    "CLAUDE.md",
+    ".claude/skills/memnet-repo/SKILL.md",
+    ".cursor/rules/memnet-repo.mdc",
+    ".cursor/rules/memnet-multitask.mdc",
+    ".cursor/skills/SKILL-GRAPH.md",
+    "docs/operations/multi-agent-sessions.md",
+    "docs/application-notes/system/llm-system-dev-multitask.md",
+)
+
+
 def prose_files() -> list[Path]:
     files = [
         ROOT / "AGENTS.md",
@@ -78,8 +87,9 @@ def _rel(path: Path) -> str:
 
 def test_prose_scope_is_found():
     files = prose_files()
-    assert len(files) >= 30, "agent prose scope shrank or moved; update prose_files()"
+    assert len(files) >= 36, "agent prose scope shrank or moved; update prose_files()"
     missing = [_rel(f) for f in files if not f.is_file()]
+    missing += [r for r in _REQUIRED if not (ROOT / r).is_file()]
     assert missing == [], f"in-scope prose file missing: {missing}"
 
 
@@ -114,7 +124,7 @@ def test_cited_repo_paths_exist():
                 continue
             for m in _PATH_RE.finditer(line):
                 path = m.group(1)
-                if ".memnet" in path or path in KNOWN_STALE_PATHS:  # generated store dir
+                if ".memnet" in path:  # generated store dir
                     continue
                 if not (ROOT / path).exists():
                     bad.append(f"{_rel(f)}:{i}: {path}")
@@ -171,3 +181,32 @@ def test_skill_product_version_matches_package():
             bad.append(f"{_rel(f)}: body pins the package version (it lives in the package)")
     assert found >= 10, "no skill front matter carries product:"
     assert bad == [], "\n".join(bad)
+
+
+# gql_read was removed in 1.0 (#376) and restored as a bounded lookup in 0.22.8 (#440).
+# A line may say it was removed only if it also says it is back. The 0.22.5 release
+# history (docs/ROADMAP.md) records the removal as a past event and is left alone.
+_GQL_READ_RE = re.compile(r"gql[_-]read", re.I)
+_REMOVED_WORD_RE = re.compile(r"remov|\bgone\b", re.I)
+_BACK_RE = re.compile(r"\bback\b|restor", re.I)
+
+
+def gql_read_docs() -> list[Path]:
+    files = prose_files()
+    files += [ROOT / "README.md"]
+    files += sorted((ROOT / "docs").rglob("*.md"))
+    return files
+
+
+def test_gql_read_is_not_called_removed():
+    bad = []
+    for f in gql_read_docs():
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), start=1):
+            if not _GQL_READ_RE.search(line) or not _REMOVED_WORD_RE.search(line):
+                continue
+            if _BACK_RE.search(line) or "0.22.5" in line:
+                continue
+            bad.append(f"{_rel(f)}:{i}: {line.strip()[:120]}")
+    assert bad == [], (
+        "gql_read named as removed, but it is back as a bounded lookup (#440):\n" + "\n".join(bad)
+    )

@@ -228,7 +228,7 @@ Local single-agent may still use in-process stdio when no shared graph is needed
 |------|----------|
 | Teach **GQL (openCypher-shaped)** as the **only** agent wire ([`grammar/gql-wire-profile.md`](grammar/gql-wire-profile.md); family authority = openCypher CIP / oC9) | Teach Layer / Tier A as wire, peer, or accept path |
 | Redefine **Write = display** as **bounded shaped GQL subgraph** via `pin_map`-class tool | Ship unbounded tabular `MATCH`/`RETURN` as primary goldfish read |
-| Keep **`pin_map` as the one read** for 1.0: a cue lists its seeds (`--depth 0` = seeds only) and pages a long list opt-in (`--paged` / `--cursor`, `@STAT: pin_map_cursor`). `find`, `typed-walk` and `gql-read` were removed (#376) | Add a second product read beside `pin_map` |
+| Keep **`pin_map` as the one read** for 1.0: a cue lists its seeds (`--depth 0` = seeds only) and pages a long list opt-in (`--paged` / `--cursor`, `@STAT: pin_map_cursor`). `find` and `typed-walk` were removed (#376); `gql-read` was removed (#376) and is back as a bounded lookup (#440) | Add a second product read beside `pin_map` |
 | Do **not** restore Layer / Tier A sources into `docs/` | Invent a third peer dialect |
 
 Decision SSOT: [`adr/ADR-001-gql-agent-wire.md`](adr/ADR-001-gql-agent-wire.md) (supersession: no Layer).

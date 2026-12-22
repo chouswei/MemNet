@@ -38,7 +38,7 @@ Loop: cue → `pin_map` → reason → `mutate` → `pin_map`. Drop the prior ma
 
 ## Mutate
 
-Product tool: MCP/CLI **`mutate`**. leftover `add` wraps the same envelope — do not teach them as TARGET.
+Product tool: MCP/CLI **`mutate`**. leftover `add` wraps the same envelope — do not teach it as TARGET.
 
 ```cypher
 CREATE (t:TSK {goal:'Clear warehouse', status:'in_progress'})
