@@ -388,6 +388,11 @@ package MemNetImplementation {
     attribute path : String = "parts/common/memnet/memnet/proxy.py";
     attribute pyName : String = "memnet.proxy";
   }
+  part def CrossSessionWalkMod {
+    doc /* Opt-in pin_map walk across sessions: links, hop read, walk (MN-REQ-15.1, #442). */
+    attribute path : String = "parts/common/memnet/memnet/cross_session.py";
+    attribute pyName : String = "memnet.cross_session";
+  }
 
   // ----- MCP surface modules -----
 
@@ -457,6 +462,7 @@ package MemNetImplementation {
   part snapMod : SnapshotStoreMod;
   part housekeepMod : HousekeepSettleMod;
   part proxyMod : ProxyNodeMod;
+  part crossSessionMod : CrossSessionWalkMod;
   part mcpFacadeMod : McpFacadeMod;
   part mcpBridgeMod : McpServeBridgeMod;
   part mcpHttpMod : McpHttpTransportMod;
@@ -596,6 +602,11 @@ package MemNetImplementation {
     doc /* query follow / follow_proxy one hop; dangling-proxy scan for housekeep (MN-REQ-15). */
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.shapedRead;
     end code ::> proxyMod;
+  }
+  allocation crossSessionWalkToMod : SoftwareAllocate {
+    doc /* pin_map --cross-hops walk and --cross-seed hop read (MN-REQ-15.1, #442). */
+    end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.recall.shapedRead;
+    end code ::> crossSessionMod;
   }
   allocation mutateToMod : SoftwareAllocate {
     end logical ::> memNetSystem.core.transport.inProcess.memory.sessions.recallCommit.commit.mutate;
@@ -967,6 +978,39 @@ package MemNetImplementation {
     perform action follow : MemNetBehaviour::FollowProxy;
 
     satisfy MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes;
+  }
+
+  part def CrossSessionWalk {
+    doc /*
+      Implemented (MN-REQ-15.1, #442; behaviour CrossSessionWalk; verify
+      MN-VER-15-S05). Engine memnet.cross_session: links_of (PROXY and
+      session= locators among a read's nodes), read_seed (one hop read
+      under one session lock), local_reader (sessions of this process,
+      ACL before touch), walk (breadth first, hop bound, follow cap, row
+      and byte budgets, frontier and stat lines). PinMapComposer.walk_rows
+      gives the first read's rows. CLI query pin-map --cross-hops and the
+      gateway's hop read --cross-seed. MCP pin_map cross_hops. Gateway
+      memnet_mcp.product_gateway _cross_pin_map / _cross_hop: the source
+      serve reads with --cross-hops 0 and the gateway makes every hop by
+      the owners map, same product only.
+    */
+    attribute implemented : Boolean = true;
+    attribute optIn : Boolean = true;
+    attribute maxHops : Integer = 3;               // CROSS_HOPS_MAX
+    attribute maxFollows : Integer = 16;           // CROSS_FOLLOW_MAX
+    attribute maxSectionBytes : Integer = 262144;  // CROSS_MAX_BYTES
+    attribute followsBareSessionLocator : Boolean = false;
+    attribute gatewayMakesEveryHop : Boolean = true;
+    attribute followsOtherProduct : Boolean = false;
+    attribute routesByTargetBackend : Boolean = false;
+    attribute path : String = "parts/common/memnet/memnet/cross_session.py";
+    attribute cliPath : String = "parts/common/memnet/memnet/cli.py";
+    attribute mcpPath : String = "parts/memnet-mcp/software/memnet_mcp/server.py";
+    attribute gatewayPath : String = "parts/memnet-mcp/software/memnet_mcp/product_gateway.py";
+
+    perform action walk : MemNetBehaviour::CrossSessionWalk;
+
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk;
   }
 
   part def AtelierBoardTargetEngine {

@@ -797,6 +797,7 @@ package MemNet {
     attribute shortestPathMode : Boolean = true;      // #439, MN-REQ-04.14
     attribute pathSearchBudget : Integer = 200000;    // PATH_MAX_EXAMINED
     attribute allSimplePaths : Boolean = false;
+    attribute crossSessionWalk : Boolean = true;      // #442, MN-REQ-15.1, opt-in
     part walk : ShapeWalk;
     part outline : SessionOutline;
     part caps : CapsPolicy;
@@ -815,6 +816,7 @@ package MemNet {
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_11_PinMapOrderFromObservables;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath;
+    satisfy MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_7_WriteApproxDisplay;
     satisfy MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_9_PinMapEmitSameAsMutate;
