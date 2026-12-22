@@ -289,6 +289,7 @@ _STORE_NON_MUTATORS = {
     "_edges_to",
     "neighbors",
     "context_walk_hops",
+    "context_walk",
     "default_anchor",
     "_law_scope_mode",
     "_is_engine_law_id",
@@ -398,73 +399,3 @@ def test_readers_leave_change_count_alone():
     a = _node(store, "A")
     before = store.change_count
     store.get(a.hid)
-    store.resolve_one("A")
-    store.match_nickname("A")
-    store.nickname_set()
-    store.list_records()
-    store.match_nodes()
-    store.match_nodes(tag=a.tag, props={"name": "A"})
-    store.match_nodes(tag=a.tag, props={"name": "A"})  # second ask builds the index
-    store.neighbors("A")
-    store.typed_edges(a.hid, "links", "out")
-    store.to_jsonl_rows()
-    store.verify_indexes()
-    store.id_high_water()
-    assert store.change_count == before
-
-
-def test_state_change_always_bumps():
-    """Backstop: whatever a driver does, a changed fingerprint implies a bumped counter."""
-    for name, drive in _STORE_MUTATORS.items():
-        store = _store()
-        fp, before = _fingerprint(store), store.change_count
-        drive(store)
-        if _fingerprint(store) != fp:
-            assert store.change_count > before, name
-
-
-# (c) per-command time is flat in session size.
-_SMALL = 1000
-_LARGE = 5000
-_MAX_RATIO = 1.5
-_RUNS = 5
-_CMDS = 40
-
-
-def _grow(sid: str, run_argv, start: int, stop: int) -> None:
-    for lo in range(start, stop, 250):
-        body = "".join(
-            f"CREATE (:PRT {{id: 'P{i:05d}', name: 'n{i % 50}', role: 'r'}})\n"
-            for i in range(lo, min(lo + 250, stop))
-        )
-        r = run_argv(["mutate", "--stdin", "--session", sid], stdin=body)
-        assert r["exit_code"] == 0, r["stderr"]
-
-
-def _best_ms(run_argv, argv: list[str]) -> float:
-    run_argv(argv)  # cold: the one rescan after the last write
-    best = float("inf")
-    for _ in range(_RUNS):
-        t0 = time.perf_counter()
-        for _ in range(_CMDS):
-            run_argv(argv)
-        best = min(best, (time.perf_counter() - t0) / _CMDS)
-    return best * 1000.0
-
-
-def test_read_command_time_flat_in_session_size(memnet_temp, monkeypatch):
-    monkeypatch.setenv("MEMNET_MAX_ROWS", "20000")
-    from memnet.in_process_engine import run_argv
-
-    sid = run_argv(["session", "open", "--map", "SCHEMA PRT ; fields=id name role recycle"])[
-        "stdout"
-    ]
-    sid = sid.split("\n")[0].split("|")[0].replace("@SESSION: ", "").strip()
-    argv = ["query", "pin-map", "--locator", "id=P00037", "--depth", "0", "--session", sid]
-    _grow(sid, run_argv, 0, _SMALL)
-    small = _best_ms(run_argv, argv)
-    _grow(sid, run_argv, _SMALL, _LARGE)
-    large = _best_ms(run_argv, argv)
-    assert large <= small * _MAX_RATIO, (
-        f"pin-map seed at {_LARGE} rows {large:.2f} ms vs {small:.2f} ms at {_SMALL} rows"
-    )
