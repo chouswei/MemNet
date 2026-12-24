@@ -1,0 +1,203 @@
+"""pin_map shows an edge's stored properties as one note (MN-REQ-08.10, MN-VER-08-S01, #475)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from memnet.in_process_engine import run_argv
+from memnet.mutate_gate import MutateGate
+from memnet.session import open_session
+from memnet.snapshot import load_snapshot, write_snapshot
+
+MAP = [
+    "SCHEMA PART ; fields=id part_id name",
+    "SCHEMA PROXY ; fields=id target_session target",
+]
+EDGE_RE = re.compile(r"-\[:equivalent( \{[^\n]*?\})?\]->")
+
+
+def _apply(ss, *stmts):
+    return MutateGate(ss).apply(list(stmts), mode="mutate", allow_new_relation=True)
+
+
+@pytest.fixture
+def ss(memnet_temp):
+    s = open_session(map_lines=list(MAP))
+    _apply(
+        s,
+        "CREATE (:PART {id: 'A', part_id: 'LM555', name: 'timer'})",
+        "CREATE (:PROXY {id: 'P1', target_session: 'sess_t', target: 'x'})",
+        "CREATE (:PART {id: 'B', part_id: 'NE555', name: 'timer2'})",
+    )
+    return s
+
+
+def _pm(ss, cue: str) -> str:
+    r = run_argv(["query", "pin-map", "--cue", cue, "--session", ss.session_id])
+    assert r["exit_code"] == 0, r
+    return r["stdout"]
+
+
+def _edge_line(text: str) -> str:
+    (line,) = [ln for ln in text.splitlines() if "-[:equivalent" in ln]
+    return line
+
+
+def _create(ss, props: str, a="A", b="P1") -> None:
+    p = f" {{{props}}}" if props else ""
+    _apply(ss, f"MATCH (a {{id: '{a}'}}), (b {{id: '{b}'}}) CREATE (a)-[:equivalent{p}]->(b)")
+
+
+def _attrs(ss) -> str:
+    (e,) = list(ss.store.list_records("EDG"))
+    return e.fields.get("attrs", "")
+
+
+def test_separate_properties_show_as_note_on_node_and_proxy(ss):
+    _create(ss, "citation: 'sha256:9f2c', state: 'checked'")
+    want = "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->"
+    assert want in _edge_line(_pm(ss, "LM555"))
+    assert want in _edge_line(_pm(ss, "P1"))
+
+
+def test_note_property_shows_the_same(ss):
+    _create(ss, "note: 'citation=sha256:9f2c;state=checked'")
+    assert (
+        "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->"
+        in _edge_line(_pm(ss, "LM555"))
+    )
+
+
+def test_bare_note(ss):
+    _create(ss, "note: 'looks fine'")
+    assert "{note: 'looks fine'}" in _edge_line(_pm(ss, "LM555"))
+
+
+def test_empty_attrs_line_unchanged(ss):
+    _create(ss, "")
+    line = _edge_line(_pm(ss, "LM555"))
+    assert "-[:equivalent]->" in line and "note" not in line
+
+
+def test_no_edge_id_shown(ss):
+    _create(ss, "state: 'checked'")
+    (e,) = list(ss.store.list_records("EDG"))
+    line = _edge_line(_pm(ss, "LM555"))
+    assert "id:" not in line.split("-[")[1].split("]->")[0]
+    assert str(e.fields.get("id", "\0")) not in line.split("]->")[0].split("-[")[1]
+
+
+def test_ports_and_carries_beside_note(ss):
+    _create(ss, "fromPort: 'OUT', toPort: 'IN', carries: 'clk', state: 'checked'", "A", "B")
+    text = _pm(ss, "LM555")
+    inner = _edge_line(text).split("-[:equivalent ")[1].split("]->")[0]
+    assert "fromPort: 'OUT'" in inner and "toPort: 'IN'" in inner and "carries: 'clk'" in inner
+    assert inner.endswith("note: 'state=checked'}")
+    assert _attrs(ss) == "state=checked"
+
+
+def test_set_reflected_on_next_pin_map(ss):
+    _create(ss, "citation: 'sha256:9f2c', state: 'checked'")
+    _apply(
+        ss,
+        "MATCH (a {id: 'A'})-[r:equivalent]->(p {id: 'P1'}) SET r.state = 'disputed'",
+    )
+    assert "state=disputed" in _edge_line(_pm(ss, "LM555"))
+    assert "state=checked" not in _edge_line(_pm(ss, "LM555"))
+
+
+@pytest.mark.parametrize(
+    "props, stored",
+    [
+        ("citation: 'sha256:9f2c', state: 'checked'", "citation=sha256:9f2c;state=checked"),
+        ("note: 'plain words'", "plain words"),
+        ("note: 'it\\'s a \\\\ back\\nslash'", "it's a \\ back\nslash"),
+        ("note: '42'", "42"),
+    ],
+)
+def test_shown_line_round_trips_through_mutate(ss, props, stored):
+    _create(ss, props)
+    assert _attrs(ss) == stored
+    line = _edge_line(_pm(ss, "LM555"))
+    # new session: feed the shown line back as a CREATE between the same ends
+    s2 = open_session(map_lines=list(MAP))
+    _apply(
+        s2,
+        "CREATE (:PART {id: 'A', part_id: 'LM555', name: 'timer'})",
+        "CREATE (:PROXY {id: 'P1', target_session: 'sess_t', target: 'x'})",
+    )
+    rel = EDGE_RE.search(line).group(0)
+    _apply(s2, f"MATCH (a {{id: 'A'}}), (b {{id: 'P1'}}) CREATE (a){rel}(b)")
+    assert _attrs(s2) == stored
+    assert _edge_line(_pm(s2, "LM555")) == line
+
+
+def test_survives_session_save_and_load(ss, tmp_path):
+    _create(ss, "citation: 'sha256:9f2c', state: 'checked'")
+    before = _edge_line(_pm(ss, "LM555"))
+    path = tmp_path / "s.snap"
+    write_snapshot(ss, str(path))
+    loaded = load_snapshot(str(path))
+    assert _edge_line(_pm(loaded, "LM555")) == before
+    assert "note: 'citation=sha256:9f2c;state=checked'" in before
+
+
+def test_same_line_through_product_gateway(ss, tmp_path):
+    from memnet_mcp.product_gateway import ProductGateway
+    from test_product_gateway import (
+        ENDLEAF,
+        _config,
+        _free_port,
+        _post,
+        _sid,
+        _start_serve,
+        _stop,
+    )
+
+    port = _free_port()
+    serve = _start_serve(port, tmp_path / "serve.log")
+    cfg = tmp_path / "gw.json"
+    _config(cfg, tmp_path / "owners.json", port, port)
+    gw = ProductGateway.load(str(cfg))
+    gw.start()
+    url = f"http://127.0.0.1:{gw.bound_port}/gateway"
+    mapf = Path(tmp_path / "map.txt")
+    mapf.write_text("\n".join(MAP) + "\n", encoding="utf-8")
+    try:
+        _s, opened = _post(
+            url,
+            ENDLEAF,
+            {
+                "args": ["session", "open", "--map-file", str(mapf)],
+                "house": "syson",
+                "namespace": "endleaf",
+            },
+        )
+        sid = _sid(opened)
+
+        def call(args, stdin=None):
+            payload = {"args": args, "session": sid, "namespace": "endleaf"}
+            if stdin:
+                payload["stdin"] = stdin
+            return _post(url, ENDLEAF, payload)[1]
+
+        for stmt in (
+            "CREATE (:PART {id: 'A', part_id: 'LM555', name: 'timer'})",
+            "CREATE (:PROXY {id: 'P1', target_session: 'sess_t', target: 'x'})",
+            "MATCH (a {id: 'A'}), (b {id: 'P1'}) CREATE (a)-[:equivalent "
+            "{citation: 'sha256:9f2c', state: 'checked'}]->(b)",
+        ):
+            r = call(["mutate", "--stdin", "--session", sid], stdin=stmt + "\n")
+            assert r["exit_code"] == 0, r
+        r = call(["query", "pin-map", "--cue", "LM555", "--session", sid])
+        assert r["exit_code"] == 0, r
+        assert (
+            "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->"
+            in _edge_line(r["stdout"])
+        )
+    finally:
+        gw.stop()
+        _stop(serve)

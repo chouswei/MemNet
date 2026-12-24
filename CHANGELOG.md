@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** `pin_map` edge lines now show the edge's stored properties (#475, MN-REQ-08.10, MN-VER-08-S01). The key=value pairs and the bare note in an edge's `attrs` show as one `note` property holding them as stored, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`, beside any port keys and `carries`. An edge with empty attrs shows as before; the edge id is still never shown. The line is accepted by `mutate` as written and stores the same attrs. All `pin_map` paths (plain, export, walk, cross-session sections, `follow`, MCP, gateway) share `record_to_gql_line`. The model text is in export PR #477.
+
 ## [0.23.0] - 2026-12-22
 
 - **Model:** export desk memnet Save at rev `7042c74b` (MN-REQ-15.1 CrossSessionWalk, opt-in pin_map cross-session walk, #442; verify MN-VER-15-S05). Model only; no code, wire or version change.
