@@ -2892,6 +2892,29 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-08.9";
       }
+
+      requirement def MN_REQ_08_10_PinMapEdgeProperties {
+        doc /*
+          Status: specified, not implemented (#475). A pin_map edge line
+          SHALL show the edge's stored properties (the EDG attrs field: the
+          key=value pairs and the bare note) in the write dialect, as one
+          note property holding attrs as stored, for example
+          -[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->,
+          next to the port keys and carries the line already shows. An edge
+          with empty attrs SHALL keep its line unchanged. The edge id SHALL
+          NOT appear (wire profile 2). The line SHALL be accepted by mutate
+          as written and store the same attrs, so an agent reads the
+          properties pin_map shows and writes them back unchanged.
+          Reason: MN-REQ-08.9 and MN-REQ-08.7 (Write = display). Today
+          pin_map drops attrs, while read list returns them (#475).
+          The note form is chosen because mutate accepts {note: '...'} and
+          stores it as attrs unchanged, a bare note has no key of its own
+          so separate properties cannot show it, and the shaped wire
+          profile and docs/LLM-GUIDE.md already write edge properties as
+          note. Verify: MN-VER-08-S01.
+        */
+        attribute requirementId : String = "MN-REQ-08.10";
+      }
     }
 
     // ----- Human inspection (canonical parser) -----
@@ -4707,6 +4730,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_8_TemplateCopyableShapes;
   requirement pinMapEmitSameAsMutateReq
     : MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_9_PinMapEmitSameAsMutate;
+  requirement pinMapEdgePropertiesReq
+    : MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_10_PinMapEdgeProperties;
 
   requirement humanInspectReq
     : MN_REQ_00_MissionBridge::MN_REQ_09_HumanInspect;

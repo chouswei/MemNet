@@ -4838,4 +4838,28 @@ package MemNetVerification {
       verify noLawSpecialCaseReq;
     }
   }
+
+  verification def MN_VER_08_S01_PinMapEdgeProperties {
+    doc /*
+      MN-REQ-08.10 (#475). Planned; pin_map drops attrs today. Cases:
+      an edge written with separate properties (citation, state) shows on
+      pin_map as -[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->
+      on the node and on the PROXY; an edge written with {note: '...'} shows
+      the same note; a bare note shows as note; an edge with empty attrs
+      keeps its line unchanged; port keys and carries stay beside note;
+      the edge id is not shown; a WHERE SET of one property (r.state) is
+      reflected on the next pin_map; the shown line, fed back to mutate as
+      a CREATE, stores the same attrs; the line survives session save /
+      load and expiry restore; the same line comes back through the
+      product gateway.
+    */
+    attribute verificationId : String = "MN-VER-08-S01";
+
+    subject system : MemNetSystem;
+
+    objective pinMapEdgePropertiesS01 {
+      doc /* Planned: a pin_map edge properties test (#475). */
+      verify pinMapEdgePropertiesReq;
+    }
+  }
 }
