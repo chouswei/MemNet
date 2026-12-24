@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** `docs/LLM-GUIDE.md` #443 section: the example that changed a PROXY edge's state used end-node ids with no `WHERE`, which `mutate` refuses (MN-VER-14-D02, WhereSetRefusalFix). It now shows the `WHERE` form (`MATCH ()-[r:equivalent]->() WHERE r.state = 'checked' SET r.state = 'disputed'`) and the edge-id form (id from `read list --tag EDG`). New `tests/test_llm_guide_proxy_snippets.py` runs the guide's snippets (#474).
+
 ## [0.23.0] - 2026-12-22
 
 - **Model:** export desk memnet Save at rev `7042c74b` (MN-REQ-15.1 CrossSessionWalk, opt-in pin_map cross-session walk, #442; verify MN-VER-15-S05). Model only; no code, wire or version change.
