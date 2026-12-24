@@ -71,9 +71,8 @@ def test_separate_properties_show_as_note_on_node_and_proxy(ss):
 
 def test_note_property_shows_the_same(ss):
     _create(ss, "note: 'citation=sha256:9f2c;state=checked'")
-    assert (
-        "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->"
-        in _edge_line(_pm(ss, "A"))
+    assert "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->" in _edge_line(
+        _pm(ss, "A")
     )
 
 
@@ -224,9 +223,8 @@ def test_same_line_through_product_gateway(tmp_path):
             assert r["exit_code"] == 0, r
         r = call(["query", "pin-map", "--cue", "A", "--session", sid])
         assert r["exit_code"] == 0, r
-        assert (
-            "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->"
-            in _edge_line(r["stdout"])
+        assert "-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->" in _edge_line(
+            r["stdout"]
         )
     finally:
         if gw is not None:
