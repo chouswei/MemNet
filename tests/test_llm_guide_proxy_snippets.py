@@ -74,7 +74,9 @@ def test_guide_snippets_found():
 
 def test_guide_proxy_snippets_run_in_order(memnet_temp):
     block, where, _ = _snippets()
-    ss = _setup(block, len(block))
+    # Only the two CREATE lines: the block's own WHERE-form SET would move the
+    # edge to 'disputed' and the inline example would then match nothing.
+    ss = _setup(block, 2)
     for stmt in where:
         _gate(ss, stmt)
     attrs = _attrs(ss)
