@@ -206,14 +206,14 @@ Evidence on a cross-session link (#443). A PROXY's own fields are fixed (`id`, `
 ```cypher
 CREATE (:PROXY {id: 'P_ne555', target_session: '<session id>', target: 'NE555'})
 MATCH (a:PART {part_id: 'LM555'}), (p:PROXY {id: 'P_ne555'}) CREATE (a)-[:equivalent {citation: 'sha256:9f2c', state: 'checked'}]->(p)
-MATCH (a:PART {part_id: 'LM555'})-[r:equivalent]->(p:PROXY {id: 'P_ne555'}) SET r.state = 'disputed'
+MATCH ()-[r:equivalent]->() WHERE r.state = 'checked' SET r.state = 'disputed'
 ```
 
 - The edge type is the link type (`equivalent`, `pinCompatible`, `replaces`, ...), and `pin_map` shows it like any other edge.
 - Relationship properties other than `src`, `relation`, `dist`, `at`, the port keys and `recycle` are kept in the edge's `attrs` as `key=value` pairs. They survive save, load, checkpoint and expiry restore like any other field.
 - Read them back with `pin_map` on your node or the PROXY: today the edge line shows them together as one `note`, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`. Split on `;` and `=` to get each one.
 - Keep `;` and `=` out of the values (a sha256 or a short state word is fine): they separate the pairs, so a value holding them is read back wrong. A free-text citation belongs on a node: make a `CITATION` node in your map and link it.
-- Writing a property named `note` replaces all of them. Use `SET r.state = ...` to change one.
+- Writing a property named `note` replaces all of them. To change one, use a relationship `SET` with a `WHERE` on the edge: `MATCH ()-[r:equivalent]->() WHERE r.state = 'checked' SET r.state = 'disputed'`. An end-node id alone does not make a relationship `SET` valid (it is refused, MN-VER-14-D02); `pin_map` shows no edge ids, so to target one edge by id read its id from the EDG dump (`read list --tag EDG`) and use `MATCH ()-[r {id: 'E_eq'}]-() SET r.state = 'disputed'`.
 - Following the PROXY gives the target node only. Read the evidence from the edge in your own session before or after you follow.
 
 #### Cross-session walk (opt-in, #442)
