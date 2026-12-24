@@ -7,7 +7,7 @@ metadata:
   pattern: pipeline
   domain: sysml,memnet
   version: "1.11"
-  product: memnet-llm==0.23.0
+  product: memnet-llm==0.23.1
   pairs_with: [sysml-memnet-cache, sysml-modeling-workflow, mcp-memnet, memnet-format, sysml-gql, memnet-nested-sessions]
 token_guardrails: |
   - 6-step snap in sysml-memnet-snap.md. Read policy: topology from pin_map.

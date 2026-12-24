@@ -10,7 +10,7 @@ metadata:
   pattern: pipeline
   version: "2.4"
   domain: memnet
-  product: "0.23.0"
+  product: "0.23.1"
 ---
 
 # MemNet product development reference

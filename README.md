@@ -3,7 +3,7 @@
 MemNet is **graph memory for LLMs**: an external knowledge graph that gives a model long-lived memory, read piece by piece. The model does not hold the whole job in its context window. It writes what matters into a graph of nodes and edges, then reads back one small bounded piece at a time, only when a turn needs it. A model drifts even within one session, so a short read from a stable store beats a long chat history.
 
 - **High speed.** Measured on synthetic 100k-row sessions, a node write took 0.14 ms and an id-less edge write 0.20 ms, down from 4.9 ms and 45.5 ms in 0.20.7 ([`CHANGELOG.md`](CHANGELOG.md), 0.20.8).
-- **Lightweight.** A Python package (`py3-none-any` wheel, 269,819 bytes on PyPI for 0.22.5) with a command-line tool and no database to install. The graph lives in memory.
+- **Lightweight.** A Python package (`py3-none-any` wheel, 307,618 bytes for 0.23.1) with a command-line tool and no database to install. The graph lives in memory.
 - **Extendable.** You define your own node kinds and fields in a session map (`SCHEMA` lines). `PROXY` nodes link one session to a node in another. Agents connect through MCP over stdio or streamable HTTP, and the gateway front desk puts several products, each with its own token, in front of several `memnet serve` backends.
 - **You run it yourself.** On your own machine, or across your own machines over Tailscale. There is no hosted service.
 - **Sessions expire from RAM but can stay on disk.** A session has a time to live (TTL, 60 minutes by default). With snapshots, save-on-expire or live persist switched on, the data outlives the TTL and the server. See [Durability](#durability).
@@ -115,7 +115,7 @@ MemNet needs Python 3.11 or later. The PyPI package is `memnet-llm`. It installs
 ```bash
 pip install memnet-llm
 # or pin this release
-pip install memnet-llm==0.23.0
+pip install memnet-llm==0.23.1
 ```
 
 Add the `mcp` extra on any host that runs `memnet-mcp`:

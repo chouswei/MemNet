@@ -12,7 +12,7 @@ metadata:
   pattern: pipeline
   version: "2.3"
   domain: memnet
-  product: memnet-llm==0.23.0
+  product: memnet-llm==0.23.1
 ---
 
 # MemNet + Multitask Mode
