@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** `pin_map` edge lines now show the edge's stored properties (#475, MN-REQ-08.10, MN-VER-08-S01). The key=value pairs and the bare note in an edge's `attrs` show as one `note` property holding them as stored, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`, beside any port keys and `carries`. An edge with empty attrs shows as before; the edge id is still never shown. The line is accepted by `mutate` as written and stores the same attrs. All `pin_map` paths (plain, export, walk, cross-session sections, `follow`, MCP, gateway) share `record_to_gql_line`. The model text is in export PR #477.
 - **Docs:** `docs/LLM-GUIDE.md` #443 section: the example that changed a PROXY edge's state used end-node ids with no `WHERE`, which `mutate` refuses (MN-VER-14-D02, WhereSetRefusalFix). It now shows the `WHERE` form (`MATCH ()-[r:equivalent]->() WHERE r.state = 'checked' SET r.state = 'disputed'`) and the edge-id form (id from `read list --tag EDG`). New `tests/test_llm_guide_proxy_snippets.py` runs the guide's snippets (#474).
 
 ## [0.23.0] - 2026-12-22

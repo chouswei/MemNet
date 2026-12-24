@@ -186,7 +186,17 @@ def record_to_gql_line(rec: Record, *, store=None) -> str:
         # edges included). Edge ids are shown on the EDG dump only (Record.edge_handle),
         # and an edge is deleted on pin_map by its ends. Minted E ids depend on CREATE
         # order, so showing them here would break the shuffle-invariant pin_map order.
-        rel_s = f":{rel} {_emit_props(rel_props)}" if rel_props else f":{rel}"
+        # MN-REQ-08.10: the edge's stored properties (attrs: key=value pairs and the
+        # bare note) show as one ``note`` holding attrs as stored, after the port keys
+        # and carries. Always a quoted string, so a numeric or JSON-looking value
+        # round-trips through mutate as the same text. Empty attrs: no note.
+        from memnet.gql import _escape_str
+
+        attrs = rel_fields.get("attrs", "")
+        parts = [p for p in (_emit_props(rel_props)[1:-1] if rel_props else "",) if p]
+        if attrs:
+            parts.append(f"note: '{_escape_str(attrs)}'")
+        rel_s = f":{rel} {{{', '.join(parts)}}}" if parts else f":{rel}"
         return f"{src_line}-[{rel_s}]->{dst_line}"
     fields = {k: v for k, v in rec.fields.items() if k != "id"}
     return emit_node_shaped(
