@@ -8,7 +8,7 @@ metadata:
   pattern: pipeline
   domain: sysml-v2
   version: "1.6"
-  product: memnet-llm==0.23.0
+  product: memnet-llm==0.23.1
   pairs_with: [sysml-memnet-cache, sysml-memnet-documentation, sysml-gql, sysml-modeling-session-checklist, mcp-memnet, memnet-nested-sessions, sysml-ssot-to-code]
 token_guardrails: |
   - Follow the turn table. This checkout is desk-based: the SysMLEdge desk memnet is model truth; sysml-models/ is its export only (never hand-edit); MemNet is relatives.

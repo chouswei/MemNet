@@ -8,7 +8,7 @@ metadata:
   pattern: pipeline
   version: "1.3"
   domain: memnet
-  product: "0.23.0"
+  product: "0.23.1"
 ---
 
 # How to use MemNet
