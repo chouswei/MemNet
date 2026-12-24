@@ -4841,7 +4841,8 @@ package MemNetVerification {
 
   verification def MN_VER_08_S01_PinMapEdgeProperties {
     doc /*
-      MN-REQ-08.10 (#475). Planned; pin_map drops attrs today. Cases:
+      MN-REQ-08.10 (#475). Implemented by PR #478; run by
+      tests/test_pin_map_edge_properties.py. Cases:
       an edge written with separate properties (citation, state) shows on
       pin_map as -[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->
       on the node and on the PROXY; an edge written with {note: '...'} shows
@@ -4851,14 +4852,22 @@ package MemNetVerification {
       reflected on the next pin_map; the shown line, fed back to mutate as
       a CREATE, stores the same attrs; the line survives session save /
       load and expiry restore; the same line comes back through the
-      product gateway.
+      product gateway. Expiry restore is covered by the save / load case
+      (expire-save writes the same snapshot blob, MN-REQ-01.4).
+      Runtime: tests/test_pin_map_edge_properties.py::test_separate_properties_show_as_note_on_node_and_proxy,
+      ::test_note_property_shows_the_same, ::test_bare_note,
+      ::test_empty_attrs_line_unchanged, ::test_ports_and_carries_beside_note,
+      ::test_no_edge_id_shown, ::test_set_reflected_on_next_pin_map,
+      ::test_shown_line_round_trips_through_mutate,
+      ::test_survives_session_save_and_load,
+      ::test_same_line_through_product_gateway.
     */
     attribute verificationId : String = "MN-VER-08-S01";
 
     subject system : MemNetSystem;
 
     objective pinMapEdgePropertiesS01 {
-      doc /* Planned: a pin_map edge properties test (#475). */
+      doc /* Implemented: tests/test_pin_map_edge_properties.py (PR #478). */
       verify pinMapEdgePropertiesReq;
     }
   }
