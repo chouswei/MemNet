@@ -2297,7 +2297,7 @@ package MemNetRequirements {
           through the product gateway. Owner goal: one door.
           MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
           front desk on the gateway host for every desk built on MemNet
-          (SysMLEdge, Endleaf, Atelier, Copperleaf) and for plain
+          (SysMLEdge, Endleaf, Atelier, Datumleaf) and for plain
           MCP. A cluster of memnet serves (ServeBackend ids in the
           registry) SHALL sit behind it. No desk SHALL run its own
           gateway, and no desk SHALL reach a serve except through
@@ -2305,7 +2305,7 @@ package MemNetRequirements {
           (1) Each desk is one products.<p> entry in the gateway
           config (credential, backends, houses, version pin).
           Adding a desk is config, not code and not a new part.
-          Copperleaf is a product like the other three.
+          Datumleaf is a product like the other three.
           (2) Plain MCP SHALL be one more product on the same
           desk (products.plain-mcp), reached through a gateway
           client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=
@@ -2895,7 +2895,8 @@ package MemNetRequirements {
 
       requirement def MN_REQ_08_10_PinMapEdgeProperties {
         doc /*
-          Status: specified, not implemented (#475). A pin_map edge line
+          Status: implemented (#478, released in 0.23.1; MN-VER-08-S01).
+          A pin_map edge line
           SHALL show the edge's stored properties (the EDG attrs field: the
           key=value pairs and the bare note) in the write dialect, as one
           note property holding attrs as stored, for example

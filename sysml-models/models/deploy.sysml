@@ -89,7 +89,7 @@
   from SliceHandCarry (MN-REQ-06.10 / #47 cousin). tip≠face;
   inventOnly; no SemVer. Sibling MemNetProductGateway (MN-REQ-06.12,
   MN-REQ-06.22) is the shipped memnet-mcp cut and THE front desk for
-  every desk (SysMLEdge, Endleaf, Atelier, Copperleaf) and plain MCP
+  every desk (SysMLEdge, Endleaf, Atelier, Datumleaf) and plain MCP
   (opt-in gateway client transport, shipped): per-product
   credentials, one owning serve per session, exact serve-envelope
   pass-through.
@@ -3715,7 +3715,7 @@ package MemNet {
     doc /*
       THE front desk (MN-REQ-06.22): the one gateway on the gateway host
       for every desk built on MemNet (SysMLEdge, Endleaf, Atelier,
-      Copperleaf) and for plain MCP. A cluster of memnet serves
+      Datumleaf) and for plain MCP. A cluster of memnet serves
       (ServeBackend, registry ids) sits behind it. No desk has its
       own gateway. Each desk and plain MCP is one products.<p>
       entry in MEMNET_GATEWAY_CONFIG. Shipped capability of
@@ -3795,7 +3795,7 @@ package MemNet {
     attribute oneFrontDeskForAllDesks : Boolean = true;
     attribute deskHasOwnGateway : Boolean = false;
     attribute serveClusterBehind : Boolean = true;
-    attribute deskProducts : String = "sysmledge,endleaf,atelier,copperleaf,plain-mcp";
+    attribute deskProducts : String = "sysmledge,endleaf,atelier,datumleaf,plain-mcp";
     attribute plainMcpIsProduct : Boolean = true;
     attribute plainMcpRoutedThroughDesk : Boolean = true;
     attribute plainMcpGatewayOnProductDeployment : Boolean = true;
@@ -4281,31 +4281,42 @@ package MemNet {
   // =====================================================================
   // EXAMPLE CONFIGURATION (InkMirage lab). NOT product values: the only
   // place in the model that names lab machines, addresses and paths.
-  // Read from repo docs and the model history; nothing probed.
+  // Read from repo docs and the model history; checked read-only on
+  // the live hosts on 2026-12-28.
   // =====================================================================
 
   part def InkMirageExampleDeployment :> MemNetDeployment {
     doc /*
-      EXAMPLE ONLY. Gateway host: the droplet, gateway on loopback
+      EXAMPLE ONLY. Checked read-only on the live hosts on 2026-12-28:
+      deployed memnet-llm 0.23.1 on the gateway, mcp-http and both
+      serve nodes. Gateway host: the droplet, gateway on loopback
       127.0.0.1:18770 (product_gateway.py DEFAULT_PORT = 18770;
       docs/operations/product-gateway-contract.md sample bind/port),
       mcp-http on 127.0.0.1:18766 (README default). Serve nodes:
-      pi-endleaf 100.118.79.40:18795 (gateway registry sample) and
-      pi-serve 100.118.79.40:18765 (same host as pi-endleaf, other
-      port). Store node: pi-labour 100.71.172.111:18765, store
-      directory /srv/labraid/memnet-expired on the RAID mounted at
+      pi-serve 100.118.79.40:18765 and pi-labour 100.71.172.111:18765.
+      The gateway registry still lists backend pi-endleaf
+      100.118.79.40:18795 (same host as pi-serve, other port): a
+      leftover with no listener, being removed by ops. Store node:
+      pi-labour 100.71.172.111:18765, store directory
+      /srv/labraid/memnet-expired on the RAID mounted at
       /srv/labraid (docs/operations/shared-expire-store.md). Agent
-      host: the bot box running the desk and MCP clients. Known model
-      drift: the gateway backend order previously recorded in the model
-      was "pi-serve,pi-labour"; the live registry id in the contract doc
-      is pi-endleaf.
+      host: the bot box running the desk and MCP clients.
+      Documented exception to MN-REQ-06.22 (owner card t470s2210):
+      the SysMLEdge face uses direct TCP to pi-serve
+      100.118.79.40:18765 today (MEMNET_MCP_TRANSPORT=tcp), not the
+      gateway. Moving it to the gateway is an open owner decision.
     */
     attribute exampleOnly : Boolean = true;
     attribute gatewayHostName : String = "droplet";
     attribute gatewayListen : String = "127.0.0.1:18770";
     attribute mcpHttpListen : String = "127.0.0.1:18766";
-    attribute serveNodeNames : String = "pi-endleaf,pi-serve";
-    attribute serveNodeAddresses : String = "100.118.79.40:18795,100.118.79.40:18765";
+    attribute serveNodeNames : String = "pi-serve,pi-labour";
+    attribute serveNodeAddresses : String = "100.118.79.40:18765,100.71.172.111:18765";
+    attribute leftoverRegistryBackend : String = "pi-endleaf 100.118.79.40:18795, no listener, being removed by ops";
+    attribute deployedVersion : String = "0.23.1";
+    attribute deployedCheckedOn : String = "2026-12-28";
+    attribute sysmlEdgeFaceTransport : String = "direct TCP to pi-serve 100.118.79.40:18765";
+    attribute sysmlEdgeGatewayMove : String = "open owner decision";
     attribute storeNodeName : String = "pi-labour";
     attribute storeNodeAddress : String = "100.71.172.111:18765";
     attribute expiredStorePath : String = "/srv/labraid/memnet-expired";
@@ -4314,4 +4325,73 @@ package MemNet {
   }
 
   part inkMirageExample : InkMirageExampleDeployment;
+
+  // =====================================================================
+  // PRODUCT USAGE VIEW (InkMirage lab, checked read-only 2026-12-28,
+  // owner card t470s2210). How each InkMirage product uses MemNet today.
+  // Records facts; changes no requirement.
+  // =====================================================================
+
+  part def ProductMemNetUsage {
+    doc /*
+      One product's use of MemNet: how it connects (transport), its
+      gateway product entry, its session layout or schema, the graph
+      reads it uses, and whether that MemNet use is on by default.
+    */
+    attribute product : String;
+    attribute transport : String;
+    attribute gatewayProduct : String;
+    attribute sessionLayout : String;
+    attribute graphReads : String;
+    attribute onByDefault : Boolean;
+    attribute note : String;
+  }
+
+  part def InkMirageProductUsage {
+    doc /*
+      Per-product usage view of the InkMirage lab deployment, checked
+      read-only on 2026-12-28 against the live services and each
+      product's code. inkmiragian does not use MemNet.
+    */
+    part sysmlEdge : ProductMemNetUsage {
+      attribute :>> product = "SysMLEdge";
+      attribute :>> transport = "direct TCP to pi-serve 100.118.79.40:18765 (MEMNET_MCP_TRANSPORT=tcp); documented exception to MN-REQ-06.22";
+      attribute :>> gatewayProduct = "sysmledge (configured on the gateway, not used by the face today)";
+      attribute :>> sessionLayout = "SysML session map: SCHEMA PKG, PRT, REQ, CST, POR, CON, TSK, USR (MEMNET_MAP_FILE), plus built-in EDG";
+      attribute :>> graphReads = "pin_map (desk reads, pin walk), gql_read";
+      attribute :>> onByDefault = true;
+      attribute :>> note = "MemNet is the desk graph engine. Move to the gateway is an open owner decision.";
+    }
+    part datumleaf : ProductMemNetUsage {
+      attribute :>> product = "Datumleaf";
+      attribute :>> transport = "HTTP to the gateway 127.0.0.1:18770/gateway";
+      attribute :>> gatewayProduct = "datumleaf";
+      attribute :>> sessionLayout = "one session per part: SCHEMA PART, REC, LINK, EVT, HEAD; links as edges to PROXY nodes; catalog session: PART, SRC, EVT, HEAD";
+      attribute :>> graphReads = "read list; neighbours, traverse and path are answered by Datumleaf over read list";
+      attribute :>> onByDefault = true;
+      attribute :>> note = "Mirror on (DATUMLEAF_MEMNET=1). DATUMLEAF_SPEC_STORE=memnet is off, so the spec store stays hybrid (SQLite authority, MemNet cache). Client pins MemNet v0.23.0.";
+    }
+    part endleaf : ProductMemNetUsage {
+      attribute :>> product = "Endleaf";
+      attribute :>> transport = "HTTP to the gateway 127.0.0.1:18770/gateway, house syson, routed to pi-serve";
+      attribute :>> gatewayProduct = "endleaf";
+      attribute :>> sessionLayout = "one session per document: SCHEMA TitleBlock, CheckPlan, Section, Paragraph, Figure, Sheet, Table, TableRow, Equation, BibItem, LatexPart and chunks";
+      attribute :>> graphReads = "pin_map, read list";
+      attribute :>> onByDefault = true;
+      attribute :>> note = "Document store (ENDLEAF_DOCUMENTS_ENABLED=1).";
+    }
+    part atelier : ProductMemNetUsage {
+      attribute :>> product = "Atelier";
+      attribute :>> transport = "HTTP to the gateway (ATELIER_MEMNET_GATEWAY_URL)";
+      attribute :>> gatewayProduct = "atelier";
+      attribute :>> sessionLayout = "one MemNet session per Atelier session plus one account session: SCHEMA AtSession, Counter, Row, Grant, Summary, Pending";
+      attribute :>> graphReads = "pin_map, read list";
+      attribute :>> onByDefault = false;
+      attribute :>> note = "ATELIER_STORE defaults to sqlite; ATELIER_STORE_MEMNET_ACCOUNTS lists accounts moved to MemNet. Both unset on live.";
+    }
+    attribute inkmiragianUsesMemNet : Boolean = false;
+    attribute checkedOn : String = "2026-12-28";
+  }
+
+  part inkMirageProductUsage : InkMirageProductUsage;
 }
