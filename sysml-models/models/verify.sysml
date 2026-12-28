@@ -82,7 +82,7 @@
   --durable, #314: tests/test_durable_writes.py). Stage 2
   delta log planned, not approved.
   One front desk (MN-VER-06-S26): MemNetProductGateway is the single
-  gateway for SysMLEdge, Endleaf, Atelier, Copperleaf and plain MCP
+  gateway for SysMLEdge, Endleaf, Atelier, Datumleaf and plain MCP
   (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
   MCP through the desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=
   gateway (runtime: tests/test_mcp_gateway_transport.py).
@@ -2361,7 +2361,7 @@ package MemNetVerification {
       checks: the part is a sibling of lanMcpFront, shipped
       (implemented=true) while lanMcpFront stays inventOnly; no desk
       has its own gateway; the desk list names sysmledge, endleaf,
-      atelier, copperleaf and plain-mcp. Runtime for the shipped
+      atelier, datumleaf and plain-mcp. Runtime for the shipped
       desk path: tests/test_product_gateway.py. Plain MCP through the
       desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=gateway, so
       gatewayClientTransportImplemented and plainMcpRoutedThroughDesk
