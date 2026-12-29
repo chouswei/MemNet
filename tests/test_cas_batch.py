@@ -89,11 +89,6 @@ def test_batch_wheres_see_the_pre_batch_state():
     assert _ctr(ss) == {"rev": "43", "seq": "12", "view": "9"}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="lost update: two SETs on one node in one batch apply the second to the "
-    "pre-batch record, so the first is lost (rev reverts to 41). Desired: both apply.",
-)
 def test_two_sets_on_one_node_in_one_batch_both_apply():
     ss = _session()
     _apply(
@@ -114,3 +109,103 @@ def test_cas_equality_is_numeric_for_number_literals_and_exact_text_otherwise():
         "MATCH (c:CTR {acct: 'A1'}) WHERE c.seq = '000011' SET c.seq = 12",
     )
     assert _ctr(ss)["seq"] == "12"
+
+
+_M = "MATCH (c:CTR {acct: 'A1'}) "
+
+
+def test_three_sets_on_one_node_all_apply():
+    ss = _session()
+    _apply(ss, _M + "SET c.rev = 50", _M + "SET c.seq = 99", _M + "SET c.view = 9")
+    assert _ctr(ss) == {"rev": "50", "seq": "99", "view": "9"}
+
+
+def test_last_set_of_a_property_wins():
+    ss = _session()
+    _apply(ss, _M + "SET c.rev = 50", _M + "SET c.rev = 60", _M + "SET c.seq = 99")
+    assert _ctr(ss) == {"rev": "60", "seq": "99", "view": "8"}
+
+
+def test_increments_accumulate_across_lines():
+    ss = _session()
+    _apply(ss, _M + "SET c.rev += 1", _M + "SET c.rev += 1", _M + "SET c.seq -= 1")
+    assert _ctr(ss) == {"rev": "43", "seq": "10", "view": "8"}
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["MERGE (c:CTR {acct: 'A1'}) SET c.rev = 50", _M + "SET c.seq = 99"],
+        [_M + "SET c.rev = 50", "MERGE (c:CTR {acct: 'A1'}) SET c.seq = 99"],
+        [
+            "MERGE (c:CTR {acct: 'A1'}) SET c.rev = 50",
+            "MERGE (c:CTR {acct: 'A1'}) SET c.seq = 99",
+        ],
+    ],
+    ids=["merge-then-set", "set-then-merge", "merge-twice"],
+)
+def test_merge_and_set_on_one_stored_node_both_apply(lines):
+    ss = _session()
+    _apply(ss, *lines)
+    assert _ctr(ss) == {"rev": "50", "seq": "99", "view": "8"}
+    assert len(ss.store.list_records("CTR")) == 1
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "want"),
+    [
+        ("SET c.rev = 50", "SET c.id = 'C2', c.seq = 99", ("50", "99")),
+        ("SET c.id = 'C2', c.rev = 50", "SET c.seq = 99", ("50", "99")),
+        ("SET c.id = 'C2', c.rev = 50", "SET c.rev = 60", ("60", "11")),
+        ("SET c.id = 'C2', c.rev = 50", "SET c.rev += 1", ("51", "11")),
+    ],
+    ids=["set-then-rename", "rename-then-set", "rename-then-same", "rename-then-add"],
+)
+def test_set_and_rename_on_one_node_apply_in_line_order(first, second, want):
+    ss = _session()
+    _apply(ss, _M + first, _M + second)
+    (rec,) = ss.store.list_records("CTR")
+    assert (rec.fields["id"], rec.fields["rev"], rec.fields["seq"]) == ("C2", *want)
+
+
+_ABSORB = "MATCH (a:CTR {acct: 'A1'}), (b:CTR {acct: 'A9'}) SET a += b"
+
+
+@pytest.mark.parametrize(
+    ("lines", "want"),
+    [
+        ([_ABSORB + ", a.rev = 50", _M + "SET c.seq = 99"], ("50", "99")),
+        ([_M + "SET c.rev = 50", _ABSORB + ", a.rev = 60"], ("60", "11")),
+    ],
+    ids=["absorb-then-set", "set-then-absorb"],
+)
+def test_set_and_same_thing_absorb_apply_in_line_order(lines, want):
+    ss = _session()
+    _apply(ss, "CREATE (:CTR {id: 'C9', acct: 'A9'})")
+    _apply(ss, *lines)
+    assert (_ctr(ss)["rev"], _ctr(ss)["seq"]) == want
+
+
+def test_dry_run_of_two_sets_shows_both_and_writes_nothing():
+    ss = _session()
+    res = MutateGate(ss).apply(
+        [_M + "SET c.rev = 50", _M + "SET c.seq = 99"], mode="mutate", dry_run=True
+    )
+    last = res.records[-1].fields
+    assert (last["rev"], last["seq"]) == ("50", "99")
+    assert _ctr(ss) == {"rev": "41", "seq": "11", "view": "8"}
+
+
+def test_refused_batch_after_two_sets_rolls_back_fully():
+    ss = _session()
+    _apply(ss, "CREATE (:CTR {id: 'C9', acct: 'A9'})")
+    before = dict(ss.store.get("C1").fields)
+    with pytest.raises(MemNetError) as ei:
+        _apply(
+            ss,
+            _M + "SET c.rev = 50",
+            _M + "SET c.seq = 99",
+            _M + "SET c.id = 'C9'",  # taken: refused after both SETs are written
+        )
+    assert ei.value.code == "id_occupied"
+    assert ss.store.get("C1").fields == before
