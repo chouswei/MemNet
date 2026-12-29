@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** two or more `MATCH ... SET` lines of one `mutate` batch on the same stored node no longer lose the earlier write (#471, MN-REQ-03.5, MN-VER-03-S05). A later line now applies to the node as the earlier lines left it, so the last `SET` of a property wins; this also covers `MERGE`, rename and same-thing absorb lines on that node. Lines still match the store as it was before the batch.
+
 ## [0.23.1] - 2026-12-24
 
 - **Fixed:** `pin_map` edge lines now show the edge's stored properties (#475, MN-REQ-08.10, MN-VER-08-S01). The key=value pairs and the bare note in an edge's `attrs` show as one `note` property holding them as stored, for example `-[:equivalent {note: 'citation=sha256:9f2c;state=checked'}]->`, beside any port keys and `carries`. An edge with empty attrs shows as before; the edge id is still never shown. The line is accepted by `mutate` as written and stores the same attrs. All `pin_map` paths (plain, export, walk, cross-session sections, `follow`, MCP, gateway) share `record_to_gql_line`. The model text is in export PR #477.

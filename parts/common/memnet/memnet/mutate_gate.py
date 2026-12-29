@@ -390,6 +390,21 @@ class MutateGate:
         renames: list[tuple[str, str, bool, Record, set[str]]] = []
         ack_items: list[NodeRec | EdgeRec] = []
         absorbs: list[tuple[Record, Record, dict[str, str]]] = []
+        # Stored nodes as the earlier lines of this batch leave them (#471).
+        # Lines still match the pre-batch store; only field values come from here.
+        staged: dict[str, dict[str, str]] = {}
+
+        def _stage(hid: str, writes: dict[str, str]) -> None:
+            stored = self.ss.store._by_hid.get(hid)
+            if stored is None:
+                return
+            staged.setdefault(hid, dict(stored.fields)).update(writes)
+            # Renames commit after every patch: an earlier rename line must not
+            # put its own value back over this later one.
+            for old_id, _new, _merge, patch_rec, explicit in renames:
+                if old_id == hid:
+                    patch_rec.fields.update({k: v for k, v in writes.items() if k in explicit})
+
         for it in doc.items:
             if isinstance(it, Section):
                 continue
@@ -535,6 +550,13 @@ class MutateGate:
                             example=f"{f.key}={f.value}",
                         )
                     extra[f.key] = f.value
+                writes = {k: v for k, v in extra.items() if k != "id"}
+                _stage(keep_rec.hid, writes)
+                # Absorbs commit before every patch: an earlier SET of the
+                # survivor must not put its value back over this later one.
+                for prior in records:
+                    if prior.hid == keep_rec.hid:
+                        prior.fields.update(writes)
                 absorbs.append((keep_rec, drop_rec, extra))
                 ack_items.append(it)
                 continue
@@ -598,7 +620,7 @@ class MutateGate:
                     raw=it.raw,
                     match_props=it.match_props,
                 )
-                rec = self._item_to_record(patch_it)
+                rec = self._node_to_record(patch_it, staged=staged)
                 if bound is not None:
                     rec.hid = bound.hid
                     if "id" not in rec.fields and bound.id:
@@ -610,6 +632,7 @@ class MutateGate:
                         found = self.ss.store.resolve_one(it.id)
                         old_hid = found.hid if found is not None else it.id
                     rec.hid = old_hid
+                    _stage(old_hid, {k: rec.fields[k] for k in explicit if k != "id"})
                     renames.append((old_hid, rename_to, merge_flag, rec, explicit))
                     ack_items.append(
                         NodeRec(
@@ -621,6 +644,9 @@ class MutateGate:
                         )
                     )
                     continue
+                # An empty value is not written at commit, so it is not staged.
+                written = {f.key for f in kept if f.key != "id"}
+                _stage(rec.hid, {k: rec.fields[k] for k in written if rec.fields[k] != ""})
                 records.append(rec)
                 ack_items.append(it)
                 continue
@@ -1313,7 +1339,10 @@ class MutateGate:
             )
         return hits[0]
 
-    def _node_to_record(self, node: NodeRec) -> Record:
+    def _node_to_record(
+        self, node: NodeRec, *, staged: dict[str, dict[str, str]] | None = None
+    ) -> Record:
+        """Record for ``node``; ``staged`` overrides the stored row it fills from."""
         kind = node.kind
         bound = None
         if node.op == Op.PATCH:
@@ -1333,7 +1362,7 @@ class MutateGate:
             kind = tag_def.tag
 
         fields: dict[str, str] = {}
-        base = dict(bound.fields) if bound else {}
+        base = dict((staged or {}).get(bound.hid, bound.fields)) if bound else {}
         nick = node.id
         if nick and not str(nick).startswith("_el"):
             fields["id"] = nick
