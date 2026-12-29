@@ -4758,8 +4758,7 @@ package MemNetVerification {
     doc /*
       MN-REQ-03.5: two MATCH ... SET lines on one stored node in one
       mutate batch both apply (the second SET does not write back the
-      pre-batch value of a property the first SET changed). Specified,
-      not implemented (#471). Planned runtime:
+      pre-batch value of a property the first SET changed). Implemented by PR #483 (#471). Runtime:
       tests/test_cas_batch.py::test_two_sets_on_one_node_in_one_batch_both_apply.
       Matching stays as pinned by
       tests/test_cas_batch.py::test_batch_wheres_see_the_pre_batch_state.
