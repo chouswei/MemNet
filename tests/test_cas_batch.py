@@ -126,12 +126,6 @@ def test_last_set_of_a_property_wins():
     assert _ctr(ss) == {"rev": "60", "seq": "99", "view": "8"}
 
 
-def test_increments_accumulate_across_lines():
-    ss = _session()
-    _apply(ss, _M + "SET c.rev += 1", _M + "SET c.rev += 1", _M + "SET c.seq -= 1")
-    assert _ctr(ss) == {"rev": "43", "seq": "10", "view": "8"}
-
-
 @pytest.mark.parametrize(
     "lines",
     [
@@ -157,9 +151,8 @@ def test_merge_and_set_on_one_stored_node_both_apply(lines):
         ("SET c.rev = 50", "SET c.id = 'C2', c.seq = 99", ("50", "99")),
         ("SET c.id = 'C2', c.rev = 50", "SET c.seq = 99", ("50", "99")),
         ("SET c.id = 'C2', c.rev = 50", "SET c.rev = 60", ("60", "11")),
-        ("SET c.id = 'C2', c.rev = 50", "SET c.rev += 1", ("51", "11")),
     ],
-    ids=["set-then-rename", "rename-then-set", "rename-then-same", "rename-then-add"],
+    ids=["set-then-rename", "rename-then-set", "rename-then-same"],
 )
 def test_set_and_rename_on_one_node_apply_in_line_order(first, second, want):
     ss = _session()

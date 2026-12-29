@@ -1342,6 +1342,7 @@ class MutateGate:
     def _node_to_record(
         self, node: NodeRec, *, staged: dict[str, dict[str, str]] | None = None
     ) -> Record:
+        """Record for ``node``; ``staged`` overrides the stored row it fills from."""
         kind = node.kind
         bound = None
         if node.op == Op.PATCH:

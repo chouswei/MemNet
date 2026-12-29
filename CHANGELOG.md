@@ -7,7 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
-- **Fixed:** two or more `MATCH ... SET` lines of one `mutate` batch on the same stored node no longer lose the earlier write (#471, MN-REQ-03.5, MN-VER-03-S05). A later line now applies to the node as the earlier lines left it, so the last `SET` of a property wins and `+=` / `-=` accumulate; this also covers `MERGE`, rename and same-thing absorb lines on that node. Lines still match the store as it was before the batch.
+- **Fixed:** two or more `MATCH ... SET` lines of one `mutate` batch on the same stored node no longer lose the earlier write (#471, MN-REQ-03.5, MN-VER-03-S05). A later line now applies to the node as the earlier lines left it, so the last `SET` of a property wins; this also covers `MERGE`, rename and same-thing absorb lines on that node. Lines still match the store as it was before the batch.
 
 ## [0.23.1] - 2026-12-24
 
