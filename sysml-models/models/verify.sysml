@@ -4754,6 +4754,25 @@ package MemNetVerification {
     }
   }
 
+  verification def MN_VER_03_S05_SameBatchSetsKeepEarlierSets {
+    doc /*
+      MN-REQ-03.5: two MATCH ... SET lines on one stored node in one
+      mutate batch both apply (the second SET does not write back the
+      pre-batch value of a property the first SET changed). Specified,
+      not implemented (#471). Planned runtime:
+      tests/test_cas_batch.py::test_two_sets_on_one_node_in_one_batch_both_apply.
+      Matching stays as pinned by
+      tests/test_cas_batch.py::test_batch_wheres_see_the_pre_batch_state.
+    */
+    attribute verificationId : String = "MN-VER-03-S05";
+
+    subject mutate : MutateGate;
+
+    objective sameBatchSetsKeepEarlierSets {
+      verify requirement sameBatchSetsKeepEarlierSetsReq : MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_5_SameBatchSetsKeepEarlierSets;
+    }
+  }
+
   verification def MN_VER_04_S10_AnchoredWalk {
     doc /*
       MN-REQ-04.5: query walk from --anchor lists hop lines over NODE and
