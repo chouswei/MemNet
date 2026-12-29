@@ -575,6 +575,17 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-03.4";
       }
+
+      requirement def MN_REQ_03_5_SameBatchSetsKeepEarlierSets {
+        doc /*
+          When two or more MATCH ... SET lines of one mutate batch write
+          properties of the same stored node, each later SET SHALL apply
+          to that node as the earlier lines of the batch left it, so that
+          no earlier SET of the batch is lost (#471). The batch stays
+          ordered: the last SET of a property wins.
+        */
+        attribute requirementId : String = "MN-REQ-03.5";
+      }
     }
 
     // ----- Slice economy (pin map / recycle / walk) -----
