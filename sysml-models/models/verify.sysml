@@ -4889,4 +4889,229 @@ package MemNetVerification {
       verify pinMapEdgePropertiesReq;
     }
   }
+
+  // --- MN-REQ-17 verification: user lessons from platform step SM-R-6 ---
+
+  verification def MN_VER_17_S01_KeepPassLessonsInOwnGraph {
+    doc /*
+      MN-REQ-17.1: Keep what a pass validated and taught in the user's own graph. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      Open a named session, write facts that stand for what a pass
+      validated and taught, end the pass, then read the same session in
+      the same process. Pass: the read returns every written fact
+      unchanged. Fail: a written fact is missing or changed. Run on the
+      local MemNet on the user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-17-S01";
+
+    subject system : MemNetSystem;
+
+    objective keepPassLessons {
+      verify keepPassLessonsReq;
+    }
+  }
+
+  verification def MN_VER_17_S02_NextPassStartsFromKeptGraph {
+    doc /*
+      MN-REQ-17.2: Every step of the next pass starts from the kept graph. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      At each step of the next pass, recall the user's graph with a
+      bounded pin_map cue taken from an earlier pass. Pass: each reply
+      holds the facts that earlier pass kept, within the pin_map caps.
+      Fail: a kept fact that the cue names is missing at any step. Run
+      on both deployments.
+    */
+    attribute verificationId : String = "MN-VER-17-S02";
+
+    subject system : MemNetSystem;
+
+    objective nextPassStartsFromKeptGraph {
+      verify nextPassStartsFromKeptGraphReq;
+    }
+  }
+
+  verification def MN_VER_17_S03_GraphGrowsAcrossPasses {
+    doc /*
+      MN-REQ-17.3: The user's graph grows across passes. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      Write facts in one pass, then write new facts in the next pass to
+      the same graph, then read it. Pass: the read returns the earlier
+      facts and the new facts. Fail: an earlier fact is lost or replaced
+      without the user changing it. Run on both deployments.
+    */
+    attribute verificationId : String = "MN-VER-17-S03";
+
+    subject system : MemNetSystem;
+
+    objective graphGrowsAcrossPasses {
+      verify graphGrowsAcrossPassesReq;
+    }
+  }
+
+  verification def MN_VER_17_S04_KeptGraphSurvivesRestart {
+    doc /*
+      MN-REQ-17.4: Kept graph survives a restart when saved durably. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      With durable persistence on, write a fact, restart the MemNet
+      process, then read the same session. Pass: the fact is returned.
+      Fail: it is missing. With durable persistence off, record the
+      documented default loss; it is not a failure. Run on both
+      deployments.
+    */
+    attribute verificationId : String = "MN-VER-17-S04";
+
+    subject system : MemNetSystem;
+
+    objective keptGraphSurvivesRestart {
+      verify keptGraphSurvivesRestartReq;
+    }
+  }
+
+  verification def MN_VER_17_S05_RecallExpiredGraphForNextPass {
+    doc /*
+      MN-REQ-17.5: Recall an expired graph for the next pass. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      With expire-save on, write a fact, let the session expire, recall
+      it from the expired-session store, then read it. Pass: the fact is
+      returned. Fail: it is missing. With expire-save off, record the
+      documented default drop; it is not a failure. Run on both
+      deployments.
+    */
+    attribute verificationId : String = "MN-VER-17-S05";
+
+    subject system : MemNetSystem;
+
+    objective recallExpiredGraph {
+      verify recallExpiredGraphReq;
+    }
+  }
+
+  verification def MN_VER_17_S06_OwnGraphApartFromOtherProducts {
+    doc /*
+      MN-REQ-17.6: Online sessions kept apart per product by the gateway. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      On a test online MemNet, with two products' credentials, try through the
+      product gateway from one product to list, read and change a session of
+      the other, and open a new session. Pass: each attempt is refused
+      gateway_forbidden_session, the list omits the other product's session,
+      and the new session is placed on a backend configured for the calling
+      product. Fail: any attempt succeeds, the session is listed, or the new
+      session is placed on another backend. This checks separation between
+      products only; it does not check separation between users.
+    */
+    attribute verificationId : String = "MN-VER-17-S06";
+
+    subject system : MemNetSystem;
+
+    objective ownGraphApartFromOtherProducts {
+      verify ownGraphApartFromOtherProductsReq;
+    }
+  }
+
+  verification def MN_VER_17_S07_OwnGraphKeptFromUngrantedCallers {
+    doc /*
+      MN-REQ-17.7: Calling product keeps each user's online graph apart. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      On a test online MemNet, with two different users of one SysteMirage
+      product, write different facts for each user through that product, with
+      each user working in a separate session chosen by the product. Then have
+      each user read their graph through the product, and have one user ask
+      the product for the other user's graph. Pass: each user reads only their
+      own facts, and the product refuses the request for the other user's
+      graph. Fail: one user reads or changes the other user's graph through
+      the product. The separation verified here is done by the calling
+      product; MemNet is not expected to separate accounts by itself.
+    */
+    attribute verificationId : String = "MN-VER-17-S07";
+
+    subject system : MemNetSystem;
+
+    objective ownGraphKeptFromUngrantedCallers {
+      verify ownGraphKeptFromUngrantedCallersReq;
+    }
+  }
+
+  verification def MN_VER_17_S08_SameKeepAndStartOnBothDeployments {
+    doc /*
+      MN-REQ-17.8: Same keep and start-from on both deployments. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      Run the same write of what a pass validated and taught, and the
+      same later recall by session, once against a local MemNet on the
+      user's PC and once against the online MemNet. Pass: both return
+      the same kept facts. Fail: the two results differ.
+    */
+    attribute verificationId : String = "MN-VER-17-S08";
+
+    subject system : MemNetSystem;
+
+    objective sameOnBothDeployments {
+      verify sameOnBothDeploymentsReq;
+    }
+  }
+
+  verification def MN_VER_17_S09_OnlineAccessThroughProductGateway {
+    doc /*
+      MN-REQ-17.9: Online access through the product gateway with a product credential. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      On a test online MemNet, send the product gateway the same request with
+      a valid product credential, with no credential, with an unknown
+      credential and with a revoked credential. Inspect the online deployment
+      for direct paths to backend serves. Pass: the valid request is
+      forwarded, each other request is refused gateway_auth (HTTP 401) without
+      forwarding, and users and agents have no direct network path to a
+      backend serve. Fail: a request without a valid credential is forwarded,
+      or a direct path is open to users or agents.
+    */
+    attribute verificationId : String = "MN-VER-17-S09";
+
+    subject system : MemNetSystem;
+
+    objective onlineAccessThroughGateway {
+      verify onlineAccessThroughGatewayReq;
+    }
+  }
+
+  verification def MN_VER_17_S10_LocalGraphDirectAccess {
+    doc /*
+      MN-REQ-17.10: Direct access to the user's own local graph. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      On the user's PC, run a local MemNet with no product gateway. Write a
+      fact directly to a local session and read it back, without a product
+      credential. Pass: the write succeeds and the read returns the fact.
+      Fail: either needs a product gateway or a product credential, or the
+      fact is missing.
+    */
+    attribute verificationId : String = "MN-VER-17-S10";
+
+    subject system : MemNetSystem;
+
+    objective localGraphDirectAccess {
+      verify localGraphDirectAccessReq;
+    }
+  }
+
+  verification def MN_VER_17_S11_GraphDeliveryToUser {
+    doc /*
+      MN-REQ-17.11: Deliver the user's graph only through systemiragian or an online SysteMirage product. Specified, not implemented.
+      Derived from inkmirage-platform@426cfa56 SM-R-6.
+      With test data, write a known fact to a local MemNet on the user's PC
+      and to a separate test online MemNet. Have the user read the local graph
+      through systemiragian and the online graph through a SysteMirage
+      product. Then try, as that user, to read the test online graph through
+      its gateway without a product credential, and inspect the test
+      deployment for any direct path from users or agents to the online
+      backend serve. Pass: both product reads return the known fact, the
+      gateway read is refused gateway_auth (HTTP 401) with no graph content,
+      and no direct path to the online backend serve is open to users or
+      agents. Fail: either product read misses the fact, or the user receives
+      graph content straight from the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-17-S11";
+
+    subject system : MemNetSystem;
+
+    objective graphDeliveryToUser {
+      verify graphDeliveryToUserReq;
+    }
+  }
 }

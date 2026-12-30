@@ -98,6 +98,21 @@
     MN-REQ-14.15       WHERE size bound on every WHERE surface (mutate): nesting depth <= 32, AND/OR/NOT/XOR <= 256; over refuses where_too_complex, never internal; GraphGlot gets each WHERE body as true (implemented; tests/test_where_size_bound.py)
     MN-REQ-15          One-hop PROXY nodes: fixed tag (target_session, target, target_backend), shape-checked writes, no auto-follow; query follow / follow_proxy one hop (ok / dangling / not_reachable); gateway hop by owners map; housekeep lists, prune keeps; user PROXY tag refused user_proxy_tag (implemented; tests/test_proxy_nodes.py)
     MN-REQ-15.1        Cross-session walk: opt-in pin_map --cross-hops N (0-3) follows PROXY nodes and session= + qname= / requirementId= locators within the hop bound and the reply's max_rows; @FRONTIER lists unfollowed links with a reason; gateway hops by owners map only, never another product; replies unchanged without it (#442; implemented; tests/test_cross_session_walk.py)
+    MN-REQ-17          User lessons from platform step SM-R-6 (inkmirage-platform@426cfa56):
+                       keep what each pass validated and taught in the user's own graph, so
+                       every step of the next pass starts from it and the graph grows;
+                       local MemNet on the user's PC and online MemNet
+    MN-REQ-17.1        Keep what a pass validated and taught in the user's own graph (specified)
+    MN-REQ-17.2        Every step of the next pass starts from the kept graph (specified)
+    MN-REQ-17.3        The user's graph grows across passes (specified)
+    MN-REQ-17.4        Kept graph survives a restart when saved durably (specified)
+    MN-REQ-17.5        An expired graph can be recalled for the next pass (specified)
+    MN-REQ-17.6        Online sessions kept apart per product by the gateway (specified)
+    MN-REQ-17.7        Calling product keeps each user's online graph apart (specified)
+    MN-REQ-17.8        Same keep and start-from on the local and the online MemNet (specified)
+    MN-REQ-17.9        Online access through the product gateway with a product credential (specified)
+    MN-REQ-17.10       Direct access to the user's own local graph (specified)
+    MN-REQ-17.11       Deliver the user's graph only through systemiragian or an online SysteMirage product (specified)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -4562,6 +4577,240 @@ package MemNetRequirements {
       }
     }
 
+    // ----- User lessons (platform step SM-R-6) -----
+
+    requirement def MN_REQ_17_UserLessonsInOwnGraph {
+      doc /*
+        Group: MemNet's requirements derived from the SysteMirage
+        platform step SM-R-6 (inkmirage-platform@426cfa56 SM-R-6): let the user keep what each
+        pass validated and taught them in their own graph, so every
+        step of the next pass starts from it and the system grows.
+        Development is a loop of passes, not a one-way flow. Covers
+        both deployments: the local MemNet on the user's PC, and the
+        online MemNet used by the other products. Existing requirements
+        that already state the mechanisms are reused and traced by
+        dependency (platformTrace_*), not restated. Status: specified.
+
+        The online MemNet has no fences between accounts. Separating one
+        user's graph from another user's graph on the online MemNet is the job
+        of the calling SysteMirage product, not of MemNet. MemNet does not
+        promise per-account isolation online. The local MemNet on the user's
+        PC belongs to that user, who reaches it directly.
+      */
+      attribute requirementId : String = "MN-REQ-17";
+
+      requirement def MN_REQ_17_1_KeepPassLessonsInOwnGraph {
+        doc /*
+          MemNet shall let the user keep what a pass of their project
+          validated and taught them in their own graph.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
+          Pass: facts written to the user's named session during a pass,
+          including what that pass validated, are returned unchanged by a
+          later read of that same session in the same process, after the
+          pass has ended.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-01.1, MN-REQ-02.2, MN-REQ-10.1. Status: specified.
+
+        The user's graph is delivered to them only through systemiragian,
+        using the local MemNet on their PC, or through the online SysteMirage
+        products, never straight from the online MemNet.
+        */
+        attribute requirementId : String = "MN-REQ-17.1";
+      }
+
+      requirement def MN_REQ_17_2_NextPassStartsFromKeptGraph {
+        doc /*
+          MemNet shall let the user start every step of the next pass
+          from what earlier passes kept in their own graph.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
+          Pass: at each step of the next pass, a bounded recall of the
+          user's graph by a cue from an earlier pass returns the facts
+          that earlier pass kept, within the pin_map caps.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-04.1, MN-REQ-04.6, MN-REQ-13.1, MN-REQ-15,
+          MN-REQ-15.1. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.2";
+      }
+
+      requirement def MN_REQ_17_3_GraphGrowsAcrossPasses {
+        doc /*
+          MemNet shall let the user add what each new pass validated and
+          taught them to their own graph, so that the graph grows across
+          passes.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6 ("the system grows").
+          Pass: after a later pass writes new facts to the user's graph,
+          a read returns both the facts kept by earlier passes and the
+          new facts, unless the user changed or deleted an earlier fact;
+          within the session caps.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-03.1, MN-REQ-03.3, MN-REQ-03.5. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.3";
+      }
+
+      requirement def MN_REQ_17_4_KeptGraphSurvivesRestart {
+        doc /*
+          MemNet shall let the user find what earlier passes validated
+          and taught them in their own graph still there for the next
+          pass after the MemNet process restarts, when the deployment
+          saves sessions durably.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
+          Pass: with durable persistence on, a fact written before a
+          restart is returned by a read of the same session after the
+          restart. With durable persistence off, loss on restart is the
+          documented default, not a failure of this requirement.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-01.4, MN-REQ-01.5, MN-REQ-06.17, MN-REQ-06.20.
+          Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.4";
+      }
+
+      requirement def MN_REQ_17_5_RecallExpiredGraphForNextPass {
+        doc /*
+          MemNet shall let the user recall their own graph after its
+          session expires, so every step of the next pass can start from
+          what earlier passes validated and taught them, when expire-save
+          is on.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
+          Pass: with expire-save on, a fact written before the session
+          expired is returned by a read after the session is recalled
+          from the expired-session store. With expire-save off, the drop
+          at expiry is the documented default, not a failure of this
+          requirement.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-01.3, MN-REQ-01.5, MN-REQ-06.27. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.5";
+      }
+
+      requirement def MN_REQ_17_6_OwnGraphApartFromOtherProducts {
+        doc /*
+          MemNet shall let the user keep what each pass validated and taught
+          them on the online MemNet in sessions that the product gateway
+          reserves for the product that opened them.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6 ("their own
+          graph"). Pass: through the product gateway, a call with one
+          product's credential cannot list, read or change another product's
+          session (gateway_forbidden_session), the session list omits it, and
+          a new session is placed only on a backend configured for that
+          product. This separates products, not users: every caller holding
+          the same product's credential reaches that product's sessions.
+          Separating one user's graph from another user's graph on the online
+          MemNet is the job of the calling SysteMirage product. MemNet does
+          not promise per-account isolation online. Applies to calls through
+          the product gateway; the backend serve itself does not check a
+          product key. Deployment: online MemNet. Reuses MN-REQ-06.12. Status:
+          specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.6";
+      }
+
+      requirement def MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers {
+        doc /*
+          MemNet shall let the user reach their own graph on the online MemNet
+          through the calling SysteMirage product, which keeps that graph
+          apart from every other user's graph.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6 ("their own
+          graph"). The online MemNet has no fences between accounts. The
+          calling SysteMirage product SHALL keep each user's graph apart from
+          every other user's graph; MemNet does not. Pass: with two different
+          users of one product, each using a separate session chosen by that
+          product, each user's request through the product reads and writes
+          only that user's graph. MemNet's optional session access control
+          checks the caller name that the calling client supplies and is off
+          by default; it is not per-account isolation. Deployment: online
+          MemNet. Reuses MN-REQ-06.12. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.7";
+      }
+
+      requirement def MN_REQ_17_8_SameKeepAndStartOnBothDeployments {
+        doc /*
+          MemNet shall let the user keep what a pass validated and taught
+          them, and start every step of the next pass from it, in the
+          same way on the local MemNet on their PC and on the online
+          MemNet.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
+          Pass: the same write of what a pass validated and taught, and
+          the same later recall by session, run once against a local
+          MemNet and once against the online MemNet, both return the
+          same kept facts.
+          Deployments: both. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.8";
+      }
+
+      requirement def MN_REQ_17_9_OnlineAccessThroughProductGateway {
+        doc /*
+          MemNet shall let the user reach their graph on the online MemNet
+          only through the product gateway with a valid product credential,
+          and shall refuse a gateway caller without one.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. The online
+          MemNet must not be accessed directly by users or agents, because it
+          has no fences between accounts; only SysteMirage products reach it.
+          Pass: a gateway request with a valid, unrevoked product credential
+          is forwarded within that product's scope; a gateway request with a
+          missing, unknown or revoked credential is refused gateway_auth (HTTP
+          401) and is not forwarded; the online deployment gives users and
+          agents no direct network path to a backend serve. The gateway
+          authenticates a configured gateway credential and does not
+          distinguish a SysteMirage product from any other configured entry,
+          such as plain MCP (MN-REQ-06.22). The backend TCP serve does not
+          check a product key, so keeping it private is a deployment
+          condition. Deployment: online MemNet. Reuses MN-REQ-06.12,
+          MN-REQ-06.22. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.9";
+      }
+
+      requirement def MN_REQ_17_10_LocalGraphDirectAccess {
+        doc /*
+          MemNet shall let the user reach their own graph on the local MemNet
+          on their PC directly, without a product gateway or a product
+          credential.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. Pass: on
+          the user's PC, with no product gateway configured, the user writes a
+          fact to a local session and reads it back directly; the write and
+          the read succeed without a product credential. Deployment: local
+          MemNet on the user's PC. Reuses MN-REQ-06.1. Status: specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.10";
+      }
+
+      requirement def MN_REQ_17_11_GraphDeliveryToUser {
+        doc /*
+          MemNet shall let the user receive their graph only through
+          systemiragian on the local MemNet or through a SysteMirage product
+          on the online MemNet, never directly from the online MemNet.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. Pass: the
+          user receives their graph through systemiragian from the local
+          MemNet on their PC, and through a SysteMirage product from the
+          online MemNet; a user's or agent's direct read from the online
+          MemNet is refused or has no reachable path and returns no graph
+          content. The product gateway refuses a caller without a valid
+          gateway credential; keeping the backend serve private, and
+          restricting which gateway credentials are configured, are deployment
+          conditions (MN-REQ-17.9). Deployments: local MemNet on the user's PC
+          and online MemNet. Reuses MN-REQ-06.1, MN-REQ-06.12. Status:
+          specified.
+        */
+        attribute requirementId : String = "MN-REQ-17.11";
+      }
+    }
+
   }
 
   // --- Requirement usages + #derivation (SysML v2 deriveReqt) ---
@@ -4909,6 +5158,31 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_4_NewLawWriteRefused;
   requirement noLawSpecialCaseReq
     : MN_REQ_00_MissionBridge::MN_REQ_16_LawTagRemoved::MN_REQ_16_5_NoLawSpecialCase;
+
+  requirement userLessonsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph;
+  requirement keepPassLessonsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_1_KeepPassLessonsInOwnGraph;
+  requirement nextPassStartsFromKeptGraphReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph;
+  requirement graphGrowsAcrossPassesReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_3_GraphGrowsAcrossPasses;
+  requirement keptGraphSurvivesRestartReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart;
+  requirement recallExpiredGraphReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass;
+  requirement ownGraphApartFromOtherProductsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_6_OwnGraphApartFromOtherProducts;
+  requirement ownGraphKeptFromUngrantedCallersReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers;
+  requirement sameOnBothDeploymentsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_8_SameKeepAndStartOnBothDeployments;
+  requirement onlineAccessThroughGatewayReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway;
+  requirement localGraphDirectAccessReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_10_LocalGraphDirectAccess;
+  requirement graphDeliveryToUserReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -5377,6 +5651,26 @@ package MemNetRequirements {
     end #derive ::> noLawSpecialCaseReq;
   }
 
+  #derivation connection deriveUserLessonsFromMission {
+    end #original ::> missionReq;
+    end #derive ::> userLessonsReq;
+  }
+
+  #derivation connection deriveUserLessonsLeaves {
+    end #original ::> userLessonsReq;
+    end #derive ::> keepPassLessonsReq;
+    end #derive ::> nextPassStartsFromKeptGraphReq;
+    end #derive ::> graphGrowsAcrossPassesReq;
+    end #derive ::> keptGraphSurvivesRestartReq;
+    end #derive ::> recallExpiredGraphReq;
+    end #derive ::> ownGraphApartFromOtherProductsReq;
+    end #derive ::> ownGraphKeptFromUngrantedCallersReq;
+    end #derive ::> sameOnBothDeploymentsReq;
+    end #derive ::> onlineAccessThroughGatewayReq;
+    end #derive ::> localGraphDirectAccessReq;
+    end #derive ::> graphDeliveryToUserReq;
+  }
+
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
   // Each engine requirement that answers the goldfish caller assumption
   // traces to it by a plain dependency goldfishTrace_<leaf>, from the
@@ -5436,5 +5730,145 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist
     to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_ASM_01_GoldfishCaller {
     doc /* Traces to MN-ASM-01 (goldfish caller): disk-backed session. */
+  }
+
+  // --- Platform step SM-R-6 reuse traces (inkmirage-platform@426cfa56 SM-R-6) ---
+  // Each new MN-REQ-17 leaf traces to the existing requirements it
+  // reuses by a plain dependency platformTrace_NN, from the new leaf to
+  // the reused requirement. A trace, not a derivation.
+  dependency platformTrace_01
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_1_KeepPassLessonsInOwnGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_1_NamedSessions {
+    doc /* Reuses MN-REQ-01.1 for inkmirage-platform@426cfa56 SM-R-6: named sessions keep state across turns. */
+  }
+  dependency platformTrace_02
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_1_KeepPassLessonsInOwnGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_2_NodesHoldAtomisedFacts {
+    doc /* Reuses MN-REQ-02.2 for inkmirage-platform@426cfa56 SM-R-6: lessons kept as atomised facts. */
+  }
+  dependency platformTrace_03
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_1_KeepPassLessonsInOwnGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_1_NoChatAsDurableStore {
+    doc /* Reuses MN-REQ-10.1 for inkmirage-platform@426cfa56 SM-R-6: the kept lessons live in the graph, not in chat. */
+  }
+  dependency platformTrace_04
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_1_AnchoredPinMap {
+    doc /* Reuses MN-REQ-04.1 for inkmirage-platform@426cfa56 SM-R-6: bounded pin map draws on the kept graph. */
+  }
+  dependency platformTrace_05
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_6_BoundedMatchFind {
+    doc /* Reuses MN-REQ-04.6 for inkmirage-platform@426cfa56 SM-R-6: cue list seeds the recall. */
+  }
+  dependency platformTrace_06
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_13_RecallCommit::MN_REQ_13_1_TwoOperators {
+    doc /* Reuses MN-REQ-13.1 for inkmirage-platform@426cfa56 SM-R-6: Recall(q) draws on the session graph. */
+  }
+  dependency platformTrace_07
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for inkmirage-platform@426cfa56 SM-R-6: a lesson linked in another session is followed one hop. */
+  }
+  dependency platformTrace_08
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_2_NextPassStartsFromKeptGraph
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for inkmirage-platform@426cfa56 SM-R-6: bounded walk across the user's sessions. */
+  }
+  dependency platformTrace_09
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_3_GraphGrowsAcrossPasses
+    to MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_1_AddFailsIfExists {
+    doc /* Reuses MN-REQ-03.1 for inkmirage-platform@426cfa56 SM-R-6: a new fact is added as a new element. */
+  }
+  dependency platformTrace_10
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_3_GraphGrowsAcrossPasses
+    to MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_3_NoSilentUpsert {
+    doc /* Reuses MN-REQ-03.3 for inkmirage-platform@426cfa56 SM-R-6: a later write does not silently replace a kept fact. */
+  }
+  dependency platformTrace_11
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_3_GraphGrowsAcrossPasses
+    to MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_5_SameBatchSetsKeepEarlierSets {
+    doc /* Reuses MN-REQ-03.5 for inkmirage-platform@426cfa56 SM-R-6: later writes in a batch keep earlier writes. */
+  }
+  dependency platformTrace_12
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_4_SaveSessionSnapshot {
+    doc /* Reuses MN-REQ-01.4 for inkmirage-platform@426cfa56 SM-R-6: durable snapshot. */
+  }
+  dependency platformTrace_13
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_5_LoadSessionSnapshot {
+    doc /* Reuses MN-REQ-01.5 for inkmirage-platform@426cfa56 SM-R-6: restore from snapshot. */
+  }
+  dependency platformTrace_14
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet {
+    doc /* Reuses MN-REQ-06.17 for inkmirage-platform@426cfa56 SM-R-6: restart restores the newest saved set. */
+  }
+  dependency platformTrace_15
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for inkmirage-platform@426cfa56 SM-R-6: live persistence across restart. */
+  }
+  dependency platformTrace_16
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_3_SessionTtlAndCaps {
+    doc /* Reuses MN-REQ-01.3 for inkmirage-platform@426cfa56 SM-R-6: expire-save keeps an expired session on disk. */
+  }
+  dependency platformTrace_17
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_5_LoadSessionSnapshot {
+    doc /* Reuses MN-REQ-01.5 for inkmirage-platform@426cfa56 SM-R-6: restore from snapshot. */
+  }
+  dependency platformTrace_18
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore {
+    doc /* Reuses MN-REQ-06.27 for inkmirage-platform@426cfa56 SM-R-6: recall of an expired session. */
+  }
+  dependency platformTrace_19
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_6_OwnGraphApartFromOtherProducts
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: product namespace keeps sessions apart. */
+  }
+  dependency platformTrace_20
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: the calling product reaches online sessions through the gateway; the product separates users. */
+  }
+  dependency platformTrace_21
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_8_SameKeepAndStartOnBothDeployments
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary {
+    doc /* Reuses MN-REQ-06.1 for inkmirage-platform@426cfa56 SM-R-6: in-process binding on the user's PC. */
+  }
+  dependency platformTrace_22
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_8_SameKeepAndStartOnBothDeployments
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: online products reach serve through the gateway. */
+  }
+  dependency platformTrace_23
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: online products reach serve through the authenticated gateway. */
+  }
+  dependency platformTrace_24
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk {
+    doc /* Reuses MN-REQ-06.22 for inkmirage-platform@426cfa56 SM-R-6: one front desk for online access. */
+  }
+  dependency platformTrace_25
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_10_LocalGraphDirectAccess
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary {
+    doc /* Reuses MN-REQ-06.1 for inkmirage-platform@426cfa56 SM-R-6: direct in-process binding on the user's PC. */
+  }
+  dependency platformTrace_26
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: online products deliver the user's graph through the gateway. */
+  }
+  dependency platformTrace_27
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary {
+    doc /* Reuses MN-REQ-06.1 for inkmirage-platform@426cfa56 SM-R-6: systemiragian delivers the user's graph from the local MemNet. */
   }
 }
