@@ -70,6 +70,7 @@
   Device MAY run tip memnet-mcp for ops; MUST NOT nest a second
   product MCP / SysMLEdge-as-product. Not N-server federation (#47).
   APPLICATION / OPS ACCESS (not in MemNetSystem): TipMemNetAccessPortal —
+  RETIRED 2026-12-30 (former description follows):
   Szu-Wei mints invites; invited users Google-login and fetch a Bearer
   for the keyed tip MemNet MCP on droplet WWW
   (https://memnet.139-59-255-181.nip.io/mcp). TipMcpGate refuses
@@ -89,8 +90,8 @@
   from SliceHandCarry (MN-REQ-06.10 / #47 cousin). tip≠face;
   inventOnly; no SemVer. Sibling MemNetProductGateway (MN-REQ-06.12,
   MN-REQ-06.22) is the shipped memnet-mcp cut and THE front desk for
-  every desk (SysMLEdge, Endleaf, Atelier, Datumleaf) and plain MCP
-  (opt-in gateway client transport, shipped): per-product
+  every desk (SysMLEdge, Endleaf, Atelier, Datumleaf); plain MCP through
+  the gateway is RETIRED 2026-12-30. The front desk has per-product
   credentials, one owning serve per session, exact serve-envelope
   pass-through.
   The #191 catalogue union and SnapshotHandCarry stay inventOnly.
@@ -143,7 +144,8 @@ package MemNet {
       CompanyMemory nest under MemNetSystem (HostSearchBridge removed in
       1.0, #375).
       Expire session_save: Caps.save_on_expire from MEMNET_SAVE_ON_EXPIRE
-      (default off). File dir MEMNET_EXPIRE_SNAPSHOT_DIR. Not Neo4j.
+      (default on; specified, not implemented: the current code defaults to
+      off). File dir MEMNET_EXPIRE_SNAPSHOT_DIR. Not Neo4j.
     */
     attribute maxRows : Integer = 5000;                          // code default (config.py)
     // Pi deployment value (deployment attribute, not the code default):
@@ -209,7 +211,7 @@ package MemNet {
     attribute aclOptionalBindMatch : Boolean = true;
     attribute engineAclShipped : Boolean = true;
     attribute doctrineAsIs : Boolean = false;
-    attribute saveOnExpireDefault : Boolean = false;
+    attribute saveOnExpireDefault : Boolean = true;
     attribute saveOnExpireConfigurable : Boolean = true;
     attribute envSaveOnExpire : String = "MEMNET_SAVE_ON_EXPIRE";
     attribute envExpireSnapshotDir : String = "MEMNET_EXPIRE_SNAPSHOT_DIR";
@@ -1217,8 +1219,9 @@ package MemNet {
     doc /*
       Named-session durable file: save/load schema + records + relations
       (MN-REQ-01.4--01.6). MUST NOT be taken as MN-REQ-11 pin-map export.
-      Expire-time save is configurable (MEMNET_SAVE_ON_EXPIRE default
-      off). When on, TTL drops RAM and MAY write a file
+      Expire-time save is on by default and configurable (MEMNET_SAVE_ON_EXPIRE;
+      specified, not implemented: the current code defaults to off). Unless
+      explicitly turned off, TTL drops RAM and MAY write a file
       (MEMNET_EXPIRE_SNAPSHOT_DIR and/or session save --file) unless
       the write fails: then RAM stays (expireSaveFailureKeepsRam),
       still counts against maxSessions, and retries warn
@@ -1230,7 +1233,7 @@ package MemNet {
     port snapOut : SessionSnapshotOutPort;
     port snapIn : SessionSnapshotInPort;
     port errOut : ErrorSignalOutPort;
-    attribute saveOnExpireDefault : Boolean = false;
+    attribute saveOnExpireDefault : Boolean = true;
     attribute saveOnExpireConfigurable : Boolean = true;
     attribute envSaveOnExpire : String = "MEMNET_SAVE_ON_EXPIRE";
     attribute envExpireSnapshotDir : String = "MEMNET_EXPIRE_SNAPSHOT_DIR";
@@ -1586,7 +1589,8 @@ package MemNet {
     doc /*
       Incremental live persist, stage 1 (MN-REQ-06.20). Worker
       implemented (PR 3, PersistMod memnet/persist.py); restore from
-      live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=true). MEMNET_PERSIST off (default) | full; off is zero change (no
+      live is PR 4 (SafeServeUpgrade.liveCandidateImplemented=true). MEMNET_PERSIST full (default; specified, not implemented: the current code
+      defaults to off) | off (explicit); off is zero change (no
       thread, no files, no SIGTERM handler; restore ignores the live
       dir). When full: one in-process daemon thread memnet-persist in
       serve, started after start-up restore.
@@ -1610,7 +1614,7 @@ package MemNet {
     attribute implemented : Boolean = true;
     attribute noSemVerBump : Boolean = true;
     attribute modeEnv : String = "MEMNET_PERSIST";
-    attribute defaultMode : String = "off";
+    attribute defaultMode : String = "full";
     attribute allowedModes : String = "off|full";
     attribute dirEnv : String = "MEMNET_PERSIST_DIR";
     attribute liveDirDefault : String = "<MEMNET_STATE_DIR>/live";
@@ -1726,7 +1730,7 @@ package MemNet {
       safeUpgrade = MN-REQ-06.14 drain, manifest, and startup restore.
       serveCheckpoint = MN-REQ-06.15 per-session checkpoint; no drain.
       clientRetry = MN-REQ-06.19 client pause through restart or drain.
-      persistWorker = MN-REQ-06.20 live persist (worker built; off by default).
+      persistWorker = MN-REQ-06.20 live persist (worker built; on by default, specified, not implemented).
       Many mn_* sessions in one registry. Not a projectId map.
       Not a second graph. Admin report MUST NOT emit those mn_* ids.
     */
@@ -1833,7 +1837,8 @@ package MemNet {
   part def CmdSessionSave {
     doc /*
       TARGET: session save. Session handle is not a graph store key.
-      After TTL, save only if MEMNET_SAVE_ON_EXPIRE; then RAM id drops
+      After TTL, save unless MEMNET_SAVE_ON_EXPIRE explicitly turns it off; then
+      RAM id drops
       when the snapshot writes. A failed expire-save keeps RAM until
       an explicit successful session_save or session_close.
     */
@@ -1841,7 +1846,7 @@ package MemNet {
     attribute implemented : Boolean = true;
     attribute productCommand : Boolean = true;
     attribute saveOnExpireConfigurable : Boolean = true;
-    attribute saveOnExpireDefault : Boolean = false;
+    attribute saveOnExpireDefault : Boolean = true;
     attribute ramDropsAfterExpireSave : Boolean = true;
     attribute expireSaveFailureKeepsRam : Boolean = true;
     attribute acceptsCaller : Boolean = true;
@@ -3383,6 +3388,10 @@ package MemNet {
 
   part def TipMemNetAccessPortal {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product. The
+      description and attributes below record the former portal; retirement is
+      specified, not implemented.
       OPS nest outside MemNetSystem (MN-REQ-06.8). Admin (Szu-Wei)
       mints invites. Invited user signs in with Google, then the
       portal shows their Bearer for the tip MemNet MCP. TipMcpGate
@@ -3474,10 +3483,12 @@ package MemNet {
       end port sink ::> piTip.mcpIn;
     }
 
-    satisfy MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_8_TipMemNetAccessPortal;
+    // Former satisfy of MN-REQ-06.8 removed: MN-REQ-06.8 retired 2026-12-30.
   }
 
-  part tipAccessPortal : TipMemNetAccessPortal;
+  part tipAccessPortal : TipMemNetAccessPortal {
+    doc /* RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product. Former portal kept as a record. */
+  }
 
   // =====================================================================
   // OPS LAN FRONT — MemNetLanMcpFront (MUST NOT instantiate under
@@ -3715,21 +3726,19 @@ package MemNet {
     doc /*
       THE front desk (MN-REQ-06.22): the one gateway on the gateway host
       for every desk built on MemNet (SysMLEdge, Endleaf, Atelier,
-      Datumleaf) and for plain MCP. A cluster of memnet serves
+      Datumleaf). Plain MCP through the gateway is retired (2026-12-30). A
+      cluster of memnet serves
       (ServeBackend, registry ids) sits behind it. No desk has its
-      own gateway. Each desk and plain MCP is one products.<p>
-      entry in MEMNET_GATEWAY_CONFIG. Shipped capability of
+      own gateway. Each desk is one products.<p> entry in MEMNET_GATEWAY_CONFIG. Shipped capability of
       memnet-mcp (MN-REQ-06.12, product_gateway.py). Not a separate
       droplet shim and not nested under MemNetLanMcpFront: the
       shipped cut sits beside the invent-only catalogue.
-      The streamable-HTTP memnet-mcp listener checks bearers against
-      products.plain-mcp of the same MEMNET_GATEWAY_CONFIG (the
-      gateway's own token check); another product's token is refused.
-      MEMNET_MCP_HTTP_TOKEN is deprecated: still accepted for one
-      release with a stderr warning, then removed (MN-REQ-06.22 (5)).
-      Plain MCP is a product and goes through this gateway on the
-      product deployment (owner t255s1553, lifts t206s1265): client
-      transport MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py
+      Plain MCP, its streamable-HTTP memnet-mcp listener, products.plain-mcp and
+      MEMNET_MCP_HTTP_TOKEN are retired for the online MemNet (2026-12-30): the
+      online MemNet has no fences between accounts; users reach it only through
+      a SysteMirage product. The current code still serves plain MCP; retirement
+      is specified, not implemented. Client transport
+      MEMNET_MCP_TRANSPORT=gateway in memnet_mcp/client.py
       posts the serve envelope to the gateway (MEMNET_GATEWAY_URL,
       bearer MEMNET_GATEWAY_TOKEN), through HTTP_PROXY / HTTPS_PROXY
       unless NO_PROXY matches (#398, MN-REQ-06.22 (2)). The backend list
@@ -3795,16 +3804,16 @@ package MemNet {
     attribute oneFrontDeskForAllDesks : Boolean = true;
     attribute deskHasOwnGateway : Boolean = false;
     attribute serveClusterBehind : Boolean = true;
-    attribute deskProducts : String = "sysmledge,endleaf,atelier,datumleaf,plain-mcp";
-    attribute plainMcpIsProduct : Boolean = true;
-    attribute plainMcpRoutedThroughDesk : Boolean = true;
-    attribute plainMcpGatewayOnProductDeployment : Boolean = true;
+    attribute deskProducts : String = "sysmledge,endleaf,atelier,datumleaf";
+    attribute plainMcpIsProduct : Boolean = false;    // retired 2026-12-30; specified, not implemented
+    attribute plainMcpRoutedThroughDesk : Boolean = false;    // retired 2026-12-30; specified, not implemented
+    attribute plainMcpGatewayOnProductDeployment : Boolean = false;    // retired 2026-12-30; specified, not implemented
     attribute plainMcpInProcessIsDevModeOnly : Boolean = true;
     attribute plainMcpCodeDefaultIsGateway : Boolean = false;    // open gap: code default in-process
     attribute serveStatusBypassesGateway : Boolean = false;      // code path changed by #390 (gateway transport asks the desk); #383 stays open for the drop-in
     attribute probeEachBackend : Boolean = true;                 // #391: each_backend asks every backend of the product
     attribute serveStatusListsEachBackend : Boolean = true;      // #391: serve_status lists each backend by id
-    attribute plainMcpHttpAuthIsProduct : Boolean = true;
+    attribute plainMcpHttpAuthIsProduct : Boolean = false;    // retired 2026-12-30; specified, not implemented
     attribute legacyHttpTokenDeprecated : Boolean = true;
     attribute gatewayClientTransportImplemented : Boolean = true;
     attribute gatewayClientUnusableProxyFailsClosed : Boolean = true;   // #407: socks5 or a bad proxy URL is gateway_unreachable, never direct
@@ -4301,10 +4310,11 @@ package MemNet {
       /srv/labraid/memnet-expired on the RAID mounted at
       /srv/labraid (docs/operations/shared-expire-store.md). Agent
       host: the bot box running the desk and MCP clients.
-      Documented exception to MN-REQ-06.22 (owner card t470s2210):
-      the SysMLEdge face uses direct TCP to pi-serve
-      100.118.79.40:18765 today (MEMNET_MCP_TRANSPORT=tcp), not the
-      gateway. Moving it to the gateway is an open owner decision.
+      The SysMLEdge face's direct TCP link to pi-serve 100.118.79.40:18765
+      (MEMNET_MCP_TRANSPORT=tcp), recorded on 2026-12-28, is RETIRED (owner
+      decision 2026-12-30): the online MemNet has no fences between accounts;
+      users reach it only through a SysteMirage product. SysMLEdge SHALL use the
+      product gateway. Specified, not implemented.
     */
     attribute exampleOnly : Boolean = true;
     attribute gatewayHostName : String = "droplet";
@@ -4315,8 +4325,8 @@ package MemNet {
     attribute leftoverRegistryBackend : String = "pi-endleaf 100.118.79.40:18795, no listener, being removed by ops";
     attribute deployedVersion : String = "0.23.1";
     attribute deployedCheckedOn : String = "2026-12-28";
-    attribute sysmlEdgeFaceTransport : String = "direct TCP to pi-serve 100.118.79.40:18765";
-    attribute sysmlEdgeGatewayMove : String = "open owner decision";
+    attribute sysmlEdgeFaceTransport : String = "product gateway; direct TCP to pi-serve 100.118.79.40:18765 retired 2026-12-30";
+    attribute sysmlEdgeGatewayMove : String = "required; decided 2026-12-30; specified, not implemented";
     attribute storeNodeName : String = "pi-labour";
     attribute storeNodeAddress : String = "100.71.172.111:18765";
     attribute expiredStorePath : String = "/srv/labraid/memnet-expired";
@@ -4355,12 +4365,12 @@ package MemNet {
     */
     part sysmlEdge : ProductMemNetUsage {
       attribute :>> product = "SysMLEdge";
-      attribute :>> transport = "direct TCP to pi-serve 100.118.79.40:18765 (MEMNET_MCP_TRANSPORT=tcp); documented exception to MN-REQ-06.22";
-      attribute :>> gatewayProduct = "sysmledge (configured on the gateway, not used by the face today)";
+      attribute :>> transport = "HTTP to the product gateway (required 2026-12-30; specified, not implemented). Formerly direct TCP to pi-serve 100.118.79.40:18765 (MEMNET_MCP_TRANSPORT=tcp), recorded 2026-12-28: RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product.";
+      attribute :>> gatewayProduct = "sysmledge (configured on the gateway; required for the face since 2026-12-30)";
       attribute :>> sessionLayout = "SysML session map: SCHEMA PKG, PRT, REQ, CST, POR, CON, TSK, USR (MEMNET_MAP_FILE), plus built-in EDG";
       attribute :>> graphReads = "pin_map (desk reads, pin walk), gql_read";
       attribute :>> onByDefault = true;
-      attribute :>> note = "MemNet is the desk graph engine. Move to the gateway is an open owner decision.";
+      attribute :>> note = "MemNet is the desk graph engine. Direct serve link retired 2026-12-30; move to the gateway is specified, not implemented.";
     }
     part datumleaf : ProductMemNetUsage {
       attribute :>> product = "Datumleaf";

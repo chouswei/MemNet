@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,25 @@ def test_mn_req_01_3_ttl_file_honesty():
 
 def test_snapshot_store_and_caps_default_off():
     text = _read(DEPLOY)
-    assert "attribute saveOnExpireDefault : Boolean = false;" in text
+    assert "attribute saveOnExpireDefault : Boolean = true;" in text
+    assert re.findall(r"attribute saveOnExpireDefault : Boolean = (\w+);", text) == ["true"] * 3
+    flat = " ".join(text.split())
+    assert (
+        "Expire session_save: Caps.save_on_expire from MEMNET_SAVE_ON_EXPIRE "
+        "(default on; specified, not implemented: the current code defaults to off)."
+    ) in flat
+    assert (
+        "Expire-time save is on by default and configurable (MEMNET_SAVE_ON_EXPIRE; "
+        "specified, not implemented: the current code defaults to off)."
+    ) in flat
+    req = _read(REQ)
+    assert (
+        "Expire session_save SHALL be on by default (owner decision 2026-12-30). "
+        "It remains configurable (MEMNET_SAVE_ON_EXPIRE): it is on unless explicitly turned off."
+    ) in " ".join(req.split())
+    assert (
+        "The default change is specified, not implemented: the current code still defaults to off."
+    ) in " ".join(req.split())
     assert "attribute saveOnExpireConfigurable : Boolean = true;" in text
     assert 'attribute envSaveOnExpire : String = "MEMNET_SAVE_ON_EXPIRE";' in text
     assert 'attribute envExpireSnapshotDir : String = "MEMNET_EXPIRE_SNAPSHOT_DIR";' in text
@@ -52,7 +71,14 @@ def test_verify_mn_ver_01_s03_and_nest_review():
     assert "verification def MN_VER_01_S03_ExpireSaveConfigurable" in text
     assert 'attribute verificationId : String = "MN-VER-01-S03";' in text
     assert "expireSaveConfigurableVerify" in text
-    assert ".saveOnExpireDefault == false" in text
+    assert ".saveOnExpireDefault == true" in text
+    start = text.index("verification def MN_VER_01_S03_ExpireSaveConfigurable")
+    case = text[start : text.index("verification def ", start + 1)]
+    assert re.findall(r"\.saveOnExpireDefault\s*==\s*(\w+)", case) == ["true"] * 4
+    assert (
+        "Expire session_save is on by default and configurable (specified, not "
+        "implemented: the current code defaults to off)."
+    ) in " ".join(case.split())
     assert ".notNeo4j == true" in text
     assert "system.leftoverFogNested == false" in text
     assert "system.leftoverArchiveOffLoad == true" in text

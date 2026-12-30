@@ -34,7 +34,7 @@
   SSOT-to-code allocate (MN-VER-06-S04): SoftwareAllocate maps
   logical parts to live modules; one Hatch wheel many hosts;
   sysmlEdgeInWheel=false; CousinSysMLEdge not in this repo.
-  Tip access portal (MN-VER-06-S05): TipMemNetAccessPortal outside
+  Tip access portal, RETIRED 2026-12-30 (MN-VER-06-S05): former check: TipMemNetAccessPortal outside
   MemNetSystem; admin invite (Szu-Wei); Google login; Bearer for
   keyed tip MCP; unauthenticated WWW MemNet refused; tip≠face;
   not a sysmledge product; portal sidecar (portalWebImplemented=true;
@@ -82,9 +82,10 @@
   --durable, #314: tests/test_durable_writes.py). Stage 2
   delta log planned, not approved.
   One front desk (MN-VER-06-S26): MemNetProductGateway is the single
-  gateway for SysMLEdge, Endleaf, Atelier, Datumleaf and plain MCP
+  gateway for SysMLEdge, Endleaf, Atelier and Datumleaf (plain MCP retired
+  2026-12-30)
   (MN-REQ-06.22); sibling of the inventOnly MemNetLanMcpFront. Plain
-  MCP through the desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=
+  MCP through the desk is RETIRED 2026-12-30; formerly opt-in with MEMNET_MCP_TRANSPORT=
   gateway (runtime: tests/test_mcp_gateway_transport.py).
   Atelier-board asks (MN-VER-14-S01..S15; S01, S03, S04, S09 to S12 and S13 to S15 implemented with
   runtime tests, the rest PROPOSAL, target only, model-level, never
@@ -132,7 +133,7 @@
   operatorCount stays 2; cousin nest cousinNestOwnsLiveNeo4jClaim stays false.
   Catalog model Snap (MN-VER-11-S17): removed in 1.0 (#377); the case
   checks snap model / snap_model and ingest sysml are not nested.
-  Expire session_save (MN-VER-01-S03): configurable; default off; RAM
+  Expire session_save (MN-VER-01-S03): configurable; default on; RAM
   drops; file until user drop; load restores; not Neo4j.
   Snapshot lossless round-trip (MN-VER-01-S04): emit escapes LF/CR;
   fail-closed save; 0.19.18 snapshots still load; mutate field cap.
@@ -1481,69 +1482,19 @@ package MemNetVerification {
 
   verification def MN_VER_06_S05_TipMemNetAccessPortal {
     doc /*
-      MN-REQ-06.8 — tip MemNet access portal. Outside MemNetSystem
-      (tipAccessPortalInsideSystem=false; insideMemNetSystem=false).
-      Admin display name Szu-Wei mints invites. Google login. Bearer
-      shown after login. TipMcpGate requires Bearer and refuses
-      unauthenticated WWW MemNet; forward host is the Pi tip; URL is
-      the droplet WWW tip MCP. tipIsFace=false. Not a sysmledge
-      product (isSysmlEdgeProduct=false; openProjectKeyPage=false;
-      gatesSysmlEdge=false). grantsOpenMemNet=false. inventOnly=false;
-      portalWebImplemented=true; sellsInvent2Green=false.
-      Status look of services/clients is look-only
-      (statusLookOnly=true) and MUST NOT unpark
-      MemNetUsageDashboard HTTP (unparksUsageDashboard=false;
-      dashboard httpImplemented stays false).
+      MN-REQ-06.8 — RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product. The ops-portal tip Bearer key is retired.
+      Specified, not implemented. Replaces the former check that the
+      portal issues and accepts tip keys.
+      Pass: on a test online deployment, the ops portal issues no tip
+      key, and a former tip key opens no online MemNet session.
+      Fail: a tip key is issued or opens a session.
     */
     attribute verificationId : String = "MN-VER-06-S05";
 
     subject system : MemNetSystem;
-    ref portal : TipMemNetAccessPortal;
 
     objective tipMemNetAccessPortal {
-      verify tipMemNetAccessPortalReq;
-      require constraint {
-        system.tipAccessPortalInsideSystem == false
-          and portal.insideMemNetSystem == false
-          and portal.tipIsFace == false
-          and portal.isSysmlEdgeProduct == false
-          and portal.openProjectKeyPage == false
-          and portal.grantsOpenMemNet == false
-          and portal.unauthenticatedWwwMcp == false
-          and portal.keyedWwwMcp == true
-          and portal.inventOnly == false
-          and portal.portalWebImplemented == true
-          and portal.sellsInvent2Green == false
-          and portal.gatesTipMcpOnly == true
-          and portal.admin.displayName == "Szu-Wei"
-          and portal.admin.role == "admin"
-          and portal.invites.adminMintOnly == true
-          and portal.user.allowlistRedeem == true
-          and portal.google.provider == "google"
-          and portal.keys.bearerShownAfterLogin == true
-          and portal.keys.revokeSupported == true
-          and portal.portal.portalWebImplemented == true
-          and portal.portal.serviceLookImplemented == true
-          and portal.portal.clientLookImplemented == true
-          and portal.portal.statusLookOnly == true
-          and portal.portal.unparksUsageDashboard == false
-          and portal.serviceLookImplemented == true
-          and portal.clientLookImplemented == true
-          and portal.statusLookOnly == true
-          and portal.unparksUsageDashboard == false
-          and portal.keys.lastUsedTracked == true
-          and portal.keys.useCountTracked == true
-          and portal.gate.keyedAuthRequired == true
-          and portal.gate.unauthenticatedAllowed == false
-          and portal.gate.gatesSysmlEdge == false
-          and portal.gate.forwardHost == "pi-tip"
-          and portal.gate.authorizationScheme == "Bearer"
-          and portal.gate.wwwUrl == "https://memnet.139-59-255-181.nip.io/mcp"
-          and portal.piTip.tipIsFace == false
-          and portal.piTip.unauthenticatedPublic == false
-          and portal.piTip.hostKind == "pi-tip"
-          and portal.freeStrangerPath == "sysmledge-free-tier-or-memnet-llm-self-host"
-      }
+      verify onlineAccessThroughGatewayReq;
     }
   }
 
@@ -2356,20 +2307,21 @@ package MemNetVerification {
 
   verification def MN_VER_06_S26_OneFrontDesk {
     doc /*
-      MN-REQ-06.22 — MemNetProductGateway is the one front desk for
-      all desks and plain MCP; a serve cluster sits behind it. Model
+      MN-REQ-06.22 — MemNetProductGateway is the one front desk for all desks;
+      plain MCP through the gateway is retired (2026-12-30); a serve cluster sits behind it. Model
       checks: the part is a sibling of lanMcpFront, shipped
       (implemented=true) while lanMcpFront stays inventOnly; no desk
       has its own gateway; the desk list names sysmledge, endleaf,
-      atelier, datumleaf and plain-mcp. Runtime for the shipped
-      desk path: tests/test_product_gateway.py. Plain MCP through the
-      desk is shipped, opt-in with MEMNET_MCP_TRANSPORT=gateway, so
-      gatewayClientTransportImplemented and plainMcpRoutedThroughDesk
-      are true, as the constraint below requires:
+      atelier and datumleaf. Runtime for the shipped desk path:
+      tests/test_product_gateway.py. The gateway client transport remains for
+      SysteMirage products, so gatewayClientTransportImplemented is true;
+      plainMcpIsProduct and plainMcpRoutedThroughDesk are false (specified, not
+      implemented). Former runtime tests to adapt:
       tests/test_mcp_gateway_transport.py::test_list_read_write_through_gateway,
       ::test_foreign_session_is_rejected,
       ::test_missing_config_and_unreachable_gateway_fail_clearly.
-      (5) plain-mcp HTTP auth is a gateway product:
+      (5) plain-mcp HTTP auth is retired (2026-12-30). Former tests, to be
+      replaced by checks that plain-MCP tokens and the legacy token are refused:
       tests/test_mcp_http.py::test_http_auth_no_bearer_401,
       ::test_http_auth_wrong_token_401,
       ::test_http_auth_plain_mcp_token_accepted,
@@ -2421,17 +2373,17 @@ package MemNetVerification {
     subject desk : MemNetProductGateway;
 
     objective oneFrontDesk {
-      doc /* Front desk implemented; plain MCP transport shipped (opt-in). */
+      doc /* Front desk implemented; plain MCP retired 2026-12-30. */
       verify requirement oneFrontDeskReq : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
         desk.isFrontDesk == true
           and desk.oneFrontDeskForAllDesks == true
           and desk.deskHasOwnGateway == false
           and desk.serveClusterBehind == true
-          and desk.plainMcpIsProduct == true
+          and desk.plainMcpIsProduct == false
           and desk.implemented == true
           and desk.inventOnly == false
-          and desk.plainMcpRoutedThroughDesk == true
+          and desk.plainMcpRoutedThroughDesk == false
           and desk.gatewayClientTransportImplemented == true
           and desk.serveStatusBypassesGateway == false
       }
@@ -2441,10 +2393,10 @@ package MemNetVerification {
         desk.probeEachBackend == true
           and desk.serveStatusListsEachBackend == true
       }
-      doc /* MCP HTTP listener bearer = products.plain-mcp; env token deprecated. */
+      doc /* Plain MCP and MEMNET_MCP_HTTP_TOKEN retired 2026-12-30; specified, not implemented. */
       verify requirement oneFrontDeskReq2 : MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_22_OneFrontDesk;
       require constraint {
-        desk.plainMcpHttpAuthIsProduct == true
+        desk.plainMcpHttpAuthIsProduct == false
           and desk.legacyHttpTokenDeprecated == true
       }
       doc /* #407: an unusable proxy fails closed, ALL_PROXY is not read, a changed proxy closes the old connection. */
@@ -3009,8 +2961,9 @@ package MemNetVerification {
 
   verification def MN_VER_01_S03_ExpireSaveConfigurable {
     doc /*
-      MN-REQ-01.3 / 01.4 / 01.5 — TTL drops RAM. Expire session_save is
-      configurable (default off). Explicit save and expire-save are one
+      MN-REQ-01.3 / 01.4 / 01.5 — TTL drops RAM. Expire session_save is on by default and configurable (specified, not
+      implemented: the current code defaults to off). Verify MN-VER-17-S04 and
+      MN-VER-17-S05 for the runtime defaults. Explicit save and expire-save are one
       blob. File until user drop; session_load restores RAM, including
       loadByKnownSid; not Neo4j. Leftover fog stays off ProjectMemNet load.
       Dashboard remains look-only.
@@ -3030,7 +2983,7 @@ package MemNetVerification {
           and system.core.transport.inProcess.memory.sessions.ramDropsOnTtl
             == true
           and system.core.transport.inProcess.memory.sessions.snap
-            .saveOnExpireDefault == false
+            .saveOnExpireDefault == true
           and system.core.transport.inProcess.memory.sessions.snap
             .saveOnExpireConfigurable == true
           and system.core.transport.inProcess.memory.sessions.snap
@@ -3048,13 +3001,13 @@ package MemNetVerification {
           and system.core.cli.sessionLoad.loadByKnownSid == true
           and system.mcp.tools.sessionLoad.loadByKnownSid == true
           and system.core.transport.inProcess.memory.sessions.caps
-            .saveOnExpireDefault == false
+            .saveOnExpireDefault == true
           and system.core.transport.inProcess.memory.sessions.caps
             .saveOnExpireConfigurable == true
-          and system.core.cli.sessionSave.saveOnExpireDefault == false
+          and system.core.cli.sessionSave.saveOnExpireDefault == true
           and system.core.cli.sessionSave.saveOnExpireConfigurable == true
           and system.core.cli.sessionSave.ramDropsAfterExpireSave == true
-          and system.mcp.tools.sessionSave.saveOnExpireDefault == false
+          and system.mcp.tools.sessionSave.saveOnExpireDefault == true
           and system.core.cli.sessionLoad.newIdDefault == true
           and system.core.cli.sessionLoad.keepIdOptional == true
           and system.core.cli.sessionLoad.ttlResetsOnLoad == true
@@ -4950,13 +4903,15 @@ package MemNetVerification {
 
   verification def MN_VER_17_S04_KeptGraphSurvivesRestart {
     doc /*
-      MN-REQ-17.4: Kept graph survives a restart when saved durably. Specified, not implemented.
+      MN-REQ-17.4, MN-REQ-06.20: Kept graph survives a restart by default.
+      Specified, not implemented: the current code still defaults to off.
       Derived from inkmirage-platform@426cfa56 SM-R-6.
-      With durable persistence on, write a fact, restart the MemNet
-      process, then read the same session. Pass: the fact is returned.
-      Fail: it is missing. With durable persistence off, record the
-      documented default loss; it is not a failure. Run on both
-      deployments.
+
+      Start a test MemNet serve with MEMNET_PERSIST unset, write a fact, wait
+      until the persistence worker has saved it, restart the process, then
+      read the same session. Pass: the fact is returned. Fail: it is missing.
+      Repeat with MEMNET_PERSIST=off: pass only if live persistence does not
+      run. Run on the local MemNet on the user's PC and on the online MemNet.
     */
     attribute verificationId : String = "MN-VER-17-S04";
 
@@ -4969,13 +4924,15 @@ package MemNetVerification {
 
   verification def MN_VER_17_S05_RecallExpiredGraphForNextPass {
     doc /*
-      MN-REQ-17.5: Recall an expired graph for the next pass. Specified, not implemented.
-      Derived from inkmirage-platform@426cfa56 SM-R-6.
-      With expire-save on, write a fact, let the session expire, recall
-      it from the expired-session store, then read it. Pass: the fact is
-      returned. Fail: it is missing. With expire-save off, record the
-      documented default drop; it is not a failure. Run on both
-      deployments.
+      MN-REQ-17.5, MN-REQ-01.3: Recall an expired graph for the next pass by
+      default. Specified, not implemented: the current code still defaults to
+      off. Derived from inkmirage-platform@426cfa56 SM-R-6.
+
+      Start a test MemNet with MEMNET_SAVE_ON_EXPIRE unset, write a fact, let
+      the session expire, recall it from the expired-session store, then read
+      it. Pass: the fact is returned. Fail: it is missing. Repeat with
+      MEMNET_SAVE_ON_EXPIRE explicitly off: pass only if expiry drops the
+      session without an expire-save snapshot. Run on both deployments.
     */
     attribute verificationId : String = "MN-VER-17-S05";
 
@@ -5061,6 +5018,10 @@ package MemNetVerification {
       forwarding, and users and agents have no direct network path to a
       backend serve. Fail: a request without a valid credential is forwarded,
       or a direct path is open to users or agents.
+      Also present a retired ops-portal tip key and a retired plain-MCP token,
+      and check that SysMLEdge reaches the online MemNet through the gateway.
+      Pass only if both retired credentials are refused and SysMLEdge has no
+      direct serve link.
     */
     attribute verificationId : String = "MN-VER-17-S09";
 
@@ -5105,6 +5066,9 @@ package MemNetVerification {
       and no direct path to the online backend serve is open to users or
       agents. Fail: either product read misses the fact, or the user receives
       graph content straight from the online MemNet.
+      Also try to receive the test online graph with a retired ops-portal tip
+      key, through retired plain MCP, and through the retired SysMLEdge direct
+      serve link. Pass only if none of them returns graph content.
     */
     attribute verificationId : String = "MN-VER-17-S11";
 
@@ -5112,6 +5076,29 @@ package MemNetVerification {
 
     objective graphDeliveryToUser {
       verify graphDeliveryToUserReq;
+    }
+  }
+
+  verification def MN_VER_17_S12_MoveLessonsBetweenLocalAndOnline {
+    doc /*
+      MN-REQ-17.12: Move lessons between local and online graphs through
+      systemiragian and the products. Specified, not implemented. Derived from
+      inkmirage-platform@426cfa56 SM-R-6. With test data, move one lesson from
+      a local MemNet through systemiragian and a SysteMirage product to the
+      online MemNet, and move a different lesson from the online MemNet
+      through a SysteMirage product and systemiragian to the local MemNet.
+      Then attempt a transfer straight to the test online MemNet without a
+      product. Pass: both transferred lessons are read back at the destination
+      with the same values, and the direct transfer is refused or has no
+      reachable path and transfers nothing. Fail: a lesson is missing or
+      changed, or the direct transfer succeeds.
+    */
+    attribute verificationId : String = "MN-VER-17-S12";
+
+    subject system : MemNetSystem;
+
+    objective check {
+      verify moveLessonsBetweenLocalAndOnlineReq;
     }
   }
 }

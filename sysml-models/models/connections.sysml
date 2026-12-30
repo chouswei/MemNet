@@ -1249,6 +1249,9 @@ package MemNetConnections {
 
   connection def InviteMintFlow {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       Admin invite mint into the invite store, and redeem onto the
       portal allowlist. Not a product-face credential.
     */
@@ -1257,19 +1260,22 @@ package MemNetConnections {
   }
 
   connection def GoogleLoginFlow {
-    doc /* Invited user to Google IdP. */
+    doc /* RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product. Former definition follows. Invited user to Google IdP. */
     end port source : GoogleLoginOutPort;
     end port sink : GoogleLoginInPort;
   }
 
   connection def GoogleAssertFlow {
-    doc /* Google IdP assertion into the portal. */
+    doc /* RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product. Former definition follows. Google IdP assertion into the portal. */
     end port source : GoogleAssertOutPort;
     end port sink : GoogleAssertInPort;
   }
 
   connection def TipBearerFlow {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       Bearer between portal, key store, invited user, and the tip
       gate. Authorization: Bearer. MUST NOT carry a sysmledge key.
     */
@@ -1278,13 +1284,16 @@ package MemNetConnections {
   }
 
   connection def BearerRevokeFlow {
-    doc /* Admin revoke into the key store. */
+    doc /* RETIRED (owner decision 2026-12-30): the online MemNet has no fences between accounts; users reach it only through a SysteMirage product. Former definition follows. Admin revoke into the key store. */
     end port source : TipBearerOutPort;
     end port sink : BearerRevokeInPort;
   }
 
   connection def TipForwardFlow {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       Authenticated forward from TipMcpGate to the Pi tip MemNet MCP.
       Unauthenticated WWW MemNet is not this flow.
     */
@@ -1395,6 +1404,9 @@ package MemNetConnections {
 
   item def TipMcpBearer {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       Bearer key for the keyed tip MemNet MCP. Shown to the invited
       user after Google login. Sent as Authorization: Bearer.
       Revocable. MUST NOT open unauthenticated MemNet on WWW.
@@ -1405,6 +1417,9 @@ package MemNetConnections {
 
   item def TipMcpForward {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       Auth-forward hop from the droplet WWW gate to the Pi tip
       MemNet MCP. Public URL stays keyed. tip≠face.
     */
@@ -1416,6 +1431,9 @@ package MemNetConnections {
 
   item def TipMemNetAccess {
     doc /*
+      RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+      between accounts; users reach it only through a SysteMirage product.
+      Former definition follows.
       OPS ACCESS pattern only (MUST NOT nest under MemNetSystem):
       Szu-Wei mints invites; invited users Google-login and fetch a
       Bearer for the tip MemNet MCP at

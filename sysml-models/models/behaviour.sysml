@@ -94,8 +94,8 @@ package MemNetBehaviour {
       Sliding TTL elapsed. RAM drop unless expire-save is on and the
       snapshot cannot be written: then RAM stays, counts against the
       session cap, and retries warn expire_snapshot_failed until an
-      explicit successful save or close. Optional SnapshotStore file
-      only when saveOnExpire is configured (MEMNET_SAVE_ON_EXPIRE).
+      explicit successful save or close. SnapshotStore file by default; none when saveOnExpire is explicitly turned
+      off (MEMNET_SAVE_ON_EXPIRE).
       File stays until the user deletes it. Not Neo4j.
     */
   }

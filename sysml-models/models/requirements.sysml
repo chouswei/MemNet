@@ -42,7 +42,7 @@
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) on the gateway host; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
-    MN-REQ-06.8        Tip MemNet access portal (ops): admin invite, Google login, Bearer for keyed tip MCP; tip≠face
+    MN-REQ-06.8        RETIRED 2026-12-30. Tip MemNet access portal (ops): admin invite, Google login, Bearer for keyed tip MCP; tip≠face
     MN-REQ-06.9        LAN MCP front invent (#191, closed): ClusterRoute — where the session lives; one MCP catalogue, N LAN serves; cousin of #47; shipped cut is MN-REQ-06.12, rest inventOnly
     MN-REQ-06.10       SliceHandCarry invent (#47 cousin): bounded WorkingMemorySlice copy into another session; not a live hop; inventOnly
     MN-REQ-01.9        Snapshot save/load lossless property round-trip; fail-closed save;
@@ -64,7 +64,7 @@
     MN-REQ-06.17       Restart restore from the newest valid snapshot set (checkpoint or upgrade-prepare); every restart restores; loud fallback (@WARN: restore_fallback); none valid exits 3; (13) live candidate when MEMNET_PERSIST=full (implemented; tests/test_restart_restore.py, tests/test_restore_live.py)
     MN-REQ-06.18       memnet-mcp fails fast without the [mcp] extra: one stderr line mcp_extra_missing, exit 2 (implemented; tests/test_mcp_extra_missing.py)
     MN-REQ-06.19       Restart-safe transport: stateless memnet-mcp-http; ServePool/gateway pause through a serve restart or drain by bounded retry (30 s); a write is never replayed after send (implemented; tests/test_serve_restart_retry.py)
-    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=off (default, zero change) | full; persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines; opt-in durable ack mutate --durable (17, implemented, #314) (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
+    MN-REQ-06.20       Incremental live persist, stage 1: MEMNET_PERSIST=full (default; specified, not implemented) | off (explicit, zero change); persist worker writes byte-identical full snapshots to R/live off the session lock; SIGTERM drain; @STAT: persist lines; opt-in durable ack mutate --durable (17, implemented, #314) (worker implemented in PR 3; restore from live implemented in PR 4; stage 2 delta planned, not approved)
     MN-REQ-06.23       Serve load report: read-only session-less `session load-report`; counts and caps only, headroom derived; no session id or content (implemented)
     MN-REQ-06.24       Capacity-aware placement: a new unpinned session goes to the live pin-matching backend with the most headroom; reported room ranks first, unknown next, full last; short parallel load probes, short negative cache; known sessions stay with their owner (implemented)
     MN-REQ-06.25       Session relocate, same id between serves (LATER, not approved)
@@ -105,14 +105,15 @@
     MN-REQ-17.1        Keep what a pass validated and taught in the user's own graph (specified)
     MN-REQ-17.2        Every step of the next pass starts from the kept graph (specified)
     MN-REQ-17.3        The user's graph grows across passes (specified)
-    MN-REQ-17.4        Kept graph survives a restart when saved durably (specified)
-    MN-REQ-17.5        An expired graph can be recalled for the next pass (specified)
+    MN-REQ-17.4        Kept graph survives a restart by default (specified)
+    MN-REQ-17.5        An expired graph can be recalled for the next pass by default (specified)
     MN-REQ-17.6        Online sessions kept apart per product by the gateway (specified)
     MN-REQ-17.7        Calling product keeps each user's online graph apart (specified)
     MN-REQ-17.8        Same keep and start-from on the local and the online MemNet (specified)
     MN-REQ-17.9        Online access through the product gateway with a product credential (specified)
     MN-REQ-17.10       Direct access to the user's own local graph (specified)
     MN-REQ-17.11       Deliver the user's graph only through systemiragian or an online SysteMirage product (specified)
+    MN-REQ-17.12       Move lessons between local and online graphs through systemiragian and the products (specified)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -227,11 +228,13 @@ package MemNetRequirements {
           TTL the in-memory session SHALL drop, except when expire-save
           is on and the snapshot cannot be written: RAM SHALL stay
           (MN-REQ-01.9) and the session still counts against
-          MEMNET_MAX_SESSIONS. Optional expire session_save is
-          configurable (MEMNET_SAVE_ON_EXPIRE, default off): file
+          MEMNET_MAX_SESSIONS. Expire session_save SHALL be on by default (owner decision
+          2026-12-30). It remains configurable (MEMNET_SAVE_ON_EXPIRE): it is on
+          unless explicitly turned off. The file
           snapshot MAY remain on disk until the user deletes it;
-          session_load restores RAM. When save-on-expire is off, TTL
-          drops RAM as before. SHALL NOT auto-flush Neo4j. Explicit
+          session_load restores RAM. The default change is specified, not implemented: the current code
+          still defaults to off. When save-on-expire is explicitly turned off,
+          TTL drops RAM as before. SHALL NOT auto-flush Neo4j. Explicit
           session_save and this expire-save write one
           SessionSnapshotBlob.
         */
@@ -1423,6 +1426,13 @@ package MemNetRequirements {
 
       requirement def MN_REQ_06_8_TipMemNetAccessPortal {
         doc /*
+          RETIRED (owner decision 2026-12-30): the online MemNet has no fences
+          between accounts; users reach it only through a SysteMirage product.
+          The ops-portal tip Bearer key is retired. The ops portal SHALL NOT
+          issue a tip key, and the online MemNet SHALL NOT accept one.
+          Retirement status: specified, not implemented; the current code
+          still serves this path. The id stays so derive and original links
+          keep resolving. Former text:
           SHALL provide an ops access portal for gated tip MemNet MCP
           keys. This portal is tip/ops access control (tip≠face). It
           SHALL NOT be the SysMLEdge product, a sysmledge key page, or
@@ -1453,6 +1463,7 @@ package MemNetRequirements {
           session_close from the page.
         */
         attribute requirementId : String = "MN-REQ-06.8";
+        attribute traceMode : String = "doc-only: retired (owner decision 2026-12-30); no part satisfies it";
       }
 
       requirement def MN_REQ_06_9_LanMcpFrontSeveralServes {
@@ -1624,8 +1635,10 @@ package MemNetRequirements {
           SysMLEdge later) SHALL reach a memnet serve only
           through this gateway. tip≠face. SHALL NOT nest under
           MemNetSystem. SHALL NOT bump SemVer for this cut.
-          Plain MCP on the product deployment (the gateway host's front
-          desk) SHALL go through this gateway (MN-REQ-06.22 (2)).
+          Plain MCP on the product deployment is retired (2026-12-30): the
+          online MemNet has no fences between accounts; users reach it only
+          through a SysteMirage product (MN-REQ-06.22 (2)). The online gateway
+          SHALL accept credentials only for SysteMirage products.
           When MEMNET_GATEWAY_CONFIG is unset (dev or single
           host), memnet-mcp SHALL keep a single backend:
           in-process, or one MEMNET_SERVE_HOST and
@@ -1646,7 +1659,7 @@ package MemNetRequirements {
           only, scoped to that product's backends, rotatable by
           adding a hash and revocable by flag. SHALL NOT accept
           mn_tip_ portal keys or MEMNET_MCP_HTTP_TOKEN as this
-          credential (MN-REQ-06.8 is a different hop).
+          credential (the MN-REQ-06.8 tip key is retired, 2026-12-30).
           Pass-through: args and stdin SHALL be forwarded
           unchanged. Engine @ERR, @WRN, @STAT and exit_code
           SHALL return as the backend wrote them, except the
@@ -2087,8 +2100,11 @@ package MemNetRequirements {
           docs/design/incremental-persist.md.
           (1) Config. Read once at serve start; an invalid value SHALL
           fail start with a config_conflict-style error, as Caps()
-          does. MEMNET_PERSIST is off (default) or full; any other
-          value, "delta" included, SHALL be refused at start.
+          does. MEMNET_PERSIST SHALL default to full (owner decision 2026-12-30):
+          unset means full. It MAY be turned off explicitly with
+          MEMNET_PERSIST=off; any other value, "delta" included, SHALL be
+          refused at start. The default change is specified, not implemented:
+          the current code still defaults to off.
           MEMNET_PERSIST_DIR defaults to R/live, R being
           MEMNET_STATE_DIR or the default state dir.
           MEMNET_PERSIST_INTERVAL_MS = 1000 (scan tick);
@@ -2318,13 +2334,16 @@ package MemNetRequirements {
       requirement def MN_REQ_06_22_OneFrontDesk {
         doc /*
           Status: front desk implemented (product_gateway.py);
-          the gateway client transport shipped (PR 3). Owner
-          decision (t255s1553, lifts t206s1265): plain MCP goes
-          through the product gateway. Owner goal: one door.
+          the gateway client transport shipped (PR 3). Plain MCP through the
+          gateway: RETIRED (owner decision 2026-12-30): the online MemNet has no
+          fences between accounts; users reach it only through a SysteMirage
+          product. This replaces the earlier decision that plain MCP goes
+          through the product gateway. Retirement status: specified, not
+          implemented; the current code still serves plain MCP. The front desk
+          remains for the SysteMirage products. Owner goal: one door.
           MemNetProductGateway (MN-REQ-06.12) SHALL be THE single
           front desk on the gateway host for every desk built on MemNet
-          (SysMLEdge, Endleaf, Atelier, Datumleaf) and for plain
-          MCP. A cluster of memnet serves (ServeBackend ids in the
+          (SysMLEdge, Endleaf, Atelier, Datumleaf). A cluster of memnet serves (ServeBackend ids in the
           registry) SHALL sit behind it. No desk SHALL run its own
           gateway, and no desk SHALL reach a serve except through
           it.
@@ -2332,14 +2351,13 @@ package MemNetRequirements {
           config (credential, backends, houses, version pin).
           Adding a desk is config, not code and not a new part.
           Datumleaf is a product like the other three.
-          (2) Plain MCP SHALL be one more product on the same
-          desk (products.plain-mcp), reached through a gateway
-          client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=
-          gateway). Same ownership, version pin, list filter and
-          walls as every other product. On the product deployment
-          plain MCP SHALL run with MEMNET_MCP_TRANSPORT=gateway
-          against the gateway host's front desk, whose backends are
-          the deployment's registry ids in their configured order.
+          (2) Plain MCP through the gateway is retired (2026-12-30): the online
+          MemNet has no fences between accounts; users reach it only through a
+          SysteMirage product. The online gateway SHALL NOT have a
+          products.plain-mcp entry and SHALL refuse plain-MCP credentials. The
+          gateway client transport in memnet-mcp (MEMNET_MCP_TRANSPORT=gateway)
+          remains for SysteMirage products, with the same ownership, version
+          pin, list filter and walls for every product.
           In-process
           and one-serve tcp (MN-REQ-06.12) remain dev modes only.
           Open gap: the code default of MEMNET_MCP_TRANSPORT is
@@ -2405,32 +2423,24 @@ package MemNetRequirements {
           store. When the desk is unreachable or refuses, it reports
           running false with the gateway error code. Other
           transports behave as before.
-          (3) The shared team serve MAY be listed as a backend of
-          the plain-mcp product: the owner lifted the earlier
-          prohibition on a shared-team serve under a desk product
-          (card t255s1553, 2026-12-16; lifts t206s1265: plain MCP
-          goes through the gateway host's front desk). The walls between desks stay:
+          (3) The former permission to list the shared team serve as a backend
+          of plain MCP is retired (2026-12-30) with plain MCP. The walls between
+          desks stay:
           a session belongs to one product, and every other
           product is refused it (MN-REQ-06.12).
           (4) MemNetLanMcpFront (#191) stays inventOnly for the
           MCP tool union and SnapshotHandCarry. The shipped cut is
           the sibling part productGateway, so no shipped part sits
           under a parent marked inventOnly. No SemVer bump.
-          (5) The streamable-HTTP memnet-mcp listener SHALL
-          authenticate bearers against the products.plain-mcp entry
-          of the same gateway config (MEMNET_GATEWAY_CONFIG), by the
-          gateway's own token check. A token of any other product
-          SHALL be refused. MEMNET_MCP_ALLOW_REMOTE is unchanged.
-          Transition (one release): a still-set MEMNET_MCP_HTTP_TOKEN
-          is accepted with a stderr deprecation warning naming
-          products.plain-mcp; it is removed next release. No request
-          refused before SHALL be accepted now, except a valid
-          plain-mcp product token.
+          (5) The online streamable-HTTP plain-MCP listener is retired
+          (2026-12-30): the online MemNet has no fences between accounts; users
+          reach it only through a SysteMirage product. It SHALL NOT forward
+          plain-MCP tokens or MEMNET_MCP_HTTP_TOKEN to the online MemNet.
           (6) Hop latency (#394). The front desk's HTTP listener
           SHALL set TCP_NODELAY on each caller connection, so a
           caller that reuses its connection does not wait for a
           delayed ACK between the headers and the body. The
-          plain-MCP gateway client SHALL keep one HTTP connection
+          gateway client transport SHALL keep one HTTP connection
           per thread and gateway address and reuse it. When the
           gateway has closed a reused connection, a write SHALL be
           sent again only if its send failed (it cannot have
@@ -2696,8 +2706,8 @@ package MemNetRequirements {
             has no expired-session store declared SHALL refuse to start with
             expire_store_undeclared, naming the missing setting without
             printing a path. Single-node deployment follows owner decision
-            Q2 (2026-12-20) below: with MEMNET_SAVE_ON_EXPIRE off it starts
-            with no expire-save store (MN-REQ-01.3); with MEMNET_SAVE_ON_EXPIRE
+            Q2 (2026-12-20) below: with MEMNET_SAVE_ON_EXPIRE explicitly turned off it starts with no
+            expire-save store (MN-REQ-01.3); with MEMNET_SAVE_ON_EXPIRE
             on, <MEMNET_STATE_DIR>/expire-snapshots is its declared store.
             Choice: refuse at startup, as the existing config_conflict
             refusal does when MEMNET_EXPIRE_SNAPSHOT_DIR and
@@ -4596,6 +4606,14 @@ package MemNetRequirements {
         of the calling SysteMirage product, not of MemNet. MemNet does not
         promise per-account isolation online. The local MemNet on the user's
         PC belongs to that user, who reaches it directly.
+
+        Lessons move between the local graph and the online graph in both
+        directions through systemiragian and the SysteMirage products, never
+        as direct access to the online MemNet. The three retired direct paths
+        (ops-portal tip key, plain MCP through the gateway, SysMLEdge's direct
+        serve link) were retired on 2026-12-30: the online MemNet has no
+        fences between accounts; users reach it only through a SysteMirage
+        product.
       */
       attribute requirementId : String = "MN-REQ-17";
 
@@ -4654,38 +4672,38 @@ package MemNetRequirements {
 
       requirement def MN_REQ_17_4_KeptGraphSurvivesRestart {
         doc /*
-          MemNet shall let the user find what earlier passes validated
-          and taught them in their own graph still there for the next
-          pass after the MemNet process restarts, when the deployment
-          saves sessions durably.
+          MemNet shall let the user find what earlier passes validated and
+          taught them in their own graph still there for the next pass after
+          the MemNet process restarts.
 
-          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
-          Pass: with durable persistence on, a fact written before a
-          restart is returned by a read of the same session after the
-          restart. With durable persistence off, loss on restart is the
-          documented default, not a failure of this requirement.
-          Deployments: local MemNet on the user's PC and online MemNet.
-          Reuses MN-REQ-01.4, MN-REQ-01.5, MN-REQ-06.17, MN-REQ-06.20.
-          Status: specified.
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. Durable
+          save is on by default (owner decision 2026-12-30); it can be turned
+          off explicitly with MEMNET_PERSIST=off. Pass: with no persistence
+          setting, a fact written before a restart is returned by a read of
+          the same session after the restart. Loss on restart is allowed only
+          when durable save was explicitly turned off. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-01.4,
+          MN-REQ-01.5, MN-REQ-06.17, MN-REQ-06.20. Status: specified, not
+          implemented: the current code still defaults to off.
         */
         attribute requirementId : String = "MN-REQ-17.4";
       }
 
       requirement def MN_REQ_17_5_RecallExpiredGraphForNextPass {
         doc /*
-          MemNet shall let the user recall their own graph after its
-          session expires, so every step of the next pass can start from
-          what earlier passes validated and taught them, when expire-save
-          is on.
+          MemNet shall let the user recall their own graph after its session
+          expires, so every step of the next pass can start from what earlier
+          passes validated and taught them.
 
-          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6.
-          Pass: with expire-save on, a fact written before the session
-          expired is returned by a read after the session is recalled
-          from the expired-session store. With expire-save off, the drop
-          at expiry is the documented default, not a failure of this
-          requirement.
-          Deployments: local MemNet on the user's PC and online MemNet.
-          Reuses MN-REQ-01.3, MN-REQ-01.5, MN-REQ-06.27. Status: specified.
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. Expire-save
+          is on by default (owner decision 2026-12-30); it can be turned off
+          explicitly with MEMNET_SAVE_ON_EXPIRE. Pass: with no expire-save
+          setting, a fact written before the session expired is returned by a
+          read after the session is recalled from the expired-session store.
+          Loss at expiry is allowed only when expire-save was explicitly
+          turned off. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-01.3, MN-REQ-01.5, MN-REQ-06.27. Status:
+          specified, not implemented: the current code still defaults to off.
         */
         attribute requirementId : String = "MN-REQ-17.5";
       }
@@ -4753,23 +4771,26 @@ package MemNetRequirements {
       requirement def MN_REQ_17_9_OnlineAccessThroughProductGateway {
         doc /*
           MemNet shall let the user reach their graph on the online MemNet
-          only through the product gateway with a valid product credential,
-          and shall refuse a gateway caller without one.
+          only through a SysteMirage product using the product gateway with a
+          valid product credential, and shall refuse every other online
+          caller.
 
           Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. The online
-          MemNet must not be accessed directly by users or agents, because it
-          has no fences between accounts; only SysteMirage products reach it.
-          Pass: a gateway request with a valid, unrevoked product credential
-          is forwarded within that product's scope; a gateway request with a
-          missing, unknown or revoked credential is refused gateway_auth (HTTP
-          401) and is not forwarded; the online deployment gives users and
-          agents no direct network path to a backend serve. The gateway
-          authenticates a configured gateway credential and does not
-          distinguish a SysteMirage product from any other configured entry,
-          such as plain MCP (MN-REQ-06.22). The backend TCP serve does not
-          check a product key, so keeping it private is a deployment
-          condition. Deployment: online MemNet. Reuses MN-REQ-06.12,
-          MN-REQ-06.22. Status: specified.
+          MemNet must not be accessed directly by users or agents: the online
+          MemNet has no fences between accounts; users reach it only through a
+          SysteMirage product. Pass: a gateway request with a valid, unrevoked
+          credential of a SysteMirage product is forwarded within that
+          product's scope; a gateway request with a missing, unknown or
+          revoked credential, a retired ops-portal tip key or a retired
+          plain-MCP token is refused (gateway_auth, HTTP 401) and is not
+          forwarded; no product, SysMLEdge included, and no user or agent has
+          a direct network path to a backend serve of the online deployment.
+          The three retired paths (2026-12-30) are MN-REQ-06.8, the plain-MCP
+          part of MN-REQ-06.22, and SysMLEdge's direct serve link in the
+          2026-12-28 usage view. The backend TCP serve itself does not check a
+          product key, so keeping it private is a deployment condition.
+          Deployment: online MemNet. Reuses MN-REQ-06.12, MN-REQ-06.22.
+          Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-17.9";
       }
@@ -4806,8 +4827,32 @@ package MemNetRequirements {
           conditions (MN-REQ-17.9). Deployments: local MemNet on the user's PC
           and online MemNet. Reuses MN-REQ-06.1, MN-REQ-06.12. Status:
           specified.
+          Never delivered through the ops-portal tip key, plain MCP through
+          the gateway, or a direct serve link; all three were retired on
+          2026-12-30.
         */
         attribute requirementId : String = "MN-REQ-17.11";
+      }
+
+      requirement def MN_REQ_17_12_MoveLessonsBetweenLocalAndOnline {
+        doc /*
+          MemNet shall let the user move lessons between their local graph and
+          their online graph through systemiragian and the SysteMirage
+          products.
+
+          Reason. Derived from inkmirage-platform@426cfa56 SM-R-6. Owner
+          decision 2026-12-30. Pass: a lesson from the local graph, sent by
+          systemiragian to an online SysteMirage product, is read back from
+          the user's online graph through that product; a lesson from the
+          online graph, read through a SysteMirage product and carried to
+          systemiragian, is read back from the user's local graph; the
+          transferred lessons keep their values. A transfer that tries to
+          reach the online MemNet directly is refused or has no reachable path
+          and transfers nothing. Deployments: local MemNet on the user's PC
+          and online MemNet. Reuses MN-REQ-01.4, MN-REQ-02.3, MN-REQ-06.12.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-17.12";
       }
     }
 
@@ -5183,6 +5228,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_10_LocalGraphDirectAccess;
   requirement graphDeliveryToUserReq
     : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser;
+  requirement moveLessonsBetweenLocalAndOnlineReq
+    : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_12_MoveLessonsBetweenLocalAndOnline;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -5669,6 +5716,7 @@ package MemNetRequirements {
     end #derive ::> onlineAccessThroughGatewayReq;
     end #derive ::> localGraphDirectAccessReq;
     end #derive ::> graphDeliveryToUserReq;
+    end #derive ::> moveLessonsBetweenLocalAndOnlineReq;
   }
 
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
@@ -5870,5 +5918,10 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser
     to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_1_InProcessPrimary {
     doc /* Reuses MN-REQ-06.1 for inkmirage-platform@426cfa56 SM-R-6: systemiragian delivers the user's graph from the local MemNet. */
+  }
+  dependency platformTrace_28
+    from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_12_MoveLessonsBetweenLocalAndOnline
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: lessons reach the online graph through a product and the gateway. */
   }
 }

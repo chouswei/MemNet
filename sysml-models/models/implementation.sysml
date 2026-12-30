@@ -536,7 +536,7 @@ package MemNetImplementation {
     end code ::> serveCheckpointMod;
   }
   allocation persistWorkerToMod : SoftwareAllocate {
-    doc /* Live persist worker on memnet-serve (MN-REQ-06.20). Off by default. */
+    doc /* Live persist worker on memnet-serve (MN-REQ-06.20). On by default; specified, not implemented. */
     end logical ::> memNetSystem.core.transport.tcp.persistWorker;
     end code ::> persistMod;
   }
