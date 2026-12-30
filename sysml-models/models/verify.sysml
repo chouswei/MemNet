@@ -5101,4 +5101,292 @@ package MemNetVerification {
       verify moveLessonsBetweenLocalAndOnlineReq;
     }
   }
+
+  verification def MN_VER_18_S01_BoundedReadLatency {
+    doc /*
+      MN-REQ-18.1: Bounded read latency. Specified, not implemented.
+      Derived from inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell.
+      Load a session with the reference record count (TBD). Run the
+      reference set of bounded reads (a one-node cue, a neighbourhood at
+      the default depth and a locator cue list) many times on each
+      deployment and record the 95th percentile reply time and the
+      record count. Pass: each 95th percentile is at most its target.
+      Fail: any is over. Until the targets are set, the run records the
+      measured values and is not a pass. Run on the local MemNet on the
+      user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-18-S01";
+
+    subject system : MemNetSystem;
+
+    objective boundedReadLatency {
+      verify boundedReadLatencyReq;
+    }
+  }
+
+  verification def MN_VER_18_S02_WriteLatency {
+    doc /*
+      MN-REQ-18.2: Write latency. Specified, not implemented. Derived
+      from inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell.
+      Send the reference write batch (TBD records) many times to a
+      session of the reference size (TBD) on each deployment and record
+      the 95th percentile reply time. Read the written records back.
+      Pass: the 95th percentile is at most the target and every
+      acknowledged record is returned. Fail: it is over, or a record is
+      missing. Until the target is set, the run records the measured
+      value and is not a pass. Run on the local MemNet on the user's PC
+      and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-18-S02";
+
+    subject system : MemNetSystem;
+
+    objective writeLatency {
+      verify writeLatencyReq;
+    }
+  }
+
+  verification def MN_VER_18_S03_ThroughputUnderLoad {
+    doc /*
+      MN-REQ-18.3: Read throughput under load. Specified, not
+      implemented. Derived from
+      inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+      performWell.
+      On a test serve of each deployment, run bounded reads from the
+      reference number of concurrent sessions (TBD) for a fixed period
+      and count the successful replies per second. Pass: the rate is at
+      least the target and no read fails or returns another session's
+      data. Fail: the rate is under the target, or a read fails or
+      crosses sessions. Until the target is set, the run records the
+      measured rate and is not a pass. Run on the local MemNet on the
+      user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-18-S03";
+
+    subject system : MemNetSystem;
+
+    objective throughputUnderLoad {
+      verify throughputUnderLoadReq;
+    }
+  }
+
+  verification def MN_VER_18_S04_KeptGraphLoadTime {
+    doc /*
+      MN-REQ-18.4: Kept graph load time. Specified, not implemented.
+      Derived from inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell.
+      Save a session with the reference record count (TBD), load it on a
+      fresh process of each deployment, and time from the load request
+      to the first successful bounded read. Pass: the time is at most
+      the target and the read returns the saved facts. Fail: it is over,
+      or a fact is missing. Until the target is set, the run records the
+      measured time and is not a pass. Run on the local MemNet on the
+      user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-18-S04";
+
+    subject system : MemNetSystem;
+
+    objective keptGraphLoadTime {
+      verify keptGraphLoadTimeReq;
+    }
+  }
+
+  verification def MN_VER_18_S05_BoundedCostReads {
+    doc /*
+      MN-REQ-18.5: Bounded cost reads. Specified, not implemented.
+      Derived from inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell.
+      Build a base session and a larger one that adds TBD records
+      outside the reach of the reference reads. Run each reference
+      traversal and search (a neighbourhood, a path, a cue with and
+      without a declared index, and a bounded tabular read) with the
+      same depth and row limits on both, many times. Pass: each reply is
+      the same on both sessions and its 95th percentile time on the
+      larger one is at most TBD percent higher. Fail: a reply differs or
+      a time rises more. Until the numbers are set, the run records the
+      measured times and is not a pass. Run on the local MemNet on the
+      user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-18-S05";
+
+    subject system : MemNetSystem;
+
+    objective boundedCostReads {
+      verify boundedCostReadsReq;
+    }
+  }
+
+  verification def MN_VER_18_S06_ChangesMatchModel {
+    doc /*
+      MN-REQ-18.6: Changes match the saved model. Specified, not
+      implemented. Derived from
+      inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+      performWell.
+      On the head of a MemNet code change, run the stamp verify check
+      against the saved model revision the change names. Then repeat on
+      a copy with a planted mismatch. Pass: the change names a saved
+      model revision, the check reports no mismatch on the change and
+      reports the planted one. Fail: no revision is named, a mismatch is
+      reported on the change, or the planted one is missed. Run on the
+      MemNet repository that both deployments are built from.
+    */
+    attribute verificationId : String = "MN-VER-18-S06";
+
+    subject system : MemNetSystem;
+
+    objective changesMatchModel {
+      verify changesMatchModelReq;
+    }
+  }
+
+  verification def MN_VER_18_S07_CheckedSimpleChanges {
+    doc /*
+      MN-REQ-18.7: Checked, single-purpose, simple changes. Specified,
+      not implemented. Derived from
+      inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+      performWell.
+      Take the last TBD merged MemNet code changes. For each, compare
+      the check results with the time review was asked, have a reviewer
+      who did not write it compare the edits with the stated purpose,
+      and measure the length and cyclomatic complexity of each touched
+      function. Pass: every required check passed before review was
+      asked, every edit serves the one stated purpose, and no touched
+      function is over either limit. Fail: any of these is not so. Until
+      the limits are set, the run records the measured values and is not
+      a pass. Run on the MemNet repository that both deployments are
+      built from.
+    */
+    attribute verificationId : String = "MN-VER-18-S07";
+
+    subject system : MemNetSystem;
+
+    objective checkedSimpleChanges {
+      verify checkedSimpleChangesReq;
+    }
+  }
+
+  verification def MN_VER_19_S01_NeededSubgraphOnly {
+    doc /*
+      MN-REQ-19.1: Needed subgraph only. Specified, not implemented.
+      Derived from inkmirage-platform@d909f319 SM-R-9.
+      Build a session holding a cued element, its neighbours and many
+      unrelated records. Read by the cue with a set depth and row cap.
+      Pass: the reply holds the cued element and its neighbours within
+      that depth, holds no unrelated record and no more rows than the
+      cap, and marks any cut. Fail: an unrelated record appears, a bound
+      is exceeded, or a cut is not marked. Run on the local MemNet on
+      the user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S01";
+
+    subject system : MemNetSystem;
+
+    objective neededSubgraphOnly {
+      verify neededSubgraphOnlyReq;
+    }
+  }
+
+  verification def MN_VER_19_S02_ContinueCutRead {
+    doc /*
+      MN-REQ-19.2: Continue a cut read. Specified, not implemented.
+      Derived from inkmirage-platform@d909f319 SM-R-9.
+      Read a neighbourhood larger than the row cap with paging on, then
+      follow each cursor until none remains, with no writes between
+      pages; repeat with a cue list and a bounded tabular read. Pass:
+      the pages joined equal the rows of one unpaged read with a large
+      enough cap, with no gap and no repeat. Fail: a row is missing or
+      repeated. Run on the local MemNet on the user's PC and on the
+      online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S02";
+
+    subject system : MemNetSystem;
+
+    objective continueCutRead {
+      verify continueCutReadReq;
+    }
+  }
+
+  verification def MN_VER_19_S03_ReplySizeBudget {
+    doc /*
+      MN-REQ-19.3: Reply size limit. Specified, not implemented. Derived
+      from inkmirage-platform@d909f319 SM-R-9.
+      Read a subgraph whose rows hold long values with a size limit
+      smaller than the full reply. Pass: the reply is no larger than the
+      limit, holds no partly cut record, and states that it was cut.
+      Fail: the reply is larger, a record is cut inside, or the cut is
+      not stated. Run on the local MemNet on the user's PC and on the
+      online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S03";
+
+    subject system : MemNetSystem;
+
+    objective replySizeBudget {
+      verify replySizeBudgetReq;
+    }
+  }
+
+  verification def MN_VER_19_S04_ReplySizeReported {
+    doc /*
+      MN-REQ-19.4: Reply size reported. Specified, not implemented.
+      Derived from inkmirage-platform@d909f319 SM-R-9.
+      Run a one-node read, a neighbourhood read, a cue list and a
+      bounded tabular read. Measure each reply independently in the
+      stated unit. Pass: each reply states a size that matches the
+      measurement by the documented counting rule. Fail: a reply states
+      no size or a wrong one. Run on the local MemNet on the user's PC
+      and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S04";
+
+    subject system : MemNetSystem;
+
+    objective replySizeReported {
+      verify replySizeReportedReq;
+    }
+  }
+
+  verification def MN_VER_19_S05_ContextByElementOrDecision {
+    doc /*
+      MN-REQ-19.5: Context by element or decision. Specified, not
+      implemented. Derived from inkmirage-platform@d909f319 SM-R-9.
+      Write an element and a decision about it, each with links and a
+      locator, to a session. With a fresh caller that is given only the
+      session id and a name or locator, with no file and no earlier
+      history, read each one. Pass: each reply holds the named node and
+      its linked facts, and a name that matches several nodes lists them
+      all as a cue conflict. Fail: a linked fact is missing or one match
+      is picked silently. Run on the local MemNet on the user's PC and
+      on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S05";
+
+    subject system : MemNetSystem;
+
+    objective contextByElementOrDecision {
+      verify contextByElementOrDecisionReq;
+    }
+  }
+
+  verification def MN_VER_19_S06_CompactTextForm {
+    doc /*
+      MN-REQ-19.6: Compact text form. Specified, not implemented.
+      Derived from inkmirage-platform@d909f319 SM-R-9.
+      Read the reference subgraph (TBD) and count the reply's tokens
+      with the chosen tokenizer (TBD). Pass: the count is at most the
+      target, every node, edge and stored property of the reference
+      subgraph is in the reply, and each returned node and edge line is
+      accepted back by mutate. Fail: the count is over, a fact is
+      missing, or a line is refused. Until the target is set, the run
+      records the measured count and is not a pass. Run on the local
+      MemNet on the user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-19-S06";
+
+    subject system : MemNetSystem;
+
+    objective compactTextForm {
+      verify compactTextFormReq;
+    }
+  }
 }
