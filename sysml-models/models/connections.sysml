@@ -896,7 +896,7 @@ package MemNetConnections {
 
   port def AdminUsageReportOutPort {
     doc /*
-      Emit admin usage JSON toward an admin MCP / face (InkMirage
+      Emit admin usage JSON toward an admin MCP / face (SysteMirage
       later). Counts/caps; opaque aliases. MUST NOT carry mn_*.
     */
     out item report : AdminUsageReportSnapshot;
@@ -1224,7 +1224,7 @@ package MemNetConnections {
   connection def AdminUsageReportFlow {
     doc /*
       Read-only admin usage snapshot from memnet-serve toward an
-      admin MCP (InkMirage; not this repo). MUST NOT convey graph
+      admin MCP (SysteMirage; not this repo). MUST NOT convey graph
       content, locators, mn_* ids, or mutate. Peek only.
     */
     end port source : AdminUsageReportOutPort;
