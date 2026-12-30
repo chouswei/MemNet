@@ -38,7 +38,7 @@ MemNetLanMcpFront                            // OUTSIDE — inventOnly #191; Clu
 
 **Title:** One catalogue; N backends; one owner; no spanning recall
 
-**Premise:** InkMirage ops MAY run several `memnet serve` processes on a LAN. Agents bind **one** MemNet MCP. Product questions still go to cousin `sysmledge`. This nest is not that face.
+**Premise:** SysteMirage ops MAY run several `memnet serve` processes on a LAN. Agents bind **one** MemNet MCP. Product questions still go to cousin `sysmledge`. This nest is not that face.
 
 **Actors:**
 

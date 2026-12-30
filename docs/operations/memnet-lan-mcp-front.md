@@ -48,7 +48,7 @@ A deployment has **one** expired-session store: a single node's own snapshot dir
 
 ## Auth and ACL
 
-Session ACL follows the session to its backend. The LAN hop front↔backend needs its own auth (not an open port). **InkMirage CEO lock:** no unauthenticated MemNet MCP on the public internet.
+Session ACL follows the session to its backend. The LAN hop front↔backend needs its own auth (not an open port). **SysteMirage CEO lock:** no unauthenticated MemNet MCP on the public internet.
 
 ## Rate cap
 
