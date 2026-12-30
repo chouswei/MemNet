@@ -79,7 +79,7 @@ def test_worker_part_defaults_off_and_built():
         "statLinesOnlyWhenFull : Boolean = true",
         'statUnsafeField : String = "persist.unsafe"',
         "holdsTwoSessionLocks : Boolean = false",
-        'defaultMode : String = "off"',
+        'defaultMode : String = "full"',
         'allowedModes : String = "off|full"',
         "intervalMsDefault : Integer = 1000",
         "metaSecondsDefault : Integer = 60",

@@ -104,11 +104,23 @@ def test_model_leaves_383_open_until_the_drop_in_is_changed():
 
 
 def test_s26_doc_matches_its_constraint():
-    """#396: the S26 doc no longer says plain MCP through the desk is not implemented."""
+    """#396: the S26 doc and constraints agree that plain MCP through the gateway is retired."""
     verify = VERIFY.read_text(encoding="utf-8").replace("verification def", "part def")
     s26 = _part_block(verify, "MN_VER_06_S26_OneFrontDesk")
     assert "NOT YET IMPLEMENTED" not in s26
-    assert "desk.plainMcpRoutedThroughDesk == true" in s26
+    doc = " ".join(s26.split("*/", 1)[0].split())
+    assert "plain MCP through the gateway is retired (2026-12-30)" in doc
+    assert (
+        "plainMcpIsProduct and plainMcpRoutedThroughDesk are false (specified, not implemented)"
+    ) in doc
+    assert "(5) plain-mcp HTTP auth is retired (2026-12-30)" in doc
+    assert "desk.plainMcpRoutedThroughDesk == false" in s26
+    assert "desk.plainMcpRoutedThroughDesk == true" not in s26
+    assert "desk.plainMcpIsProduct == false" in s26
+    assert (
+        "Plain MCP and MEMNET_MCP_HTTP_TOKEN retired 2026-12-30; specified, not implemented." in s26
+    )
+    assert "desk.plainMcpHttpAuthIsProduct == false" in s26
     assert "desk.gatewayClientTransportImplemented == true" in s26
     assert "Plain MCP through the desk is NOT YET IMPLEMENTED" not in VERIFY.read_text(
         encoding="utf-8"

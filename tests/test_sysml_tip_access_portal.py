@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,16 +80,60 @@ def test_requirement_verify_and_load():
     assert "invent_2_green" in req
     ver = VERIFY.read_text(encoding="utf-8")
     assert "verification def MN_VER_06_S05_TipMemNetAccessPortal" in ver
-    assert "verify tipMemNetAccessPortalReq" in ver
-    assert 'portal.admin.displayName == "Szu-Wei"' in ver
-    assert "portal.isSysmlEdgeProduct == false" in ver
-    assert "portal.unauthenticatedWwwMcp == false" in ver
-    assert "portal.gate.gatesSysmlEdge == false" in ver
-    assert f'portal.gate.wwwUrl == "{WWW}"' in ver
-    assert "portal.sellsInvent2Green == false" in ver
-    assert "portal.statusLookOnly == true" in ver
-    assert "portal.unparksUsageDashboard == false" in ver
-    assert "portal.keys.lastUsedTracked == true" in ver
+    assert re.search(r"(?m)^\s*MN-REQ-06\.8\s+RETIRED 2026-12-30\.", req)
+    start = req.index("requirement def MN_REQ_06_8_TipMemNetAccessPortal")
+    end = req.index('attribute requirementId : String = "MN-REQ-06.8";', start)
+    portal = " ".join(req[start:end].split()).split("Former text:", 1)[0]
+    assert "RETIRED (owner decision 2026-12-30)" in portal
+    assert "The ops-portal tip Bearer key is retired." in portal
+    assert "Retirement status: specified, not implemented" in portal
+    assert (
+        'attribute traceMode : String = "doc-only: retired (owner decision 2026-12-30); '
+        'no part satisfies it";'
+    ) in req[end:].split("}", 1)[0]
+
+    start = ver.index("verification def MN_VER_06_S05_TipMemNetAccessPortal")
+    case = ver[start : ver.index("verification def ", start + 1)]
+    assert "MN-REQ-06.8 — RETIRED (owner decision 2026-12-30)" in case
+    assert re.findall(r"(?m)^\s*verify\s+([^;]+);", case) == ["onlineAccessThroughGatewayReq"]
+    for model in MODELS.glob("*.sysml"):
+        links = re.findall(r"\bverify\s+([^;]+);", model.read_text(encoding="utf-8"))
+        for link in links:
+            assert not re.search(
+                r"\b(tipMemNetAccessPortalReq|MN_REQ_06_8_TipMemNetAccessPortal)\b", link
+            ), model.name
+    assert "Specified, not implemented." in case
+    assert (
+        "Pass: on a test online deployment, the ops portal issues no tip key, "
+        "and a former tip key opens no online MemNet session."
+    ) in " ".join(case.split())
+    assert "Fail: a tip key is issued or opens a session." in case
+
+    # The retired verification no longer checks the former portal; deploy.sysml
+    # keeps its attributes as a record.
+    deploy = DEPLOY.read_text(encoding="utf-8")
+    former = {
+        "TipAccessAdmin": ['attribute displayName : String = "Szu-Wei";'],
+        "TipMemNetAccessPortal": [
+            "RETIRED (owner decision 2026-12-30)",
+            "attribute isSysmlEdgeProduct : Boolean = false;",
+            "attribute unauthenticatedWwwMcp : Boolean = false;",
+            "attribute sellsInvent2Green : Boolean = false;",
+            "attribute statusLookOnly : Boolean = true;",
+            "attribute unparksUsageDashboard : Boolean = false;",
+            "// Former satisfy of MN-REQ-06.8 removed: MN-REQ-06.8 retired 2026-12-30.",
+        ],
+        "TipMcpGate": [
+            "attribute gatesSysmlEdge : Boolean = false;",
+            f'attribute wwwUrl : String = "{WWW}";',
+        ],
+        "KeyStore": ["attribute lastUsedTracked : Boolean = true;"],
+    }
+    for name, attributes in former.items():
+        start = deploy.index("  part def " + name + " {")
+        block = deploy[start : deploy.index("\n  }", start)]
+        for attr in attributes:
+            assert attr in block, (name, attr)
     assert "dashboard.httpImplemented == false" in ver
     conn = CONNECTIONS.read_text(encoding="utf-8")
     assert "item def TipMemNetAccess" in conn
