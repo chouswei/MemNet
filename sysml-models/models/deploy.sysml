@@ -61,7 +61,7 @@
   product MCP. Manage = Memnetor + Devicor.
   SERVE ADMIN LOOK (on TcpServeBridge, not agent MCP): AdminUsageReport
   — admin-credential usage JSON (counts/caps; opaque session alias;
-  MN-REQ-06.11). Distinct from 06.5 listed ids. InkMirage admin MCP
+  MN-REQ-06.11). Distinct from 06.5 listed ids. SysteMirage admin MCP
   is the later caller; not nested here.
   APPLICATION / OPS FLEET (not in MemNetSystem): MemNetOpsFleet —
   device hosts run MemNetCoreLibrary services; the droplet hosts
@@ -3534,7 +3534,7 @@ package MemNet {
       Auth on the LAN hop between the MCP front and each serve
       backend. Not an open port. Session ACL still lives on the
       owning backend with the session. Public internet remains
-      the InkMirage CEO lock: no unauthenticated MemNet MCP.
+      the SysteMirage CEO lock: no unauthenticated MemNet MCP.
     */
     attribute lanAuthRequired : Boolean = true;
     attribute openPort : Boolean = false;
@@ -4072,7 +4072,7 @@ package MemNet {
       import_slice (once SAME serve only) is removed in 1.0 (#375).
       Caps and truncation flags survive. A clipped extract SHALL
       NOT look complete. inventOnly; implemented=false.
-      Public operator text: InkMirage only.
+      Public operator text: SysteMirage only.
     */
     part exportCarry : SliceExportCarry;
     part lanCopy : LanFileCopy;
@@ -4135,7 +4135,7 @@ package MemNet {
       here. SHALL NOT be a live hop. SHALL NOT ship
       import_slice(from_url). Caps survive both moves.
       inventOnly; implemented=false; no SemVer. tip≠face.
-      Public operator text: InkMirage only.
+      Public operator text: SysteMirage only.
     */
     part clusterRoute : ClusterRoute;
     part sliceHandCarry : SliceHandCarry;
@@ -4279,7 +4279,7 @@ package MemNet {
   part deployment : MemNetDeployment;
 
   // =====================================================================
-  // EXAMPLE CONFIGURATION (InkMirage lab). NOT product values: the only
+  // EXAMPLE CONFIGURATION (SysteMirage lab). NOT product values: the only
   // place in the model that names lab machines, addresses and paths.
   // Read from repo docs and the model history; checked read-only on
   // the live hosts on 2026-12-28.
@@ -4327,8 +4327,8 @@ package MemNet {
   part inkMirageExample : InkMirageExampleDeployment;
 
   // =====================================================================
-  // PRODUCT USAGE VIEW (InkMirage lab, checked read-only 2026-12-28,
-  // owner card t470s2210). How each InkMirage product uses MemNet today.
+  // PRODUCT USAGE VIEW (SysteMirage lab, checked read-only 2026-12-28,
+  // owner card t470s2210). How each SysteMirage product uses MemNet today.
   // Records facts; changes no requirement.
   // =====================================================================
 
@@ -4349,7 +4349,7 @@ package MemNet {
 
   part def InkMirageProductUsage {
     doc /*
-      Per-product usage view of the InkMirage lab deployment, checked
+      Per-product usage view of the SysteMirage lab deployment, checked
       read-only on 2026-12-28 against the live services and each
       product's code. inkmiragian does not use MemNet.
     */

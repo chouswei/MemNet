@@ -1489,7 +1489,7 @@ package MemNetRequirements {
           Auth: session ACL SHALL follow the session to its
           backend. LAN front↔backend SHALL require its own auth
           (not an open port). Unauthenticated MemNet MCP on the
-          public internet SHALL stay refused (InkMirage CEO lock).
+          public internet SHALL stay refused (SysteMirage CEO lock).
           Rate cap SHALL remain per-session; a per-backend cap
           MAY be an optional ops overlay.
           One serve already hosts many sessions. This invent
@@ -1532,7 +1532,7 @@ package MemNetRequirements {
           from MN-REQ-06.9 (ClusterRoute: where the session
           lives; pin_map SHALL NOT span backends).
           inventOnly; implemented=false; codeApproved=false;
-          no SemVer bump. Public operator text: InkMirage only.
+          no SemVer bump. Public operator text: SysteMirage only.
         */
         attribute requirementId : String = "MN-REQ-06.10";
       }
@@ -1541,7 +1541,7 @@ package MemNetRequirements {
         doc /*
           SHALL expose a read-only admin usage report on memnet-serve
           (TcpServeBridge argv proxy; optional
-          envelope admin_usage entry). InkMirage admin MCP / face
+          envelope admin_usage entry). SysteMirage admin MCP / face
           MAY call it later; this repo SHALL NOT nest that admin
           MCP. Distinct from MN-REQ-06.5 (human dashboard may list
           live ids; HTTP parked). This report is admin-only.
