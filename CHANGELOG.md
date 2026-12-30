@@ -7,6 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Docs:** brand prose now says SysteMirage instead of InkMirage in the case studies, the operations notes and the two tests that check them. Host names, identifiers, data values and past changelog entries are unchanged, as are the MemNet and `memnet-llm` names. No code, wire or version change.
 - **Fixed:** two or more `MATCH ... SET` lines of one `mutate` batch on the same stored node no longer lose the earlier write (#471, MN-REQ-03.5, MN-VER-03-S05). A later line now applies to the node as the earlier lines left it, so the last `SET` of a property wins; this also covers `MERGE`, rename and same-thing absorb lines on that node. Lines still match the store as it was before the batch.
 
 ## [0.23.1] - 2026-12-24

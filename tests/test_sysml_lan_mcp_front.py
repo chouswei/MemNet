@@ -111,7 +111,7 @@ def test_teach_contrasts_47_and_worth_building():
     assert "MN-VER-06-S07" in study
     assert "worthBuildingVisible=true" in nest
     assert "MemNetLanMcpFront" in nest
-    assert "InkMirage" in teach
+    assert "SysteMirage" in teach
     assert "Szu-Wei" not in teach
     assert "Szu-Wei" not in study
 

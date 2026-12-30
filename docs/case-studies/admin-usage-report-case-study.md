@@ -5,7 +5,7 @@
 Evidence walk of a **read-only, admin-only** usage snapshot on `memnet-serve` against `sysml-models/models/`.  
 Companion: [usage-dashboard-case-study.md](usage-dashboard-case-study.md) (MN-REQ-06.5 human look may list live ids; HTTP parked). This cut is **MN-REQ-06.11**: counts and caps, opaque aliases, separate admin credential.
 
-**Wire:** agents still GQL / `pin_map` / `mutate` (CLI/MCP). The report is **not** a second agent API and **MUST NOT** appear on the generic MCP tool list. InkMirage admin MCP / face is the later caller; not nested in this repo.
+**Wire:** agents still GQL / `pin_map` / `mutate` (CLI/MCP). The report is **not** a second agent API and **MUST NOT** appear on the generic MCP tool list. SysteMirage admin MCP / face is the later caller; not nested in this repo.
 
 ## 1. Purpose
 
@@ -37,13 +37,13 @@ McpFacade.adminUsageToolNested=false
 
 ## 3. Scenario
 
-**Title:** InkMirage admin MCP asks memnet-serve for load; agents never see the tool
+**Title:** SysteMirage admin MCP asks memnet-serve for load; agents never see the tool
 
 **Premise:** A product gate runs `memnet serve` with `MEMNET_ADMIN_TOKEN` set. Agents use generic MCP (`pin_map` / `mutate`). The owner looks at usage from an admin face that is **not** this repo.
 
 **Actors:**
 
-- Admin MCP (InkMirage; later caller)
+- Admin MCP (SysteMirage; later caller)
 - `memnet-serve` / `TcpServeBridge.adminUsage`
 - Agents — MUST NOT receive this tool
 

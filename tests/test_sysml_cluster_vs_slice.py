@@ -97,7 +97,7 @@ def test_teach_one_screen_contrast():
     assert "import_slice" in teach
     assert "SAME" in teach or "same serve" in teach.lower()
     assert "from_url" in teach
-    assert "InkMirage" in teach
+    assert "SysteMirage" in teach
     assert "Szu-Wei" not in teach
     assert "Szu-Wei" not in study
     assert "MN-REQ-06.10" in study

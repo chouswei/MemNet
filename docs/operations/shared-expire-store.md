@@ -22,7 +22,7 @@ Every MemNet deployment has **exactly one** expired-session store. Every node's 
 ## Setup steps (required)
 
 1. **Single node.** Nothing to add: with `MEMNET_SAVE_ON_EXPIRE=1` the default `<MEMNET_STATE_DIR>/expire-snapshots` is the node's declared store, or set `MEMNET_EXPIRE_SNAPSHOT_DIR` to your own directory.
-2. **Cluster: create the store directory** on the store node, owned by the serve user, mode 0700. InkMirage: `/srv/labraid/memnet-expired` on pi-labour's RAID (mounted at `/srv/labraid`). The path is configuration, not code.
+2. **Cluster: create the store directory** on the store node, owned by the serve user, mode 0700. SysteMirage: `/srv/labraid/memnet-expired` on pi-labour's RAID (mounted at `/srv/labraid`). The path is configuration, not code.
 3. **Cluster: point the store node's serve at it** (`MEMNET_EXPIRE_STORE_NODE=1`, `MEMNET_EXPIRE_SNAPSHOT_DIR=<dir>`, `MEMNET_EXPIRE_STORE_TOKEN`, `MEMNET_EXPIRE_STORE_CLUSTER=1`), and **point every other node at the store node's serve over the tailnet** (`MEMNET_EXPIRE_STORE_REMOTE=<store node tailnet address>:<serve port>`, the same token, `MEMNET_EXPIRE_STORE_CLUSTER=1`). Not a mount.
 4. **Start each node** and check that it did not refuse for a missing store: an `expire_store_undeclared` or `config_conflict` error at start names the setting to fix.
 
