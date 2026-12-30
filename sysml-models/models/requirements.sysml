@@ -114,6 +114,21 @@
     MN-REQ-17.10       Direct access to the user's own local graph (specified)
     MN-REQ-17.11       Deliver the user's graph only through systemiragian or an online SysteMirage product (specified)
     MN-REQ-17.12       Move lessons between local and online graphs through systemiragian and the products (specified)
+    MN-REQ-18          Good performance, from inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell
+    MN-REQ-18.1        Bounded read latency (specified)
+    MN-REQ-18.2        Write latency (specified)
+    MN-REQ-18.3        Read throughput under load (specified)
+    MN-REQ-18.4        Kept graph load time (specified)
+    MN-REQ-18.5        Bounded cost reads (specified)
+    MN-REQ-18.6        Changes match the saved model (specified)
+    MN-REQ-18.7        Checked, single-purpose, simple changes (specified)
+    MN-REQ-19          Token-efficient context, from inkmirage-platform@d909f319 SM-R-9
+    MN-REQ-19.1        Needed subgraph only (specified)
+    MN-REQ-19.2        Continue a cut read (specified)
+    MN-REQ-19.3        Reply size limit (specified)
+    MN-REQ-19.4        Reply size reported (specified)
+    MN-REQ-19.5        Context by element or decision (specified)
+    MN-REQ-19.6        Compact text form (specified)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -4856,6 +4871,277 @@ package MemNetRequirements {
       }
     }
 
+    requirement def MN_REQ_18_PerformWell {
+      doc /*
+        Group: MemNet's requirements derived from the SysteMirage
+        platform requirement
+        inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+        performWell: "The platform shall give the user good performance, from
+        a
+        good model with appropriate algorithms, realised in good code:
+        changes that match the model, pass their checks and stay simple
+        to read." Deployments: local MemNet on the
+        user's PC and online MemNet.
+
+        MemNet's part is twofold. It gives good performance on the graph
+        that the user's agents read and write. The good-code clause
+        concerns MemNet's own codebase, not the data MemNet stores:
+        traversal and search stay bounded in cost by their limits,
+        MemNet's code changes match the saved MemNet model, and they
+        pass their checks and stay simple to read. MemNet keeps generic
+        nodes and edges and embeds no domain-product tool (MN-REQ-07.3),
+        so no requirement here checks the user's code.
+
+        Existing requirements that already state the mechanisms are
+        reused and traced by dependency (platformTrace_*), not restated.
+        Every target number is TBD. Status: specified.
+      */
+      attribute requirementId : String = "MN-REQ-18";
+
+      requirement def MN_REQ_18_1_BoundedReadLatency {
+        doc /*
+          MemNet shall let the user receive the reply to a bounded read
+          within TBD ms at the 95th percentile on a session of TBD
+          records.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. A read is timed from request to complete reply: at
+          the binding on the local MemNet, at the product gateway on the
+          online MemNet. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-04.1, MN-REQ-04.6, MN-REQ-04.15,
+          MN-REQ-14.4. Status: specified; target not set and not
+          measured.
+        */
+        attribute requirementId : String = "MN-REQ-18.1";
+      }
+
+      requirement def MN_REQ_18_2_WriteLatency {
+        doc /*
+          MemNet shall let the user receive the reply to a write batch
+          of TBD records within TBD ms at the 95th percentile.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. Timed as the bounded read is. The reply means the
+          batch is applied to the live graph. Deployments: local MemNet
+          on the user's PC and online MemNet. Reuses MN-REQ-14.12,
+          MN-REQ-06.20. Status: specified; target not set and not
+          measured.
+        */
+        attribute requirementId : String = "MN-REQ-18.2";
+      }
+
+      requirement def MN_REQ_18_3_ThroughputUnderLoad {
+        doc /*
+          MemNet shall let the user's agents complete at least TBD
+          bounded reads per second on one serve with TBD sessions in use
+          at once.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. Several agents work on the user's project at the
+          same time, so one slow queue delays every pass. Deployments:
+          local MemNet on the user's PC and online MemNet. Reuses
+          MN-REQ-06.13, MN-REQ-06.23, MN-REQ-06.24. Status: specified;
+          target not set and not measured.
+        */
+        attribute requirementId : String = "MN-REQ-18.3";
+      }
+
+      requirement def MN_REQ_18_4_KeptGraphLoadTime {
+        doc /*
+          MemNet shall let the user read a kept graph of TBD records
+          within TBD s of asking for it to be loaded.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. The next pass starts from the kept graph, so load
+          time is waiting time for the user. MN-REQ-14.4 bounds how load
+          time grows, not how long it takes. Deployments: local MemNet
+          on the user's PC and online MemNet. Reuses MN-REQ-01.5,
+          MN-REQ-14.4. Status: specified; target not set and not
+          measured.
+        */
+        attribute requirementId : String = "MN-REQ-18.4";
+      }
+
+      requirement def MN_REQ_18_5_BoundedCostReads {
+        doc /*
+          MemNet shall keep the cost of each traversal or search read
+          bounded by its depth and row limits, not by the total size of
+          the session, so that adding TBD records outside the read's
+          reach raises its time by at most TBD percent.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. Appropriate algorithms keep a read fast as the
+          session grows. A search has no depth, so its row limit bounds
+          it. Gap: a pin_map cue without a kind, or on a locator key
+          with no declared index, still scans (MN-REQ-04.15), and the
+          bounded tabular read is bounded by a candidate-read budget
+          (MN-REQ-14.14). The other traversal and search reads have not
+          been checked. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-04.3, MN-REQ-04.15, MN-REQ-05.2,
+          MN-REQ-14.4, MN-REQ-14.14. Status: specified; not implemented
+          as a whole.
+        */
+        attribute requirementId : String = "MN-REQ-18.5";
+      }
+
+      requirement def MN_REQ_18_6_ChangesMatchModel {
+        doc /*
+          Every change to MemNet's own code shall match the saved MemNet
+          model at the model revision the change names, as the stamp
+          verify check shows with no mismatch.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. Code that drifts from the model makes the model
+          useless for the next change. The allocate map of MN-REQ-06.7
+          records where each modelled part lives. Concerns MemNet's own
+          codebase, not the data MemNet stores. Reuses MN-REQ-06.7.
+          Status: specified; not implemented as a whole.
+        */
+        attribute requirementId : String = "MN-REQ-18.6";
+      }
+
+      requirement def MN_REQ_18_7_CheckedSimpleChanges {
+        doc /*
+          Every change to MemNet's own code shall pass all the
+          repository's required checks before review is asked, serve one
+          stated purpose, and leave each function it touches at most TBD
+          lines long with a cyclomatic complexity of at most TBD.
+
+          Reason. Derived from
+          inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8
+          performWell. A checked, single-purpose and short change can be
+          read and reviewed with little effort. No existing requirement
+          states this rule. Concerns MemNet's own codebase, not the data
+          MemNet stores. Status: specified; not implemented as a whole.
+        */
+        attribute requirementId : String = "MN-REQ-18.7";
+      }
+    }
+
+    requirement def MN_REQ_19_TokenEfficientContext {
+      doc /*
+        Group: MemNet's requirements derived from the SysteMirage
+        platform requirement inkmirage-platform@d909f319 SM-R-9
+        (tokenEfficient): "The platform shall let agents work on the
+        user's project with few AI tokens, by taking the context they
+        need from the knowledge graph instead of reading whole files or
+        histories." For MemNet this means graph queries that return just
+        the context needed. Deployments: local MemNet on the user's PC
+        and online MemNet.
+
+        Existing requirements that already state the mechanisms are
+        reused and traced by dependency (platformTrace_*), not restated.
+        Every token or size target is TBD. Status: specified.
+      */
+      attribute requirementId : String = "MN-REQ-19";
+
+      requirement def MN_REQ_19_1_NeededSubgraphOnly {
+        doc /*
+          MemNet shall let agents take the context for a task as a
+          subgraph bounded by depth and row count around a cue, without
+          reading the rest of the session.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9.
+          Reading the whole session spends tokens on facts the task does
+          not need. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-04.1, MN-REQ-04.3, MN-REQ-04.13,
+          MN-REQ-04.14, MN-REQ-05.2, MN-REQ-14.14. Status: specified;
+          the reused mechanisms carry their own status.
+        */
+        attribute requirementId : String = "MN-REQ-19.1";
+      }
+
+      requirement def MN_REQ_19_2_ContinueCutRead {
+        doc /*
+          MemNet shall let agents fetch the rows left out of a
+          row-capped cue list, neighbourhood or bounded tabular read in
+          later pages that do not repeat rows already received.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9.
+          Without paging an agent raises the cap and pays again for rows
+          it already has. Path and cross-session reads are not paged and
+          are outside this requirement. Deployments: local MemNet on the
+          user's PC and online MemNet. Reuses MN-REQ-14.13. Status:
+          specified; the reused mechanism carries its own status.
+        */
+        attribute requirementId : String = "MN-REQ-19.2";
+      }
+
+      requirement def MN_REQ_19_3_ReplySizeBudget {
+        doc /*
+          MemNet shall let agents set a size limit on a read reply that
+          the reply does not exceed.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9. A row
+          cap does not bound tokens, because one row can hold a long
+          value. The unit of the limit (bytes, characters or estimated
+          tokens) and its default (at most TBD) are not decided. Gap:
+          today the row, depth and fan-out caps bound a reply, and the
+          bounded tabular read (MN-REQ-14.14) and cross-session sections
+          (MN-REQ-15.1) also have fixed byte caps; a pin_map
+          neighbourhood has no byte cap and no caller can set a size
+          limit. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-04.3, MN-REQ-10.2, MN-REQ-14.14,
+          MN-REQ-15.1. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-19.3";
+      }
+
+      requirement def MN_REQ_19_4_ReplySizeReported {
+        doc /*
+          MemNet shall let agents see the size of each read reply in the
+          reply itself.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9. An
+          agent can budget its tokens only from a size it is told. The
+          unit is the unit of the size limit of MN-REQ-19.3.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-10.2. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-19.4";
+      }
+
+      requirement def MN_REQ_19_5_ContextByElementOrDecision {
+        doc /*
+          MemNet shall let agents retrieve the context of a named
+          element or recorded decision from the graph alone, given only
+          the session and its name or locator.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9. An
+          agent starting a task should not have to read files or chat
+          history to learn what an element is or why a decision was
+          made. A decision is a node the writer recorded with its links.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-04.6, MN-REQ-04.8, MN-REQ-04.15, MN-REQ-15.1,
+          MN-REQ-10.1. Status: specified; the reused mechanisms carry
+          their own status.
+        */
+        attribute requirementId : String = "MN-REQ-19.5";
+      }
+
+      requirement def MN_REQ_19_6_CompactTextForm {
+        doc /*
+          MemNet shall let agents receive the reference subgraph in a
+          text reply of at most TBD tokens.
+
+          Reason. Derived from inkmirage-platform@d909f319 SM-R-9. The
+          reply form itself costs tokens on every read. The reference
+          subgraph and the tokenizer used to count are fixed with the
+          target. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-08.2, MN-REQ-08.9, MN-REQ-08.10,
+          MN-REQ-10.3. Status: specified; target not set and not
+          measured.
+        */
+        attribute requirementId : String = "MN-REQ-19.6";
+      }
+    }
+
   }
 
   // --- Requirement usages + #derivation (SysML v2 deriveReqt) ---
@@ -5230,6 +5516,37 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_11_GraphDeliveryToUser;
   requirement moveLessonsBetweenLocalAndOnlineReq
     : MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_12_MoveLessonsBetweenLocalAndOnline;
+
+  requirement performWellReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell;
+  requirement boundedReadLatencyReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_1_BoundedReadLatency;
+  requirement writeLatencyReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_2_WriteLatency;
+  requirement throughputUnderLoadReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_3_ThroughputUnderLoad;
+  requirement keptGraphLoadTimeReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_4_KeptGraphLoadTime;
+  requirement boundedCostReadsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads;
+  requirement changesMatchModelReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_6_ChangesMatchModel;
+  requirement checkedSimpleChangesReq
+    : MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_7_CheckedSimpleChanges;
+  requirement tokenEfficientContextReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext;
+  requirement neededSubgraphOnlyReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly;
+  requirement continueCutReadReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_2_ContinueCutRead;
+  requirement replySizeBudgetReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget;
+  requirement replySizeReportedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_4_ReplySizeReported;
+  requirement contextByElementOrDecisionReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision;
+  requirement compactTextFormReq
+    : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -5719,6 +6036,37 @@ package MemNetRequirements {
     end #derive ::> moveLessonsBetweenLocalAndOnlineReq;
   }
 
+  #derivation connection derivePerformWellFromMission {
+    end #original ::> missionReq;
+    end #derive ::> performWellReq;
+  }
+
+  #derivation connection derivePerformWellLeaves {
+    end #original ::> performWellReq;
+    end #derive ::> boundedReadLatencyReq;
+    end #derive ::> writeLatencyReq;
+    end #derive ::> throughputUnderLoadReq;
+    end #derive ::> keptGraphLoadTimeReq;
+    end #derive ::> boundedCostReadsReq;
+    end #derive ::> changesMatchModelReq;
+    end #derive ::> checkedSimpleChangesReq;
+  }
+
+  #derivation connection deriveTokenEfficientContextFromMission {
+    end #original ::> missionReq;
+    end #derive ::> tokenEfficientContextReq;
+  }
+
+  #derivation connection deriveTokenEfficientContextLeaves {
+    end #original ::> tokenEfficientContextReq;
+    end #derive ::> neededSubgraphOnlyReq;
+    end #derive ::> continueCutReadReq;
+    end #derive ::> replySizeBudgetReq;
+    end #derive ::> replySizeReportedReq;
+    end #derive ::> contextByElementOrDecisionReq;
+    end #derive ::> compactTextFormReq;
+  }
+
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
   // Each engine requirement that answers the goldfish caller assumption
   // traces to it by a plain dependency goldfishTrace_<leaf>, from the
@@ -5923,5 +6271,195 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_12_MoveLessonsBetweenLocalAndOnline
     to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
     doc /* Reuses MN-REQ-06.12 for inkmirage-platform@426cfa56 SM-R-6: lessons reach the online graph through a product and the gateway. */
+  }
+  dependency platformTrace_29
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_1_BoundedReadLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_1_AnchoredPinMap {
+    doc /* Reuses MN-REQ-04.1 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded read latency. */
+  }
+  dependency platformTrace_30
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_1_BoundedReadLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_6_BoundedMatchFind {
+    doc /* Reuses MN-REQ-04.6 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded read latency. */
+  }
+  dependency platformTrace_31
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_1_BoundedReadLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex {
+    doc /* Reuses MN-REQ-04.15 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded read latency. */
+  }
+  dependency platformTrace_32
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_1_BoundedReadLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_4_IdIndexAndLinearLoad {
+    doc /* Reuses MN-REQ-14.4 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded read latency. */
+  }
+  dependency platformTrace_33
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_2_WriteLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_12_IncrementalByteBudget {
+    doc /* Reuses MN-REQ-14.12 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: write latency. */
+  }
+  dependency platformTrace_34
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_2_WriteLatency
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: write latency. */
+  }
+  dependency platformTrace_35
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_3_ThroughputUnderLoad
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_13_ServeRequestIsolation {
+    doc /* Reuses MN-REQ-06.13 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: read throughput under load. */
+  }
+  dependency platformTrace_36
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_3_ThroughputUnderLoad
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_23_ServeLoadReport {
+    doc /* Reuses MN-REQ-06.23 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: read throughput under load. */
+  }
+  dependency platformTrace_37
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_3_ThroughputUnderLoad
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_24_CapacityAwarePlacement {
+    doc /* Reuses MN-REQ-06.24 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: read throughput under load. */
+  }
+  dependency platformTrace_38
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_4_KeptGraphLoadTime
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_5_LoadSessionSnapshot {
+    doc /* Reuses MN-REQ-01.5 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: kept graph load time. */
+  }
+  dependency platformTrace_39
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_4_KeptGraphLoadTime
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_4_IdIndexAndLinearLoad {
+    doc /* Reuses MN-REQ-14.4 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: kept graph load time. */
+  }
+  dependency platformTrace_40
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_1_AnchoredPinMap {
+    doc /* Reuses MN-REQ-04.1 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_41
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_3_PinMapDepthAndRowCaps {
+    doc /* Reuses MN-REQ-04.3 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_42
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters {
+    doc /* Reuses MN-REQ-04.13 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_43
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath {
+    doc /* Reuses MN-REQ-04.14 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_44
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps {
+    doc /* Reuses MN-REQ-05.2 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_45
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead {
+    doc /* Reuses MN-REQ-14.14 for inkmirage-platform@d909f319 SM-R-9: needed subgraph only. */
+  }
+  dependency platformTrace_46
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_2_ContinueCutRead
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor {
+    doc /* Reuses MN-REQ-14.13 for inkmirage-platform@d909f319 SM-R-9: continue a cut read. */
+  }
+  dependency platformTrace_47
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_3_PinMapDepthAndRowCaps {
+    doc /* Reuses MN-REQ-04.3 for inkmirage-platform@d909f319 SM-R-9: reply size limit. */
+  }
+  dependency platformTrace_48
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_2_PinMapMustFitContext {
+    doc /* Reuses MN-REQ-10.2 for inkmirage-platform@d909f319 SM-R-9: reply size limit. */
+  }
+  dependency platformTrace_49
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead {
+    doc /* Reuses MN-REQ-14.14 for inkmirage-platform@d909f319 SM-R-9: reply size limit. */
+  }
+  dependency platformTrace_50
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for inkmirage-platform@d909f319 SM-R-9: reply size limit. */
+  }
+  dependency platformTrace_51
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_4_ReplySizeReported
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_2_PinMapMustFitContext {
+    doc /* Reuses MN-REQ-10.2 for inkmirage-platform@d909f319 SM-R-9: reply size reported. */
+  }
+  dependency platformTrace_52
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_6_BoundedMatchFind {
+    doc /* Reuses MN-REQ-04.6 for inkmirage-platform@d909f319 SM-R-9: context by element or decision. */
+  }
+  dependency platformTrace_53
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_8_CueMultiRootHonest {
+    doc /* Reuses MN-REQ-04.8 for inkmirage-platform@d909f319 SM-R-9: context by element or decision. */
+  }
+  dependency platformTrace_54
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex {
+    doc /* Reuses MN-REQ-04.15 for inkmirage-platform@d909f319 SM-R-9: context by element or decision. */
+  }
+  dependency platformTrace_55
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for inkmirage-platform@d909f319 SM-R-9: context by element or decision. */
+  }
+  dependency platformTrace_56
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_1_NoChatAsDurableStore {
+    doc /* Reuses MN-REQ-10.1 for inkmirage-platform@d909f319 SM-R-9: context by element or decision. */
+  }
+  dependency platformTrace_57
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm
+    to MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_2_LlmFriendlyMcp {
+    doc /* Reuses MN-REQ-08.2 for inkmirage-platform@d909f319 SM-R-9: compact text form. */
+  }
+  dependency platformTrace_58
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm
+    to MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_9_PinMapEmitSameAsMutate {
+    doc /* Reuses MN-REQ-08.9 for inkmirage-platform@d909f319 SM-R-9: compact text form. */
+  }
+  dependency platformTrace_59
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm
+    to MN_REQ_00_MissionBridge::MN_REQ_08_AgentIoGrammar::MN_REQ_08_10_PinMapEdgeProperties {
+    doc /* Reuses MN-REQ-08.10 for inkmirage-platform@d909f319 SM-R-9: compact text form. */
+  }
+  dependency platformTrace_60
+    from MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm
+    to MN_REQ_00_MissionBridge::MN_REQ_10_LlmPropertiesAndLimits::MN_REQ_10_3_MinimiseTokenRoundTrips {
+    doc /* Reuses MN-REQ-10.3 for inkmirage-platform@d909f319 SM-R-9: compact text form. */
+  }
+  dependency platformTrace_61
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_3_PinMapDepthAndRowCaps {
+    doc /* Reuses MN-REQ-04.3 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded cost reads. */
+  }
+  dependency platformTrace_62
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex {
+    doc /* Reuses MN-REQ-04.15 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded cost reads. */
+  }
+  dependency platformTrace_63
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads
+    to MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_2_QueryFanoutCaps {
+    doc /* Reuses MN-REQ-05.2 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded cost reads. */
+  }
+  dependency platformTrace_64
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_4_IdIndexAndLinearLoad {
+    doc /* Reuses MN-REQ-14.4 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded cost reads. */
+  }
+  dependency platformTrace_65
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_5_BoundedCostReads
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_14_BoundedGqlRead {
+    doc /* Reuses MN-REQ-14.14 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: bounded cost reads. */
+  }
+  dependency platformTrace_66
+    from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_6_ChangesMatchModel
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_7_SsotToCodeAllocate {
+    doc /* Reuses MN-REQ-06.7 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: changes match the saved model. */
   }
 }
