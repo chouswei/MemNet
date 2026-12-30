@@ -1,6 +1,6 @@
 # Admin serve usage report
 
-Read-only **admin** snapshot of one `memnet-serve` process (MN-REQ-06.11 / MN-VER-06-S09). For the InkMirage admin MCP / face to call later. **Not** agent wire. **Not** on the generic `memnet-mcp` tool list.
+Read-only **admin** snapshot of one `memnet-serve` process (MN-REQ-06.11 / MN-VER-06-S09). For the SysteMirage admin MCP / face to call later. **Not** agent wire. **Not** on the generic `memnet-mcp` tool list.
 
 Counts and caps only. No graph content, no node text, no locators, no real session id (`mn_…`). Distinct from the human usage look (MN-REQ-06.5), which may list live ids.
 

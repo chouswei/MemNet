@@ -4,7 +4,7 @@
 
 One nest so a reader can pin `MemNetTwoMoves` and see **two** children: **ClusterRoute** (where the session lives) and **SliceHandCarry** (explicit copy into another session).  
 Companions: [lan-mcp-front-case-study.md](lan-mcp-front-case-study.md) (move A detail), [session-import-case-study.md](session-import-case-study.md) (Path-B `import_slice`, removed in 1.0, #375), [snapshot-passport-case-study.md](snapshot-passport-case-study.md) (`session_save` / `session_load`).  
-Lock: **tip≠face**; invent-only (`inventOnly=true`; `implemented=false`; `codeApproved=false`). No SemVer. Public operator: InkMirage. Wire: [`docs/operations/cluster-route-vs-slice-hand-carry.md`](../../docs/operations/cluster-route-vs-slice-hand-carry.md).
+Lock: **tip≠face**; invent-only (`inventOnly=true`; `implemented=false`; `codeApproved=false`). No SemVer. Public operator: SysteMirage. Wire: [`docs/operations/cluster-route-vs-slice-hand-carry.md`](../../docs/operations/cluster-route-vs-slice-hand-carry.md).
 
 **Wire:** cluster forwards `pin_map` / `mutate` to the **owning** serve. Slice copies a file, then dest absorbs. Chat is never SSOT.
 
@@ -39,7 +39,7 @@ MemNetTwoMoves                               // OUTSIDE — inventOnly; one diag
 
 **Title:** Cluster = owner; slice = copy
 
-**Premise:** InkMirage ops MAY run several `memnet serve` processes. Agents still GQL. Product questions still go to cousin `sysmledge`.
+**Premise:** SysteMirage ops MAY run several `memnet serve` processes. Agents still GQL. Product questions still go to cousin `sysmledge`.
 
 **Steps (model mandates):**
 
