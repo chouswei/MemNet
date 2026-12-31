@@ -5742,4 +5742,38 @@ package MemNetVerification {
       verify rollbackReadabilityReq;
     }
   }
+
+  verification def MN_VER_20_S17_SplitDeskAtomicCommit {
+    doc /*
+      MN-REQ-20.17: One atomic commit and one revision for a split desk.
+      Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Through the product gateway, split one desk into three linked
+      sessions on one backend, and add an edge from one of them to a
+      separate desk. Commit one change to two of the three member
+      sessions, including a new edge between them. Then submit a change
+      to all three in which one member refuses its part, once because of
+      a row cap and once because of a new edge to a missing node, and
+      stop the serve during another commit, once before and once after
+      its durable commit point. Pass: the first commit yields exactly
+      one desk revision; reading every member session, including the
+      unmodified one, as of that desk revision and as of the previous
+      desk revision returns the matching state; each refused commit
+      changes no member and creates no desk revision; after each restart
+      every member is wholly before or wholly after the interrupted
+      commit; a commit across members placed on different backends is
+      refused and writes nothing. Fail: a partial change or a mixed desk
+      revision is visible, more than one desk revision results, or a
+      refused commit changes anything. Repeat with a separate commit on
+      the separate desk: it need not create a revision on the first
+      desk.
+    */
+    attribute verificationId : String = "MN-VER-20-S17";
+
+    subject system : MemNetSystem;
+
+    objective splitDeskAtomicCommit {
+      verify splitDeskAtomicCommitReq;
+    }
+  }
 }
