@@ -5392,17 +5392,25 @@ package MemNetVerification {
 
   verification def MN_VER_20_S01_DurableWriteAcknowledgement {
     doc /*
-      MN-REQ-20.1: Write acknowledged only when durable. Specified, not
-      implemented.
+      MN-REQ-20.1: Every write acknowledged only when durable, by
+      default. Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Write a batch to a product desk session and, once the reply
-      arrives, stop the serve without a clean shutdown, then start it
-      again. Pass: the batch is present after the restart. Fail: the
-      reply arrived and the batch is missing. Repeat with live persist
-      on and with the session marked durable. Run on the local MemNet on
-      the user's PC and on the online MemNet through the product
-      gateway.
-    */
+      Start the serve with default settings. In a product desk session
+      and in another session, create, change and delete nodes and edges,
+      including a cross-session edge, without asking for durable
+      acknowledgement and without marking either session. Also submit a
+      refused write and a dry run. Once each reply arrives, record
+      whether the write is on disk. Then stop the serve without a clean
+      shutdown and start it again. Finally make the durable store fail
+      and submit a write. Pass: every successful write is on disk when
+      its reply arrives and is present after the restart; the refused
+      write and the dry run change nothing; the write that cannot be
+      made durable returns an error and no success. Fail: any write is
+      acknowledged before it is durable or is missing after the restart,
+      or a failed durable write is acknowledged as success. Run on the
+      local MemNet on the user's PC and on the online MemNet through the
+      product gateway.
+      */
     attribute verificationId : String = "MN-VER-20-S01";
 
     subject system : MemNetSystem;
@@ -5414,37 +5422,30 @@ package MemNetVerification {
 
   verification def MN_VER_20_S02_PerSessionDurability {
     doc /*
-      MN-REQ-20.2: Durability chosen per session. Specified, not
-      implemented.
-      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Mark one session durable and leave another unmarked on the same
-      serve. Write to both. Pass: the marked session's write is
-      acknowledged only after it is on disk, the unmarked session keeps
-      its own setting, and the mark survives save, load and restore.
-      Fail: the mark affects the other session, is lost on restore, or
-      the marked write is acknowledged before it is durable.
+      MN-REQ-20.2: RETIRED 2026-12-31. MN-REQ-20.2 is merged into
+      MN-REQ-20.1, and this case verifies nothing. MN-VER-20-S01
+      verifies the default durable acknowledgement of every write.
     */
     attribute verificationId : String = "MN-VER-20-S02";
 
     subject system : MemNetSystem;
-
-    objective perSessionDurability {
-      verify perSessionDurabilityReq;
-    }
   }
 
   verification def MN_VER_20_S03_AsOfRevisionRead {
     doc /*
-      MN-REQ-20.3: Read the graph as of a named revision. Specified, not
-      implemented.
+      MN-REQ-20.3: Engine reads the graph as of a named revision.
+      Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Commit several revisions to a session, changing and deleting nodes
-      between them. Read the session as of each earlier revision. Pass:
-      each read equals the graph as it stood at that revision, and the
-      current graph is unchanged. Fail: a read shows a later change,
-      misses an earlier record, or changes the session. Run on the local
-      MemNet on the user's PC and on the online MemNet.
-    */
+      Commit several revisions to a session through the product gateway,
+      changing and deleting nodes between them, with no revision records
+      written by the product. Restart the serve. Read the session as of
+      each revision the engine assigned. Pass: each read is answered by
+      the engine and equals the graph as it stood at that revision, and
+      the current graph is unchanged. Fail: a read shows a later change,
+      misses an earlier record, needs the product to replay its own
+      records, or changes the session. Run on the local MemNet on the
+      user's PC and on the online MemNet.
+      */
     attribute verificationId : String = "MN-VER-20-S03";
 
     subject system : MemNetSystem;
@@ -5456,15 +5457,19 @@ package MemNetVerification {
 
   verification def MN_VER_20_S04_DurableOperationLog {
     doc /*
-      MN-REQ-20.4: Durable replayable log of mutations. Specified, not
-      implemented.
+      MN-REQ-20.4: Engine keeps a durable replayable log of mutations.
+      Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Apply a series of mutations to a session, restart the serve, and
-      replay the log into an empty session. Pass: the log holds every
-      committed mutation in order, survives the restart, and the replay
-      equals the session. Fail: a mutation is missing, out of order, or
-      lost on restart.
-    */
+      Apply a series of mutations and one refused mutation to a session,
+      without the product storing operation records. Restart the serve
+      and restore a backup into a scratch copy. Pass: the engine's log
+      holds every committed mutation once, in order, with its revision,
+      holds nothing for the refused mutation, and replaying that log
+      from the base snapshot equals the session after both the restart
+      and the restore. Fail: a mutation is missing, repeated, out of
+      order or lost, or the history depends on records kept by the
+      product.
+      */
     attribute verificationId : String = "MN-VER-20-S04";
 
     subject system : MemNetSystem;
@@ -5497,16 +5502,21 @@ package MemNetVerification {
 
   verification def MN_VER_20_S06_CanonicalDeskCapacity {
     doc /*
-      MN-REQ-20.6: Canonical desk above the default row cap. Specified,
-      not implemented.
+      MN-REQ-20.6: Modest raised ceiling of 10000 rows. Specified, not
+      implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Load a canonical desk with more than 5000 records, including docs,
-      staged op batches and history, into one session with the higher
-      cap set. Pass: every record is stored, survives restart and
-      restore, and a write past the higher cap is refused whole. Fail: a
-      record is refused below the higher cap or lost. The higher cap
-      value is TBD.
-    */
+      Load a canonical desk, opted in to the raised ceiling, to 10000
+      records. Then submit one more record and a batch containing a new
+      record together with another change. Separately load 5000 records
+      into a session that has not opted in and submit one more. Pass:
+      all 10000 records of the raised session are stored and survive
+      restart and restore; the additional writes are refused whole with
+      no record lost; the session that has not opted in refuses its
+      5001st record. Also check that the default
+      MEMNET_MAX_SESSION_BYTES of 163840000 gives 16384 bytes per row at
+      10000 rows. Fail: a record is refused below the cap, a cap is
+      exceeded, or a record is lost.
+      */
     attribute verificationId : String = "MN-VER-20-S06";
 
     subject system : MemNetSystem;
@@ -5518,15 +5528,19 @@ package MemNetVerification {
 
   verification def MN_VER_20_S07_DeskSplitAcrossSessions {
     doc /*
-      MN-REQ-20.7: One desk split across linked sessions. Specified, not
-      implemented.
+      MN-REQ-20.7: Large desk split into linked sessions as the primary
+      path. Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Split one desk across two or more linked sessions and read it from
-      one session across the links. Pass: the read returns the elements
-      of every linked session within the hop and row bounds, and marks
-      any link not followed. Fail: a linked session's elements are
-      missing without a mark.
-    */
+      Bring a desk close to the default cap and split it across two or
+      more linked sessions, then grow the whole desk beyond 10000
+      records by splitting again. Read it from one session across the
+      links, and repeat after a restart. Pass: the read returns the
+      elements of every linked session within the hop and row bounds,
+      every element keeps its identity, each session stays within its
+      cap, and any link not followed is marked. Fail: a linked session's
+      elements are missing without a mark, an element changes identity,
+      or a session passes its cap.
+      */
     attribute verificationId : String = "MN-VER-20-S07";
 
     subject system : MemNetSystem;
@@ -5578,16 +5592,22 @@ package MemNetVerification {
 
   verification def MN_VER_20_S10_CrossSessionFarEndChecks {
     doc /*
-      MN-REQ-20.10: Far-end access, retire and delete handled in a
-      defined way. Specified, not implemented.
+      MN-REQ-20.10: Existing edges flagged retired or deleted; access
+      checked. Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Make cross-session edges to a node the caller may not access, a
-      node of another product, a retired node and a deleted node, and
-      read each. Pass: each read gives the defined result (not reachable
-      without saying whether the node exists, retired, or dangling), and
-      none returns the far node as available. Fail: a result differs
-      from the defined one or reveals an inaccessible node.
-    */
+      Make cross-session edges to four existing accessible nodes and to
+      a node the caller may not access. Then retire one node, delete
+      another, make a third inaccessible, and leave the fourth
+      unchanged. Read each edge before and after a restart. Pass: the
+      edge to the retired node is kept and flagged retired, the edge to
+      the deleted node is kept and flagged deleted, the unchanged node
+      is returned as available, and each inaccessible node is reported
+      not reachable without saying whether it exists, is retired or is
+      deleted; the same holds for a node of another product. Fail:
+      retired and deleted are reported with the same flag, an existing
+      edge is dropped, a retired or deleted node is returned as
+      available, or an inaccessible node is revealed.
+      */
     attribute verificationId : String = "MN-VER-20-S10";
 
     subject system : MemNetSystem;
@@ -5620,15 +5640,18 @@ package MemNetVerification {
 
   verification def MN_VER_20_S12_CrossSessionEdgeWriteCheck {
     doc /*
-      MN-REQ-20.12: Edge write checks both ends, all or nothing.
+      MN-REQ-20.12: New edge to a missing or retired node refused.
       Specified, not implemented.
       Derived from SysMLEdge graph-as-record decision, 2026-12-31.
-      Write a cross-session edge to an existing target node, to a
-      missing target node, and as a caller without write access to the
-      source session. Pass: the first is stored, the others are refused
-      and store nothing. Fail: an edge to a missing node is stored, or a
-      refused write leaves part of the edge.
-    */
+      Write a new cross-session edge to an existing active target node,
+      to a missing target node, to a retired target node, and as a
+      caller without write access to the source session. Repeat for the
+      missing and retired targets inside a batch that also creates
+      another node. Pass: the first edge is stored, and each other write
+      is refused and stores nothing. Fail: an edge to a missing or
+      retired node is stored, or a refused write leaves any part of its
+      batch.
+      */
     attribute verificationId : String = "MN-VER-20-S12";
 
     subject system : MemNetSystem;
