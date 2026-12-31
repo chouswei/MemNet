@@ -130,18 +130,18 @@
     MN-REQ-19.5        Context by element or decision (specified)
     MN-REQ-19.6        Compact text form (specified)
     MN-REQ-20          Graph record engine, from the SysMLEdge graph-as-record decision, 2026-12-31
-    MN-REQ-20.1         Write acknowledged only when durable (specified)
-    MN-REQ-20.2         Durability chosen per session (specified)
-    MN-REQ-20.3         Read the graph as of a named revision (specified)
-    MN-REQ-20.4         Durable replayable log of mutations (specified)
+    MN-REQ-20.1         Every write acknowledged only when durable, by default (specified)
+    MN-REQ-20.2         RETIRED 2026-12-31; merged into MN-REQ-20.1
+    MN-REQ-20.3         Engine reads the graph as of a named revision (specified)
+    MN-REQ-20.4         Engine keeps a durable replayable log of mutations (specified)
     MN-REQ-20.5         Cursor stays usable across writes, restart and restore (specified)
-    MN-REQ-20.6         Canonical desk above the default row cap (specified)
-    MN-REQ-20.7         One desk split across linked sessions (specified)
+    MN-REQ-20.6         Modest raised ceiling of 10000 rows (specified)
+    MN-REQ-20.7         Large desk split into linked sessions as the primary path (specified)
     MN-REQ-20.8         Durable typed edges between sessions (specified)
     MN-REQ-20.9         Traversal and queries across cross-session edges (specified)
-    MN-REQ-20.10        Far-end access, retire and delete handled in a defined way (specified)
+    MN-REQ-20.10        Existing edges flagged retired or deleted; access checked (specified)
     MN-REQ-20.11        Edges when a session expires, is expire-saved or deleted (specified)
-    MN-REQ-20.12        Edge write checks both ends, all or nothing (specified)
+    MN-REQ-20.12        New edge to a missing or retired node refused (specified)
     MN-REQ-20.13        Edges kept in checkpoint, persist, expire-save and backup (specified)
     MN-REQ-20.14        Cross-session edges in as-of-revision reads (specified)
     MN-REQ-20.15        Restore drill before go-live (specified)
@@ -5169,48 +5169,48 @@ package MemNetRequirements {
         generated only on export; access stays through the product
         gateway with the product credential. The group covers durable
         acknowledgement, as-of-revision reads, a durable operation log,
-        cursors that survive store changes, the row-cap plan (a higher
-        cap or a desk split across linked sessions), durable typed edges
-        between sessions with their expiry, saving and as-of reads, and
-        the restore drill and rollback readability of a rollout.
-        Existing requirements that already state the mechanisms are
-        reused and traced by dependency (graphRecordTrace_*), not
-        restated. Every target number is TBD. Status: specified.
+        cursors that survive store changes, the row-cap plan (splitting
+        a large desk across linked sessions as the primary path, with a
+        modest raised cap), durable typed edges between sessions with
+        their expiry, saving and as-of reads, and the restore drill and
+        rollback readability of a rollout. Existing requirements that
+        already state the mechanisms are reused and traced by dependency
+        (graphRecordTrace_*), not restated. The raised row ceiling of
+        MN-REQ-20.6 is 10000 rows. Status: specified.
       */
       attribute requirementId : String = "MN-REQ-20";
 
       requirement def MN_REQ_20_1_DurableWriteAcknowledgement {
         doc /*
-          MemNet shall let a product receive the reply to a write on a
-          product desk session only after that write is stored durably.
+          MemNet shall let the user receive the reply to every write
+          only after that write is stored durably, by default, in every
+          session.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. A Save commits the desk graph, its staged op
-          batches and its history in one engine write; if the reply came
-          before the write was durable, a crash could lose a Save the
-          product had reported as done. Today a reply means the write is
+          2026-12-31.  Durable acknowledgement is the default for every
+          write; it does not depend on a per-call flag or a per-session
+          choice. This includes creating, changing and deleting nodes
+          and edges, and edges between sessions. A refused write or a
+          dry run changes nothing and needs no acknowledgement. If the
+          engine cannot make the write durable, it reports an error and
+          does not acknowledge success. Today a reply means the write is
           applied in RAM, unless the call asks for a durable
           acknowledgement (mutate --durable), which needs live persist
-          on. Deployments: local MemNet on the user's PC and online
-          MemNet. Reuses MN-REQ-06.20, MN-REQ-17.4. Status: specified,
-          not implemented.
+          on. Merged here: the former per-session choice of MN-REQ-20.2.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-06.20, MN-REQ-17.4. Status: specified, not
+          implemented.
         */
         attribute requirementId : String = "MN-REQ-20.1";
       }
 
       requirement def MN_REQ_20_2_PerSessionDurability {
         doc /*
-          MemNet shall let a product choose durable acknowledgement for
-          one session, so that every write to that session is
-          acknowledged only after it is durable.
-
-          Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. Product desks need durability while other sessions
-          on the same serve may not. The choice is kept with the session
-          across save, load and restore. Today durability is chosen per
-          call, not per session. Deployments: local MemNet on the user's
-          PC and online MemNet. Reuses MN-REQ-06.20, MN-REQ-05.6.
-          Status: specified, not implemented.
+          RETIRED (owner decision 2026-12-31): merged into MN-REQ-20.1.
+          The former per-session choice of durable acknowledgement no
+          longer applies: every write is acknowledged only once it is
+          durable, by default. This element states no further
+          requirement.
         */
         attribute requirementId : String = "MN-REQ-20.2";
       }
@@ -5218,33 +5218,39 @@ package MemNetRequirements {
       requirement def MN_REQ_20_3_AsOfRevisionRead {
         doc /*
           MemNet shall let a product read a session's graph as it stood
-          at a named revision of that session.
+          at a named revision kept by the MemNet engine.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. History, undo and export at a past revision need
-          the graph as it stood then. A revision is the per-session
-          sequence number the product records for each committed change.
-          Today the engine keeps no revision history and capture_view
-          freezes only the current state. Deployments: local MemNet on
-          the user's PC and online MemNet. Reuses MN-REQ-01.11. Status:
-          specified, not implemented.
+          2026-12-31.  The MemNet engine itself assigns and keeps each
+          session's revisions and serves the as-of-revision read from
+          its own operation log (MN-REQ-20.4); the product does not keep
+          or replay its own copy of the operations to answer this read.
+          Each revision has a per-session sequence number and names one
+          committed mutation. History, undo and export at a past
+          revision use this read. Today the engine keeps no revision
+          history and capture_view freezes only the current state.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-01.11. Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-20.3";
       }
 
       requirement def MN_REQ_20_4_DurableOperationLog {
         doc /*
-          MemNet shall let a product keep a durable, append-only log of
-          the mutations of a session, from which the session can be
-          replayed.
+          MemNet shall let a product use the durable, append-only log of
+          every committed mutation of a session that the MemNet engine
+          keeps and replays.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. The committed history of a desk is its op log.
-          Incremental persist stage 2 (an append-only delta log) is
-          planned and not approved; until then a product can store op
-          records as ordinary rows in the session. Deployments: local
-          MemNet on the user's PC and online MemNet. Reuses MN-
-          REQ-06.20, MN-REQ-01.4. Status: specified, not implemented.
+          2026-12-31.  The MemNet engine, not SysMLEdge, keeps the
+          revisions and the operation log. Each committed mutation adds
+          one entry with its revision, and the engine rebuilds a session
+          or a past revision from a base snapshot and that log. Refused
+          mutations add no entry. Incremental persist stage 2 (an
+          append-only delta log) describes this log as a future engine
+          change. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-06.20, MN-REQ-01.4. Status: specified,
+          not implemented.
         */
         attribute requirementId : String = "MN-REQ-20.4";
       }
@@ -5270,34 +5276,57 @@ package MemNetRequirements {
       requirement def MN_REQ_20_6_CanonicalDeskCapacity {
         doc /*
           MemNet shall let a product hold one canonical desk session
-          with more records than the default session row cap of 5000, up
-          to a cap of TBD rows set for that session or that product.
+          with up to 10000 records, twice the default session row cap of
+          5000, as a modest raised ceiling for a desk that is about to
+          be split.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. Docs, staged op batches, claims, revisions and
-          history stay in the graph, and the SysMLEdge deploy group
-          alone holds 1865 rows. Today a session can opt in to the
-          raised ceiling MEMNET_MAX_ROWS_RAISED, which is off (0) unless
-          the operator sets it, and the byte cap
-          MEMNET_MAX_SESSION_BYTES must rise with it. Deployments: local
-          MemNet on the user's PC and online MemNet. Reuses MN-REQ-14.5,
-          MN-REQ-05.1, MN-REQ-14.10. Status: specified, not implemented.
+          2026-12-31.  Splitting a large desk into linked sessions
+          (MN-REQ-20.7) is the primary path; this raised ceiling only
+          absorbs temporary growth so that a session can stay whole
+          during a split. 10000 is twice MEMNET_MAX_ROWS (5000) and a
+          fifth of the 50000 given as an example for
+          MEMNET_MAX_ROWS_RAISED (MN-REQ-14.5), which today is off (0)
+          unless the operator sets it. The SysMLEdge deploy group alone
+          holds 1865 rows, so two such groups with their docs and staged
+          batches can pass 5000, while 10000 holds five such groups.
+          MEMNET_MAX_SESSION_BYTES defaults to 163840000 bytes, sized as
+          5000 rows at the 32768-byte value cap. That gives an average
+          budget of 32768 bytes per row at 5000 rows and 16384 bytes per
+          row at 10000 rows; at 20000 rows it would fall to 8192. The
+          SysMLEdge ship text is 960202 bytes, and its deploy file is
+          126107 bytes, about 68 bytes of source text per row for 1865
+          rows; the encoded size of actual desk rows has not been
+          measured. The default byte budget therefore stays, and a
+          raised session holds half of MEMNET_PERSIST_FULL_MAX_ROWS
+          (20000 in persist.py). Today each durable write saves a full
+          snapshot, taking about 60 ms at 3500 rows and about 0.6 s at
+          35000 rows, which also argues for keeping sessions small. The
+          raised ceiling applies to opted-in canonical desk sessions;
+          MEMNET_MAX_ROWS stays 5000. Deployments: local MemNet on the
+          user's PC and online MemNet. Reuses MN-REQ-14.5, MN-REQ-05.1,
+          MN-REQ-14.10. Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-20.6";
       }
 
       requirement def MN_REQ_20_7_DeskSplitAcrossSessions {
         doc /*
-          MemNet shall let a product keep one desk as several linked
-          sessions and read those sessions together as one desk.
+          MemNet shall let a product keep a large desk as several linked
+          sessions and read those sessions together as one desk, as the
+          primary way to hold a desk that outgrows one session.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. Splitting a desk across linked sessions is a
-          first-class option beside a higher cap, for desks that outgrow
-          one session. It relies on durable typed edges between sessions
-          (MN-REQ-20.8). Deployments: local MemNet on the user's PC and
-          online MemNet. Reuses MN-REQ-15.1, MN-REQ-15. Status:
-          specified, not implemented.
+          2026-12-31.  Before a session reaches the row cap, the product
+          splits the desk into linked sessions; the modest raised
+          ceiling of MN-REQ-20.6 is only for temporary growth. Nodes and
+          edges keep their identity across the split, the links between
+          the sessions are durable typed edges (MN-REQ-20.8), and a read
+          that stops at a hop or row bound marks what it did not follow.
+          The MemNet engine keeps the revisions and the operation log of
+          each session (MN-REQ-20.3, MN-REQ-20.4). Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-15.1,
+          MN-REQ-15. Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-20.7";
       }
@@ -5340,23 +5369,24 @@ package MemNetRequirements {
 
       requirement def MN_REQ_20_10_CrossSessionFarEndChecks {
         doc /*
-          MemNet shall let a product get a defined result when a cross-
-          session edge reaches a node the caller may not access, or a
-          node that is retired or deleted.
+          MemNet shall let a product read an existing cross-session edge
+          with a distinct flag when its far node has become retired or
+          deleted, without revealing a far node the caller may not
+          access.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. The defined results are: a write of an edge whose
-          far node is missing in a readable target session is refused; a
-          read of an edge to a deleted node reports it dangling; a read
-          of an edge to a retired node reports it retired; a far session
-          or node the caller may not access, or that belongs to another
-          product, is reported not reachable without saying whether it
-          exists. Today follow reports ok, dangling or not_reachable, a
-          retired (recyclable) target is returned as ok, and a PROXY
-          write does not check that the target exists. Deployments:
-          local MemNet on the user's PC and online MemNet. Reuses MN-
-          REQ-15, MN-REQ-15.1, MN-REQ-17.7, MN-REQ-17.9, MN-REQ-06.12.
-          Status: specified, not implemented.
+          2026-12-31.  The existing edge is kept and flagged retired
+          when the far node is retired, and flagged deleted when the far
+          node is deleted; retired and deleted are two distinct states.
+          A far session or node the caller may not access, or that
+          belongs to another product, is reported not reachable without
+          saying whether it exists or whether it is retired or deleted.
+          New links to a missing or retired far node are refused
+          (MN-REQ-20.12). Today follow reports ok, dangling or
+          not_reachable, and a retired (recyclable) target is returned
+          as ok. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-15, MN-REQ-15.1, MN-REQ-17.7,
+          MN-REQ-17.9, MN-REQ-06.12. Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-20.10";
       }
@@ -5372,9 +5402,9 @@ package MemNetRequirements {
           session has expired and can be recalled is reported not
           reachable and reads again once that session is recalled; an
           edge whose target session was closed or deleted is reported
-          dangling; an edge stored in a session that expires is kept
-          with that session's expire-save and returns with it on recall;
-          an edge stored in a closed session goes with it. Today an
+          deleted; an edge stored in a session that expires is kept with
+          that session's expire-save and returns with it on recall; an
+          edge stored in a closed session goes with it. Today an
           expired, closed or deleted target session all read as
           not_reachable, and an edge is kept or dropped with the source
           session that stores it. Deployments: local MemNet on the
@@ -5386,15 +5416,18 @@ package MemNetRequirements {
 
       requirement def MN_REQ_20_12_CrossSessionEdgeWriteCheck {
         doc /*
-          MemNet shall let a product write a cross-session edge only
-          when both end nodes exist and the caller may write the session
-          that stores the edge, applying the write whole or not at all.
+          MemNet shall let a product write a new cross-session edge only
+          when both end nodes exist, the far node is not retired and the
+          caller may write the session that stores the edge, applying
+          the write whole or not at all.
 
           Reason. Derived from SysMLEdge graph-as-record decision,
-          2026-12-31. An edge written to a node that does not exist
-          becomes a dangling link at once. Today a PROXY write checks
-          the shape of the target session and node ids only, never that
-          the target exists, and is all or nothing only within the
+          2026-12-31.  A new link to a far node that is missing or
+          retired is refused and stores nothing. An existing link whose
+          far node later becomes retired or deleted is kept and flagged
+          as MN-REQ-20.10 states. Today a PROXY write checks the shape
+          of the target session and node ids only, never that the target
+          exists or is retired, and is all or nothing only within the
           source session. Deployments: local MemNet on the user's PC and
           online MemNet. Reuses MN-REQ-15, MN-REQ-17.9. Status:
           specified, not implemented.
@@ -6871,16 +6904,6 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement
     to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart {
     doc /* Reuses MN-REQ-17.4 for the SysMLEdge graph-as-record decision, 2026-12-31: write acknowledged only when durable. */
-  }
-  dependency graphRecordTrace_03
-    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_2_PerSessionDurability
-    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
-    doc /* Reuses MN-REQ-06.20 for the SysMLEdge graph-as-record decision, 2026-12-31: durability chosen per session. */
-  }
-  dependency graphRecordTrace_04
-    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_2_PerSessionDurability
-    to MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_6_LiveSessionLimits {
-    doc /* Reuses MN-REQ-05.6 for the SysMLEdge graph-as-record decision, 2026-12-31: durability chosen per session. */
   }
   dependency graphRecordTrace_05
     from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead
