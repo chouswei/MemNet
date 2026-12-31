@@ -129,6 +129,23 @@
     MN-REQ-19.4        Reply size reported (specified)
     MN-REQ-19.5        Context by element or decision (specified)
     MN-REQ-19.6        Compact text form (specified)
+    MN-REQ-20          Graph record engine, from the SysMLEdge graph-as-record decision, 2026-12-31
+    MN-REQ-20.1         Write acknowledged only when durable (specified)
+    MN-REQ-20.2         Durability chosen per session (specified)
+    MN-REQ-20.3         Read the graph as of a named revision (specified)
+    MN-REQ-20.4         Durable replayable log of mutations (specified)
+    MN-REQ-20.5         Cursor stays usable across writes, restart and restore (specified)
+    MN-REQ-20.6         Canonical desk above the default row cap (specified)
+    MN-REQ-20.7         One desk split across linked sessions (specified)
+    MN-REQ-20.8         Durable typed edges between sessions (specified)
+    MN-REQ-20.9         Traversal and queries across cross-session edges (specified)
+    MN-REQ-20.10        Far-end access, retire and delete handled in a defined way (specified)
+    MN-REQ-20.11        Edges when a session expires, is expire-saved or deleted (specified)
+    MN-REQ-20.12        Edge write checks both ends, all or nothing (specified)
+    MN-REQ-20.13        Edges kept in checkpoint, persist, expire-save and backup (specified)
+    MN-REQ-20.14        Cross-session edges in as-of-revision reads (specified)
+    MN-REQ-20.15        Restore drill before go-live (specified)
+    MN-REQ-20.16        Rollback keeps sessions readable (specified)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -5142,6 +5159,325 @@ package MemNetRequirements {
       }
     }
 
+    requirement def MN_REQ_20_GraphRecordEngine {
+      doc /*
+        Group: MemNet's engine requirements derived from the SysMLEdge
+        graph-as-record decision, 2026-12-31: a product desk keeps its
+        whole model in the MemNet graph engine as the single record,
+        including docs, staged op batches, claims, revisions and op
+        history; SQLite holds only rebuildable helpers; SysML text is
+        generated only on export; access stays through the product
+        gateway with the product credential. The group covers durable
+        acknowledgement, as-of-revision reads, a durable operation log,
+        cursors that survive store changes, the row-cap plan (a higher
+        cap or a desk split across linked sessions), durable typed edges
+        between sessions with their expiry, saving and as-of reads, and
+        the restore drill and rollback readability of a rollout.
+        Existing requirements that already state the mechanisms are
+        reused and traced by dependency (graphRecordTrace_*), not
+        restated. Every target number is TBD. Status: specified.
+      */
+      attribute requirementId : String = "MN-REQ-20";
+
+      requirement def MN_REQ_20_1_DurableWriteAcknowledgement {
+        doc /*
+          MemNet shall let a product receive the reply to a write on a
+          product desk session only after that write is stored durably.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A Save commits the desk graph, its staged op
+          batches and its history in one engine write; if the reply came
+          before the write was durable, a crash could lose a Save the
+          product had reported as done. Today a reply means the write is
+          applied in RAM, unless the call asks for a durable
+          acknowledgement (mutate --durable), which needs live persist
+          on. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-06.20, MN-REQ-17.4. Status: specified,
+          not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.1";
+      }
+
+      requirement def MN_REQ_20_2_PerSessionDurability {
+        doc /*
+          MemNet shall let a product choose durable acknowledgement for
+          one session, so that every write to that session is
+          acknowledged only after it is durable.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Product desks need durability while other sessions
+          on the same serve may not. The choice is kept with the session
+          across save, load and restore. Today durability is chosen per
+          call, not per session. Deployments: local MemNet on the user's
+          PC and online MemNet. Reuses MN-REQ-06.20, MN-REQ-05.6.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.2";
+      }
+
+      requirement def MN_REQ_20_3_AsOfRevisionRead {
+        doc /*
+          MemNet shall let a product read a session's graph as it stood
+          at a named revision of that session.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. History, undo and export at a past revision need
+          the graph as it stood then. A revision is the per-session
+          sequence number the product records for each committed change.
+          Today the engine keeps no revision history and capture_view
+          freezes only the current state. Deployments: local MemNet on
+          the user's PC and online MemNet. Reuses MN-REQ-01.11. Status:
+          specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.3";
+      }
+
+      requirement def MN_REQ_20_4_DurableOperationLog {
+        doc /*
+          MemNet shall let a product keep a durable, append-only log of
+          the mutations of a session, from which the session can be
+          replayed.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. The committed history of a desk is its op log.
+          Incremental persist stage 2 (an append-only delta log) is
+          planned and not approved; until then a product can store op
+          records as ordinary rows in the session. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-
+          REQ-06.20, MN-REQ-01.4. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.4";
+      }
+
+      requirement def MN_REQ_20_5_StablePagingCursor {
+        doc /*
+          MemNet shall let a product continue a paged read with a cursor
+          issued earlier, after later writes, a restart and a restore,
+          reading the revision at which the cursor was issued.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A desk read that pages through many rows must not
+          restart when another writer saves. Today a cursor carries the
+          store change counter and is refused stale_cursor after any
+          write, and the counter is not kept across a restart or
+          restore. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-14.13, MN-REQ-19.2. Status: specified,
+          not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.5";
+      }
+
+      requirement def MN_REQ_20_6_CanonicalDeskCapacity {
+        doc /*
+          MemNet shall let a product hold one canonical desk session
+          with more records than the default session row cap of 5000, up
+          to a cap of TBD rows set for that session or that product.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Docs, staged op batches, claims, revisions and
+          history stay in the graph, and the SysMLEdge deploy group
+          alone holds 1865 rows. Today a session can opt in to the
+          raised ceiling MEMNET_MAX_ROWS_RAISED, which is off (0) unless
+          the operator sets it, and the byte cap
+          MEMNET_MAX_SESSION_BYTES must rise with it. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-14.5,
+          MN-REQ-05.1, MN-REQ-14.10. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.6";
+      }
+
+      requirement def MN_REQ_20_7_DeskSplitAcrossSessions {
+        doc /*
+          MemNet shall let a product keep one desk as several linked
+          sessions and read those sessions together as one desk.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Splitting a desk across linked sessions is a
+          first-class option beside a higher cap, for desks that outgrow
+          one session. It relies on durable typed edges between sessions
+          (MN-REQ-20.8). Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-15.1, MN-REQ-15. Status:
+          specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.7";
+      }
+
+      requirement def MN_REQ_20_8_DurableTypedCrossSessionEdges {
+        doc /*
+          MemNet shall let a product store a typed edge from a node in
+          one session to a node in another session, and keep that edge
+          through restart and restore.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Cross-session edges are the main reason for the
+          graph as the record: desks, libraries and platform models link
+          to each other. Today a cross-session link is a PROXY node in
+          the source session that points at a target session and node;
+          its type, citation and state sit on the edge into the PROXY,
+          and the target is checked for shape only. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-15,
+          MN-REQ-02.3. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.8";
+      }
+
+      requirement def MN_REQ_20_9_CrossSessionEdgeTraversal {
+        doc /*
+          MemNet shall let a product traverse and query across typed
+          edges between sessions, within the hop and row bounds of the
+          read.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A split desk or a linked model is read as one
+          graph. Today the opt-in pin_map cross-session walk follows
+          PROXY nodes and catalog locators for up to 3 hops; the bounded
+          tabular read does not cross sessions. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-15.1,
+          MN-REQ-15. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.9";
+      }
+
+      requirement def MN_REQ_20_10_CrossSessionFarEndChecks {
+        doc /*
+          MemNet shall let a product get a defined result when a cross-
+          session edge reaches a node the caller may not access, or a
+          node that is retired or deleted.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. The defined results are: a write of an edge whose
+          far node is missing in a readable target session is refused; a
+          read of an edge to a deleted node reports it dangling; a read
+          of an edge to a retired node reports it retired; a far session
+          or node the caller may not access, or that belongs to another
+          product, is reported not reachable without saying whether it
+          exists. Today follow reports ok, dangling or not_reachable, a
+          retired (recyclable) target is returned as ok, and a PROXY
+          write does not check that the target exists. Deployments:
+          local MemNet on the user's PC and online MemNet. Reuses MN-
+          REQ-15, MN-REQ-15.1, MN-REQ-17.7, MN-REQ-17.9, MN-REQ-06.12.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.10";
+      }
+
+      requirement def MN_REQ_20_11_CrossSessionEdgeExpiry {
+        doc /*
+          MemNet shall let a product get a defined result for a cross-
+          session edge when the session at either end expires, is
+          expire-saved or is deleted.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. The defined results are: an edge whose target
+          session has expired and can be recalled is reported not
+          reachable and reads again once that session is recalled; an
+          edge whose target session was closed or deleted is reported
+          dangling; an edge stored in a session that expires is kept
+          with that session's expire-save and returns with it on recall;
+          an edge stored in a closed session goes with it. Today an
+          expired, closed or deleted target session all read as
+          not_reachable, and an edge is kept or dropped with the source
+          session that stores it. Deployments: local MemNet on the
+          user's PC and online MemNet. Reuses MN-REQ-01.3, MN-REQ-17.5,
+          MN-REQ-06.27, MN-REQ-15. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.11";
+      }
+
+      requirement def MN_REQ_20_12_CrossSessionEdgeWriteCheck {
+        doc /*
+          MemNet shall let a product write a cross-session edge only
+          when both end nodes exist and the caller may write the session
+          that stores the edge, applying the write whole or not at all.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. An edge written to a node that does not exist
+          becomes a dangling link at once. Today a PROXY write checks
+          the shape of the target session and node ids only, never that
+          the target exists, and is all or nothing only within the
+          source session. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-15, MN-REQ-17.9. Status:
+          specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.12";
+      }
+
+      requirement def MN_REQ_20_13_CrossSessionEdgePersistence {
+        doc /*
+          MemNet shall let a product keep each cross-session edge in the
+          durable snapshot of the session that stores it, so that
+          checkpoint, live persist, expire-save and backup keep and
+          restore it with that session.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A cross-session edge is stored in its source
+          session, the session that holds its outgoing end; the target
+          session holds no record of it. Today a PROXY node is an
+          ordinary row of its session and is saved and restored with it.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-01.4, MN-REQ-01.9, MN-REQ-06.15, MN-REQ-06.16,
+          MN-REQ-06.17, MN-REQ-06.20. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.13";
+      }
+
+      requirement def MN_REQ_20_14_CrossSessionEdgesAsOfRevision {
+        doc /*
+          MemNet shall let a product read, at a named revision of a
+          session, the cross-session edges that session held at that
+          revision.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Wanted behaviour: the edges returned are those
+          stored at that revision of the source session, and each far
+          end is reported as it stands at the revision the caller names
+          for the target session, or, when none is named, as it stands
+          now, marked with the state present, retired, deleted, expired
+          or not reachable. Today there is no as-of read. Deployments:
+          local MemNet on the user's PC and online MemNet. Reuses MN-
+          REQ-15. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.14";
+      }
+
+      requirement def MN_REQ_20_15_RestoreDrillBeforeGoLive {
+        doc /*
+          MemNet shall let an operator restore a backup that holds
+          product desk sessions, with their operation log and cross-
+          session edges, and verify the restored copy before a release
+          that changes stored data goes live.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A desk kept only in the engine is lost if its
+          backup cannot be restored. Today checkpoint-verify loads each
+          restored snapshot into a throwaway store and checks counts and
+          checksums. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-06.15, MN-REQ-06.17. Status:
+          specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.15";
+      }
+
+      requirement def MN_REQ_20_16_RollbackReadability {
+        doc /*
+          MemNet shall let an operator return to the previous release
+          with every session readable, or, when the new stored format
+          cannot be read by that release, keep a backup in the previous
+          format taken before the upgrade.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. A rollback after a failed rollout must not strand
+          desk data. Today snapshot format 2 is read by format number,
+          and an unsupported format is refused bad_snapshot.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-06.14, MN-REQ-06.16. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.16";
+      }
+    }
+
   }
 
   // --- Requirement usages + #derivation (SysML v2 deriveReqt) ---
@@ -5547,6 +5883,40 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_5_ContextByElementOrDecision;
   requirement compactTextFormReq
     : MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_6_CompactTextForm;
+  requirement graphRecordEngineReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine;
+  requirement durableWriteAckReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement;
+  requirement perSessionDurabilityReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_2_PerSessionDurability;
+  requirement asOfRevisionReadReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead;
+  requirement durableOperationLogReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog;
+  requirement stablePagingCursorReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_5_StablePagingCursor;
+  requirement canonicalDeskCapacityReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_6_CanonicalDeskCapacity;
+  requirement deskSplitAcrossSessionsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions;
+  requirement typedCrossSessionEdgeReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_8_DurableTypedCrossSessionEdges;
+  requirement crossSessionEdgeTraversalReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_9_CrossSessionEdgeTraversal;
+  requirement crossSessionFarEndChecksReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks;
+  requirement crossSessionEdgeExpiryReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_11_CrossSessionEdgeExpiry;
+  requirement crossSessionEdgeWriteCheckReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_12_CrossSessionEdgeWriteCheck;
+  requirement crossSessionEdgePersistenceReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence;
+  requirement crossSessionEdgesAsOfReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_14_CrossSessionEdgesAsOfRevision;
+  requirement restoreDrillReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_15_RestoreDrillBeforeGoLive;
+  requirement rollbackReadabilityReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -6067,6 +6437,31 @@ package MemNetRequirements {
     end #derive ::> compactTextFormReq;
   }
 
+  #derivation connection deriveGraphRecordEngineFromMission {
+    end #original ::> missionReq;
+    end #derive ::> graphRecordEngineReq;
+  }
+
+  #derivation connection deriveGraphRecordEngineLeaves {
+    end #original ::> graphRecordEngineReq;
+    end #derive ::> durableWriteAckReq;
+    end #derive ::> perSessionDurabilityReq;
+    end #derive ::> asOfRevisionReadReq;
+    end #derive ::> durableOperationLogReq;
+    end #derive ::> stablePagingCursorReq;
+    end #derive ::> canonicalDeskCapacityReq;
+    end #derive ::> deskSplitAcrossSessionsReq;
+    end #derive ::> typedCrossSessionEdgeReq;
+    end #derive ::> crossSessionEdgeTraversalReq;
+    end #derive ::> crossSessionFarEndChecksReq;
+    end #derive ::> crossSessionEdgeExpiryReq;
+    end #derive ::> crossSessionEdgeWriteCheckReq;
+    end #derive ::> crossSessionEdgePersistenceReq;
+    end #derive ::> crossSessionEdgesAsOfReq;
+    end #derive ::> restoreDrillReq;
+    end #derive ::> rollbackReadabilityReq;
+  }
+
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
   // Each engine requirement that answers the goldfish caller assumption
   // traces to it by a plain dependency goldfishTrace_<leaf>, from the
@@ -6461,5 +6856,210 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_6_ChangesMatchModel
     to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_7_SsotToCodeAllocate {
     doc /* Reuses MN-REQ-06.7 for inkmirage-platform@915953049ac9a1c95190e829846f5c24287cefaf SM-R-8 performWell: changes match the saved model. */
+  }
+
+  // --- Graph record engine reuse traces (SysMLEdge graph-as-record decision, 2026-12-31) ---
+  // Each new MN-REQ-20 leaf traces to the existing requirements it
+  // reuses by a plain dependency graphRecordTrace_NN, from the new leaf to
+  // the reused requirement. A trace, not a derivation.
+  dependency graphRecordTrace_01
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for the SysMLEdge graph-as-record decision, 2026-12-31: write acknowledged only when durable. */
+  }
+  dependency graphRecordTrace_02
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart {
+    doc /* Reuses MN-REQ-17.4 for the SysMLEdge graph-as-record decision, 2026-12-31: write acknowledged only when durable. */
+  }
+  dependency graphRecordTrace_03
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_2_PerSessionDurability
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for the SysMLEdge graph-as-record decision, 2026-12-31: durability chosen per session. */
+  }
+  dependency graphRecordTrace_04
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_2_PerSessionDurability
+    to MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_6_LiveSessionLimits {
+    doc /* Reuses MN-REQ-05.6 for the SysMLEdge graph-as-record decision, 2026-12-31: durability chosen per session. */
+  }
+  dependency graphRecordTrace_05
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_11_SessionCopy {
+    doc /* Reuses MN-REQ-01.11 for the SysMLEdge graph-as-record decision, 2026-12-31: read the graph as of a named revision. */
+  }
+  dependency graphRecordTrace_06
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for the SysMLEdge graph-as-record decision, 2026-12-31: durable replayable log of mutations. */
+  }
+  dependency graphRecordTrace_07
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_4_SaveSessionSnapshot {
+    doc /* Reuses MN-REQ-01.4 for the SysMLEdge graph-as-record decision, 2026-12-31: durable replayable log of mutations. */
+  }
+  dependency graphRecordTrace_08
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_5_StablePagingCursor
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_13_PagingCursor {
+    doc /* Reuses MN-REQ-14.13 for the SysMLEdge graph-as-record decision, 2026-12-31: cursor stays usable across writes, restart and restore. */
+  }
+  dependency graphRecordTrace_09
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_5_StablePagingCursor
+    to MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_2_ContinueCutRead {
+    doc /* Reuses MN-REQ-19.2 for the SysMLEdge graph-as-record decision, 2026-12-31: cursor stays usable across writes, restart and restore. */
+  }
+  dependency graphRecordTrace_10
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_6_CanonicalDeskCapacity
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_5_RaisableSessionRecordCap {
+    doc /* Reuses MN-REQ-14.5 for the SysMLEdge graph-as-record decision, 2026-12-31: canonical desk above the default row cap. */
+  }
+  dependency graphRecordTrace_11
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_6_CanonicalDeskCapacity
+    to MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps::MN_REQ_05_1_StoreResourceCaps {
+    doc /* Reuses MN-REQ-05.1 for the SysMLEdge graph-as-record decision, 2026-12-31: canonical desk above the default row cap. */
+  }
+  dependency graphRecordTrace_12
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_6_CanonicalDeskCapacity
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_10_SessionTotalBytesCap {
+    doc /* Reuses MN-REQ-14.10 for the SysMLEdge graph-as-record decision, 2026-12-31: canonical desk above the default row cap. */
+  }
+  dependency graphRecordTrace_13
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for the SysMLEdge graph-as-record decision, 2026-12-31: one desk split across linked sessions. */
+  }
+  dependency graphRecordTrace_14
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: one desk split across linked sessions. */
+  }
+  dependency graphRecordTrace_15
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_8_DurableTypedCrossSessionEdges
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: durable typed edges between sessions. */
+  }
+  dependency graphRecordTrace_16
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_8_DurableTypedCrossSessionEdges
+    to MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_3_EdgesAreFirstClass {
+    doc /* Reuses MN-REQ-02.3 for the SysMLEdge graph-as-record decision, 2026-12-31: durable typed edges between sessions. */
+  }
+  dependency graphRecordTrace_17
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_9_CrossSessionEdgeTraversal
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for the SysMLEdge graph-as-record decision, 2026-12-31: traversal and queries across cross-session edges. */
+  }
+  dependency graphRecordTrace_18
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_9_CrossSessionEdgeTraversal
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: traversal and queries across cross-session edges. */
+  }
+  dependency graphRecordTrace_19
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: far-end access, retire and delete handled in a defined way. */
+  }
+  dependency graphRecordTrace_20
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes::MN_REQ_15_1_CrossSessionWalk {
+    doc /* Reuses MN-REQ-15.1 for the SysMLEdge graph-as-record decision, 2026-12-31: far-end access, retire and delete handled in a defined way. */
+  }
+  dependency graphRecordTrace_21
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers {
+    doc /* Reuses MN-REQ-17.7 for the SysMLEdge graph-as-record decision, 2026-12-31: far-end access, retire and delete handled in a defined way. */
+  }
+  dependency graphRecordTrace_22
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway {
+    doc /* Reuses MN-REQ-17.9 for the SysMLEdge graph-as-record decision, 2026-12-31: far-end access, retire and delete handled in a defined way. */
+  }
+  dependency graphRecordTrace_23
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for the SysMLEdge graph-as-record decision, 2026-12-31: far-end access, retire and delete handled in a defined way. */
+  }
+  dependency graphRecordTrace_24
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_11_CrossSessionEdgeExpiry
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_3_SessionTtlAndCaps {
+    doc /* Reuses MN-REQ-01.3 for the SysMLEdge graph-as-record decision, 2026-12-31: edges when a session expires, is expire-saved or deleted. */
+  }
+  dependency graphRecordTrace_25
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_11_CrossSessionEdgeExpiry
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass {
+    doc /* Reuses MN-REQ-17.5 for the SysMLEdge graph-as-record decision, 2026-12-31: edges when a session expires, is expire-saved or deleted. */
+  }
+  dependency graphRecordTrace_26
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_11_CrossSessionEdgeExpiry
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_27_SharedExpiredSessionStore {
+    doc /* Reuses MN-REQ-06.27 for the SysMLEdge graph-as-record decision, 2026-12-31: edges when a session expires, is expire-saved or deleted. */
+  }
+  dependency graphRecordTrace_27
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_11_CrossSessionEdgeExpiry
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: edges when a session expires, is expire-saved or deleted. */
+  }
+  dependency graphRecordTrace_28
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_12_CrossSessionEdgeWriteCheck
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: edge write checks both ends, all or nothing. */
+  }
+  dependency graphRecordTrace_29
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_12_CrossSessionEdgeWriteCheck
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway {
+    doc /* Reuses MN-REQ-17.9 for the SysMLEdge graph-as-record decision, 2026-12-31: edge write checks both ends, all or nothing. */
+  }
+  dependency graphRecordTrace_30
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_4_SaveSessionSnapshot {
+    doc /* Reuses MN-REQ-01.4 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_31
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_9_SnapshotLosslessRoundTrip {
+    doc /* Reuses MN-REQ-01.9 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_32
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_15_ServeCheckpoint {
+    doc /* Reuses MN-REQ-06.15 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_33
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl {
+    doc /* Reuses MN-REQ-06.16 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_34
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet {
+    doc /* Reuses MN-REQ-06.17 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_35
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_13_CrossSessionEdgePersistence
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for the SysMLEdge graph-as-record decision, 2026-12-31: edges kept in checkpoint, persist, expire-save and backup. */
+  }
+  dependency graphRecordTrace_36
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_14_CrossSessionEdgesAsOfRevision
+    to MN_REQ_00_MissionBridge::MN_REQ_15_ProxyNodes {
+    doc /* Reuses MN-REQ-15 for the SysMLEdge graph-as-record decision, 2026-12-31: cross-session edges in as-of-revision reads. */
+  }
+  dependency graphRecordTrace_37
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_15_RestoreDrillBeforeGoLive
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_15_ServeCheckpoint {
+    doc /* Reuses MN-REQ-06.15 for the SysMLEdge graph-as-record decision, 2026-12-31: restore drill before go-live. */
+  }
+  dependency graphRecordTrace_38
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_15_RestoreDrillBeforeGoLive
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_17_RestartRestoreNewestSet {
+    doc /* Reuses MN-REQ-06.17 for the SysMLEdge graph-as-record decision, 2026-12-31: restore drill before go-live. */
+  }
+  dependency graphRecordTrace_39
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_14_SafeServeUpgrade {
+    doc /* Reuses MN-REQ-06.14 for the SysMLEdge graph-as-record decision, 2026-12-31: rollback keeps sessions readable. */
+  }
+  dependency graphRecordTrace_40
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl {
+    doc /* Reuses MN-REQ-06.16 for the SysMLEdge graph-as-record decision, 2026-12-31: rollback keeps sessions readable. */
   }
 }

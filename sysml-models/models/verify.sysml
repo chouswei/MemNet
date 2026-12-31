@@ -5389,4 +5389,334 @@ package MemNetVerification {
       verify compactTextFormReq;
     }
   }
+
+  verification def MN_VER_20_S01_DurableWriteAcknowledgement {
+    doc /*
+      MN-REQ-20.1: Write acknowledged only when durable. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Write a batch to a product desk session and, once the reply
+      arrives, stop the serve without a clean shutdown, then start it
+      again. Pass: the batch is present after the restart. Fail: the
+      reply arrived and the batch is missing. Repeat with live persist
+      on and with the session marked durable. Run on the local MemNet on
+      the user's PC and on the online MemNet through the product
+      gateway.
+    */
+    attribute verificationId : String = "MN-VER-20-S01";
+
+    subject system : MemNetSystem;
+
+    objective durableWriteAck {
+      verify durableWriteAckReq;
+    }
+  }
+
+  verification def MN_VER_20_S02_PerSessionDurability {
+    doc /*
+      MN-REQ-20.2: Durability chosen per session. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Mark one session durable and leave another unmarked on the same
+      serve. Write to both. Pass: the marked session's write is
+      acknowledged only after it is on disk, the unmarked session keeps
+      its own setting, and the mark survives save, load and restore.
+      Fail: the mark affects the other session, is lost on restore, or
+      the marked write is acknowledged before it is durable.
+    */
+    attribute verificationId : String = "MN-VER-20-S02";
+
+    subject system : MemNetSystem;
+
+    objective perSessionDurability {
+      verify perSessionDurabilityReq;
+    }
+  }
+
+  verification def MN_VER_20_S03_AsOfRevisionRead {
+    doc /*
+      MN-REQ-20.3: Read the graph as of a named revision. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Commit several revisions to a session, changing and deleting nodes
+      between them. Read the session as of each earlier revision. Pass:
+      each read equals the graph as it stood at that revision, and the
+      current graph is unchanged. Fail: a read shows a later change,
+      misses an earlier record, or changes the session. Run on the local
+      MemNet on the user's PC and on the online MemNet.
+    */
+    attribute verificationId : String = "MN-VER-20-S03";
+
+    subject system : MemNetSystem;
+
+    objective asOfRevisionRead {
+      verify asOfRevisionReadReq;
+    }
+  }
+
+  verification def MN_VER_20_S04_DurableOperationLog {
+    doc /*
+      MN-REQ-20.4: Durable replayable log of mutations. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Apply a series of mutations to a session, restart the serve, and
+      replay the log into an empty session. Pass: the log holds every
+      committed mutation in order, survives the restart, and the replay
+      equals the session. Fail: a mutation is missing, out of order, or
+      lost on restart.
+    */
+    attribute verificationId : String = "MN-VER-20-S04";
+
+    subject system : MemNetSystem;
+
+    objective durableOperationLog {
+      verify durableOperationLogReq;
+    }
+  }
+
+  verification def MN_VER_20_S05_StablePagingCursor {
+    doc /*
+      MN-REQ-20.5: Cursor stays usable across writes, restart and
+      restore. Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Start a paged read and keep its cursor. Write to the session, then
+      continue with the cursor; repeat across a restart and a restore
+      from backup. Pass: each continuation returns the next rows of the
+      revision at which the cursor was issued, with no gap and no
+      repeat. Fail: the cursor is refused as stale, or rows are missing
+      or repeated.
+    */
+    attribute verificationId : String = "MN-VER-20-S05";
+
+    subject system : MemNetSystem;
+
+    objective stablePagingCursor {
+      verify stablePagingCursorReq;
+    }
+  }
+
+  verification def MN_VER_20_S06_CanonicalDeskCapacity {
+    doc /*
+      MN-REQ-20.6: Canonical desk above the default row cap. Specified,
+      not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Load a canonical desk with more than 5000 records, including docs,
+      staged op batches and history, into one session with the higher
+      cap set. Pass: every record is stored, survives restart and
+      restore, and a write past the higher cap is refused whole. Fail: a
+      record is refused below the higher cap or lost. The higher cap
+      value is TBD.
+    */
+    attribute verificationId : String = "MN-VER-20-S06";
+
+    subject system : MemNetSystem;
+
+    objective canonicalDeskCapacity {
+      verify canonicalDeskCapacityReq;
+    }
+  }
+
+  verification def MN_VER_20_S07_DeskSplitAcrossSessions {
+    doc /*
+      MN-REQ-20.7: One desk split across linked sessions. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Split one desk across two or more linked sessions and read it from
+      one session across the links. Pass: the read returns the elements
+      of every linked session within the hop and row bounds, and marks
+      any link not followed. Fail: a linked session's elements are
+      missing without a mark.
+    */
+    attribute verificationId : String = "MN-VER-20-S07";
+
+    subject system : MemNetSystem;
+
+    objective deskSplitAcrossSessions {
+      verify deskSplitAcrossSessionsReq;
+    }
+  }
+
+  verification def MN_VER_20_S08_DurableTypedCrossSessionEdges {
+    doc /*
+      MN-REQ-20.8: Durable typed edges between sessions. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Store a typed edge from a node in one session to a node in another
+      session, then restart the serve and restore from backup. Pass: the
+      edge, with its type and properties, is present after both, and
+      points at the same target node. Fail: the edge, its type or its
+      target is lost or changed.
+    */
+    attribute verificationId : String = "MN-VER-20-S08";
+
+    subject system : MemNetSystem;
+
+    objective typedCrossSessionEdge {
+      verify typedCrossSessionEdgeReq;
+    }
+  }
+
+  verification def MN_VER_20_S09_CrossSessionEdgeTraversal {
+    doc /*
+      MN-REQ-20.9: Traversal and queries across cross-session edges.
+      Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Build three sessions linked by typed cross-session edges and
+      traverse from the first with a hop bound. Pass: the traversal
+      reaches the linked nodes within the bound and the row cap, and
+      lists links not followed with a reason. Fail: a reachable linked
+      node is missing without a reason, or a bound is exceeded.
+    */
+    attribute verificationId : String = "MN-VER-20-S09";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionEdgeTraversal {
+      verify crossSessionEdgeTraversalReq;
+    }
+  }
+
+  verification def MN_VER_20_S10_CrossSessionFarEndChecks {
+    doc /*
+      MN-REQ-20.10: Far-end access, retire and delete handled in a
+      defined way. Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Make cross-session edges to a node the caller may not access, a
+      node of another product, a retired node and a deleted node, and
+      read each. Pass: each read gives the defined result (not reachable
+      without saying whether the node exists, retired, or dangling), and
+      none returns the far node as available. Fail: a result differs
+      from the defined one or reveals an inaccessible node.
+    */
+    attribute verificationId : String = "MN-VER-20-S10";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionFarEndChecks {
+      verify crossSessionFarEndChecksReq;
+    }
+  }
+
+  verification def MN_VER_20_S11_CrossSessionEdgeExpiry {
+    doc /*
+      MN-REQ-20.11: Edges when a session expires, is expire-saved or
+      deleted. Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Make a cross-session edge, then let the target session expire with
+      expire-save on, recall it, and separately close a target session;
+      repeat with the source session expiring. Pass: each case gives the
+      defined result, and an edge kept with an expire-saved session
+      returns when that session is recalled. Fail: a result differs, or
+      an edge is lost although its session was recalled.
+    */
+    attribute verificationId : String = "MN-VER-20-S11";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionEdgeExpiry {
+      verify crossSessionEdgeExpiryReq;
+    }
+  }
+
+  verification def MN_VER_20_S12_CrossSessionEdgeWriteCheck {
+    doc /*
+      MN-REQ-20.12: Edge write checks both ends, all or nothing.
+      Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Write a cross-session edge to an existing target node, to a
+      missing target node, and as a caller without write access to the
+      source session. Pass: the first is stored, the others are refused
+      and store nothing. Fail: an edge to a missing node is stored, or a
+      refused write leaves part of the edge.
+    */
+    attribute verificationId : String = "MN-VER-20-S12";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionEdgeWriteCheck {
+      verify crossSessionEdgeWriteCheckReq;
+    }
+  }
+
+  verification def MN_VER_20_S13_CrossSessionEdgePersistence {
+    doc /*
+      MN-REQ-20.13: Edges kept in checkpoint, persist, expire-save and
+      backup. Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Store cross-session edges, then take a checkpoint, a live persist
+      snapshot and an expire-save, back them up, and restore each. Pass:
+      every edge is present after each restore, in the session that
+      stores it. Fail: an edge is missing after any restore.
+    */
+    attribute verificationId : String = "MN-VER-20-S13";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionEdgePersistence {
+      verify crossSessionEdgePersistenceReq;
+    }
+  }
+
+  verification def MN_VER_20_S14_CrossSessionEdgesAsOfRevision {
+    doc /*
+      MN-REQ-20.14: Cross-session edges in as-of-revision reads.
+      Specified, not implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Store and later delete a cross-session edge across several
+      revisions, and change the target node in the target session. Read
+      as of an earlier revision. Pass: the read returns the edges stored
+      at that revision, and each far end is reported with its state at
+      the named target revision or, if none is named, now. Fail: an edge
+      from another revision appears, or a far-end state is wrong or
+      unmarked.
+    */
+    attribute verificationId : String = "MN-VER-20-S14";
+
+    subject system : MemNetSystem;
+
+    objective crossSessionEdgesAsOf {
+      verify crossSessionEdgesAsOfReq;
+    }
+  }
+
+  verification def MN_VER_20_S15_RestoreDrillBeforeGoLive {
+    doc /*
+      MN-REQ-20.15: Restore drill before go-live. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Before a release that changes stored data goes live, restore the
+      latest backup to a scratch directory and verify it. Pass: every
+      desk session, its operation log and its cross-session edges load
+      and match the backup manifest. Fail: any session, log entry or
+      edge is missing or differs.
+    */
+    attribute verificationId : String = "MN-VER-20-S15";
+
+    subject system : MemNetSystem;
+
+    objective restoreDrill {
+      verify restoreDrillReq;
+    }
+  }
+
+  verification def MN_VER_20_S16_RollbackReadability {
+    doc /*
+      MN-REQ-20.16: Rollback keeps sessions readable. Specified, not
+      implemented.
+      Derived from SysMLEdge graph-as-record decision, 2026-12-31.
+      Upgrade a serve holding desk sessions, then roll back to the
+      previous release. Pass: every session is readable on the previous
+      release, or, if the new format cannot be read there, the backup in
+      the previous format taken before the upgrade restores every
+      session. Fail: a session cannot be read and no readable backup
+      exists.
+    */
+    attribute verificationId : String = "MN-VER-20-S16";
+
+    subject system : MemNetSystem;
+
+    objective rollbackReadability {
+      verify rollbackReadabilityReq;
+    }
+  }
 }
