@@ -146,6 +146,7 @@
     MN-REQ-20.14        Cross-session edges in as-of-revision reads (specified)
     MN-REQ-20.15        Restore drill before go-live (specified)
     MN-REQ-20.16        Rollback keeps sessions readable (specified)
+    MN-REQ-20.17        One atomic commit and one revision for a split desk (specified)
 
   Nesting: requirement def inside requirement def only (SysML requirements
   tree). Deploy software elements satisfy leaves; they are not the
@@ -5509,6 +5510,40 @@ package MemNetRequirements {
         */
         attribute requirementId : String = "MN-REQ-20.16";
       }
+
+      requirement def MN_REQ_20_17_SplitDeskAtomicCommit {
+        doc /*
+          MemNet shall let a product commit one change across all the
+          linked sessions of a split desk as a single all-or-nothing
+          write that yields one desk revision, readable as of that
+          revision in every member session.
+
+          Reason. Derived from SysMLEdge graph-as-record decision,
+          2026-12-31. Scope: this applies only to the linked sessions
+          that are members of one split desk (MN-REQ-20.7). Edges
+          between separate desks do not need one atomic write or one
+          shared revision. The MemNet engine records the desk revision
+          in its operation log together with the changes of every member
+          session, and the reply follows only once all of them are
+          durable. If any member refuses its part, the engine changes no
+          member and creates no desk revision. A read of any member as
+          of a desk revision returns that member as it stood at that
+          desk revision, including a member that the change did not
+          modify. Constraint: all member sessions of one split desk
+          SHALL be on the same backend. The product gateway SHALL place
+          and recall every new, expired or restored member on that
+          backend. If the members are on different backends, MemNet
+          SHALL refuse the commit whole and write nothing. Today each
+          mutate is all or nothing only within one session, the gateway
+          may place unpinned sessions on different backends, and there
+          is no commit protocol across backends. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-20.3,
+          MN-REQ-20.4, MN-REQ-20.7, MN-REQ-20.12, and the all-or-nothing
+          mutate of MN-REQ-03 (MutateGateMod; docs/cap-contract.md).
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-20.17";
+      }
     }
 
   }
@@ -5950,6 +5985,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_15_RestoreDrillBeforeGoLive;
   requirement rollbackReadabilityReq
     : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability;
+  requirement splitDeskAtomicCommitReq
+    : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -6493,6 +6530,7 @@ package MemNetRequirements {
     end #derive ::> crossSessionEdgesAsOfReq;
     end #derive ::> restoreDrillReq;
     end #derive ::> rollbackReadabilityReq;
+    end #derive ::> splitDeskAtomicCommitReq;
   }
 
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
@@ -7084,5 +7122,35 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability
     to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl {
     doc /* Reuses MN-REQ-06.16 for the SysMLEdge graph-as-record decision, 2026-12-31: rollback keeps sessions readable. */
+  }
+  dependency graphRecordTrace_41
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+  dependency graphRecordTrace_42
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+  dependency graphRecordTrace_43
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions {
+    doc /* Reuses MN-REQ-20.7 for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+  dependency graphRecordTrace_44
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_12_CrossSessionEdgeWriteCheck {
+    doc /* Reuses MN-REQ-20.12 for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+  dependency graphRecordTrace_45
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate {
+    doc /* Reuses the all-or-nothing mutate of MN-REQ-03 for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+  dependency graphRecordTrace_46
+    from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
+    to MemNetImplementation::MutateGateMod {
+    doc /* Reuses the all-or-nothing mutate of MutateGateMod for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
   }
 }
