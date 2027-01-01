@@ -161,9 +161,7 @@ class SessionStore:
             # The handle was read before this wait. An eviction drops its victim while
             # holding the victim lock, so the entry may be gone now: refuse, never write.
             # A detached as-of view (MN-REQ-20.3) is never in the registry.
-            if not entry.detached and (
-                get_entry(self.session_id) is not entry or entry.evicting
-            ):
+            if not entry.detached and (get_entry(self.session_id) is not entry or entry.evicting):
                 raise_session_miss(self.session_id, self.caps)
             entry.lock_depth += 1
             try:

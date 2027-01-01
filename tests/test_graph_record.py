@@ -110,7 +110,8 @@ def test_as_of_reads_the_named_revision_and_leaves_the_live_session(
     assert _names(sid, "--as-of", "0")[0] == []
     assert _ok(_run(sid, "query", "pin-map", "--cue", "A", "--as-of", "1")) == pinned
     assert _names(sid)[0] == ["b", "z"]
-    assert _snapshot(sid, tmp_path) == live
+    # Live reads slide the expiry clock, so compare the state, not the header.
+    assert oplog.same_body(_snapshot(sid, tmp_path).split("\n"), live.split("\n"))
     assert (_log_dir(sid) / "ops.jsonl").read_bytes() == log
 
     _restart(sid, tmp_path, monkeypatch)
