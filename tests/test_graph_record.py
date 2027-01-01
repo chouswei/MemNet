@@ -15,7 +15,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from test_oplog import _forget, _log_dir, _reload, _snapshot, _start_worker
 
 from memnet import oplog, paging, persist
 from memnet.checkpoint import run_checkpoint, verify_checkpoint
@@ -24,6 +23,7 @@ from memnet.gql_read import parse_reply
 from memnet.in_process_engine import run_argv
 from memnet.session import open_session
 from memnet.upgrade import state_dir
+from test_oplog import _forget, _log_dir, _reload, _snapshot, _start_worker
 
 TOKEN = "test-admin-token"
 MAP = ["SCHEMA PART ; fields=id name", "SCHEMA CAT ; fields=id name session qname"]
