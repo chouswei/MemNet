@@ -16,6 +16,11 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 - **Added:** `--as-of N` on `read list` (MCP `read_list` `as_of`) (MN-REQ-21.16).
 - **Added:** a session may declare stable ids (`session open` / `session declare --stable-ids`, MCP `stable_ids`): callers supply every id, renames and merges are refused, and a deleted id comes back only by explicit `--revive ID` (MCP `revive`) with the same kind or ends. `DETACH DELETE` there also removes the node's edges. Other sessions behave as before (MN-REQ-21.12, 02.8, 14.6).
 - **Added:** unique keys, `--unique KIND.prop` (MCP `unique`), refused `unique_violation` (MN-REQ-21.13). New MCP tool `session_declare`. Declarations are one-way, need `MEMNET_PERSIST=full`, and travel in the snapshot header as `#@DECL:` / `#@RETIRED:`; snapshot format stays 2.
+- **Added:** records, history that outlives a session. `session open` / `load` / `declare --record ID` (MCP `record`, `takeover`) and `query history --record ID`. Closing, expiry and eviction detach the session and keep the record under `<MEMNET_STATE_DIR>/records/`; one session holds a record at a time (`record_busy`). Needs `MEMNET_PERSIST=full` (MN-REQ-21.1).
+- **Added:** `--permanent` (MCP `permanent`, needs a record): the session never expires or is evicted; `session declare --no-permanent` restores the ordinary TTL (MN-REQ-21.2).
+- **Added:** the product gateway owns records per product (`<state_path>.records.json`, `--record-owner`, `gateway_forbidden_record`) (MN-REQ-21.1).
+- **Added:** operator-only `memnet admin record-delete --record ID [--detach] [--dry-run]`; the id stays refused `record_deleted`. Copies made earlier still hold the data.
+- **Added:** `admin checkpoint` lists records and writes each attached record's `head.snap`; record session rows carry `record_rev`; `checkpoint-verify` replays every record log. Back up `records/`. Rollback limit: an older release cannot see records; see `docs/operations/safe-upgrade.md`.
 
 ## [0.24.0] - 2027-01-01
 

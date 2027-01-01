@@ -21,8 +21,8 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 |------|----------|----------|-------|
 | `serve_status` | — | — | `{running, host, port, save_on_expire, expire_snapshot_dir_set}` |
 | `serve_load_report` | — | — | Counts only: sessions, rows, bytes, rss, caps, free slots |
-| `session_open` | `map_lines` **or** `map_file` | `ttl`, `seed_lines`, `allow_new_relation`, `stable_ids`, `unique` | A refused seed writes nothing: first error `seed_rolled_back` (`fix=allow_new_relation=true` when an unknown relation caused it) |
-| `session_declare` | — | `session`, `stable_ids`, `unique`, `caller`, `agent`, `reason`, `expect_rev` | Add stable ids or `KIND.prop` unique keys (one-way; needs persist). Neither given: `@STAT: declared|{json}` |
+| `session_open` | `map_lines` **or** `map_file` | `ttl`, `seed_lines`, `allow_new_relation`, `stable_ids`, `unique`, `record`, `permanent`, `takeover` | A refused seed writes nothing: first error `seed_rolled_back` (`fix=allow_new_relation=true` when an unknown relation caused it). `record=ID` creates the record or attaches at its head (the map is then ignored); held record: `record_busy` unless `takeover`. `permanent` needs `record` |
+| `session_declare` | — | `session`, `stable_ids`, `unique`, `record`, `permanent`, `caller`, `agent`, `reason`, `expect_rev` | Add stable ids, `KIND.prop` unique keys or a record (all one-way; needs persist), or set `permanent` true / false. None given: `@STAT: declared|{json}` |
 | `session_list` | — | — | `@STAT: sessions|n/max` then live ids (named strata; not ANN; default max **1024**) |
 | `session_close` | `session` | — | Close that id; does not dump \(S\) |
 | `session_limits` | `session` | `caller` | TTL, caps in force (`session` / `process`) and usage |
@@ -37,7 +37,7 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `caller`, `mission_id`, `lease`, `write_scope`, `durable`, `revive` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
 | `read_list` | — | `tag`, `active_only`, `where`, `session`, `as_of`, `caller` | Enumerate. `as_of=N` lists rows as at revision N (needs persist; ACL `pin_map`) |
-| `history` | — | `from_rev`, `to_rev`, `writer`, `agent`, `kind`, `item`, `limit`, `offset`, `session`, `caller` | Who changed what, oldest first: `@STAT: history` line, then one `@OP:` per revision. Needs persist; ACL `pin_map` |
+| `history` | — | `from_rev`, `to_rev`, `writer`, `agent`, `kind`, `item`, `limit`, `offset`, `session`, `record`, `caller` | Who changed what, oldest first: `@STAT: history` line, then one `@OP:` per revision. `record` (instead of `session`) reads a record, attached or not. Needs persist; ACL `pin_map` |
 | `changes` | `from_rev` | `to_rev`, `limit`, `offset`, `session`, `caller` | Net difference between two revisions (`to_rev` default newest): `@STAT: changes` line, then one `@CHANGE:` per node or edge. Needs persist; ACL `pin_map` |
 | `housekeep_stats` | — | `session` | Caps |
 | `session_acl_enable` | — | `session` | CapsPolicy opt-in |

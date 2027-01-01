@@ -63,6 +63,16 @@ The gateway says who writes. On a write verb (`mutate`, `add`, `housekeep prune 
 
 `account` is an opaque id of the product's own end account, 1 to 128 characters of `A-Z a-z 0-9 . _ : -` (so never an email address; else `gateway_invalid_field`, HTTP 400). It is accepted only when the product config has `"accounts": true`, else `gateway_forbidden` (HTTP 403). Neither the bearer nor its hash is written to the op log.
 
+## Records (MN-REQ-21.1, 21.2)
+
+A record belongs to the product that created it. `--record <id>` is forwarded only on `session open`, `session load`, `session declare` and `query history`; elsewhere, or with `each_backend`, it is `gateway_forbidden`. Two different `--record` values in one call are `gateway_bad_request`.
+
+The gateway drops a client's `--record-owner` and inserts `--record-owner <product>`. The engine stores that owner in `record.json` and checks it, so ownership holds even if the gateway's records file is lost (`record_forbidden`). A record made directly on the serve has no owner and is refused to gateway products.
+
+The gateway keeps `{record id: product, backend}` in `<state_path>.records.json`, a file separate from the sessions file so an older gateway does not overwrite it. Back it up with the sessions file. A record stays on its backend: another product's record, or a `house` / `backend` naming a different one, is `gateway_forbidden_record` (HTTP 403). `session open --record` on a known record and `query history --record` without `--session` go to that backend. `session declare --record` needs an owned session on it.
+
+Deleting a record is an operator command on the serve (`admin record-delete`); the gateway refuses `admin`.
+
 ## Reply
 
 ```json
@@ -80,7 +90,8 @@ HTTP status is a hint. The body is always the envelope. Backend engine errors st
 | 400 | `gateway_bad_request` | Body is not a JSON object; `args` is not a list of strings; `stdin` is not a string; `session` field and `--session` disagree; `house` or `backend` is not a string; `session` is required and missing; `each_backend` is not a boolean, comes with `house` or `backend`, or is on a verb that is not a probe |
 | 401 | `gateway_auth` | Missing, unknown, or revoked bearer; namespace does not match the credential; admin bearer missing or wrong |
 | 403 | `gateway_forbidden_session` | Unknown session, another product's session, or a pin that would move the owner. The detail does not say which |
-| 403 | `gateway_forbidden` | `house` or `backend` is outside the product, or argv is `admin` or `serve`, or argv holds `--` |
+| 403 | `gateway_forbidden` | `house` or `backend` is outside the product, or argv is `admin` or `serve`, or argv holds `--`, or `--record` is on a command that does not take it |
+| 403 | `gateway_forbidden_record` | Another product's record, or a pin that would move it |
 | 404 | `gateway_bad_request` | Method or path is not `POST <path>`. The detail is `POST ` plus the configured path |
 | 404 | `gateway_unconfigured` | `GET <path>/admin/counts` when `admin.sha256` is unset |
 | 409 | `gateway_backend_version_mismatch` | `memnet version` is not the product pin |

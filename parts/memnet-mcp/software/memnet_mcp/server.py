@@ -296,8 +296,18 @@ async def session_open(
     allow_new_relation: bool = False,
     stable_ids: bool = False,
     unique: list[str] | None = None,
+    record: str | None = None,
+    permanent: bool = False,
+    takeover: bool = False,
 ) -> str:
     """Open a new MemNet session with a tag map (map_lines preferred over map_file).
+
+    ``record=<id>`` keeps the history under that id after the session ends: a new
+    id creates the record from the map; a known id attaches at its head (the map
+    is ignored, any ``seed_lines`` are still added). ``record_busy`` while another
+    session holds it, unless ``takeover=true``. ``permanent=true`` (needs
+    ``record``) keeps the session from expiring or being evicted. Both need
+    ``MEMNET_PERSIST=full``.
 
     ``stable_ids=true`` makes every node and edge keep its caller-given id for
     good; ``unique`` lists ``KIND.prop`` that no two live nodes may share. Both
@@ -336,6 +346,12 @@ async def session_open(
     if ttl is not None:
         argv.extend(["--ttl", str(ttl)])
     argv.extend(_declare_flags(stable_ids, unique))
+    if record is not None:
+        argv.extend(["--record", record])
+    if permanent:
+        argv.append("--permanent")
+    if takeover:
+        argv.append("--takeover")
 
     open_resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv))
     effective_seed = list(seed_lines or [])  # committed as given: no default rows
@@ -375,8 +391,14 @@ async def session_declare(
     agent: str | None = None,
     reason: str | None = None,
     expect_rev: int | None = None,
+    record: str | None = None,
+    permanent: bool | None = None,
 ) -> str:
     """Add stable ids or ``KIND.prop`` unique keys to a live session (one-way).
+
+    ``record=<id>`` turns the session's history into a new record (one-way; a used
+    id is refused). ``permanent`` keeps a record session for good; ``false``
+    restores its TTL.
 
     With neither, replies ``@STAT: declared|{json}``. ``stable_ids`` is refused
     ``id_stable|unnamed|<count>`` while a live node or edge has no stored id, and
@@ -384,6 +406,10 @@ async def session_declare(
     Needs ``MEMNET_PERSIST=full`` to add anything.
     """
     argv = ["session", "declare", *_declare_flags(stable_ids, unique)]
+    if record is not None:
+        argv.extend(["--record", record])
+    if permanent is not None:
+        argv.append("--permanent" if permanent else "--no-permanent")
     if session:
         argv.extend(["--session", session])
     if caller:
@@ -1040,8 +1066,11 @@ async def history(
     offset: int = 0,
     session: str | None = None,
     caller: str | None = None,
+    record: str | None = None,
 ) -> str:
     """Who changed what in the session, oldest first (read from the op log).
+
+    ``record=<id>`` (instead of ``session``) reads a record, held or not.
 
     Reply stdout: ``@STAT: history|from|N|to|M|head|H|more|0/1`` and one
     ``@OP: <json>`` per matching revision (revision 0 is the base state).
@@ -1066,6 +1095,7 @@ async def history(
         ("--kind", kind),
         ("--item", item),
         ("--caller", caller),
+        ("--record", record),
     ):
         if value:
             argv.extend([flag, value])

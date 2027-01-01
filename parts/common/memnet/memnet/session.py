@@ -195,6 +195,8 @@ class SessionStore:
         """
         if get_entry(self.session_id) is not self._entry or not _session_is_expired(self._entry):
             return False
+        if self._entry.decl.record:
+            return _detach_and_remove(self._entry)
         return remove_entry(self.session_id)
 
     def enable_acl(self) -> None:
@@ -719,16 +721,47 @@ def _expire_drop_if_overdue(session_id: str, caps: Caps | None = None) -> Expire
         return ExpireOutcome.GONE
     if entry.lock._is_owned() or not entry.lock.acquire(blocking=False):
         return ExpireOutcome.BUSY
+    record_id = None
     try:
         if get_entry(session_id) is not entry:
             return ExpireOutcome.GONE
         if not _session_is_expired(entry):
             return ExpireOutcome.RENEWED
+        record_id = entry.decl.record
+        if record_id:
+            # The record keeps the state, so no expire snapshot is written.
+            if not _detach_and_remove(entry):
+                record_id = None
+                return ExpireOutcome.UNSAVEABLE
+            return ExpireOutcome.DROPPED
         if not expire_save_should_drop(session_id, caps):
             return ExpireOutcome.UNSAVEABLE
         return ExpireOutcome.DROPPED if remove_entry(session_id) else ExpireOutcome.GONE
     finally:
         entry.lock.release()
+        if record_id:
+            from memnet.record_store import drop_live
+
+            drop_live(session_id)
+
+
+def _detach_and_remove(entry: SessionEntry) -> bool:
+    """Drop a record session under its entry lock. False when it must be kept.
+
+    The record lock is only tried: the order is record first, then session.
+    """
+    from memnet import record_store
+
+    lock = record_store.record_lock(entry.decl.record)
+    if not lock.acquire(blocking=False):
+        return False
+    try:
+        record_store.detach(entry)
+        return remove_entry(entry.meta.session_id)
+    except (MemNetError, OSError):
+        return False
+    finally:
+        lock.release()
 
 
 def purge_expired(caps: Caps | None = None, *, keep: str | None = None) -> None:
@@ -763,11 +796,13 @@ def _victim_key(entry: SessionEntry) -> tuple[datetime, int]:
 
 
 def _exempt_from_eviction(entry: SessionEntry) -> bool:
-    """An open bind exempts its session."""
-    return entry.evicting or (entry.acl is not None and entry.acl.bind is not None)
+    """An open bind or a permanent record exempts its session."""
+    if entry.evicting or entry.decl.permanent:
+        return True
+    return entry.acl is not None and entry.acl.bind is not None
 
 
-def _pick_victim_locked(skipped: set[str]) -> SessionEntry | None:
+def _pick_victim_locked(skipped: set[str], *, records_only: bool) -> SessionEntry | None:
     """Oldest-touched evictable session, with its victim lock taken. Caller holds _cap_lock.
 
     A session whose lock is held by live writes is exempt: another thread's hold fails
@@ -776,7 +811,9 @@ def _pick_victim_locked(skipped: set[str]) -> SessionEntry | None:
     candidates = [
         entry
         for entry in list_entries()
-        if entry.meta.session_id not in skipped and not _exempt_from_eviction(entry)
+        if entry.meta.session_id not in skipped
+        and not _exempt_from_eviction(entry)
+        and (entry.decl.record or not records_only)
     ]
     candidates.sort(key=_victim_key)
     for entry in candidates:
@@ -810,12 +847,18 @@ def _evict_victim(entry: SessionEntry, caps: Caps) -> bool:
     """Save, then drop, one victim. Caller holds its victim lock. True when dropped."""
     global _evicted_total, _last_evicted_product
     sid = entry.meta.session_id
-    try:
-        save_evict_victim(sid, caps)
-    except (MemNetError, OSError):
-        entry.evict_unsaveable = True
-        return False
-    remove_entry(sid)
+    if entry.decl.record:
+        # The record keeps the state: detach instead of writing an expire snapshot.
+        if not _detach_and_remove(entry):
+            entry.evict_unsaveable = True
+            return False
+    else:
+        try:
+            save_evict_victim(sid, caps)
+        except (MemNetError, OSError):
+            entry.evict_unsaveable = True
+            return False
+        remove_entry(sid)
     with _cap_lock:
         _evicted_total += 1
         _last_evicted_product = entry.meta.product
@@ -837,9 +880,9 @@ def claim_slot(caps: Caps, *, keep: frozenset[str] = frozenset()) -> None:
             if count() + _pending_slots < caps.max_sessions:
                 _pending_slots += 1
                 return
-            victim = None
-            if caps.expire_snapshot_dir is not None or store_remote(caps) is not None:
-                victim = _pick_victim_locked(skipped)
+            # Without a place to save, only a record session can be evicted.
+            has_sink = caps.expire_snapshot_dir is not None or store_remote(caps) is not None
+            victim = _pick_victim_locked(skipped, records_only=not has_sink)
             if victim is None:
                 raise MemNetError("limit_exceeded", "all sessions are in use")
             _pending_slots += 1
@@ -853,6 +896,10 @@ def claim_slot(caps: Caps, *, keep: frozenset[str] = frozenset()) -> None:
                 with _cap_lock:
                     _pending_slots -= 1
         if dropped:
+            if victim.decl.record:
+                from memnet.record_store import drop_live
+
+                drop_live(victim.meta.session_id)
             return  # the victim's slot is ours; the caller registers it
         skipped.add(victim.meta.session_id)
 
@@ -898,10 +945,17 @@ _slide_lock = threading.Lock()
 
 
 def _slide_expiry(meta: SessionMeta, ttl_minutes: int | None = None) -> None:
-    """Set ``expires_at = now + ttl`` (optionally setting a new TTL first), atomically."""
+    """Set ``expires_at = now + ttl`` (optionally setting a new TTL first), atomically.
+
+    A permanent session (MN-REQ-21.2) keeps its far expiry; only the TTL is noted.
+    """
+    from memnet.record_store import PERMANENT_EXPIRES
+
     with _slide_lock:
         if ttl_minutes is not None:
             meta.ttl_minutes = ttl_minutes
+        if meta.expires_at == PERMANENT_EXPIRES:
+            return
         expires = utc_now() + timedelta(minutes=meta.ttl_minutes)
         meta.expires_at = expires.isoformat().replace("+00:00", "Z")
 
@@ -1054,6 +1108,13 @@ def get_session_for_close(session_id: str, caps: Caps | None = None) -> SessionS
 def close_session(session_id: str, caps: Caps | None = None) -> None:
     caps = caps or Caps()
     ss = get_session_for_close(session_id, caps)
+    entry = get_entry(session_id)
+    if entry is not None and entry.decl.record:
+        from memnet.record_store import release
+
+        if not release(entry.decl.record, session_id):
+            raise MemNetError("session_not_found", "unknown session", exit_code=2)
+        return
     with ss.lock(exclusive=True):
         if not remove_entry(session_id):
             raise MemNetError("session_not_found", "unknown session", exit_code=2)

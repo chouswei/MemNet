@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import os
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from memnet import __version__, paging, record_decl
+from memnet import __version__, paging, record_decl, record_store
 from memnet import as_of as as_of_read
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
@@ -39,8 +39,10 @@ from memnet.oplog import (
     WriteMeta,
     check_expected,
     current_rev,
+    ensure,
     head_rev,
     history,
+    history_at,
     logged_items,
     text_at,
     write_meta,
@@ -171,6 +173,15 @@ Unique = Annotated[
 Revive = Annotated[
     list[str] | None,
     typer.Option("--revive", help="Retired id this write may create again; repeatable"),
+]
+# MN-REQ-21.1
+RecordId = Annotated[
+    str | None,
+    typer.Option("--record", help="Record id: history that outlives the session"),
+]
+RecordOwner = Annotated[
+    str | None,
+    typer.Option("--record-owner", help="Owning product (set by the product gateway)"),
 ]
 
 
@@ -535,20 +546,60 @@ def session_open(
     reason: Reason = None,
     stable_ids: StableIds = False,
     unique: Unique = None,
+    record: RecordId = None,
+    permanent: Annotated[
+        bool,
+        typer.Option("--permanent", help="Never expires or is evicted (needs --record)"),
+    ] = False,
+    takeover: Annotated[
+        bool,
+        typer.Option("--takeover", help="Detach the session that holds the record"),
+    ] = False,
+    record_owner: RecordOwner = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
 ) -> None:
-    meta = _meta("open", writer=writer, key=key, agent=agent, reason=reason)
+    meta = _meta("open", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
     purge_expired(_caps())
-    try:
-        decl = Declaration(stable_ids=stable_ids, unique=record_decl.parse_unique(unique))
-        record_decl.require_writable(decl)  # refused before any session exists
+
+    def new_session():
         if map_file:
-            ss = open_session(map_file=map_file, ttl_minutes=ttl, caps=_caps(), product=product)
-        elif map_line:
-            ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
+            return open_session(map_file=map_file, ttl_minutes=ttl, caps=_caps(), product=product)
+        if map_line:
+            return open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
+        raise MemNetError("no_map", "provide --map-file or --map")
+
+    try:
+        if record is None and (permanent or takeover):
+            flag = "permanent" if permanent else "takeover"
+            raise MemNetError("invalid_field", f"{flag}|needs_record")
+        wanted = record_decl.parse_unique(unique)
+        if record is not None:
+            declares = stable_ids or bool(wanted)
+            ss, rev = record_store.open_record(
+                record,
+                new_session=new_session,
+                caps=_caps(),
+                ttl=ttl,
+                product=product,
+                meta=meta,
+                declare=lambda ss: declares and _declare(ss, stable_ids=stable_ids, unique=wanted),
+                declares=declares,
+                permanent=permanent,
+                takeover=takeover,
+                owner=record_owner,
+                caller=caller,
+                has_map=bool(map_file or map_line),
+            )
+            emit_stderr(f"@STAT: rev|{rev}")
         else:
-            raise MemNetError("no_map", "provide --map-file or --map")
-        ss.decl = decl
-        _ack_new_session(ss, meta, drop_on_failure=True)
+            decl = Declaration(stable_ids=stable_ids, unique=wanted)
+            record_decl.require_writable(decl)  # refused before any session exists
+            ss = new_session()
+            ss.decl = decl
+            _ack_new_session(ss, meta, drop_on_failure=True)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
@@ -598,15 +649,27 @@ def session_declare(
     agent: AgentLabel = None,
     reason: Reason = None,
     expect_rev: ExpectRev = None,
+    record: RecordId = None,
+    permanent: Annotated[
+        bool | None,
+        typer.Option(
+            "--permanent/--no-permanent",
+            help="Keep the session for good (needs a record), or restore its TTL",
+        ),
+    ] = None,
+    record_owner: RecordOwner = None,
 ) -> None:
-    """Add stable ids or unique keys to a live session (one-way). No flag prints them."""
+    """Add a record, permanence, stable ids or unique keys to a live session.
+
+    Stable ids, unique keys and the record binding are one-way. No flag prints them.
+    """
     meta = _meta("declare", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
     try:
         wanted = record_decl.parse_unique(unique)
     except MemNetError as exc:
         _handle_error(exc)
         raise AssertionError("unreachable") from exc
-    if not stable_ids and not wanted:
+    if not stable_ids and not wanted and record is None and permanent is None:
         ss, lock = _load_session(session)
         with lock:
             _acl_check(ss, caller, "pin_map")
@@ -614,19 +677,94 @@ def session_declare(
         return
     ss, lock = _load_session(session, exclusive=True)
     ack = WriteAck(meta)
-    with lock:
+    bound = ss.decl.record
+    joins = record is not None and bound is None
+    record_guard = nullcontext()
+    if joins:
+        try:
+            record_decl.require_persist()
+            record_store.validate_id(record)
+        except MemNetError as exc:
+            _handle_error(exc)
+        record_guard = record_store.record_lock(record)
+    with record_guard, lock:
         _acl_check(ss, caller, "mutate")
         _expect_rev(ss, expect_rev)
-        _begin_write(ack, ss)
         try:
-            if _declare(ss, stable_ids=stable_ids, unique=wanted):
+            if record is not None and bound is not None and record != bound:
+                raise MemNetError("record_bound", "the session already has another record")
+            if permanent and not (ss.decl.record or record):
+                raise MemNetError("invalid_field", "permanent|needs_record")
+            if permanent is not None:
+                record_decl.require_persist()
+            if joins:
+                _join_record(ss, ack, record, record_owner, stable_ids=stable_ids, unique=wanted)
+                if permanent:
+                    _set_permanence(ss, True)
                 ss.mark_written()
                 ack.record(ss)
+            else:
+                _begin_write(ack, ss)
+                changed = False
+                if stable_ids or wanted:
+                    changed = _declare(ss, stable_ids=stable_ids, unique=wanted)
+                if permanent is not None and permanent != ss.decl.permanent:
+                    _set_permanence(ss, permanent)
+                    changed = True
+                if changed:
+                    ss.mark_written()
+                    ack.record(ss)
+                    if ss.decl.record:
+                        record_store.update(ss)
         except MemNetError as exc:
             _handle_error(exc)
         declared = record_decl.public_json(ss.decl)
     _confirm_write(ack, ss)
     emit_stdout(f"@STAT: declared|{declared}")
+
+
+def _set_permanence(ss, permanent: bool) -> None:
+    """MN-REQ-21.2, under the session lock. Turning it off starts a fresh TTL."""
+    from memnet.session import _slide_expiry
+
+    decl = ss.decl.copy()
+    decl.permanent = permanent
+    ss.decl = decl
+    if permanent:
+        record_store.set_permanent(ss.entry)
+    else:
+        ss.meta.expires_at = ss.meta.created_at
+        _slide_expiry(ss.meta)
+
+
+def _join_record(
+    ss,
+    ack: WriteAck,
+    record: str,
+    owner: str | None,
+    *,
+    stable_ids: bool,
+    unique: dict[str, list[str]],
+) -> None:
+    """``declare --record``: the session's log becomes the record's. Under both locks."""
+    record_store.claim_check(record, owner)
+    if ss.decl.record:
+        raise MemNetError("record_bound", "the session already has another record")
+    try:
+        ensure(ss, ack.worker.io)  # the log holds the state ahead of the declaration
+    except OSError as exc:
+        raise MemNetError("durable_failed", type(exc).__name__) from exc
+    before = ss.decl
+    try:
+        if stable_ids or unique:
+            _declare(ss, stable_ids=stable_ids, unique=unique)
+        decl = ss.decl.copy()
+        decl.record = record
+        ss.decl = decl
+        record_store.migrate(ss, record, owner)
+    except MemNetError:
+        ss.decl = before
+        raise
 
 
 @session_app.command("current")
@@ -760,6 +898,8 @@ def session_load(
     reason: Reason = None,
     expect_rev: ExpectRev = None,
     revive: Revive = None,
+    record: RecordId = None,
+    record_owner: RecordOwner = None,
 ) -> None:
     """Load a snapshot. ``--file`` or expire-dir load by ``--session`` (known sid)."""
     meta = _meta("load", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
@@ -779,15 +919,37 @@ def session_load(
     try:
         if revive and file is None:
             raise MemNetError("invalid_field", "revive|needs_file")
+        if record is not None:
+            if file is None or keep_id or expect_rev is not None:
+                raise MemNetError("invalid_field", "record|needs_file_without_keep_id")
+            ss, rev = record_store.load_into(
+                record,
+                file,
+                caps=caps,
+                ttl=ttl,
+                meta=meta,
+                revive=revive,
+                owner=record_owner,
+                caller=caller,
+                warnings=warnings,
+            )
+            for warning in warnings:
+                emit_wrn(*warning.split("|", 1))
+            emit_stderr(f"@STAT: rev|{rev}")
+            emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
+            emit_stderr(f"MEMNET_SESSION={ss.session_id}")
+            emit_stat("loaded", ss.store.row_count_non_law(), str(file))
+            _emit_loaded_acl(ss.session_id)
+            return
         if expect_rev is not None:
             with _expected_load(file, keep_id, expect_rev, caps):
                 with _replaced_declared(file, keep_id, caps) as replaced:
-                    admit = _load_admit(replaced, revive, warnings)
+                    admit = _load_admit(replaced, revive, warnings, record_owner)
                     ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=True, admit=admit)
             from_snapshot = True
         elif file is not None:
             with _replaced_declared(file, keep_id, caps) as replaced:
-                admit = _load_admit(replaced, revive, warnings)
+                admit = _load_admit(replaced, revive, warnings, record_owner)
                 ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=keep_id, admit=admit)
             from_snapshot = True
         else:
@@ -871,15 +1033,24 @@ def _replaced_declared(file: Path, keep_id: bool, caps: Caps):
             yield ss.decl.copy(), record_decl.live_items(ss.store)
 
 
-def _load_admit(replaced, revive: list[str] | None, warnings: list[str]):
-    """Check a snapshot's state before it is registered (MN-REQ-21.12 / 21.13)."""
+def _load_admit(replaced, revive: list[str] | None, warnings: list[str], owner: str | None):
+    """Check a snapshot's state before it is registered (MN-REQ-21.12 / 21.13).
+
+    A record binding comes only from the session replaced, never from the file.
+    """
     old_decl, old_live = replaced or (None, None)
 
     def admit(entry) -> None:
-        decl = entry.decl.merged(old_decl) if old_decl else entry.decl
+        decl = entry.decl.copy()
+        decl.record, decl.permanent = None, False
+        decl = decl.merged(old_decl) if old_decl else decl
+        if decl.record and owner is not None:
+            record_store.require(decl.record, owner)
         record_decl.require_writable(decl)
         entry.decl, found = record_decl.check_loaded(decl, entry.store, old_live, revive)
         warnings.extend(found)
+        if entry.decl.permanent:
+            record_store.set_permanent(entry)
 
     return admit
 
@@ -1029,6 +1200,42 @@ def admin_checkpoint(
         raise typer.Exit(result.exit_code)
 
 
+@admin_app.command("record-delete")
+def admin_record_delete(
+    record: Annotated[str, typer.Option("--record", help="Record id to delete")],
+    token: Annotated[
+        str | None,
+        typer.Option(
+            "--token",
+            help="Admin token presented by the caller (do not log). Not MEMNET_ADMIN_TOKEN.",
+        ),
+    ] = None,
+    detach: Annotated[
+        bool, typer.Option("--detach", help="Also end the session attached to the record")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Report what would go; change nothing")
+    ] = False,
+) -> None:
+    """Delete a record's data for good, keeping a tombstone. Not an agent MCP tool."""
+    from memnet.admin_usage import authenticate, caller_token
+
+    try:
+        authenticate(token if token else caller_token())
+        info = record_store.delete(record, force_detach=detach, dry_run=dry_run)
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
+    state = "dry-run" if dry_run else "deleted"
+    emit_stdout(
+        f"@STAT: record-delete|{state}|record|{info['record']}"
+        f"|revisions|{info['revisions']}|bytes|{info['bytes']}"
+    )
+    emit_stderr(
+        "checkpoints, backups and saved files made earlier still hold copies of this record"
+    )
+
+
 @admin_app.command("checkpoint-verify")
 def admin_checkpoint_verify(
     directory: Annotated[Path, typer.Argument(help="Checkpoint directory to check.")],
@@ -1105,10 +1312,13 @@ def session_close(
     try:
         ss = get_session_for_close(session_id, _caps())
         _acl_check(ss, caller, "mutate")
+        kept = ss.decl.record
         close_session(session_id, _caps())
         worker = WriteAck().worker
         if worker is not None:
             worker.sync_removal(session_id)  # MN-REQ-20.1: closed stays closed
+        if kept:
+            emit_stat("record", "kept")
         emit_session(session_id, "closed")
     except MemNetError as exc:
         _handle_error(exc)
@@ -2354,6 +2564,26 @@ def _require_history() -> None:
         _handle_error(MemNetError("rev_unavailable", "persist_off", exit_code=2))
 
 
+def _record_history(
+    record: str, owner: str | None, caller: str | None, session: str | None
+) -> list[dict]:
+    """The history of a record, checked against the ACL its head state carries."""
+    _require_history()
+    try:
+        if session is not None:
+            raise MemNetError("invalid_field", "record|or_session")
+        record_store.validate_id(record)
+        with record_store.record_lock(record):
+            if record_store.require(record, owner) is None:
+                raise MemNetError("record_not_found", "unknown record")
+            view = record_store.head_entry(record_store.head_log(record), _caps())
+            record_store.check_access(view.acl, caller, ("pin_map",))
+            return history_at(record_store.record_dir(record), _caps())
+    except MemNetError as exc:
+        _handle_error(exc)
+        raise AssertionError("unreachable") from exc
+
+
 @query_app.command("history")
 def query_history(
     session: Annotated[str | None, typer.Option("--session")] = None,
@@ -2374,21 +2604,27 @@ def query_history(
     ] = None,
     limit: Annotated[int, typer.Option("--limit", help="entries per page")] = 200,
     offset: Annotated[int, typer.Option("--offset", help="matching entries to skip")] = 0,
+    record: RecordId = None,
+    record_owner: RecordOwner = None,
 ) -> None:
     """Who changed what, oldest first (MN-REQ-21.4). Revision 0 is the base state.
 
+    ``--record`` reads a record with or without an attached session.
     Reply: ``@STAT: history|from|N|to|M|head|H|more|0/1`` and one ``@OP: <json>``
     per matching revision. Filters apply before ``--offset`` and ``--limit``.
     """
-    ss, lock = _load_session(session)
-    with lock:
-        _acl_check(ss, caller, "pin_map")
-        _require_history()
-        try:
-            entries = history(ss.session_id, ss.caps)
-        except MemNetError as exc:
-            _handle_error(exc)
-            return
+    if record is not None:
+        entries = _record_history(record, record_owner, caller, session)
+    else:
+        ss, lock = _load_session(session)
+        with lock:
+            _acl_check(ss, caller, "pin_map")
+            _require_history()
+            try:
+                entries = history(ss.session_id, ss.caps)
+            except MemNetError as exc:
+                _handle_error(exc)
+                return
     head = entries[-1]["rev"]
     last = head if to_rev is None else to_rev
     for rev in (from_rev, last):

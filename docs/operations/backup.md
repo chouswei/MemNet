@@ -39,9 +39,27 @@ memnet admin checkpoint \
 restic backup "$MEMNET_STATE_DIR/checkpoint" "$MEMNET_STATE_DIR/oplog"
 ```
 
-Leave `oplog` out of that command when the directory does not exist (persist off). The op log holds each session's revision history (MN-REQ-20.4); the manifest records the revision each checkpoint was taken at.
+Leave `oplog` out of that command when the directory does not exist (persist off). The op log holds each session's revision history (MN-REQ-20.4); the manifest records the revision each checkpoint was taken at. Add `"$MEMNET_STATE_DIR/records"` when that directory exists (see "Records" below).
 
-Run that once an hour. Restic the checkpoint and op log directories when the command exits 0 (`skipped|0`). A non-zero exit means a loaded session was skipped; leave the previous restic snapshot as the latest good copy and alert on the named session.
+Run that once an hour. Restic the checkpoint, op log and records directories when the command exits 0 (`skipped|0`). A non-zero exit means a loaded session was skipped; leave the previous restic snapshot as the latest good copy and alert on the named session.
+
+## Records (MN-REQ-21.1, 21.2)
+
+A record keeps a session's history after the session is closed, expired or evicted. It lives in `$MEMNET_STATE_DIR/records/<sha256 of the record id>/`: `record.json` (owner, attached session, flags), the op log (`base.snap`, `base.json`, `ops.jsonl`) and `head.snap`, which is written when a session lets go of the record. **A detached record is in no checkpoint snapshot, so back up `records/` every time.**
+
+`admin checkpoint` writes the `head.snap` of every attached record, and the manifest gains a `records` list (record id and revision) of every record that is not deleted. A record session's manifest row carries `record_rev` instead of `rev`, so 0.24.0 still verifies the set. A record that cannot be read or written is reported and counts as skipped.
+
+`admin checkpoint-verify` replays the log of every record under `records/` next to the checkpoint directory, and fails when a listed record's log is missing or damaged. Keep the restored layout: `checkpoint/`, `oplog/` and `records/` side by side. A damaged record log is never set aside or re-seeded; commands on it are refused `record_corrupt`. Restore that record's directory from backup.
+
+### Deleting a record
+
+Only the operator can delete a record. There is no MCP tool, and the product gateway refuses `admin`.
+
+```bash
+memnet admin record-delete --record <id> --token "$MEMNET_ADMIN_TOKEN" [--detach] [--dry-run]
+```
+
+`--dry-run` prints what would go and changes nothing. A record with an attached session is refused `record_busy` unless `--detach` is given, which ends that session. The command removes the record's data and keeps `record.json` as a tombstone, so the id is refused `record_deleted` from then on. **It cannot be undone, and it does not reach copies made earlier**: checkpoints, backups, saved files and moved-aside state directories still hold the data until you remove or expire them. Restoring an old copy of `records/` brings the record back.
 
 ## Weekly: restore, then checkpoint-verify
 
