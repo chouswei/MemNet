@@ -68,7 +68,7 @@ When only a **bounded** subgraph should move (separate sessions, Multitask impor
 
 | Mechanism | Role | Shipped claim |
 |-----------|------|----------------|
-| `SnapshotStore` save/load | Process/file passport for a named session | As-is session save/load; expire-save **configurable** (`MEMNET_SAVE_ON_EXPIRE` default off); file until user drop |
+| `SnapshotStore` save/load | Process/file passport for a named session | As-is session save/load; expire-save **configurable** (`MEMNET_SAVE_ON_EXPIRE` default on since 0.24.0); file until user drop |
 | (retired) `DurableBuffer` hydrate/flush | Online GQL store behind MemNet | Removed (`durableCabinetShipped=false`); 0.7 client had no runtime caller |
 | `WorkingMemorySlice` import | Lead imports member WM (path B) | Removed in 1.0 (#375) |
 
