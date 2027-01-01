@@ -1,6 +1,6 @@
 # Live persist (MN-REQ-06.20, stage 1): operations
 
-Opt-in. **Default `MEMNET_PERSIST=off` changes nothing**: no thread, no files, no signal handler, the same `serve_status` output. Nothing here is applied to a live service; switching it on is the owner's call.
+On by default on `memnet serve` (MN-REQ-20.1). **`MEMNET_PERSIST=off` turns it off**: no thread, no files, no signal handler, and a write reply then means "applied in RAM". The default in-process engine (no serve) has no persist worker.
 
 Design: [`../design/incremental-persist.md`](../design/incremental-persist.md). With `full`, restart restore reads the live dir before the worker starts (MN-REQ-06.17 (13)): see [Restart](#restart) below and "Restart restore" in [safe-upgrade.md](safe-upgrade.md).
 
@@ -59,23 +59,30 @@ Printed only when the worker runs. Counts only, never a session id.
 
 Watch `persist_health|failed_sessions` and `lag_alert` (sessions dirty for over 60 s). Serve log lines (stderr): `@WRN: persist_failed|<errno or code>|backoff_s=<s>`, `@WRN: persist_lag|<ms>`, `@WRN: persist_oversize|<rows>/<cap>`, `@WRN: persist_thread_restart|watchdog`, `@WRN: persist_schema_drop|<n>`.
 
-A failing disk (ENOSPC, EIO, EFBIG, ...) never refuses a write: RAM stays authoritative, the previous files stay, and the worker retries with backoff 1 s to 60 s. Free the space and the next try catches up. A durable mutate (below) is the exception: it is not confirmed.
+On a failing disk (ENOSPC, EIO, EFBIG, ...) the previous files stay and the worker retries with backoff 1 s to 60 s. Free the space and the next try catches up. A write made meanwhile is not confirmed (below).
 
-## Durable acknowledgement (issue #314)
+## Durable acknowledgement (MN-REQ-20.1)
 
-By default a `mutate` reply means "applied in RAM", and the worker saves later. A caller that needs the write on disk before it is confirmed asks for it on that call:
+With persist on, every committed write is acknowledged only once it is on disk. `--durable` (MCP `durable=true`) is still accepted and changes nothing, except that it refuses on a serve with persist off.
 
-```
-memnet mutate --session <sid> --stdin --durable      # MCP: mutate(..., durable=true)
-```
-
-The serve applies the batch as usual, releases the session lock, then saves the session's live base at once (tmp + fsync + rename + fsync(dir), then the MANIFEST) and replies only after that MANIFEST is committed. The save gap and the failure backoff do not apply to it. A base committed after a batch holds that batch, so after a `kill -9` or a power cut every durably confirmed write comes back on restart (see [Restart](#restart)).
+The serve appends the batch to the session's op log (below), releases the session lock, then saves the session's live base at once (tmp + fsync + rename + fsync(dir), then the MANIFEST) and replies only after that MANIFEST is committed. The save gap and the failure backoff do not apply to it. A base committed after a batch holds that batch, so after a `kill -9` or a power cut every durably confirmed write comes back on restart (see [Restart](#restart)).
 
 - **Group commit.** Durable writes to one session that wait together share one save: a waiter whose write is already in a base saved since is confirmed without another save. Saves to all sessions run one at a time (the worker's pass lock), so a durable write may wait for a background pass or another session's save to finish.
-- **Cost.** Each durable reply pays one save of the whole session (about 80 ms for a 3.3k-row session on the dev box, see Save spacing; more on a slow disk). Use it where the write must survive a crash; ordinary writes keep the RAM path.
-- **Persist off.** `@ERR: durable_unavailable|persist_off` (exit 2) and nothing is written. The default in-process `memnet-mcp` has no worker, so durable writes need a serve with `MEMNET_PERSIST=full` (TCP, or MCP over `tcp`).
+- **Cost.** Each write reply pays one save of the whole session (about 80 ms for a 3.3k-row session on the dev box, see Save spacing; more on a slow disk) plus one op log entry.
+- **Persist off.** `--durable` refuses `@ERR: durable_unavailable|persist_off` (exit 2) and nothing is written; a write without it is applied in RAM only. The default in-process `memnet-mcp` has no worker, so durable writes need a serve (TCP, or MCP over `tcp`).
 - **Not confirmed.** `@ERR: durable_failed|<code>` and `ok=0 fail=1`, after the ack lines: the batch **is applied in RAM** but is not known to be on disk. Codes: `oversize` (the session is above `MEMNET_PERSIST_FULL_MAX_ROWS`; raise the cap or use `admin checkpoint`), an errno such as `ENOSPC`, `timeout` (no save slot within 30 s), `session_gone` (closed meanwhile), `lock_busy`, `unsafe_sid`. The worker keeps trying in the background as for any write. Do not resend a `CREATE` batch to retry, since it is already applied; send a `MERGE`, or any later durable write, which confirms everything before it.
-- `--dry-run` writes nothing, so `--durable` does nothing there. Only `mutate` takes `--durable`; the leftover `add` façade does not.
+- `--dry-run` and refused writes write nothing. Only `mutate` takes `--durable`; other writes are durable by default all the same.
+
+## Revisions and the op log (MN-REQ-20.4)
+
+With persist on, each session has an integer revision: `0` when its log starts, plus one for each committed write. Write replies carry `@STAT: rev|<n>` on stderr, and `session set-limits` prints `@STAT: rev|<n>|-`. Refused writes and dry runs do not advance it.
+
+| File | What |
+|---|---|
+| `<MEMNET_STATE_DIR>/oplog/<sid>/base.snap` | Format-2 snapshot at revision 0. A session that predates the log gets its current state as the base. |
+| `<MEMNET_STATE_DIR>/oplog/<sid>/ops.jsonl` | One JSON line per revision, fsynced: `rev`, `ts`, `sha` (of the snapshot body at that revision), `ops` (line-range replacements of the previous revision's snapshot lines). |
+
+Base plus entries `1..N` give the snapshot text at revision `N`. On restart the log is resumed, and replayed if it is ahead of the restored snapshot. A torn or bad tail is copied aside as `ops.jsonl.bad.<stamp>`. `session close` removes the log, and so does expiry unless a local expire snapshot is kept. The log is not compacted. Snapshot format stays 2.
 
 ## Save spacing
 

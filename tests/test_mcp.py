@@ -116,7 +116,7 @@ mcp = pytest.importorskip("mcp")
 
 def test_serve_status_tool(monkeypatch):
     monkeypatch.setenv("MEMNET_TEST_INLINE", "1")
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
     from memnet_mcp.server import serve_status
 

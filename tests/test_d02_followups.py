@@ -183,7 +183,7 @@ def _expire_now() -> None:
 
 
 def test_ledger_dropped_on_expire(memnet_temp, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss, entry, _ = _session_with_ledger()
     sid = ss.session_id
     _expire_now()

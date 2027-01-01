@@ -124,7 +124,7 @@ def test_expiry_skips_session_held_by_another_thread(
 
 
 def test_read_during_held_lock_does_not_block(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     expiring = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     live = open_session(map_file=str(schema_file), ttl_minutes=1440).session_id
     _expire_now()
@@ -148,7 +148,7 @@ def test_read_during_held_lock_does_not_block(memnet_temp, schema_file, monkeypa
 
 
 def test_renewed_ttl_between_scan_and_acquire_is_not_dropped(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     real_list = session_mod.list_expired_ids
 
@@ -168,7 +168,7 @@ def test_renewed_ttl_between_scan_and_acquire_is_not_dropped(memnet_temp, schema
 
 
 def test_session_held_by_calling_thread_is_skipped(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     _expire_now()
     with SessionStore(sid).lock(exclusive=True):
@@ -262,7 +262,7 @@ def test_unsaveable_expiry_keeps_session_through_sweeps(
 def test_get_session_ttl_renewed_before_lock_returns_live_session(
     memnet_temp, schema_file, monkeypatch
 ):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     fired = _renew_before_recheck(monkeypatch, sid)
     _expire_now()
@@ -273,7 +273,7 @@ def test_get_session_ttl_renewed_before_lock_returns_live_session(
 
 
 def test_renewed_before_lock_outcome_is_renewed(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     _expire_now()
     get_entry(sid).meta.expires_at = (
@@ -286,7 +286,7 @@ def test_renewed_before_lock_outcome_is_renewed(memnet_temp, schema_file, monkey
 def test_get_session_for_save_ttl_renewed_before_lock_saves_live_session(
     memnet_temp, schema_file, tmp_path, monkeypatch
 ):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     caps = Caps()
     sid = open_session(map_file=str(schema_file), ttl_minutes=1, caps=caps).session_id
     MutateGate(SessionStore(sid, caps)).apply([_PLR], mode="add")
@@ -304,7 +304,7 @@ def test_get_session_for_save_ttl_renewed_before_lock_saves_live_session(
 def test_cli_save_ttl_renewed_before_lock_saves_live_session(
     memnet_temp, schema_file, tmp_path, monkeypatch
 ):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     caps = Caps()
     sid = open_session(map_file=str(schema_file), ttl_minutes=1, caps=caps).session_id
     MutateGate(SessionStore(sid, caps)).apply([_PLR], mode="add")
@@ -337,7 +337,7 @@ def test_cli_session_load_ttl_renewed_before_lock_returns_ok(
 
 
 def test_busy_outcome_and_refusals_while_other_thread_holds(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     _expire_now()
     thread, release = _hold_lock_in_thread(sid)
@@ -359,7 +359,7 @@ def test_busy_outcome_and_refusals_while_other_thread_holds(memnet_temp, schema_
 
 
 def test_busy_outcome_when_calling_thread_holds_lock(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     sid = open_session(map_file=str(schema_file), ttl_minutes=1).session_id
     _expire_now()
     with SessionStore(sid).lock(exclusive=True):

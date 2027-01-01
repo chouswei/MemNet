@@ -32,6 +32,7 @@ from memnet.help_text import (
 )
 from memnet.housekeep import dangling_rows, prune_rows, stats
 from memnet.mutate_gate import MutateGate
+from memnet.oplog import WriteAck, current_rev
 from memnet.output import (
     emit_err,
     emit_record,
@@ -44,7 +45,7 @@ from memnet.pin_map_composer import (
     PinMapComposer,
     parse_find_locators,
 )
-from memnet.registry import get_entry
+from memnet.registry import get_entry, remove_entry
 from memnet.sanitiser import sanitise_batch
 from memnet.serve import run_serve
 from memnet.session import (
@@ -177,6 +178,45 @@ def _load_session(session: str | None, *, exclusive: bool = False, touch: bool =
     return ss, _SessionLock(ss, exclusive=exclusive)
 
 
+def _begin_write(ack: WriteAck, ss) -> None:
+    """MN-REQ-20.1: refuse a write whose op log cannot be started. Under the session lock."""
+    try:
+        ack.before(ss)
+    except MemNetError as exc:
+        _handle_error(exc)
+
+
+def _confirm_write(ack: WriteAck, ss) -> None:
+    """MN-REQ-20.1: exit with the error unless the write is on disk. Session lock released."""
+    error = ack.confirm(ss)
+    if error is not None:
+        _handle_error(error)
+    ack.emit_rev()
+
+
+def _ack_new_session(ss, *, drop_on_failure: bool) -> None:
+    """MN-REQ-20.1 / 20.4: a created or loaded session is on disk before its id is replied.
+
+    A new log is revision 0. ``drop_on_failure`` removes a session this command
+    created, so a failed open or copy leaves nothing behind.
+    """
+    ack = WriteAck()
+    if ack.worker is None:
+        return
+    try:
+        with ss.lock(exclusive=True):
+            ack.before(ss)
+            ack.rev = current_rev(ss)
+        error = ack.confirm(ss)
+        if error is not None:
+            raise error
+    except MemNetError:
+        if drop_on_failure:
+            remove_entry(ss.session_id)
+        raise
+    ack.emit_rev()
+
+
 def _ingest_lines(
     ss,
     lines: list[str],
@@ -224,9 +264,9 @@ def _ingest_lines(
 def _emit_ingest_result(result, *, dry_run: bool, durable_error: MemNetError | None = None) -> None:
     """Warnings, ack lines and id hints of an applied batch, then the summary.
 
-    ``durable_error`` (``mutate --durable``): the batch is applied in RAM but its
-    save could not be confirmed, so the ack lines are followed by the error, the
-    summary counts no line as ok, and the command exits with the error's code.
+    ``durable_error`` (MN-REQ-20.1): the batch is applied in RAM but could not be
+    made durable, so the ack lines are followed by the error, the summary counts
+    no line as ok, and the command exits with the error's code.
     """
     if dry_run:
         emit_stderr("DRY-RUN")
@@ -397,6 +437,7 @@ def session_open(
             ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
         else:
             raise MemNetError("no_map", "provide --map-file or --map")
+        _ack_new_session(ss, drop_on_failure=True)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
@@ -489,6 +530,7 @@ def session_copy(
             caller=caller or os.environ.get("MEMNET_CALLER"),
             agent=os.environ.get("MEMNET_AGENT"),
         )
+        _ack_new_session(ss, drop_on_failure=True)
     except MemNetError as exc:
         _handle_error(exc)
         raise AssertionError("unreachable") from exc
@@ -570,6 +612,8 @@ def session_load(
                     )
                     drop_store_copy_after_local_load(path)
                 from_snapshot = True
+        if from_snapshot:
+            _ack_new_session(ss, drop_on_failure=False)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
         emit_stat("loaded", ss.store.row_count_non_law(), str(file) if file is not None else "-")
@@ -801,6 +845,9 @@ def session_close(
         ss = get_session_for_close(session_id, _caps())
         _acl_check(ss, caller, "mutate")
         close_session(session_id, _caps())
+        worker = WriteAck().worker
+        if worker is not None:
+            worker.sync_removal(session_id)  # MN-REQ-20.1: closed stays closed
         emit_session(session_id, "closed")
     except MemNetError as exc:
         _handle_error(exc)
@@ -825,6 +872,9 @@ def _emit_session_limits(ss) -> None:
     except MemNetError:
         used = "-"  # unsaveable fixed-tag width: no exact total
     emit_stat("session_bytes", used, str(max_bytes))
+    rev = current_rev(ss)
+    if rev is not None:
+        emit_stat("rev", rev)  # MN-REQ-20.4
 
 
 @session_app.command("limits")
@@ -872,14 +922,19 @@ def session_set_limits(
     rows are never dropped. The TTL restarts at this call.
     """
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
         _acl_check(ss, caller, "mutate")
+        _begin_write(ack, ss)
         try:
             set_session_limits(
                 ss, ttl=ttl, max_rows=max_rows, max_bytes=max_bytes, raise_rows=raise_rows
             )
         except MemNetError as exc:
             _handle_error(exc)
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    with _SessionLock(ss, exclusive=False):
         _emit_session_limits(ss)
 
 
@@ -889,9 +944,13 @@ def session_acl_enable(
 ) -> None:
     """Enable CapsPolicy ACL on a session (who / pin_map-vs-mutate / scope / bind)."""
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         ss.enable_acl()
-        emit_stdout("@ACL: enabled")
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    emit_stdout("@ACL: enabled")
 
 
 @session_app.command("acl-grant")
@@ -916,7 +975,9 @@ def session_acl_grant(
 ) -> None:
     """Grant a CallerId with pin_map and/or mutate permission (+ optional scope)."""
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         try:
             ss.grant_caller(
                 caller,
@@ -926,11 +987,13 @@ def session_acl_grant(
             )
         except MemNetError as exc:
             _handle_error(exc)
-        scope = write_scope or "-"
-        emit_stdout(
-            f"@ACL: grant|{caller}|pin_map={'1' if pin_map else '0'}|"
-            f"mutate={'1' if mutate else '0'}|scope={scope}"
-        )
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    scope = write_scope or "-"
+    emit_stdout(
+        f"@ACL: grant|{caller}|pin_map={'1' if pin_map else '0'}|"
+        f"mutate={'1' if mutate else '0'}|scope={scope}"
+    )
 
 
 @session_app.command("acl-bind")
@@ -945,12 +1008,16 @@ def session_acl_bind(
     skip bind match; InvestorApi / TCP shared paths require who + bind.
     """
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         try:
             ss.set_bind(mission_id, lease)
         except MemNetError as exc:
             _handle_error(exc)
-        emit_stdout("@ACL: bind|set")
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    emit_stdout("@ACL: bind|set")
 
 
 @export_app.command("pin-map")
@@ -1100,19 +1167,23 @@ def _ingest_cmd(
     write_scope: str | None = None,
     durable: bool = False,
 ) -> None:
-    worker = None
-    if durable and not dry_run:
-        from memnet.persist import active_worker
-
+    # MN-REQ-20.1: every committed write is durable; a dry run writes nothing.
+    ack = None if dry_run else WriteAck()
+    if durable and ack is not None and ack.worker is None:
         # Refused before anything is written: there is nowhere to make it durable.
-        worker = active_worker()
-        if worker is None:
-            _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
+        _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
     # Not a touch here: the gate touches on a committed write (MN-REQ-05.5).
     ss, lock = _load_session(session, exclusive=not dry_run, touch=False)
     caps = _caps()
     lines = _read_ingest_input(line, file, stdin, caps)
     with lock:
+        if ack is not None:
+            try:
+                ack.before(ss)
+            except MemNetError as exc:
+                emit_err(exc)
+                emit_stderr_summary(0, 1)
+                raise typer.Exit(exc.exit_code) from exc
         result = _ingest_lines(
             ss,
             lines,
@@ -1125,13 +1196,12 @@ def _ingest_cmd(
             lease=lease,
             write_scope=write_scope,
         )
-    durable_error = None
-    if worker is not None:
-        # The session lock is released: any capture from here on holds this batch.
-        try:
-            worker.sync_session(ss.session_id, worker.current_seq())
-        except MemNetError as exc:
-            durable_error = exc
+        if ack is not None:
+            ack.record(ss)
+    # The session lock is released: any capture from here on holds this batch.
+    durable_error = None if ack is None else ack.confirm(ss)
+    if ack is not None and durable_error is None:
+        ack.emit_rev()
     _emit_ingest_result(result, dry_run=dry_run, durable_error=durable_error)
 
 
@@ -1166,7 +1236,7 @@ def mutate_cmd(
         bool,
         typer.Option(
             "--durable",
-            help="Reply only once the write is on disk (needs MEMNET_PERSIST=full on the serve)",
+            help="Writes are durable by default; this refuses on a serve with persist off",
         ),
     ] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
@@ -2019,21 +2089,27 @@ def prune_dangling(
 ) -> None:
     """Dangling edges only: a dangling PROXY is listed by housekeep dangling, never deleted."""
     ss, lock = _load_session(session, exclusive=apply)
+    ack = WriteAck() if apply else None
     with lock:
         try:
             rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
+            if ack is not None:
+                _begin_write(ack, ss)
             deleted = prune_rows(ss, rows) if apply else []
             for rec in rows:
                 emit_stdout(emit_record(rec, ss.tag_map))
-            if not apply:
+            if ack is None:
                 emit_stderr(f"would-delete {len(rows)} rows (dangling)")
                 return
             ss.mark_written()
-            for rec in deleted:
-                emit_del(rec.id, rec.tag)
-            emit_stderr(f"deleted {len(deleted)} rows")
+            if deleted:
+                ack.record(ss)
         except MemNetError as exc:
             _handle_error(exc)
+    _confirm_write(ack, ss)
+    for rec in deleted:
+        emit_del(rec.id, rec.tag)
+    emit_stderr(f"deleted {len(deleted)} rows")
 
 
 def main() -> None:

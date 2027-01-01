@@ -115,6 +115,10 @@ class SessionStore:
         return ss
 
     @property
+    def entry(self) -> SessionEntry:
+        return self._entry
+
+    @property
     def meta(self) -> SessionMeta:
         return self._entry.meta
 
@@ -983,7 +987,7 @@ def get_session(session_id: str, caps: Caps | None = None, *, touch: bool = True
 def get_session_for_save(session_id: str, caps: Caps | None = None) -> tuple[SessionStore, bool]:
     """Load a session for ``session_save``.
 
-    Expired save is off unless ``MEMNET_SAVE_ON_EXPIRE`` (Caps.save_on_expire).
+    Expired save is on unless ``MEMNET_SAVE_ON_EXPIRE=0`` (Caps.save_on_expire).
     Live sessions slide TTL. Other expired ids still purge.
     """
     caps = caps or Caps()

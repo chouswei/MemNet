@@ -51,7 +51,7 @@ MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #37
 | Batch | All-or-nothing rollback (probe: 3 CREATEs with cap 2 → 0 rows left) |
 | In memory at cap | Further CREATE refuses; existing graph stays |
 | Per session | `session set-limits --max-rows N` (MN-REQ-05.6) sets a tighter cap on one live session; the cap in force is `min(N, MEMNET_MAX_ROWS)` and the refusal names it |
-| Raised cap | `MEMNET_MAX_ROWS_RAISED` (MN-REQ-14.5; unset = off, behaviour unchanged). A session opts in with `session set-limits --raise-rows` (MCP `raise_rows`); its cap is `min(override, MEMNET_MAX_ROWS_RAISED)`, others keep `min(override, MEMNET_MAX_ROWS)`. Opt-in with the ceiling unset refuses `limit_out_of_range`. Opt-out or lowering below usage refuses `limit_below_usage`; rows are never dropped. The opt-in persists in the `#@LIM:` line (`rows_raised`) |
+| Raised cap | `MEMNET_MAX_ROWS_RAISED` (MN-REQ-14.5, MN-REQ-20.6; default `10000`, `0` allows no opt-in). A session opts in with `session set-limits --raise-rows` (MCP `raise_rows`); its cap is `min(override, MEMNET_MAX_ROWS_RAISED)`, others keep `min(override, MEMNET_MAX_ROWS)`. Opt-in with the ceiling at `0` refuses `limit_out_of_range`. Opt-out or lowering below usage refuses `limit_below_usage`; rows are never dropped. The opt-in persists in the `#@LIM:` line (`rows_raised`) |
 | Raised cap, operator | A raised session holds up to the ceiling in RAM, and `MEMNET_MAX_SESSION_BYTES` (MN-REQ-14.10) still bounds its bytes. The default (163,840,000) is sized for 5,000 records: raise it in proportion to the ceiling (e.g. x10 for 50,000) or a raised session meets `session_bytes` first. A raised session is saved by live persist whatever `MEMNET_PERSIST_FULL_MAX_ROWS` says |
 | Gate should | Housekeep, split sessions, or raise `MEMNET_MAX_ROWS` **before** open |
 | Gate must not | Retry the same CREATE; assume old rows were dropped |
@@ -339,7 +339,7 @@ After many mutates, `row_count_non_law() == max_rows`:
 
 ## Session expires unsaved
 
-Default `MEMNET_SAVE_ON_EXPIRE` is off. At TTL:
+`MEMNET_SAVE_ON_EXPIRE` is on by default (MN-REQ-01.3). With it set to `0`, at TTL:
 
 1. `purge_expired` / next access drops the registry entry
 2. Memory graph is gone

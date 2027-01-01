@@ -100,12 +100,13 @@ def _stat(w: PersistWorker) -> dict[str, dict[str, str]]:
 # --- config and off ------------------------------------------------------------------
 
 
-def test_config_defaults_off_and_refuses_unknown_modes(monkeypatch, tmp_path):
+def test_config_defaults_full_and_refuses_unknown_modes(monkeypatch, tmp_path):
+    """MN-REQ-06.20: live persist is on unless MEMNET_PERSIST=off says otherwise."""
     for var in ("MEMNET_PERSIST", "MEMNET_PERSIST_DIR", "MEMNET_PERSIST_INTERVAL_MS"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("MEMNET_STATE_DIR", str(tmp_path))
     cfg = load_config()
-    assert (cfg.mode, cfg.interval_ms, cfg.meta_s, cfg.full_max_rows) == ("off", 1000, 60, 20000)
+    assert (cfg.mode, cfg.interval_ms, cfg.meta_s, cfg.full_max_rows) == ("full", 1000, 60, 20000)
     assert cfg.live_dir == tmp_path / "live"
     monkeypatch.setenv("MEMNET_PERSIST", "full")
     assert load_config().enabled
@@ -129,7 +130,7 @@ def test_invalid_mode_fails_serve_start(monkeypatch, tmp_path, capsys):
 
 
 def test_off_is_zero_change(memnet_temp, monkeypatch, tmp_path):
-    monkeypatch.delenv("MEMNET_PERSIST", raising=False)
+    monkeypatch.setenv("MEMNET_PERSIST", "off")
     monkeypatch.setenv("MEMNET_STATE_DIR", str(tmp_path))
     from memnet.in_process_engine import invoke_cli
 

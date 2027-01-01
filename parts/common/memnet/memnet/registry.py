@@ -59,6 +59,8 @@ class SessionEntry:
     load_counters: LoadCounters | None = None
     # Depth of SessionStore.lock holds (changed only under ``lock``): publish at the outermost.
     lock_depth: int = 0
+    # MN-REQ-20.4: newest op-log revision (memnet.oplog); None until a write or serve start.
+    op_log: Any = None
 
 
 def register(session_id: str, entry: SessionEntry) -> None:

@@ -120,8 +120,9 @@ class Caps:
 
     def __init__(self) -> None:
         self.max_rows = _env_int("MEMNET_MAX_ROWS", 5000)
-        # MN-REQ-14.5: ceiling for sessions that opt in. 0 (unset) = off.
-        self.max_rows_raised = _env_int("MEMNET_MAX_ROWS_RAISED", 0)
+        # MN-REQ-14.5 / MN-REQ-20.6: ceiling for sessions that opt in. Unset = 10000;
+        # at or below MEMNET_MAX_ROWS the opt-in is off.
+        self.max_rows_raised = _env_int("MEMNET_MAX_ROWS_RAISED", 10000)
         self.max_relations = _env_int("MEMNET_MAX_RELATIONS", 200)
         self.max_tags = _env_int("MEMNET_MAX_TAGS", 64)
         self.max_fields = _env_int("MEMNET_MAX_FIELDS", 64)
@@ -207,8 +208,8 @@ def default_ttl_minutes() -> int:
 
 
 def save_on_expire() -> bool:
-    """TTL-expire ``session_save`` is off unless ``MEMNET_SAVE_ON_EXPIRE`` is truthy."""
-    return _env_bool("MEMNET_SAVE_ON_EXPIRE", False)
+    """TTL-expire ``session_save`` is on unless ``MEMNET_SAVE_ON_EXPIRE`` is falsy (MN-REQ-01.3)."""
+    return _env_bool("MEMNET_SAVE_ON_EXPIRE", True)
 
 
 def reload_expired_on_use() -> bool:

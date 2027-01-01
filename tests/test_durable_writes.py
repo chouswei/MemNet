@@ -375,7 +375,7 @@ def test_close_removes_the_snapshot_so_closed_stays_closed(expire_env, monkeypat
 
 def test_no_snapshot_refuses_as_before(memnet_temp, monkeypatch):
     monkeypatch.setenv("MEMNET_RELOAD_EXPIRED", "1")
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss = open_session(map_lines=MAP, ttl_minutes=1)
     sid = ss.session_id
     set_now_override(datetime.now(UTC) + timedelta(minutes=5))
@@ -406,7 +406,7 @@ def test_save_on_expire_without_dir_uses_the_state_dir(memnet_temp, tmp_path, mo
 
 
 def test_snapshot_dir_stays_unset_with_save_on_expire_off(monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
     monkeypatch.delenv("MEMNET_SNAPSHOT_DIR", raising=False)
     assert Caps().expire_snapshot_dir is None
@@ -432,7 +432,7 @@ def test_session_cap_evicts_to_the_default_dir(memnet_temp, tmp_path, monkeypatc
 def test_expire_save_never_lacks_a_dir(memnet_temp, tmp_path, monkeypatch, capsys):
     """#319: caps armed for save-on-expire with no dir recorded still save to the default dir."""
     monkeypatch.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
     monkeypatch.delenv("MEMNET_SNAPSHOT_DIR", raising=False)
     caps = Caps()

@@ -308,7 +308,7 @@ def test_purge_expired_skips_snapshot_when_save_on_expire_off(
     memnet_temp, schema_file, tmp_path: Path, monkeypatch
 ):
     expire_dir = tmp_path / "expire"
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.setenv("MEMNET_EXPIRE_SNAPSHOT_DIR", str(expire_dir))
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     sid = ss.session_id
@@ -366,7 +366,7 @@ def test_load_by_sid_keep_id_after_expire_save(
 def test_load_by_sid_save_on_expire_off_snap_missing(
     memnet_temp, schema_file, tmp_path: Path, monkeypatch
 ):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.setenv("MEMNET_EXPIRE_SNAPSHOT_DIR", str(tmp_path / "expire"))
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     sid = ss.session_id
@@ -392,7 +392,7 @@ def test_load_by_sid_missing_file_snapshot_not_found(memnet_temp, tmp_path: Path
 
 
 def test_session_expire_status_booleans(memnet_temp, tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     monkeypatch.delenv("MEMNET_EXPIRE_SNAPSHOT_DIR", raising=False)
     off = runner.invoke(app, ["session", "expire-status"])
     assert off.exit_code == 0, off.output

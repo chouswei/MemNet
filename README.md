@@ -224,16 +224,17 @@ Settings come from environment variables. Set server variables on the `memnet se
 | `MEMNET_SERVE_ALLOW_REMOTE` | unset | `1` allows a non-loopback bind |
 | `MEMNET_SESSION_TTL_MINUTES` | `60` | Session TTL when `--ttl` is not given |
 | `MEMNET_STATE_DIR` | `~/.local/state/memnet` | Root for checkpoint, upgrade and live persist files |
-| `MEMNET_SAVE_ON_EXPIRE` | off | Save a session when its TTL ends |
+| `MEMNET_SAVE_ON_EXPIRE` | on | Save a session when its TTL ends; `0` turns it off |
 | `MEMNET_EXPIRE_SNAPSHOT_DIR` | unset | Directory for those snapshots (with save-on-expire on and this unset: `<MEMNET_STATE_DIR>/expire-snapshots`) |
 | `MEMNET_EXPIRE_STORE_NODE` | unset | `1` on the one node that holds the shared expired-session store (needs `MEMNET_EXPIRE_SNAPSHOT_DIR` and `MEMNET_EXPIRE_STORE_TOKEN`); see [shared-expire-store](docs/operations/shared-expire-store.md) |
 | `MEMNET_EXPIRE_STORE_REMOTE` | unset | `host:port` of the store node's serve, on every other cluster node (over the tailnet, not a mount) |
 | `MEMNET_EXPIRE_STORE_TOKEN` | unset | Shared token for the store requests (store node and every node using `MEMNET_EXPIRE_STORE_REMOTE`) |
 | `MEMNET_EXPIRE_STORE_CLUSTER` | unset | `1` marks a cluster node: it must declare the shared store or refuse to start |
 | `MEMNET_RELOAD_EXPIRED` | off | `1` reloads an expired session's snapshot, under the same id, when it is next used |
-| `MEMNET_PERSIST` | `off` | `full` turns on live persist |
+| `MEMNET_PERSIST` | `full` | Live persist on `memnet serve`: a write is acknowledged once it is on disk; `off` turns it off |
 | `MEMNET_REQUEST_LOG` | unset | Write one JSON line per server request to this file (also `memnet serve --request-log`) |
 | `MEMNET_MAX_ROWS`, `MEMNET_MAX_SESSIONS` | `5000`, `1024` | Row cap per session, and concurrent sessions per server |
+| `MEMNET_MAX_ROWS_RAISED` | `10000` | Row cap of a session that opts in (`session set-limits --raise-rows`); `0` allows no opt-in |
 | `MEMNET_MCP_TRANSPORT` | in-process | `tcp` makes `memnet-mcp` use a running `memnet serve`; `gateway` routes it through the front desk |
 | `MEMNET_MCP_HTTP_HOST`, `MEMNET_MCP_HTTP_PORT`, `MEMNET_MCP_HTTP_PATH` | `127.0.0.1`, `18766`, `/mcp` | Streamable-HTTP bind (also `--host`, `--port`, `--path`) |
 | `MEMNET_GATEWAY_CONFIG` | unset | Path to the gateway's JSON config |

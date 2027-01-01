@@ -442,9 +442,9 @@ async def session_set_limits(
     """Change a live session's TTL (minutes) and caps, all or nothing.
 
     ``raise_rows=true`` opts the session in to the raised row ceiling
-    (MEMNET_MAX_ROWS_RAISED, set by the operator; refused ``limit_out_of_range`` when it is
-    unset); ``false`` opts out (refused ``limit_below_usage`` if rows exceed the
-    normal cap).
+    (MEMNET_MAX_ROWS_RAISED, default 10000, MN-REQ-20.6; refused ``limit_out_of_range`` when
+    the operator sets it to 0); ``false`` opts out (refused ``limit_below_usage`` if rows
+    exceed the normal cap).
 
     A cap may only be at or below the serve cap; ``"default"`` clears an override.
     A cap below current usage refuses ``limit_below_usage`` and changes nothing:

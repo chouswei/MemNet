@@ -597,29 +597,30 @@ def case_session_count() -> Case:
 def case_ttl_and_expire(tmp_path: Path) -> list[Case]:
     _clean()
     out: list[Case] = []
-    ss = open_session(map_lines=list(_TINY_MAP), ttl_minutes=1)
-    set_now_override(datetime.now(UTC) + timedelta(minutes=5))
-    try:
-        get_session(ss.session_id)
-        raise AssertionError("expected expire")
-    except MemNetError as exc:
-        out.append(
-            Case(
-                name="ttl_expire_unsaved",
-                kind="hard_refuse",
-                default="60 minutes (MEMNET_SESSION_TTL_MINUTES); range 1..1440",
-                knob="session open --ttl / MCP ttl; MEMNET_SESSION_TTL_MINUTES",
-                library_code=exc.code,
-                library_message=exc.message,
-                wire=format_err(exc.code, exc.message),
-                extra={
-                    "save_on_expire_default": "off",
-                    "memory": "session dropped; no snapshot file",
-                },
+    with env_caps(MEMNET_SAVE_ON_EXPIRE="0"):
+        ss = open_session(map_lines=list(_TINY_MAP), ttl_minutes=1)
+        set_now_override(datetime.now(UTC) + timedelta(minutes=5))
+        try:
+            get_session(ss.session_id)
+            raise AssertionError("expected expire")
+        except MemNetError as exc:
+            out.append(
+                Case(
+                    name="ttl_expire_unsaved",
+                    kind="hard_refuse",
+                    default="60 minutes (MEMNET_SESSION_TTL_MINUTES); range 1..1440",
+                    knob="session open --ttl / MCP ttl; MEMNET_SESSION_TTL_MINUTES",
+                    library_code=exc.code,
+                    library_message=exc.message,
+                    wire=format_err(exc.code, exc.message),
+                    extra={
+                        "save_on_expire_default": "on",
+                        "memory": "MEMNET_SAVE_ON_EXPIRE=0: session dropped; no snapshot file",
+                    },
+                )
             )
-        )
-    finally:
-        set_now_override(None)
+        finally:
+            set_now_override(None)
 
     expire_dir = tmp_path / "expire"
     with env_caps(
@@ -643,7 +644,7 @@ def case_ttl_and_expire(tmp_path: Path) -> list[Case]:
                     Case(
                         name="ttl_expire_save_on",
                         kind="hard_refuse_then_restore",
-                        default="MEMNET_SAVE_ON_EXPIRE off; dir unset",
+                        default="MEMNET_SAVE_ON_EXPIRE on; dir unset",
                         knob="MEMNET_SAVE_ON_EXPIRE + MEMNET_EXPIRE_SNAPSHOT_DIR",
                         library_code=exc.code,
                         library_message=exc.message,

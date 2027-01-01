@@ -503,7 +503,7 @@ def test_the_fallback_folder_is_decided_in_one_place(clean_env, tmp_path):
     clean_env.setenv("MEMNET_STATE_DIR", str(tmp_path / "state"))
     fallback = tmp_path / "state" / "expire-snapshots"
     assert expire_snapshot_dir() == fallback  # save-on-expire is on (fixture)
-    clean_env.delenv("MEMNET_SAVE_ON_EXPIRE")
+    clean_env.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     assert expire_snapshot_dir() is None
     assert expire_snapshot_dir(save_on=True) == fallback
     clean_env.setenv("MEMNET_SNAPSHOT_DIR", str(tmp_path / "mine"))
