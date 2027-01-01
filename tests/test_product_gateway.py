@@ -77,7 +77,7 @@ def _config(
             "atelier": {
                 "backends": ["b"],
                 "houses": {},
-                "pinned_version": __version__,
+                "pinned_version": pin,
                 "credentials": [
                     {"id": "atelier-1", "sha256": _sha(ATELIER), "revoked": False},
                 ],
@@ -185,7 +185,15 @@ def test_stdio_unchanged_when_registry_env_is_set(
     assert __version__ in resp.stdout
 
 
-def test_forward_keeps_args_and_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+# MN-REQ-21.3: a pin of 0.25.0 or later gets the gateway's --writer; an older one does not.
+@pytest.mark.parametrize(
+    ("pin", "records_writer"),
+    [("0.24.0", False), ("0.25.0", True)],
+    ids=["pin-0.24.0", "pin-0.25.0"],
+)
+def test_forward_keeps_args_and_stdin(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pin: str, records_writer: bool
+) -> None:
     calls: list[dict] = []
 
     def fake_send(
@@ -209,14 +217,15 @@ def test_forward_keeps_args_and_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path:
             }
         )
         if args == ["version"]:
-            return {"exit_code": 0, "stdout": f"@VER: memnet|{__version__}\n", "stderr": ""}
+            return {"exit_code": 0, "stdout": f"@VER: memnet|{pin}\n", "stderr": ""}
         return {"exit_code": 0, "stdout": "@SESSION: mn_new|soon|60\n", "stderr": ""}
 
     monkeypatch.setattr("memnet_mcp.product_gateway.send_command", fake_send)
     cfg = tmp_path / "gw.json"
     state = tmp_path / "owners.json"
-    _config(cfg, state, 1, 2)
+    _config(cfg, state, 1, 2, pin=pin)
     gw = ProductGateway.load(str(cfg))
+    writer = ["--writer", "key:endleaf/endleaf-1"] if records_writer else []
     gql = "MATCH (n {id: 'TSK_gw'}) SET n.status = 'settled'\n"
     opened = gw.handle(
         method="POST",
@@ -232,7 +241,7 @@ def test_forward_keeps_args_and_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path:
     )
     assert opened.exit_code == 0
     assert calls[0]["args"] == ["version"]
-    assert calls[1]["args"] == ["session", "open", "--map-file", "map.txt"]
+    assert calls[1]["args"] == ["session", "open", *writer, "--map-file", "map.txt"]
     assert calls[1]["stdin"] is None
     assert calls[1]["admin_token"] is None
     assert calls[1]["host"] == "127.0.0.1"
@@ -250,7 +259,7 @@ def test_forward_keeps_args_and_stdin(monkeypatch: pytest.MonkeyPatch, tmp_path:
         ).encode(),
     )
     assert mutated.exit_code == 0
-    assert calls[-1]["args"] == ["mutate", "--stdin", "--session", "mn_new"]
+    assert calls[-1]["args"] == ["mutate", *writer, "--stdin", "--session", "mn_new"]
     assert calls[-1]["stdin"] == gql
     assert "namespace" not in calls[-1]
 

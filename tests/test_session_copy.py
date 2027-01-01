@@ -446,8 +446,13 @@ def test_mcp_session_copy_tool(memnet_temp):
 # --- product gateway ----------------------------------------------------------------------
 
 
-def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
-    from memnet import __version__
+# MN-REQ-21.3: a pin of 0.25.0 or later gets the gateway's --writer; an older one does not.
+@pytest.mark.parametrize(
+    ("pin", "records_writer"),
+    [("0.24.0", False), ("0.25.0", True)],
+    ids=["pin-0.24.0", "pin-0.25.0"],
+)
+def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path, pin, records_writer):
     from memnet_mcp.product_gateway import ProductGateway
     from test_product_gateway import ATELIER, ENDLEAF, _config
 
@@ -456,14 +461,14 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
 
     def fake_send(args, stdin=None, host=None, port=None, timeout=None, **_kw):
         if args == ["version"]:
-            return {"exit_code": 0, "stdout": f"@VER: memnet|{__version__}\n", "stderr": ""}
+            return {"exit_code": 0, "stdout": f"@VER: memnet|{pin}\n", "stderr": ""}
         forwarded.append(list(args))
         sid = next(opened) if args[:2] == ["session", "open"] else "sid_copy"
         return {"exit_code": 0, "stdout": f"@SESSION: {sid}|soon|60\n", "stderr": ""}
 
     monkeypatch.setattr("memnet_mcp.product_gateway.send_command", fake_send)
     cfg = tmp_path / "gw.json"
-    _config(cfg, tmp_path / "owners.json", 1, 2)
+    _config(cfg, tmp_path / "owners.json", 1, 2, pin=pin)
     gw = ProductGateway.load(str(cfg))
 
     def call(token: str, payload: dict):
@@ -477,6 +482,12 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
     open_args = ["session", "open", "--map-file", "m.txt"]
     assert call(ENDLEAF, {"args": open_args}).exit_code == 0
     assert call(ATELIER, {"args": open_args}).exit_code == 0
+    endleaf = ["--writer", "key:endleaf/endleaf-1"] if records_writer else []
+    atelier = ["--writer", "key:atelier/atelier-1"] if records_writer else []
+    assert [args for args in forwarded if args[:2] == ["session", "open"]] == [
+        ["session", "open", *endleaf, "--map-file", "m.txt"],
+        ["session", "open", *atelier, "--map-file", "m.txt"],
+    ]
     n = len(forwarded)
     # Another product's session as the source: refused before anything is forwarded,
     # whether or not the payload names a session it does own.
@@ -501,7 +512,7 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
     assert len(forwarded) == n
     # Its own session: forwarded, and the new id is owned by the copier.
     assert call(ENDLEAF, {"args": ["session", "copy", "--from", "sid_endleaf"]}).exit_code == 0
-    assert forwarded[-1] == ["session", "copy", "--from", "sid_endleaf"]
+    assert forwarded[-1] == ["session", "copy", *endleaf, "--from", "sid_endleaf"]
     # Repeated --from whose last value the copier owns: forwarded.
     assert (
         call(
@@ -509,4 +520,6 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
         ).exit_code
         == 0
     )
+    repeated = ["--from=sid_endleaf", "--from", "sid_atelier"]
+    assert forwarded[-1] == ["session", "copy", *atelier, *repeated]
     assert gw.owners["sid_copy"].product == "endleaf"
