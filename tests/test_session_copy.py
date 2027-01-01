@@ -487,9 +487,14 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
             {"args": ["session", "copy", "--from", "sid_endleaf"], "session": "sid_atelier"},
             "bad_request",
         ),
+        # A repeated --from: the backend uses the last value, so a last value it owns is copied.
         (
-            {"args": ["session", "copy", "--from=sid_endleaf", "--from", "sid_atelier"]},
-            "bad_request",
+            {"args": ["session", "copy", "--from", "sid_atelier", "--from=sid_endleaf"]},
+            "forbidden_session",
+        ),
+        (
+            {"args": ["session", "copy", "--from", "sid_atelier", "--from", "sid_endleaf"]},
+            "forbidden_session",
         ),
     ):
         assert call(ATELIER, payload).stderr.startswith(f"@ERR: gateway_{code}|"), payload
@@ -497,4 +502,11 @@ def test_gateway_checks_ownership_of_the_copy_source(monkeypatch, tmp_path):
     # Its own session: forwarded, and the new id is owned by the copier.
     assert call(ENDLEAF, {"args": ["session", "copy", "--from", "sid_endleaf"]}).exit_code == 0
     assert forwarded[-1] == ["session", "copy", "--from", "sid_endleaf"]
+    # Repeated --from whose last value the copier owns: forwarded.
+    assert (
+        call(
+            ATELIER, {"args": ["session", "copy", "--from=sid_endleaf", "--from", "sid_atelier"]}
+        ).exit_code
+        == 0
+    )
     assert gw.owners["sid_copy"].product == "endleaf"
