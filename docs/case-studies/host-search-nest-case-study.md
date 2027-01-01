@@ -3,7 +3,7 @@
 **Shelf:** application example (on SharedLlmMemory)
 
 Host corpus lookup MAY propose **locators**; MemNet **MutateGate** commits them. Skip is valid. Not a product MCP tool. **Retired:** the extra **0.17** `RagHostHook` code is removed (it never had a product caller). The `HostSearchBridgePart` model nest was removed in 1.0 (#375): the host brings its own search and sends locators through the existing MutateGate.  
-Design: [`docs/extras/memnet-host-search-nest.md`](../../docs/extras/memnet-host-search-nest.md). Product math (above #77): [`docs/grammar/math-skeleton.md`](../../docs/grammar/math-skeleton.md). Research: [#77](https://github.com/chouswei/MemNet/issues/77) (notes 22–28 on `master` via [#84](https://github.com/chouswei/MemNet/pull/84)).
+Design: [`docs/extras/memnet-host-search-nest.md`](../../docs/extras/memnet-host-search-nest.md). Product math (above #77): [`docs/grammar/math-skeleton.md`](../../docs/grammar/math-skeleton.md). Research: [#77](https://github.com/sysci-labs/MemNet/issues/77) (notes 22–28 on `master` via [#84](https://github.com/sysci-labs/MemNet/pull/84)).
 
 ## Binding
 

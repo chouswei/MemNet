@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-01
+
 - **Changed (defaults):** `MEMNET_PERSIST` is now `full` on `memnet serve` and every committed write is acknowledged only once it is on disk (MN-REQ-20.1, MN-REQ-06.20); `MEMNET_SAVE_ON_EXPIRE` is now on (MN-REQ-01.3), so at the session cap the least recently used session is saved and evicted instead of the open being refused; `MEMNET_MAX_ROWS_RAISED` is now 10000 (MN-REQ-20.6). Set `MEMNET_PERSIST=off` or `MEMNET_SAVE_ON_EXPIRE=0` for the old behaviour.
 - **Added:** per-session revisions and an op log under `<MEMNET_STATE_DIR>/oplog/`; write replies carry `@STAT: rev|<n>` (MN-REQ-20.4). Refused writes and dry runs change neither. Snapshot format stays 2.
 - **Added:** `--as-of <rev>` on `query pin-map`, `query walk` and `query gql-read` (MCP `as_of`) reads a session as it stood at that revision without changing it, with the cross-session links it held then (MN-REQ-20.3, 20.14). `rev_unavailable` when the revision cannot be read.
@@ -14,6 +16,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 - **Added:** `admin checkpoint-verify` also checks op logs against the snapshots (`@STAT: checkpoint_verify_oplog`); back up `oplog/` with `checkpoint/` (MN-REQ-20.15). Snapshots written by this build stay readable without an op log (MN-REQ-20.16).
 
 - **Docs:** brand prose now says SysteMirage instead of InkMirage in the case studies, the operations notes and the two tests that check them. Host names, identifiers, data values and past changelog entries are unchanged, as are the MemNet and `memnet-llm` names. No code, wire or version change.
+- **Changed:** project URLs in `pyproject.toml` and the issue, pull request and clone links in the README and `docs/` now point at `github.com/sysci-labs/MemNet`, where the repository moved.
 - **Fixed:** two or more `MATCH ... SET` lines of one `mutate` batch on the same stored node no longer lose the earlier write (#471, MN-REQ-03.5, MN-VER-03-S05). A later line now applies to the node as the earlier lines left it, so the last `SET` of a property wins; this also covers `MERGE`, rename and same-thing absorb lines on that node. Lines still match the store as it was before the batch.
 
 ## [0.23.1] - 2026-12-24

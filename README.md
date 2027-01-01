@@ -115,7 +115,7 @@ MemNet needs Python 3.11 or later. The PyPI package is `memnet-llm`. It installs
 ```bash
 pip install memnet-llm
 # or pin this release
-pip install memnet-llm==0.23.1
+pip install memnet-llm==0.24.0
 ```
 
 Add the `mcp` extra on any host that runs `memnet-mcp`:
@@ -253,8 +253,8 @@ Details and trade-offs: [`docs/operations/live-persist.md`](docs/operations/live
 
 ## Known limits
 
-- One session lives on one server. Linking several servers is open work ([#47](https://github.com/chouswei/MemNet/issues/47)). The gateway places each new session on one backend and does not move it afterwards.
-- `pin_map` output can be written out as GQL (`memnet export pin-map`), but reading edited pin maps back in is not built. SysML v2 text export and round-trip belong to SysMLEdge, not MemNet ([#66](https://github.com/chouswei/MemNet/issues/66)).
+- One session lives on one server. Linking several servers is open work ([#47](https://github.com/sysci-labs/MemNet/issues/47)). The gateway places each new session on one backend and does not move it afterwards.
+- `pin_map` output can be written out as GQL (`memnet export pin-map`), but reading edited pin maps back in is not built. SysML v2 text export and round-trip belong to SysMLEdge, not MemNet ([#66](https://github.com/sysci-labs/MemNet/issues/66)).
 - MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 - Access control per session (CapsPolicy ACL) is off until you enable it with `memnet session acl-enable`.
 - The package is alpha (`Development Status :: 3 - Alpha`).
@@ -273,7 +273,7 @@ See rule 6 ("Model host") in [`AGENTS.md`](AGENTS.md).
 Work on a feature branch and open a pull request against `master`. Pull requests run the tests on Python 3.11. Pushes to `master` and version tags (`v*`) run 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ```bash
-git clone https://github.com/chouswei/MemNet.git
+git clone https://github.com/sysci-labs/MemNet.git
 cd MemNet
 pip install -e ".[dev,mcp]"
 pytest

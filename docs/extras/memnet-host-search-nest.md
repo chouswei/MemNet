@@ -1,7 +1,7 @@
 # Host search (retired design note)
 
 **Status: retired.** The extra **0.17** `RagHostHook` code is removed. The hook never had a product caller. MemNet ships **no** host-search hook: a host runs its own search (grep, index, RAG) and commits **locators** through the normal mutate path (`MutateGate`) or Path-B ingest. Skip is valid. No `rag_query` MCP; no embeddings in the engine. History: [`../../CHANGELOG.md`](../../CHANGELOG.md).  
-**Research:** [#77](https://github.com/chouswei/MemNet/issues/77) (cousin code, steal/reject detail).  
+**Research:** [#77](https://github.com/sysci-labs/MemNet/issues/77) (cousin code, steal/reject detail).  
 **Math SSOT:** [`math-skeleton.md`](../grammar/math-skeleton.md).  
 **Dialect:** GQL ([`gql-wire-profile.md`](../grammar/gql-wire-profile.md)). British English.
 
@@ -22,7 +22,7 @@ goldfish sparse Δ --Commit--> session
 
 Locators only (`path=` / `line=` / `qname=` / `document_id`), never chunk bodies. Locator commit is **mutate**, not absorb. `BoundedMatchFind` (#73) is graph lookup; host search is corpus lookup.
 
-The SysML model no longer carries a `HostSearchBridgePart` nest: it was removed in 1.0 ([#375](https://github.com/chouswei/MemNet/issues/375)). Host locators are ordinary `mutate` writes.
+The SysML model no longer carries a `HostSearchBridgePart` nest: it was removed in 1.0 ([#375](https://github.com/sysci-labs/MemNet/issues/375)). Host locators are ordinary `mutate` writes.
 
 ## MUST NOT
 
@@ -38,7 +38,7 @@ The SysML model no longer carries a `HostSearchBridgePart` nest: it was removed 
 
 | Path | Role |
 |------|------|
-| [#77](https://github.com/chouswei/MemNet/issues/77) | Research |
+| [#77](https://github.com/sysci-labs/MemNet/issues/77) | Research |
 | [`math-skeleton.md`](../grammar/math-skeleton.md) | Product math |
 | [`gql-wire-profile.md`](../grammar/gql-wire-profile.md) | Goldfish = `pin_map` / Recall |
 | [`../../docs/case-studies/host-search-nest-case-study.md`](../../docs/case-studies/host-search-nest-case-study.md) | Retired evidence walk |

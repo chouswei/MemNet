@@ -29,10 +29,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/chouswei/MemNet"
-Repository = "https://github.com/chouswei/MemNet"
-Changelog = "https://github.com/chouswei/MemNet/blob/master/CHANGELOG.md"
-Documentation = "https://github.com/chouswei/MemNet/blob/master/docs/LLM-GUIDE.md"
+Homepage = "https://github.com/sysci-labs/MemNet"
+Repository = "https://github.com/sysci-labs/MemNet"
+Changelog = "https://github.com/sysci-labs/MemNet/blob/master/CHANGELOG.md"
+Documentation = "https://github.com/sysci-labs/MemNet/blob/master/docs/LLM-GUIDE.md"
 
 [project.optional-dependencies]
 dev = [

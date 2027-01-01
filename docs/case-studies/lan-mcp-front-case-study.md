@@ -4,7 +4,7 @@
 
 Evidence walk of a **LAN MCP catalogue**: one MemNet MCP in front of N `memnet serve` backends, with `SessionOwnerRegistry` as owner.  
 Companions: [device-fleet-one-mcp-case-study.md](device-fleet-one-mcp-case-study.md) (one droplet MCP bound to **that** host; independent device registries), [session-import-case-study.md](session-import-case-study.md) (Path-B slice, not live-server MERGE), [snapshot-passport-case-study.md](snapshot-passport-case-study.md) (save/load hand-carry).  
-Lock: **tip≠face**; invent-only (`inventOnly=true`; `implemented=false`; `codeApproved=false`). [#47](https://github.com/chouswei/MemNet/issues/47) stays the **cousin** peer pipe. No SemVer. Wire: [`docs/operations/memnet-lan-mcp-front.md`](../../docs/operations/memnet-lan-mcp-front.md).
+Lock: **tip≠face**; invent-only (`inventOnly=true`; `implemented=false`; `codeApproved=false`). [#47](https://github.com/sysci-labs/MemNet/issues/47) stays the **cousin** peer pipe. No SemVer. Wire: [`docs/operations/memnet-lan-mcp-front.md`](../../docs/operations/memnet-lan-mcp-front.md).
 
 **Wire:** agents still GQL / `pin_map` / `mutate`. The front routes; it does not merge graphs. Chat is never SSOT.
 

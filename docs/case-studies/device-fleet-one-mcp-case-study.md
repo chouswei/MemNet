@@ -4,7 +4,7 @@
 
 Evidence walk of a **droplet-centred fleet**: MemNet engine/serve on device hosts, **one** fleet `MemNetMcpServer` on the droplet as the **MemNet tip/ops** engine face. Product invent face is cousin **SysMLEdge** (`sysmledge`; `mustNotInventUploadBind`).  
 Companions: [tcp-shared-multitask-case-study.md](tcp-shared-multitask-case-study.md) (one shared serve **per host**), [session-import-case-study.md](session-import-case-study.md) (Path-B slice, not live-server MERGE), [usage-dashboard-case-study.md](usage-dashboard-case-study.md) (ops look).  
-Lock: devices = **MemNet service** (tip MemNet MCP on Pi for ops is allowed); droplet MemNet MCP = **tip/ops**, not invent face; product Q → **sysmledge**. [#47](https://github.com/chouswei/MemNet/issues/47) stays research.
+Lock: devices = **MemNet service** (tip MemNet MCP on Pi for ops is allowed); droplet MemNet MCP = **tip/ops**, not invent face; product Q → **sysmledge**. [#47](https://github.com/sysci-labs/MemNet/issues/47) stays research.
 
 **Wire:** MemNet agents still GQL / `pin_map` / `mutate` on the session they hold. Chat is never the handoff. Two handles stay two handles. Dual-MCP remeter: product agents bind `sysmledge`; MemNet tip/ops bind droplet MemNet MCP and/or Pi tip.
 
