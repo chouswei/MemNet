@@ -75,7 +75,7 @@ Multitask rules (MUST) for this product. Index: [`operations/README.md`](operati
 | [`operations/safe-upgrade.md`](operations/safe-upgrade.md) | Drain, restart, and restore a live serve inside memnet serve (MN-REQ-06.14) |
 | [`operations/backup.md`](operations/backup.md) | Hourly checkpoint of loaded sessions, restic to R2, weekly restore check (MN-REQ-06.15) |
 | [`operations/request-log.md`](operations/request-log.md) | Opt-in per-request serve log (one JSON line per request, size-rotated) |
-| [`operations/live-persist.md`](operations/live-persist.md) | Opt-in live persist worker: enable, files, metrics, save spacing, drain on stop (MN-REQ-06.20) |
+| [`operations/live-persist.md`](operations/live-persist.md) | Live persist worker (on by default): enable, files, metrics, save spacing, drain on stop (MN-REQ-06.20) |
 | [`operations/one-session-per-document.md`](operations/one-session-per-document.md) | One MemNet session per document over loopback serve (no MCP front) |
 
 ## Design notes
@@ -83,7 +83,7 @@ Multitask rules (MUST) for this product. Index: [`operations/README.md`](operati
 | Doc | Role |
 |-----|------|
 | [`design/serve-concurrency.md`](design/serve-concurrency.md) | Serve concurrency under desk load (proposal; nothing built) |
-| [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; worker, restart restore from live and save spacing built, off by default; stage 2 delta log planned, not approved) |
+| [`design/incremental-persist.md`](design/incremental-persist.md) | Incremental live persist, stage 1 (MN-REQ-06.20; worker, restart restore from live and save spacing built, on by default since 0.24.0; stage 2 delta log planned, not approved) |
 
 Product skill: [`.cursor/skills/memnet-reference/`](../.cursor/skills/memnet-reference/). SysML trail for MN-REQ-12: [`docs/case-studies/multitask-case-study.md`](../docs/case-studies/multitask-case-study.md).
 
