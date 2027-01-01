@@ -59,13 +59,42 @@ def test_report_has_no_session_ids_or_content(memnet_temp, schema_file) -> None:
     assert raw.count("\n") == 1
 
 
-def test_report_is_a_peek_and_needs_no_session(memnet_temp, schema_file) -> None:
+def test_report_is_a_peek_and_needs_no_session(
+    memnet_temp, schema_file, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from memnet import admin_usage, registry
+
+    # With no session at all, the report succeeds and does not create one.
+    empty = _report()
+    assert empty["ok"] is True and empty["sessions"] == 0
+    assert registry.list_entries() == []
+
     sid = open_session(map_file=str(schema_file)).session_id
-    before = get_entry(sid).meta.expires_at
+    expired_sid = open_session(map_file=str(schema_file)).session_id
+    entry = get_entry(sid)
+    expired = get_entry(expired_sid)
+    assert entry is not None and expired is not None
+    expired.meta.expires_at = "2000-01-01T00:00:00Z"
+    before = entry.meta.expires_at
+
+    def state():
+        return [
+            (e.meta.model_dump(), e.touch_seq, e.load_counters) for e in registry.list_entries()
+        ]
+
+    initial = state()
+    # Process memory is sampled on each read and may differ between two peeks.
+    samples = iter([4096, 8192])
+    monkeypatch.setattr(admin_usage, "_rss_bytes", lambda: next(samples))
     first = _report()
     second = _report()
+    assert first.pop("rss_bytes") == 4096
+    assert second.pop("rss_bytes") == 8192
     assert first == second
-    assert get_entry(sid).meta.expires_at == before
+    assert first["sessions"] == 2
+    assert get_entry(sid) is entry and get_entry(expired_sid) is expired
+    assert entry.meta.expires_at == before
+    assert state() == initial
 
 
 def test_report_over_serve_tcp(tmp_path) -> None:
