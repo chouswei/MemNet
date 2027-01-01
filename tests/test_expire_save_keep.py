@@ -158,7 +158,7 @@ def test_unwritable_dir_expiry_keeps_session(memnet_temp, schema_file, tmp_path:
 
 
 def test_save_on_expire_off_still_drops(memnet_temp, schema_file, monkeypatch):
-    monkeypatch.delenv("MEMNET_SAVE_ON_EXPIRE", raising=False)
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     sid = ss.session_id
     _expire_now()

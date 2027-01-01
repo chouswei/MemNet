@@ -1,6 +1,6 @@
 # Incremental live persist, stage 1 (design note)
 
-Status: **worker implemented (PR 3) and restart restore from the live dir implemented (PR 4); off by default.** SysML: MN-REQ-06.20, amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml, `implemented=true`), module `PersistMod` (`parts/common/memnet/memnet/persist.py`, allocated as `persistWorkerToMod`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, verifications MN-VER-06-S18 to S22 (implemented, with runtime tests). PR 1 added the copy-on-write view seam (`snapshot.capture_view` / `snapshot_text_from_view`); PR 3 the worker; PR 4 adds restart restore from the live dir. **Stage 2** (append-only delta log, compaction child, durable ack, lazy restore) is **planned and not approved**. Nothing in stage 1 depends on it. Operations: [`../operations/live-persist.md`](../operations/live-persist.md).
+Status: **worker implemented (PR 3) and restart restore from the live dir implemented (PR 4); on by default since MN-REQ-20.1, with an op log and revisions (MN-REQ-20.4, see the operations page).** SysML: MN-REQ-06.20, amendments to MN-REQ-06.15, 06.16 and 06.17, part `PersistWorker` (deploy.sysml, `implemented=true`), module `PersistMod` (`parts/common/memnet/memnet/persist.py`, allocated as `persistWorkerToMod`), state machine `SessionPersistState`, items `LivePersistManifest` and `LivePersistState`, verifications MN-VER-06-S18 to S22 (implemented, with runtime tests). PR 1 added the copy-on-write view seam (`snapshot.capture_view` / `snapshot_text_from_view`); PR 3 the worker; PR 4 adds restart restore from the live dir. Of **stage 2**, the append-only op log and the durable acknowledgement are implemented (`parts/common/memnet/memnet/oplog.py`); the compaction child and lazy restore are **planned and not approved**. Nothing in stage 1 depends on it. Operations: [`../operations/live-persist.md`](../operations/live-persist.md).
 
 ## Why
 
@@ -14,7 +14,7 @@ Read once at serve start. An invalid value fails start with a `config_conflict`-
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MEMNET_PERSIST` | `off` | `off` or `full`. Anything else (including `delta`) is refused at start. |
+| `MEMNET_PERSIST` | `full` | `off` or `full`. Anything else (including `delta`) is refused at start. |
 | `MEMNET_PERSIST_DIR` | `<R>/live` | `R` is `MEMNET_STATE_DIR`, else the default state dir. |
 | `MEMNET_PERSIST_INTERVAL_MS` | `1000` | Scan tick. |
 | `MEMNET_PERSIST_META_S` | `60` | Meta-only changes (`modified_at`, `expires_at`, `ttl`) are persisted at most this often. |

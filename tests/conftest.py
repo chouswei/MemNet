@@ -41,6 +41,15 @@ def _debug_session_bytes(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("MEMNET_DEBUG_SESSION_BYTES", "1")
 
 
+@pytest.fixture(autouse=True)
+def _no_persist_worker_left_behind():
+    """Live persist is on by default (MN-REQ-06.20): an in-process serve must not outlive a test."""
+    yield
+    from memnet import persist
+
+    persist.reset_for_test()
+
+
 @pytest.fixture
 def schema_file():
     return examples_dir() / "schema.example.txt"

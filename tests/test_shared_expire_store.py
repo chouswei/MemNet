@@ -212,7 +212,7 @@ def test_evicted_on_other_node_recalled_on_store_node_and_back(cluster: Cluster)
     before = _content(b, sid_b)
     cluster.open(b)  # cap 1: the first session is evict-saved into the one store
     assert [p.stem for p in cluster.snaps()] == [sid_b], "node B's evict-save lands in the store"
-    assert not any(b.state.rglob("*.snap")), "no per-node file on node B"
+    assert not any((b.state / "expire-snapshots").rglob("*.snap")), "no per-node file on node B"
 
     loaded = a.send(["session", "load", "--session", sid_b])
     assert loaded["exit_code"] == 0, loaded
@@ -314,7 +314,7 @@ def test_store_down_evict_and_recall_fail_loudly_without_local_files(cluster: Cl
     assert refused["exit_code"] != 0, "evict-save to a dead store must not succeed"
     assert "limit_exceeded" in refused["stderr"]
     assert sid in b.send(["session", "list"])["stdout"], "the session stays in RAM"
-    assert not any(b.state.rglob("*.snap")), "no per-node fallback file"
+    assert not any((b.state / "expire-snapshots").rglob("*.snap")), "no per-node fallback file"
     assert not any(b.state.rglob("*.claim")), "no stray store file on node B"
 
 
@@ -477,7 +477,8 @@ def test_single_node_save_on_expire_off_starts_without_store(tmp_path: Path, sch
     # MEMNET_SAVE_ON_EXPIRE=0 and no store declared starts cleanly with no default store.
     # At cap 1, opening a second session refuses limit_exceeded (MN-REQ-05.5: unsaveable
     # sessions are never dropped) and nothing is written under the state dir.
-    node = _spawn(tmp_path, "solo-off", {"MEMNET_SAVE_ON_EXPIRE": "0"})
+    # Persist off too, so that any file under the state dir would be an expire snapshot.
+    node = _spawn(tmp_path, "solo-off", {"MEMNET_SAVE_ON_EXPIRE": "0", "MEMNET_PERSIST": "off"})
     try:
         sid = _sid(node.send(["session", "open", "--map-file", str(schema_file)]))
         assert node.send(["add", "--stdin", "--session", sid], stdin=ROW)["exit_code"] == 0

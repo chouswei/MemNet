@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from memnet import __version__, paging
+from memnet import as_of as as_of_read
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
@@ -32,6 +33,7 @@ from memnet.help_text import (
 )
 from memnet.housekeep import dangling_rows, prune_rows, stats
 from memnet.mutate_gate import MutateGate
+from memnet.oplog import WriteAck, current_rev
 from memnet.output import (
     emit_err,
     emit_record,
@@ -44,7 +46,7 @@ from memnet.pin_map_composer import (
     PinMapComposer,
     parse_find_locators,
 )
-from memnet.registry import get_entry
+from memnet.registry import get_entry, remove_entry
 from memnet.sanitiser import sanitise_batch
 from memnet.serve import run_serve
 from memnet.session import (
@@ -115,6 +117,11 @@ app.add_typer(relations_app, name="relations")
 app.add_typer(examples_app, name="examples")
 app.add_typer(export_app, name="export")
 
+AsOf = Annotated[
+    int | None,
+    typer.Option("--as-of", help="read the session as it stood at this revision (MN-REQ-20.3)"),
+]
+
 
 def _caps() -> Caps:
     return Caps()
@@ -177,6 +184,45 @@ def _load_session(session: str | None, *, exclusive: bool = False, touch: bool =
     return ss, _SessionLock(ss, exclusive=exclusive)
 
 
+def _begin_write(ack: WriteAck, ss) -> None:
+    """MN-REQ-20.1: refuse a write whose op log cannot be started. Under the session lock."""
+    try:
+        ack.before(ss)
+    except MemNetError as exc:
+        _handle_error(exc)
+
+
+def _confirm_write(ack: WriteAck, ss) -> None:
+    """MN-REQ-20.1: exit with the error unless the write is on disk. Session lock released."""
+    error = ack.confirm(ss)
+    if error is not None:
+        _handle_error(error)
+    ack.emit_rev()
+
+
+def _ack_new_session(ss, *, drop_on_failure: bool) -> None:
+    """MN-REQ-20.1 / 20.4: a created or loaded session is on disk before its id is replied.
+
+    A new log is revision 0. ``drop_on_failure`` removes a session this command
+    created, so a failed open or copy leaves nothing behind.
+    """
+    ack = WriteAck()
+    if ack.worker is None:
+        return
+    try:
+        with ss.lock(exclusive=True):
+            ack.seed(ss)
+            ack.rev = current_rev(ss)
+        error = ack.confirm(ss)
+        if error is not None:
+            raise error
+    except MemNetError:
+        if drop_on_failure:
+            remove_entry(ss.session_id)
+        raise
+    ack.emit_rev()
+
+
 def _ingest_lines(
     ss,
     lines: list[str],
@@ -224,9 +270,9 @@ def _ingest_lines(
 def _emit_ingest_result(result, *, dry_run: bool, durable_error: MemNetError | None = None) -> None:
     """Warnings, ack lines and id hints of an applied batch, then the summary.
 
-    ``durable_error`` (``mutate --durable``): the batch is applied in RAM but its
-    save could not be confirmed, so the ack lines are followed by the error, the
-    summary counts no line as ok, and the command exits with the error's code.
+    ``durable_error`` (MN-REQ-20.1): the batch is applied in RAM but could not be
+    made durable, so the ack lines are followed by the error, the summary counts
+    no line as ok, and the command exits with the error's code.
     """
     if dry_run:
         emit_stderr("DRY-RUN")
@@ -397,6 +443,7 @@ def session_open(
             ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
         else:
             raise MemNetError("no_map", "provide --map-file or --map")
+        _ack_new_session(ss, drop_on_failure=True)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
@@ -489,6 +536,7 @@ def session_copy(
             caller=caller or os.environ.get("MEMNET_CALLER"),
             agent=os.environ.get("MEMNET_AGENT"),
         )
+        _ack_new_session(ss, drop_on_failure=True)
     except MemNetError as exc:
         _handle_error(exc)
         raise AssertionError("unreachable") from exc
@@ -570,6 +618,8 @@ def session_load(
                     )
                     drop_store_copy_after_local_load(path)
                 from_snapshot = True
+        if from_snapshot:
+            _ack_new_session(ss, drop_on_failure=False)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
         emit_stat("loaded", ss.store.row_count_non_law(), str(file) if file is not None else "-")
@@ -801,6 +851,9 @@ def session_close(
         ss = get_session_for_close(session_id, _caps())
         _acl_check(ss, caller, "mutate")
         close_session(session_id, _caps())
+        worker = WriteAck().worker
+        if worker is not None:
+            worker.sync_removal(session_id)  # MN-REQ-20.1: closed stays closed
         emit_session(session_id, "closed")
     except MemNetError as exc:
         _handle_error(exc)
@@ -825,6 +878,9 @@ def _emit_session_limits(ss) -> None:
     except MemNetError:
         used = "-"  # unsaveable fixed-tag width: no exact total
     emit_stat("session_bytes", used, str(max_bytes))
+    rev = current_rev(ss)
+    if rev is not None:
+        emit_stat("rev", rev)  # MN-REQ-20.4
 
 
 @session_app.command("limits")
@@ -872,14 +928,19 @@ def session_set_limits(
     rows are never dropped. The TTL restarts at this call.
     """
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
         _acl_check(ss, caller, "mutate")
+        _begin_write(ack, ss)
         try:
             set_session_limits(
                 ss, ttl=ttl, max_rows=max_rows, max_bytes=max_bytes, raise_rows=raise_rows
             )
         except MemNetError as exc:
             _handle_error(exc)
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    with _SessionLock(ss, exclusive=False):
         _emit_session_limits(ss)
 
 
@@ -889,9 +950,13 @@ def session_acl_enable(
 ) -> None:
     """Enable CapsPolicy ACL on a session (who / pin_map-vs-mutate / scope / bind)."""
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         ss.enable_acl()
-        emit_stdout("@ACL: enabled")
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    emit_stdout("@ACL: enabled")
 
 
 @session_app.command("acl-grant")
@@ -916,7 +981,9 @@ def session_acl_grant(
 ) -> None:
     """Grant a CallerId with pin_map and/or mutate permission (+ optional scope)."""
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         try:
             ss.grant_caller(
                 caller,
@@ -926,11 +993,13 @@ def session_acl_grant(
             )
         except MemNetError as exc:
             _handle_error(exc)
-        scope = write_scope or "-"
-        emit_stdout(
-            f"@ACL: grant|{caller}|pin_map={'1' if pin_map else '0'}|"
-            f"mutate={'1' if mutate else '0'}|scope={scope}"
-        )
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    scope = write_scope or "-"
+    emit_stdout(
+        f"@ACL: grant|{caller}|pin_map={'1' if pin_map else '0'}|"
+        f"mutate={'1' if mutate else '0'}|scope={scope}"
+    )
 
 
 @session_app.command("acl-bind")
@@ -945,12 +1014,16 @@ def session_acl_bind(
     skip bind match; InvestorApi / TCP shared paths require who + bind.
     """
     ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck()
     with lock:
+        _begin_write(ack, ss)
         try:
             ss.set_bind(mission_id, lease)
         except MemNetError as exc:
             _handle_error(exc)
-        emit_stdout("@ACL: bind|set")
+        ack.record(ss)
+    _confirm_write(ack, ss)
+    emit_stdout("@ACL: bind|set")
 
 
 @export_app.command("pin-map")
@@ -1100,19 +1173,23 @@ def _ingest_cmd(
     write_scope: str | None = None,
     durable: bool = False,
 ) -> None:
-    worker = None
-    if durable and not dry_run:
-        from memnet.persist import active_worker
-
+    # MN-REQ-20.1: every committed write is durable; a dry run writes nothing.
+    ack = None if dry_run else WriteAck()
+    if durable and ack is not None and ack.worker is None:
         # Refused before anything is written: there is nowhere to make it durable.
-        worker = active_worker()
-        if worker is None:
-            _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
+        _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
     # Not a touch here: the gate touches on a committed write (MN-REQ-05.5).
     ss, lock = _load_session(session, exclusive=not dry_run, touch=False)
     caps = _caps()
     lines = _read_ingest_input(line, file, stdin, caps)
     with lock:
+        if ack is not None:
+            try:
+                ack.before(ss)
+            except MemNetError as exc:
+                emit_err(exc)
+                emit_stderr_summary(0, 1)
+                raise typer.Exit(exc.exit_code) from exc
         result = _ingest_lines(
             ss,
             lines,
@@ -1125,13 +1202,12 @@ def _ingest_cmd(
             lease=lease,
             write_scope=write_scope,
         )
-    durable_error = None
-    if worker is not None:
-        # The session lock is released: any capture from here on holds this batch.
-        try:
-            worker.sync_session(ss.session_id, worker.current_seq())
-        except MemNetError as exc:
-            durable_error = exc
+        if ack is not None:
+            ack.record(ss)
+    # The session lock is released: any capture from here on holds this batch.
+    durable_error = None if ack is None else ack.confirm(ss)
+    if ack is not None and durable_error is None:
+        ack.emit_rev()
     _emit_ingest_result(result, dry_run=dry_run, durable_error=durable_error)
 
 
@@ -1166,7 +1242,7 @@ def mutate_cmd(
         bool,
         typer.Option(
             "--durable",
-            help="Reply only once the write is on disk (needs MEMNET_PERSIST=full on the serve)",
+            help="Writes are durable by default; this refuses on a serve with persist off",
         ),
     ] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
@@ -1283,6 +1359,7 @@ def _run_pin_map(
     to_keyword: str | None = None,
     cross_hops: int | None = None,
     cross_seed: str | None = None,
+    as_of: int | None = None,
 ) -> None:
     if cross_hops is not None or cross_seed is not None:
         try:
@@ -1309,6 +1386,7 @@ def _run_pin_map(
             direction=direction,
             session=session,
             caller=caller,
+            as_of=as_of,
         )
         return
     ids: list[str] = []
@@ -1355,6 +1433,7 @@ def _run_pin_map(
             caller=caller,
             cursor=cursor,
             paging_on=paging_on,
+            as_of=as_of,
         )
         return
     # The cue alone binds a cursor: depth, max_rows and view may change between pages.
@@ -1380,17 +1459,20 @@ def _run_pin_map(
     )
     ss, lock = _load_session(session)
     with lock:
-        composer = PinMapComposer(ss)
         try:
+            src, rev = as_of_read.reader(ss, as_of=as_of, cursor=cursor, paged=paging_on)
+            composer = PinMapComposer(src)
             offset = 0
             walk_offset: int | None = 0 if paging_on else None
             if cursor is not None:
                 if paging.cursor_kind(ss.session_id, cursor) == "pin_map_walk":
                     walk_offset = paging.decode_cursor(
-                        ss.session_id, cursor, "pin_map_walk", walk_fp, ss.store
+                        ss.session_id, cursor, "pin_map_walk", walk_fp, src.store, rev=rev
                     )
                 else:
-                    offset = paging.decode_cursor(ss.session_id, cursor, "pin_map", fp, ss.store)
+                    offset = paging.decode_cursor(
+                        ss.session_id, cursor, "pin_map", fp, src.store, rev=rev
+                    )
             _rows, text = composer.compose(
                 anchor=primary,
                 anchors=anchors,
@@ -1421,28 +1503,34 @@ def _run_pin_map(
 
             walk_rows = composer.walk_rows
             first_links = (
-                cross_session.links_of(walk_rows, ss.store) if walk_rows is not None else []
+                cross_session.links_of(walk_rows, src.store) if walk_rows is not None else []
             )
             first_rows = cross_session.payload_rows(walk_rows or [])
         if paging_on:
             tok = "-"
             if composer.next_offset is not None:
                 tok = paging.encode_cursor(
-                    ss.session_id, "pin_map", fp, ss.store.change_count, composer.next_offset
+                    ss.session_id,
+                    "pin_map",
+                    fp,
+                    src.store.change_count,
+                    composer.next_offset,
+                    rev=rev,
                 )
             elif composer.next_walk_offset is not None:
                 tok = paging.encode_cursor(
                     ss.session_id,
                     "pin_map_walk",
                     walk_fp,
-                    ss.store.change_count,
+                    src.store.change_count,
                     composer.next_walk_offset,
+                    rev=rev,
                 )
             emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
     if cross_hops is not None:
         # The first read's lock is released: a hop takes one session lock at a time.
         _emit_cross_walk(
-            ss,
+            src,
             first_links,
             hops=cross_hops,
             first_rows=first_rows,
@@ -1510,6 +1598,7 @@ def _run_cross_seed(
     direction: str | None,
     session: str | None,
     caller: str | None,
+    as_of: int | None = None,
 ) -> None:
     """One hop read (#442): the neighbourhood of the node a cross-session link names.
 
@@ -1529,9 +1618,16 @@ def _run_cross_seed(
     except MemNetError as exc:
         _handle_error(exc)
         return
-    ss, _lock = _load_session(session)
-    del _lock  # read_seed takes the session lock itself
+    ss, lock = _load_session(session)
     _acl_check(ss, caller, "pin_map")
+    if as_of is not None:
+        with lock:
+            try:
+                ss, _rev = as_of_read.reader(ss, as_of=as_of)
+            except MemNetError as exc:
+                _handle_error(exc)
+                return
+    del lock  # read_seed takes the session lock itself
     link = cross_session.Link(kind, ss.session_id, value)
     try:
         hop = cross_session.read_seed(
@@ -1576,6 +1672,7 @@ def _run_pin_map_path(
     caller: str | None,
     cursor: str | None,
     paging_on: bool,
+    as_of: int | None = None,
 ) -> None:
     """pin-map path mode (#439): the shortest path from the cue to the --to end."""
     if cursor is not None:
@@ -1588,8 +1685,9 @@ def _run_pin_map_path(
         return
     ss, lock = _load_session(session)
     with lock:
-        composer = PinMapComposer(ss)
         try:
+            src, _rev = as_of_read.reader(ss, as_of=as_of)
+            composer = PinMapComposer(src)
             rows, text = composer.compose_path(
                 anchors=cues,
                 kind=kind,
@@ -1698,6 +1796,7 @@ def query_pin_map(
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    as_of: AsOf = None,
 ) -> None:
     """Live pin map from a cue (kind / locators / keyword / --cue).
 
@@ -1720,8 +1819,15 @@ def query_pin_map(
     paged. Pass the token as ``--cursor`` with the same cue (``--max-rows`` may
     change; for a neighbourhood page, so may nothing else: a changed
     ``--depth``, ``--view``, ``--relation`` or ``--dir`` is
-    ``cursor_mismatch``). Errors: ``bad_cursor``, ``cursor_mismatch``,
-    ``stale_cursor``. Without either flag the reply is unchanged.
+    ``cursor_mismatch``). A later write does not end the paging: the next page is
+    read as of the cursor's revision, also after a restart or restore
+    (MN-REQ-20.5). Errors: ``bad_cursor``, ``cursor_mismatch``,
+    ``rev_unavailable``, and ``stale_cursor`` (a cursor without a revision, after
+    a write). Without either flag the reply is unchanged.
+
+    ``--as-of N`` reads the session as it stood at revision N (MN-REQ-20.3); the
+    live session is not changed. Cross-session links are the ones held at N
+    (MN-REQ-20.14).
 
     Filters (opt-in, MN-REQ-04.13): ``--relation T`` (repeatable) walks only
     edges of those types and returns only nodes reached through them; ``--dir
@@ -1776,6 +1882,7 @@ def query_pin_map(
         to_keyword=to_keyword,
         cross_hops=cross_hops,
         cross_seed=cross_seed,
+        as_of=as_of,
     )
 
 
@@ -1788,6 +1895,7 @@ def query_walk(
     depth: Annotated[int, typer.Option("--depth")] = DEFAULT_QUERY_DEPTH,
     max_rows: Annotated[int, typer.Option("--max-rows")] = DEFAULT_QUERY_MAX_ROWS,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    as_of: AsOf = None,
 ) -> None:
     """leftover hop debug: ``@WALK: src -[relation]-> dst`` (not goldfish).
 
@@ -1795,8 +1903,8 @@ def query_walk(
     """
     ss, lock = _load_session(session)
     with lock:
-        walk = WalkQuery(ss)
         try:
+            walk = WalkQuery(as_of_read.reader(ss, as_of=as_of)[0])
             hops = walk.hops(anchor=anchor or "", depth=depth, max_rows=max_rows)
             touch_read(sum(1 for ln in hops if ln.startswith("@WALK:")))
             for line in hops:
@@ -1843,6 +1951,7 @@ def query_gql_read(
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
+    as_of: AsOf = None,
 ) -> None:
     """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
 
@@ -1862,7 +1971,9 @@ def query_gql_read(
 
     Paging: ``--paged`` or ``--cursor`` makes ``read_cursor`` an opaque token
     while rows remain (else ``-``); pass it as ``--cursor`` with the same
-    statement (LIMIT may change).
+    statement (LIMIT may change). Later writes do not end it: the next page is read
+    as of the cursor's revision (MN-REQ-20.5). ``--as-of N`` reads revision N
+    (MN-REQ-20.3).
     """
     from memnet import gql_read as gr
 
@@ -1873,13 +1984,15 @@ def query_gql_read(
     _acl_check(ss, caller, "pin_map")
     with lock:
         try:
+            src, rev = as_of_read.reader(ss, as_of=as_of, cursor=cursor, paged=paged)
             result = gr.bounded_read(
-                ss.store,
+                src.store,
                 query,
-                tag_of=_read_tag_of(ss),
+                tag_of=_read_tag_of(src),
                 cursor=cursor,
                 paged=paged or cursor is not None,
                 session_id=ss.session_id,
+                rev=rev,
             )
         except MemNetError as exc:
             _handle_error(exc)
@@ -2019,21 +2132,27 @@ def prune_dangling(
 ) -> None:
     """Dangling edges only: a dangling PROXY is listed by housekeep dangling, never deleted."""
     ss, lock = _load_session(session, exclusive=apply)
+    ack = WriteAck() if apply else None
     with lock:
         try:
             rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
+            if ack is not None:
+                _begin_write(ack, ss)
             deleted = prune_rows(ss, rows) if apply else []
             for rec in rows:
                 emit_stdout(emit_record(rec, ss.tag_map))
-            if not apply:
+            if ack is None:
                 emit_stderr(f"would-delete {len(rows)} rows (dangling)")
                 return
             ss.mark_written()
-            for rec in deleted:
-                emit_del(rec.id, rec.tag)
-            emit_stderr(f"deleted {len(deleted)} rows")
+            if deleted:
+                ack.record(ss)
         except MemNetError as exc:
             _handle_error(exc)
+    _confirm_write(ack, ss)
+    for rec in deleted:
+        emit_del(rec.id, rec.tag)
+    emit_stderr(f"deleted {len(deleted)} rows")
 
 
 def main() -> None:

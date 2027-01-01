@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from memnet.config import Caps, effective_max_rows
 from memnet.exceptions import MemNetError
 from memnet.in_process_engine import run_argv
 from memnet.mutate_gate import MutateGate
@@ -97,7 +98,7 @@ def test_batch_crossing_raised_cap_is_refused_whole(memnet_temp, monkeypatch):
 
 
 def test_opt_in_without_a_ceiling_is_refused_and_changes_nothing(memnet_temp, monkeypatch):
-    _env(monkeypatch, raised=None)
+    _env(monkeypatch, raised="0")
     ss = open_session(map_lines=list(MAP))
     with pytest.raises(MemNetError) as exc:
         _raise(ss)
@@ -151,7 +152,7 @@ def test_raised_snapshot_on_a_process_without_ceiling_refuses_the_load(
     path = tmp_path / "s.snap"
     write_snapshot(ss, path)
     reset_registry()
-    _env(monkeypatch, raised=None)
+    _env(monkeypatch, raised="0")
     with pytest.raises(MemNetError) as exc:
         load_snapshot(path)
     assert "rows|" in str(exc.value)
@@ -258,3 +259,19 @@ def test_raised_snapshot_load_is_linear(memnet_temp, monkeypatch, tmp_path):
     reset_registry()
     big = load_snapshot(large)
     assert _rows(big) == _LARGE
+
+
+def test_default_ceiling_is_10000_for_opted_in_sessions_only(memnet_temp, monkeypatch):
+    """MN-REQ-20.6: unset ceiling = 10000; the normal cap stays 5000; bytes cap unchanged."""
+    monkeypatch.delenv("MEMNET_MAX_ROWS", raising=False)
+    monkeypatch.delenv("MEMNET_MAX_ROWS_RAISED", raising=False)
+    monkeypatch.delenv("MEMNET_MAX_SESSION_BYTES", raising=False)
+    monkeypatch.setenv("MEMNET_DEBUG_SESSION_BYTES", "0")
+    caps = Caps()
+    assert (caps.max_rows, caps.max_rows_raised, caps.max_session_bytes) == (
+        5000,
+        10000,
+        163_840_000,
+    )
+    assert effective_max_rows(caps, None, False) == 5000
+    assert effective_max_rows(caps, None, True) == 10000

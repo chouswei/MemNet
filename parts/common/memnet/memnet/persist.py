@@ -1,7 +1,7 @@
 """Incremental live persist, stage 1: full copy-on-write snapshots (MN-REQ-06.20).
 
-Opt-in with ``MEMNET_PERSIST=full`` (default ``off``: nothing in this module
-runs; no thread, no files, no signal handler). When full, one daemon thread
+On by default (``MEMNET_PERSIST=full``, MN-REQ-06.20); with ``off`` nothing in this
+module runs: no thread, no files, no signal handler. When full, one daemon thread
 ``memnet-persist`` in ``memnet serve`` (TCP) keeps, for every
 registered session, a base file byte-identical to ``session save`` under
 ``<live>/<sid>/`` plus a ``MANIFEST.json`` naming it, and ``<live>/STATE.json``.
@@ -13,11 +13,11 @@ Lock rules (docs/design/incremental-persist.md):
   the lock. The worker never holds two session locks and never takes the
   cap lock; under a session lock it only reads the registry (as
   ``SessionStore.lock`` already does).
-- A reply still means "applied in RAM", unless the call asked for a durable
-  acknowledgement (``mutate --durable``, issue #314): then the request thread
-  calls :meth:`PersistWorker.sync_session` after the write and replies only
-  once a base that holds the write is committed (group commit: one save covers
-  every durable write that was waiting for it).
+- A write reply means "on disk" (MN-REQ-20.1): the request thread logs the
+  write (:mod:`memnet.oplog`), calls :meth:`PersistWorker.sync_session` and
+  replies only once a base that holds the write is committed (group commit: one
+  save covers every write that was waiting for it). ``mutate --durable`` asks
+  for the same and is refused when persist is off.
 
 Every on-disk step is tmp, fsync, rename, fsync(dir); the MANIFEST is the
 commit point and files it does not name are deleted (idempotent recovery).
@@ -115,7 +115,7 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 
 def load_config() -> PersistConfig:
     """Read the persist env once. Refuses an unknown mode (``delta`` included)."""
-    mode = (os.environ.get(ENV_MODE) or "").strip().lower() or MODE_OFF
+    mode = (os.environ.get(ENV_MODE) or "").strip().lower() or MODE_FULL
     if mode not in (MODE_OFF, MODE_FULL):
         raise MemNetError("config_conflict", f"{ENV_MODE} must be off or full")
     raw_dir = (os.environ.get(ENV_DIR) or "").strip()
@@ -468,6 +468,7 @@ class PersistWorker:
         root = self.config.live_dir
         self.io.mkdir(root)
         cleanup_dir(self.io, root, keep={STATE_NAME})
+        self._recover_op_logs()
         for name in sorted(os.listdir(root)):
             path = root / name
             if not path.is_dir() or path.is_symlink() or _SET_ASIDE_RE.search(name):
@@ -482,6 +483,19 @@ class PersistWorker:
             )
         _restored_from_live.clear()
         self._write_state(force=True)
+
+    def _recover_op_logs(self) -> None:
+        """MN-REQ-20.4: reconcile every restored session with its op log before serving."""
+        from memnet import oplog
+        from memnet.registry import list_entries
+
+        for sid in [e.meta.session_id for e in list_entries()]:
+            try:
+                oplog.recover(sid, self.io)
+            except (OSError, MemNetError, ValueError) as exc:
+                # Served as restored; the next write seeds or resumes the log.
+                code = exc.code if isinstance(exc, MemNetError) else type(exc).__name__
+                _log(f"@WRN: persist_oplog|{code}")
 
     def _adopt_restored(self, sid: str, entry: Any, reading: DirReading) -> _SidState | None:
         """A sid restart restore loaded from this very base: current, no rewrite needed.
@@ -921,6 +935,24 @@ class PersistWorker:
 
     # -- removal --------------------------------------------------------------------
 
+    def sync_removal(self, sid: str, *, timeout: float = DURABLE_WAIT_S) -> None:
+        """Return once a closed session's live dir and op log are off disk (MN-REQ-20.1)."""
+        if sid_dir_name(sid) is None:
+            return
+        if not self._pass_lock.acquire(timeout=max(0.0, timeout)):
+            raise MemNetError("durable_failed", "timeout")
+        try:
+            self._remove_session(sid)
+            if (self.config.live_dir / sid).is_dir():
+                raise MemNetError("durable_failed", self.stats.last_fail)
+            if self.config.live_dir.is_dir():
+                self.io.sync_dir(self.config.live_dir, "remove")
+        except OSError as exc:
+            code = errno.errorcode.get(exc.errno or 0, "oserror")
+            raise MemNetError("durable_failed", code) from exc
+        finally:
+            self._pass_lock.release()
+
     def _remove_session(self, sid: str) -> None:
         from memnet.registry import contains
 
@@ -929,6 +961,7 @@ class PersistWorker:
             return  # re-registered since the scan: keep, the next pass persists it
         try:
             self._remove_dir(path)
+            _remove_op_log(sid)
         except OSError as exc:
             with self._stats_lock:
                 self.stats.fail += 1
@@ -1002,6 +1035,20 @@ class PersistWorker:
             flush,
             health,
         ]
+
+
+def _remove_op_log(sid: str) -> None:
+    """Drop a departed session's op log; kept while an expire snapshot can bring it back."""
+    from memnet import oplog
+    from memnet.config import Caps
+    from memnet.session import expire_snap_path
+
+    try:
+        snap = expire_snap_path(sid, Caps())
+    except MemNetError:
+        snap = None
+    if snap is None or not snap.is_file():
+        oplog.remove(sid)
 
 
 # --- process wiring ---------------------------------------------------------------

@@ -152,7 +152,9 @@ Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NE
 
 - The page size is `max_rows` and may change between pages; the cursor's fingerprint is the cue (kind, locators, keyword, nickname cues).
 - A paged reply ends `@STAT: pin_map_cursor|<token>|-`; the token is `-` when no seeds remain, and always `-` for a one-node hit, an empty cue (outline), a nickname cue or a cue miss.
-- Refusals: `bad_cursor` (malformed, forged, another session's or another query kind's token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since; reads do not count). MN-REQ-14.13.
+- Refusals: `bad_cursor` (malformed, forged, another session's or another query kind's token), `cursor_mismatch` (the cue changed), `stale_cursor` (a cursor with no revision, and the session was written since; reads do not count), `rev_unavailable` (the cursor's revision can no longer be read). MN-REQ-14.13.
+- On a serve with persist on, a cursor names the session revision it was issued at: later pages come from the graph at that revision, through writes, restart and restore (MN-REQ-20.5). A version 1 token from an older build is still accepted while the session is unchanged, else `stale_cursor`.
+- `--as-of <rev>` (MCP `as_of`) reads the session as it stood at that revision, without changing it (MN-REQ-20.3). It refuses `rev_unavailable` for a revision the op log does not hold, and with persist off. Cross-session links come back as they stood at that revision; the sessions they point to are read as they are now (MN-REQ-20.14).
 - Without `--paged` / `--cursor` the reply bytes are unchanged.
 
 **Removed in 1.0 (#376):** `memnet query find` / MCP `find` (use the cue list above), and `memnet query typed-walk` / MCP `typed_walk` (MN-REQ-14.3). `memnet query gql-read` / MCP `gql_read` was removed in 1.0 (#376) and is back as a bounded lookup (#440, MN-REQ-14.14); `pin_map` stays the memory read. Each removed CLI verb exits 2. `mutate` still refuses `RETURN` (`product_gate`).

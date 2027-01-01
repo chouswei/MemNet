@@ -442,9 +442,9 @@ async def session_set_limits(
     """Change a live session's TTL (minutes) and caps, all or nothing.
 
     ``raise_rows=true`` opts the session in to the raised row ceiling
-    (MEMNET_MAX_ROWS_RAISED, set by the operator; refused ``limit_out_of_range`` when it is
-    unset); ``false`` opts out (refused ``limit_below_usage`` if rows exceed the
-    normal cap).
+    (MEMNET_MAX_ROWS_RAISED, default 10000, MN-REQ-20.6; refused ``limit_out_of_range`` when
+    the operator sets it to 0); ``false`` opts out (refused ``limit_below_usage`` if rows
+    exceed the normal cap).
 
     A cap may only be at or below the serve cap; ``"default"`` clears an override.
     A cap below current usage refuses ``limit_below_usage`` and changes nothing:
@@ -556,6 +556,7 @@ async def _pin_map(
     to_locators: list[str] | None = None,
     to_keyword: str | None = None,
     cross_hops: int | None = None,
+    as_of: int | None = None,
 ) -> str:
     argv = [
         "query",
@@ -599,6 +600,8 @@ async def _pin_map(
         argv.extend(["--to-keyword", to_keyword])
     if cross_hops is not None:
         argv.extend(["--cross-hops", str(cross_hops)])
+    if as_of is not None:
+        argv.extend(["--as-of", str(as_of)])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
@@ -628,6 +631,7 @@ async def pin_map(
     to_locators: list[str] | None = None,
     to_keyword: str | None = None,
     cross_hops: int | None = None,
+    as_of: int | None = None,
 ) -> str:
     """Live pin map: bounded shaped GQL neighbourhood. The one read.
 
@@ -661,8 +665,14 @@ async def pin_map(
     token as ``cursor`` with the same cue (``max_rows`` may change; for a
     neighbourhood page a changed ``depth``, ``view``, ``relations`` or
     ``dir`` is refused). The token is opaque: never parse or build one.
-    Refused ``bad_cursor``, ``cursor_mismatch`` (cue changed) or
-    ``stale_cursor`` (session changed since the page).
+    A later write does not end the paging: the next page is read as of the
+    cursor's revision. Refused ``bad_cursor``, ``cursor_mismatch`` (cue
+    changed), ``rev_unavailable`` or ``stale_cursor`` (a cursor without a
+    revision, after a write).
+
+    History (opt-in): ``as_of=N`` reads the session as it stood at revision N
+    (writes report it as ``@STAT: rev|N``), cross-session links included; the
+    live session is not changed. ``rev_unavailable`` when N cannot be replayed.
 
     Filters (opt-in): ``relations`` (edge types, e.g. ``["replaces"]``) walks
     only edges of those types and returns only the nodes reached through
@@ -712,6 +722,7 @@ async def pin_map(
         to_locators,
         to_keyword,
         cross_hops,
+        as_of,
     )
 
 
@@ -722,6 +733,7 @@ async def query_walk(
     depth: int = 2,
     max_rows: int = 50,
     session: str | None = None,
+    as_of: int | None = None,
 ) -> str:
     """leftover hop debug (not goldfish): ``@WALK: src -[relation]-> dst``.
 
@@ -739,6 +751,8 @@ async def query_walk(
         "--max-rows",
         str(max_rows),
     ]
+    if as_of is not None:
+        argv.extend(["--as-of", str(as_of)])
     return await _run(argv, session=session)
 
 
@@ -766,6 +780,7 @@ async def gql_read(
     caller: str | None = None,
     cursor: str | None = None,
     paged: bool = False,
+    as_of: int | None = None,
 ) -> str:
     """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
 
@@ -793,9 +808,14 @@ async def gql_read(
 
     Paging: ``paged=true`` or a ``cursor`` gives ``next_cursor`` while rows remain
     (null when none). Pass it as ``cursor`` with the same statement (LIMIT may
-    change). Refused ``bad_cursor``, ``cursor_mismatch`` or ``stale_cursor``.
+    change); a later write does not end it, the next page is read as of the
+    cursor's revision. Refused ``bad_cursor``, ``cursor_mismatch``,
+    ``rev_unavailable`` or ``stale_cursor``. ``as_of=N`` reads the session as it
+    stood at revision N.
     """
     argv = ["query", "gql-read", "--query", query]
+    if as_of is not None:
+        argv.extend(["--as-of", str(as_of)])
     if cursor is not None:
         argv.extend(["--cursor", cursor])
     elif paged:
