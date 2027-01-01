@@ -246,9 +246,10 @@ def test_parse_line_mints_empty_id_and_accepts_infile(memnet_temp):
     validate_id(a)
 
 
-def test_cli_session_save_expired_off_by_default(
-    memnet_temp, schema_file, workflow_file, tmp_path: Path
+def test_cli_session_save_expired_when_save_off(
+    memnet_temp, schema_file, workflow_file, tmp_path: Path, monkeypatch
 ):
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     sid = ss.session_id
     runner.invoke(app, ["add", "--file", str(workflow_file), "--session", sid])
@@ -324,7 +325,8 @@ def _assert_err_sid_free(*parts: str) -> None:
     assert "mn_" not in blob
 
 
-def test_expire_get_session_snap_missing_when_save_off(memnet_temp, schema_file):
+def test_expire_get_session_snap_missing_when_save_off(memnet_temp, schema_file, monkeypatch):
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     sid = ss.session_id
     set_now_override(datetime.now(UTC) + timedelta(minutes=5))

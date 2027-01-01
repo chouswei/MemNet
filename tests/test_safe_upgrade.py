@@ -322,6 +322,8 @@ def test_tcp_restart_restores_same_sessions(memnet_temp, monkeypatch, tmp_path, 
             "MEMNET_SERVE_HOST": "127.0.0.1",
             "MEMNET_SERVE_PORT": str(port),
             "MEMNET_MAX_ROWS": "80",
+            # The upgrade-set path: no live dir to outrank it.
+            "MEMNET_PERSIST": "off",
         }
     )
     env.pop("MEMNET_TEST_INLINE", None)

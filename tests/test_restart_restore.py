@@ -313,6 +313,8 @@ class _Serve:
                 "MEMNET_STATE_DIR": str(self.state),
                 "MEMNET_SERVE_HOST": "127.0.0.1",
                 "MEMNET_SERVE_PORT": str(self.port),
+                # Checkpoint and upgrade-set restore: no live dir to outrank them.
+                "MEMNET_PERSIST": "off",
             }
         )
         env.pop("MEMNET_TEST_INLINE", None)

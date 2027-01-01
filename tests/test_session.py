@@ -38,7 +38,8 @@ def test_open_write_resume_cross_process(memnet_temp, schema_file, workflow_file
     assert "identity:" in r4.stdout
 
 
-def test_session_expired(memnet_temp, schema_file):
+def test_session_expired(memnet_temp, schema_file, monkeypatch):
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ss = open_session(map_file=str(schema_file), ttl_minutes=1)
     set_now_override(datetime.now(UTC) + timedelta(minutes=5))
     from memnet.exceptions import MemNetError
