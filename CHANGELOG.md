@@ -7,7 +7,7 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
-- **Fixed:** the product gateway reads the forwarded arguments with the same command parser the backend serve uses, so the session it checks for ownership is the session the backend acts on, in every accepted argument form (`--session value`, `--session=value`, a repeated option, `session close` with options before its id, and a repeated `--from` on `session copy`). The cross-session walk repeats the `--caller`, `--depth`, `--relation`, `--dir` and `--as-of` values the backend parsed (MN-REQ-17.6, MN-REQ-06.12, MN-REQ-01.11).
+- **Fixed:** the product gateway reads the forwarded arguments with the same command parser the backend serve uses, so the session it checks for ownership is the session the backend acts on, in every accepted argument form (`--session value`, `--session=value`, a repeated option, `session close` with options before its id, and a repeated `--from` on `session copy`). The cross-session walk repeats the `--caller`, `--depth`, `--relation`, `--dir` and `--as-of` values the backend parsed Command routing and the list of commands the gateway forwards also use the parsed command path, and the cross-session walk verifies the rewritten source read (MN-REQ-17.6, MN-REQ-15.1, MN-REQ-06.12, MN-REQ-01.11).
 
 ## [0.24.0] - 2027-01-01
 

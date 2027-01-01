@@ -12,10 +12,8 @@ stdio and streamable-http memnet-mcp stay single-backend.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import hmac
-import io
 import ipaddress
 import json
 import os
@@ -345,7 +343,13 @@ class ProductGateway:
             return _gateway("bad_request", "stdin must be a string", http=400)
         if not argv or argv[0] in _REFUSED_ARGV0:
             return _gateway("forbidden", "command is not forwarded", http=403)
-        parsed = _parse_forwarded(argv)
+        resolved: list[str] = []
+        parsed = _parse_forwarded(argv, resolved)
+        if resolved and resolved[0] in _REFUSED_ARGV0:
+            return _gateway("forbidden", "command is not forwarded", http=403)
+        if parsed is not None:
+            # Later routing checks use the command path the backend parser resolved.
+            argv = [*parsed.path, *parsed.args]
         try:
             session = _session_of(payload, argv, parsed)
         except ValueError as exc:
@@ -592,7 +596,25 @@ class ProductGateway:
         that revision too; another session is read as it stands, its revisions
         being its own.
         """
-        raw = self._forward(source_backend, _with_flag(argv, "--cross-hops", "0"), stdin)
+        parsed_source = _parse_forwarded(argv)
+        source_args = _with_flag(argv, "--cross-hops", "0")
+        if parsed_source is not None:
+            expected = {**parsed_source.params, "cross_hops": 0}
+            rewritten = _parse_forwarded(source_args)
+            if (
+                rewritten is None
+                or rewritten.path != parsed_source.path
+                or rewritten.params != expected
+            ):
+                source_args = list(parsed_source.source_read)
+                rewritten = _parse_forwarded(source_args)
+                if (
+                    rewritten is None
+                    or rewritten.path != parsed_source.path
+                    or rewritten.params != expected
+                ):
+                    return _gateway("bad_request", "args cannot be read unambiguously", http=400)
+        raw = self._forward(source_backend, source_args, stdin)
         if raw is None:
             return _gateway("backend_unreachable", source_backend.id, http=502)
         result = _from_backend(raw)
@@ -1266,9 +1288,11 @@ class _ParsedCall:
 
     path: tuple[str, ...]
     params: dict[str, Any]
+    args: tuple[str, ...] = ()
+    source_read: tuple[str, ...] = ()
 
 
-def _parse_forwarded(argv: list[str]) -> _ParsedCall | None:
+def _parse_forwarded(argv: list[str], resolved: list[str] | None = None) -> _ParsedCall | None:
     """Parse argv as the backend serve does (same click command tree), or None.
 
     None means the backend parser rejects argv (usage error, unknown command,
@@ -1281,9 +1305,10 @@ def _parse_forwarded(argv: list[str]) -> _ParsedCall | None:
     args = list(argv)
     parent: Any = None
     path: list[str] = []
-    sink = io.StringIO()
+    from memnet.output import capture_request_stdio
+
     try:
-        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+        with capture_request_stdio():
             while hasattr(cmd, "list_commands"):
                 ctx = cmd.make_context("memnet", args, parent=parent)
                 if not ctx._protected_args:
@@ -1293,13 +1318,33 @@ def _parse_forwarded(argv: list[str]) -> _ParsedCall | None:
                 if sub is None or name is None:
                     return None
                 path.append(name)
+                if resolved is not None:
+                    resolved.append(name)
                 parent, cmd = ctx, sub
+            leaf_args = tuple(args)
             ctx = cmd.make_context(path[-1] if path else "memnet", args, parent=parent)
     except Exception:  # noqa: BLE001 - any parser refusal means the backend refuses too
         return None
     except SystemExit:
         return None
-    return _ParsedCall(tuple(path), dict(ctx.params))
+    source_read: list[str] = []
+    if path == ["query", "pin-map"]:
+        source_read.extend(path)
+        for param in cmd.get_params(ctx):
+            source = ctx.get_parameter_source(param.name)
+            if source is None or source.name != "COMMANDLINE" or param.name == "cross_hops":
+                continue
+            value = ctx.params.get(param.name)
+            option = param.opts[0]
+            values = value if getattr(param, "multiple", False) else [value]
+            for item in values or ():
+                if getattr(param, "is_flag", False):
+                    if item:
+                        source_read.append(option)
+                else:
+                    source_read.append(f"{option}={item}")
+        source_read.extend(["--cross-hops", "0"])
+    return _ParsedCall(tuple(path), dict(ctx.params), leaf_args, tuple(source_read))
 
 
 def _session_of(
