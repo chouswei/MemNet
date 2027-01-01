@@ -544,6 +544,14 @@ package MemNetRequirements {
           leftover_id_first, leftover_NEW_mint, leftover_MERGE_by_id,
           leftover_allocate_from_locator, leftover_ingestIsIdRule,
           pin_map require_anchor.
+
+          Exception for desk sessions: every desk session declares stable ids
+          under MN-REQ-21.12, and the caller supplies the stable id of each
+          element it creates; that id identifies the element within its desk
+          record and is reserved forever. This is not an engine-invented store
+          key. Non-desk sessions that do not declare stable ids follow the rules
+          above: CREATE () is legal and the caller may omit the id, and the
+          engine may assign ids as before.
         */
         attribute requirementId : String = "MN-REQ-02.8";
       }
@@ -4096,6 +4104,13 @@ package MemNetRequirements {
           tests/test_id_index.py (test_mint_* cases). UUIDv7 and
           tombstones stay target only.
           Verify: MN-VER-14-S06. Behaviour: IdMintAndRetire, IdLifecycle.
+
+          Desk sessions and revival: MN-REQ-21.12 overrides this requirement for
+          stable-id desk sessions, where the caller supplies each element's id
+          and the engine mints none. In every stable-id session, an explicit,
+          logged revival under MN-REQ-21.12 may bring a deleted element back
+          under its own id; this is the only exception to refusing a write of a
+          tombstoned id, and no id is ever given to another element.
         */
         attribute requirementId : String = "MN-REQ-14.6";
       }
@@ -5565,15 +5580,35 @@ package MemNetRequirements {
         durable typed cross-session edges are reused from MN-REQ-20.7,
         MN-REQ-20.8 and MN-REQ-20.17, not restated. Each leaf names its
         release slice. Status: specified.
+
+        Desk records and defaults: keeping history under a caller-supplied
+        record id, permanent lifecycle, stable ids and unique keys are each
+        opt-in for a session. A session that declares none of them keeps the
+        previous session lifecycle and id behaviour. Every desk session declares
+        all four: it attaches to a desk record, marks that record permanent,
+        declares stable ids and declares its unique keys. Every logged write, in
+        any session, carries the metadata of MN-REQ-21.3; the reason and the
+        agent label are optional. Until MemNet 1.0.0, only an operator may
+        delete a kept desk record; a product cannot delete it. Closing or
+        expiring a session is not deleting its record.
       */
       attribute requirementId : String = "MN-REQ-21";
 
       requirement def MN_REQ_21_1_HistorySurvivesSessionEnd {
         doc /*
-          MemNet shall let a product find every kept revision and
-          operation log entry of a desk record under that record's one
-          stable record id after the record's session has been closed,
-          has expired or has been reloaded.
+          MemNet shall let a product find every kept revision and operation log
+          entry of a desk record under that record's one stable record id after
+          the record's session has been closed, has expired or has been
+          reloaded.
+
+          The record id is a stable id supplied by the caller. It is distinct
+          from every session id and outlives sessions. A session attaches to a
+          desk record; a new session attached to the same record id continues
+          that record's state, revisions and operation log, under the next
+          revision number. The record id itself grants no access: only a caller
+          allowed to use the record may attach to it or read it. Closing or
+          expiring a session keeps the record. A restart does not reopen a
+          closed session.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-16,
@@ -5594,9 +5629,13 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_2_PermanentRecordLifecycle {
         doc /*
-          MemNet shall let a product mark a desk record as permanent, so
-          that its session, revisions and operation log are not removed
-          by the session time-to-live.
+          MemNet shall let a product mark a desk record as permanent, so that
+          its session, revisions and operation log are not removed by the
+          session time-to-live.
+
+          Permanence belongs to the desk record and applies to every session
+          attached to it. Marking a record permanent also keeps its history;
+          closing a permanent session keeps the record.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-16,
@@ -5616,10 +5655,17 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_3_SemanticOperationRecord {
         doc /*
-          MemNet shall let a product have each committed write recorded
-          in the operation log as a semantic operation batch that names
-          the writer, the agent label, the reason, the operation kind
-          and the ids of the nodes and edges it changed.
+          MemNet shall let a product have each committed write recorded in the
+          operation log as a semantic operation batch that names the writer, the
+          agent label, the reason, the operation kind and the ids of the nodes
+          and edges it changed.
+
+          Every logged write carries this metadata. The writer is the
+          authenticated principal of the write, identified by its account or by
+          the non-secret identifier of its key; the engine is the writer of its
+          own reconciliation entries. The agent label and the reason are
+          optional and may be empty. A caller cannot name a different writer,
+          and no secret credential is recorded.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-12,
@@ -5640,9 +5686,14 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_4_ReadOperationHistory {
         doc /*
-          MemNet shall let a product read the recorded operation batches
-          of a desk record as history, in revision order, from a named
-          revision.
+          MemNet shall let a product read the recorded operation batches of a
+          desk record as history, in revision order, from a named revision.
+
+          History is read by the record id and shows each batch's writer, which
+          is the authenticated principal (account or key identifier), its
+          optional agent label and reason, its operation kind and its changed
+          ids, including batches written through earlier sessions attached to
+          that record.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-12,
@@ -5762,9 +5813,14 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_10_ExpectedRevisionWrite {
         doc /*
-          MemNet shall let a product commit a write only when the
-          session is still at the revision the write names as expected,
-          and otherwise refuse the write and change nothing.
+          MemNet shall let a product commit a write only when the session is
+          still at the revision the write names as expected, and otherwise
+          refuse the write and change nothing.
+
+          The expected revision is optional: a write without one remains allowed
+          and commits as before. For a session attached to a desk record, the
+          expected revision is the revision of that record, whichever session
+          wrote it.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-13,
@@ -5784,9 +5840,12 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_11_NetChangesSinceRevision {
         doc /*
-          MemNet shall let a product read the net changes to nodes and
-          edges of a session between a named revision and a later
-          revision, without reading the full history.
+          MemNet shall let a product read the net changes to nodes and edges of
+          a session between a named revision and a later revision, without
+          reading the full history.
+
+          For a session attached to a desk record, both revisions are revisions
+          of that record, and the net changes may span sessions attached to it.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
@@ -5802,9 +5861,22 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_12_StableIdNotRenamed {
         doc /*
-          MemNet shall let a product declare a session's ids stable, and
-          in such a session refuse a write that renames an id, merges
-          two ids or gives a retired id to a different element.
+          MemNet shall let a product declare a session's ids stable, and in such
+          a session refuse a write that renames an id, merges two ids or gives a
+          retired id to a different element.
+
+          Every desk session declares stable ids and uses caller-supplied stable
+          ids for its nodes and edges: the caller supplies the id when it
+          creates an element, and the engine refuses a create without one and
+          assigns none. A session that does not declare stable ids keeps the
+          optional ids and engine-assigned ids of MN-REQ-02.8.
+
+          Every id used in a stable-id session is reserved forever, including
+          after deletion and across the sessions of the same desk record.
+          Reloading may bring a deleted element back only under that same id, as
+          an explicit revival that is written to the operation log; an explicit
+          revival may also be made as a separate write. An ordinary create with
+          a retired id is refused. An id is never reused for another element.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-13,
@@ -5812,7 +5884,7 @@ package MemNetRequirements {
           "All desks are graph native for ai agents"). In 0.24.0 SET
           n.id renames a nickname id and SET n.id with merge = true
           folds one id onto another. The nickname rule of MN-REQ-02.8
-          stays for sessions that do not declare stable ids. Asked by
+          stays for non-desk sessions that do not declare stable ids. Asked by
           Solidleaf and Copperleaf. Numeric targets are TBD unless
           stated. Deployments: local MemNet on the user's PC and online
           MemNet. Reuses MN-REQ-02.8, MN-REQ-14.6. Desk need 8. Release:
@@ -5823,9 +5895,12 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_13_EngineEnforcedUniqueKey {
         doc /*
-          MemNet shall let a product declare a property of a node kind
-          as a unique key, and refuse a write that would give two live
-          nodes of that kind the same value of that key.
+          MemNet shall let a product declare a property of a node kind as a
+          unique key, and refuse a write that would give two live nodes of that
+          kind the same value of that key.
+
+          Every desk session declares its unique keys. A node without the key,
+          or with an empty value, is not constrained by that unique key.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-13,
@@ -5844,25 +5919,34 @@ package MemNetRequirements {
 
       requirement def MN_REQ_21_14_LargeValueStoredOrReferenced {
         doc /*
-          MemNet shall let a product keep a value larger than 32768
-          bytes as part of the desk record, either stored by the engine
-          or referenced by a pointer whose content hash the engine
-          verifies.
+          MemNet shall let a product store a binary or large value
+          larger than 32768 bytes, up to a TBD size limit, in the MemNet
+          engine's own blob storage, attached to a node or edge of the
+          desk record, and read back its exact bytes.
+
+          The MemNet engine stores the bytes itself; there is no
+          object-store or pointer path. The engine makes each blob
+          durable with the write that stores it, through the operation
+          log and the checkpoint, before acknowledging that write
+          (MN-REQ-20.1, MN-REQ-20.4). A restart, a reload and a restore
+          from backup return the same bytes. A read as of a kept
+          revision returns the exact blob attached at that revision,
+          including after the blob is replaced or deleted (MN-REQ-20.3).
+          A blob above the size limit is refused and changes nothing.
 
           Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
           inkmirage-platform@360b1e9d SM-R-16,
           inkmirage-platform@360b1e9d SM-R-14,
           inkmirage-platform@360b1e9d SM-R-15 (owner rule of 2027-01-01,
-          "All desks are graph native for ai agents"). In 0.24.0 one
-          stored value is capped at 32768 bytes, and products split long
-          text into chunk nodes. Whether the engine stores large values
-          itself or the product keeps an object store and the graph
-          holds a pointer is pending the owner's decision; this text
-          allows either. Asked by Endleaf, Copperleaf and Datumleaf.
-          Numeric targets are TBD unless stated. Deployments: local
-          MemNet on the user's PC and online MemNet. Reuses MN-REQ-14.9,
-          MN-REQ-14.10. Desk need 9. Release: NEW, proposed 1.0.0,
-          pending owner decision. Status: specified, not implemented.
+          "All desks are graph native for ai agents"). The owner decided
+          on 2027-01-01 that binary and large values live in the MemNet
+          engine as blob storage. In 0.24.0 one stored value is capped
+          at 32768 bytes, and products split long text into chunk nodes.
+          Asked by Endleaf, Copperleaf and Datumleaf. Numeric targets
+          are TBD unless stated. Deployments: local MemNet on the user's
+          PC and online MemNet. Reuses MN-REQ-14.9, MN-REQ-14.10,
+          MN-REQ-20.1, MN-REQ-20.3, MN-REQ-20.4. Desk need 9. Release:
+          NEW, proposed 1.0.0. Status: specified, not implemented.
         */
         attribute requirementId : String = "MN-REQ-21.14";
       }
