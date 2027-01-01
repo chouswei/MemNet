@@ -663,8 +663,15 @@ def test_existing_session_tools_are_unchanged(memnet_temp, schema_file):
     assert sid in listed
 
 
-def test_gateway_set_limits_on_a_foreign_session_is_forbidden(monkeypatch, tmp_path):
-    from memnet import __version__
+# MN-REQ-21.3: a pin of 0.25.0 or later gets the gateway's --writer; an older one does not.
+@pytest.mark.parametrize(
+    ("pin", "records_writer"),
+    [("0.24.0", False), ("0.25.0", True)],
+    ids=["pin-0.24.0", "pin-0.25.0"],
+)
+def test_gateway_set_limits_on_a_foreign_session_is_forbidden(
+    monkeypatch, tmp_path, pin, records_writer
+):
     from memnet_mcp.product_gateway import ProductGateway
     from test_product_gateway import ATELIER, ENDLEAF, _config
 
@@ -673,14 +680,14 @@ def test_gateway_set_limits_on_a_foreign_session_is_forbidden(monkeypatch, tmp_p
     def fake_send(args, stdin=None, **_kw):
         calls.append(list(args))
         if args == ["version"]:
-            return {"exit_code": 0, "stdout": f"@VER: memnet|{__version__}\n", "stderr": ""}
+            return {"exit_code": 0, "stdout": f"@VER: memnet|{pin}\n", "stderr": ""}
         if args[:2] == ["session", "open"]:
             return {"exit_code": 0, "stdout": "@SESSION: mn_xxxxxxxx|soon|60\n", "stderr": ""}
         return {"exit_code": 0, "stdout": "@STAT: ttl_minutes|9|session\n", "stderr": ""}
 
     monkeypatch.setattr("memnet_mcp.product_gateway.send_command", fake_send)
     cfg = tmp_path / "gw.json"
-    _config(cfg, tmp_path / "owners.json", 1, 2)
+    _config(cfg, tmp_path / "owners.json", 1, 2, pin=pin)
     gw = ProductGateway.load(str(cfg))
 
     def post(token: str, args: list[str]):
@@ -693,13 +700,16 @@ def test_gateway_set_limits_on_a_foreign_session_is_forbidden(monkeypatch, tmp_p
 
     assert post(ENDLEAF, ["session", "open", "--map-file", "m.txt"]).exit_code == 0
     argv = ["session", "set-limits", "--session", "mn_xxxxxxxx", "--ttl", "9"]
+    before = [args for args in calls if args != ["version"]]
     foreign = post(ATELIER, argv)
     assert foreign.http_status == 403
     assert foreign.stderr.startswith("@ERR: gateway_forbidden_session|")
-    assert argv not in calls  # never forwarded
+    assert [args for args in calls if args != ["version"]] == before  # never forwarded
     owned = post(ENDLEAF, argv)
     assert owned.exit_code == 0
-    assert calls[-1] == argv  # forwarded unchanged
+    # The client's arguments are kept; the gateway's writer goes right after the command words.
+    writer = ["--writer", "key:endleaf/endleaf-1"] if records_writer else []
+    assert calls[-1] == ["session", "set-limits", *writer, "--session", "mn_xxxxxxxx", "--ttl", "9"]
 
 
 def test_retry_class_limits_is_read_set_limits_is_write():
