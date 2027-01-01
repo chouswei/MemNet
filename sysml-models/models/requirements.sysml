@@ -5546,6 +5546,553 @@ package MemNetRequirements {
       }
     }
 
+    requirement def MN_REQ_21_GraphNativeDesks {
+      doc /*
+        Group: MemNet's engine requirements for graph-native desks,
+        derived from inkmirage-platform@360b1e9d SM-R-10 to SM-R-17
+        (owner rule of 2027-01-01, "All desks are graph native for ai
+        agents"): every SysteMirage desk holds its record as a graph for
+        AI agents in the MemNet graph engine. The group covers history
+        that survives session close, expiry and reload, a permanent
+        lifecycle, a semantic operation log readable as history, named
+        revisions and compaction, retention, purge, redaction and
+        per-account encryption, expected-revision writes, net changes
+        since a revision, stable ids and unique keys, large values, a
+        global revision and as-of reads on read list, a range index,
+        signed events, named sessions with tenant and project access,
+        scale at 35000 to 50000 rows and depth 32, incremental durable
+        writes, and tombstones. Atomic commits across sessions and
+        durable typed cross-session edges are reused from MN-REQ-20.7,
+        MN-REQ-20.8 and MN-REQ-20.17, not restated. Each leaf names its
+        release slice. Status: specified.
+      */
+      attribute requirementId : String = "MN-REQ-21";
+
+      requirement def MN_REQ_21_1_HistorySurvivesSessionEnd {
+        doc /*
+          MemNet shall let a product find every kept revision and
+          operation log entry of a desk record under that record's one
+          stable record id after the record's session has been closed,
+          has expired or has been reloaded.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 the op
+          log is keyed by session id; session close removes it, and
+          expiry removes it unless an expire snapshot is kept, so a
+          reload into a new session starts a new history at revision 0.
+          Asked by Endleaf, Solidleaf and Atelier. Numeric targets are
+          TBD unless stated. Deployments: local MemNet on the user's PC
+          and online MemNet. Reuses MN-REQ-20.4, MN-REQ-20.3,
+          MN-REQ-17.5, MN-REQ-01.3. Desk need 1. Release: NEW, proposed
+          0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.1";
+      }
+
+      requirement def MN_REQ_21_2_PermanentRecordLifecycle {
+        doc /*
+          MemNet shall let a product mark a desk record as permanent, so
+          that its session, revisions and operation log are not removed
+          by the session time-to-live.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). Sessions expire
+          after a time-to-live of at most 1440 minutes; a desk record
+          kept only in the engine needs a lifecycle with no expiry.
+          Asked by Endleaf, Solidleaf and Atelier. Numeric targets are
+          TBD unless stated. Deployments: local MemNet on the user's PC
+          and online MemNet. Reuses MN-REQ-01.3, MN-REQ-17.4. Desk need
+          1. Release: NEW, proposed 0.25.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.2";
+      }
+
+      requirement def MN_REQ_21_3_SemanticOperationRecord {
+        doc /*
+          MemNet shall let a product have each committed write recorded
+          in the operation log as a semantic operation batch that names
+          the writer, the agent label, the reason, the operation kind
+          and the ids of the nodes and edges it changed.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 an op
+          log entry holds the revision, time, checksum and line-range
+          replacements of snapshot lines, with no writer, reason,
+          operation kind or node ids, and MCP mutate accepts an agent
+          label that the log does not keep. Asked by Atelier, Endleaf
+          and Copperleaf. Numeric targets are TBD unless stated.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-20.4. Desk need 2. Release: NEW, proposed
+          0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.3";
+      }
+
+      requirement def MN_REQ_21_4_ReadOperationHistory {
+        doc /*
+          MemNet shall let a product read the recorded operation batches
+          of a desk record as history, in revision order, from a named
+          revision.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 no
+          command or tool lists or reads the op log; only as-of
+          snapshots can be read. Asked by Atelier, Endleaf and
+          Copperleaf. Numeric targets are TBD unless stated.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-20.4, MN-REQ-19.1. Desk need 2. Release: NEW,
+          proposed 0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.4";
+      }
+
+      requirement def MN_REQ_21_5_NamedRevisionLabels {
+        doc /*
+          MemNet shall let a product give a revision of a desk record a
+          name, such as a tag or an edition, and read the record as of
+          that name.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-14,
+          inkmirage-platform@360b1e9d SM-R-15,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0
+          revisions are numbers only and no name can be pinned to one.
+          Asked by Endleaf, Copperleaf, Datumleaf and Solidleaf. Numeric
+          targets are TBD unless stated. Deployments: local MemNet on
+          the user's PC and online MemNet. Reuses MN-REQ-20.3. Desk need
+          3. Release: NEW, proposed 0.27.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.5";
+      }
+
+      requirement def MN_REQ_21_6_CompactionKeepsNamedRevisions {
+        doc /*
+          MemNet shall let an operator compact the operation log of a
+          desk record while every revision that a name pins stays
+          readable as of that revision.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-14,
+          inkmirage-platform@360b1e9d SM-R-15,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 the op
+          log is never compacted and only grows. Asked by Endleaf,
+          Copperleaf, Datumleaf and Solidleaf. Numeric targets are TBD
+          unless stated. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-20.4. Desk need 3. Release: NEW,
+          proposed 0.27.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.6";
+      }
+
+      requirement def MN_REQ_21_7_HistoryRetentionAndPurge {
+        doc /*
+          MemNet shall let a product purge the history of a desk record
+          older than a stated retention point, except revisions that a
+          name pins, from the live store and from the operation log.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 deleted
+          rows and old values stay readable by an as-of read for as long
+          as the session's log lives. Removal of purged data from
+          backups follows the backup retention of the deployment. Asked
+          by Atelier. Numeric targets are TBD unless stated.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-20.3, MN-REQ-20.4. Desk need 4. Release: NEW,
+          proposed 1.0.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.7";
+      }
+
+      requirement def MN_REQ_21_8_HistoryRedaction {
+        doc /*
+          MemNet shall let a product redact a named value from every
+          kept revision and operation log entry of a desk record, so
+          that no later read, including an as-of read, returns it.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 there
+          is no way to remove one value from past revisions. Asked by
+          Atelier. Numeric targets are TBD unless stated. Deployments:
+          local MemNet on the user's PC and online MemNet. Reuses
+          MN-REQ-20.3, MN-REQ-20.4. Desk need 4. Release: NEW, proposed
+          1.0.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.8";
+      }
+
+      requirement def MN_REQ_21_9_PerAccountEncryptionAtRest {
+        doc /*
+          MemNet shall let a product have each account's stored graph,
+          snapshots and operation log encrypted at rest under that
+          account's own key.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 base
+          snapshots and op logs are written as plain text. The product
+          supplies or names the account key, consistent with
+          MN-REQ-17.7. Asked by Atelier. Numeric targets are TBD unless
+          stated. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-17.7, MN-REQ-06.16. Desk need 4.
+          Release: NEW, proposed 1.0.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.9";
+      }
+
+      requirement def MN_REQ_21_10_ExpectedRevisionWrite {
+        doc /*
+          MemNet shall let a product commit a write only when the
+          session is still at the revision the write names as expected,
+          and otherwise refuse the write and change nothing.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-13,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 mutate
+          takes no expected-revision argument; a guarded MATCH ... WHERE
+          on a revision property held in the graph works only when every
+          writer follows that convention, and the engine revision is
+          returned only after the write. Asked by Solidleaf and
+          Copperleaf. Numeric targets are TBD unless stated.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-20.4, MN-REQ-03.5. Desk need 6. Release: NEW,
+          proposed 0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.10";
+      }
+
+      requirement def MN_REQ_21_11_NetChangesSinceRevision {
+        doc /*
+          MemNet shall let a product read the net changes to nodes and
+          edges of a session between a named revision and a later
+          revision, without reading the full history.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 a
+          product can read two as-of snapshots and compare them itself.
+          Asked by Solidleaf. Numeric targets are TBD unless stated.
+          Deployments: local MemNet on the user's PC and online MemNet.
+          Reuses MN-REQ-20.3, MN-REQ-19.1. Desk need 7. Release: NEW,
+          proposed 0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.11";
+      }
+
+      requirement def MN_REQ_21_12_StableIdNotRenamed {
+        doc /*
+          MemNet shall let a product declare a session's ids stable, and
+          in such a session refuse a write that renames an id, merges
+          two ids or gives a retired id to a different element.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-13,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 SET
+          n.id renames a nickname id and SET n.id with merge = true
+          folds one id onto another. The nickname rule of MN-REQ-02.8
+          stays for sessions that do not declare stable ids. Asked by
+          Solidleaf and Copperleaf. Numeric targets are TBD unless
+          stated. Deployments: local MemNet on the user's PC and online
+          MemNet. Reuses MN-REQ-02.8, MN-REQ-14.6. Desk need 8. Release:
+          NEW, proposed 0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.12";
+      }
+
+      requirement def MN_REQ_21_13_EngineEnforcedUniqueKey {
+        doc /*
+          MemNet shall let a product declare a property of a node kind
+          as a unique key, and refuse a write that would give two live
+          nodes of that kind the same value of that key.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-13,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 a
+          declared locator index speeds exact lookup but does not
+          enforce uniqueness; products emulate uniqueness with
+          compare-and-set. Asked by Solidleaf and Copperleaf. Numeric
+          targets are TBD unless stated. Deployments: local MemNet on
+          the user's PC and online MemNet. Reuses MN-REQ-04.15,
+          MN-REQ-14.4. Desk need 8. Release: NEW, proposed 0.25.0.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.13";
+      }
+
+      requirement def MN_REQ_21_14_LargeValueStoredOrReferenced {
+        doc /*
+          MemNet shall let a product keep a value larger than 32768
+          bytes as part of the desk record, either stored by the engine
+          or referenced by a pointer whose content hash the engine
+          verifies.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-16,
+          inkmirage-platform@360b1e9d SM-R-14,
+          inkmirage-platform@360b1e9d SM-R-15 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 one
+          stored value is capped at 32768 bytes, and products split long
+          text into chunk nodes. Whether the engine stores large values
+          itself or the product keeps an object store and the graph
+          holds a pointer is pending the owner's decision; this text
+          allows either. Asked by Endleaf, Copperleaf and Datumleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-14.9,
+          MN-REQ-14.10. Desk need 9. Release: NEW, proposed 1.0.0,
+          pending owner decision. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.14";
+      }
+
+      requirement def MN_REQ_21_15_GlobalRevision {
+        doc /*
+          MemNet shall let a product read one global revision that
+          orders the committed writes of all sessions on one backend,
+          and name it in an as-of read.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-15,
+          inkmirage-platform@360b1e9d SM-R-16 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 each
+          session has its own revision and there is no revision across
+          sessions. For a split desk the desk revision of MN-REQ-20.17
+          serves this purpose. Asked by Datumleaf and Endleaf. Numeric
+          targets are TBD unless stated. Deployments: local MemNet on
+          the user's PC and online MemNet. Reuses MN-REQ-20.3,
+          MN-REQ-20.17. Desk need 10. Release: NEW, proposed 0.26.0.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.15";
+      }
+
+      requirement def MN_REQ_21_16_AsOfOnReadList {
+        doc /*
+          MemNet shall let a product read a session as it stood at a
+          named revision through read list, on the command line and on
+          MCP.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-15,
+          inkmirage-platform@360b1e9d SM-R-16 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 --as-of
+          is on query pin-map, query walk and query gql-read, and MCP
+          pin_map, query_walk and gql_read take as_of, so MCP gql_read
+          already offers the as-of read; read list and MCP read_list do
+          not. Asked by Datumleaf and Endleaf. Numeric targets are TBD
+          unless stated. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-20.3. Desk need 10. Release: NEW,
+          proposed 0.25.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.16";
+      }
+
+      requirement def MN_REQ_21_17_RangeIndex {
+        doc /*
+          MemNet shall let a product answer a query on a range of a
+          property's values from an index, reading a number of rows
+          bounded by the matches rather than every row of the kind.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-15 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 the
+          declared locator index matches exact values only. The bound
+          per matching value is TBD. Asked by Datumleaf. Numeric targets
+          are TBD unless stated. Deployments: local MemNet on the user's
+          PC and online MemNet. Reuses MN-REQ-04.15, MN-REQ-14.1. Desk
+          need 11. Release: NEW, proposed 1.0.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.17";
+      }
+
+      requirement def MN_REQ_21_18_SignedEventKeptUnchanged {
+        doc /*
+          MemNet shall let a product store each signed event unchanged
+          with its signature, as opaque data.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-15 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 an
+          event can be stored as an ordinary node within the value cap,
+          but nothing marks it as kept unchanged. The product verifies
+          signatures before commit and on replay. Asked by Datumleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-20.1.
+          Desk need 12. Release: NEW, proposed 1.0.0. Status: specified,
+          not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.18";
+      }
+
+      requirement def MN_REQ_21_19_SignedEventChangeRefused {
+        doc /*
+          MemNet shall let a product refuse a write that changes the
+          stored content or signature of a signed event.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-15 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 any
+          stored node can be changed by SET. Deleting an event follows
+          the retention rules of MN-REQ-21.7. Asked by Datumleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-20.4.
+          Desk need 12. Release: NEW, proposed 1.0.0. Status: specified,
+          not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.19";
+      }
+
+      requirement def MN_REQ_21_20_NamedDiscoverableSessions {
+        doc /*
+          MemNet shall let a product give a session a name and find that
+          session by its name, including a session that has expired and
+          been saved.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 session
+          open takes no name and session list lists live session ids
+          only, so a product keeps a pointer outside the graph.
+          MN-REQ-01.1 names sessions only as working memory across
+          turns. Asked by Atelier and Solidleaf. Numeric targets are TBD
+          unless stated. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-01.1, MN-REQ-17.5. Desk need 13.
+          Release: NEW, proposed 1.0.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.20";
+      }
+
+      requirement def MN_REQ_21_21_TenantAndProjectAccess {
+        doc /*
+          MemNet shall let a product have the engine refuse access to a
+          session that the tenant and project grants the product passes
+          with the call do not allow.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). Consistent with
+          MN-REQ-17.7: the calling product separates users and decides
+          the grants; the engine enforces what the product passes. In
+          0.24.0 the optional session access control checks a caller
+          name and is off by default. Asked by Atelier and Solidleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-17.7,
+          MN-REQ-17.9, MN-REQ-06.12. Desk need 13. Release: NEW,
+          proposed 1.0.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.21";
+      }
+
+      requirement def MN_REQ_21_22_ScaleAtLargeSessions {
+        doc /*
+          MemNet shall let a product write durably to, and read as of a
+          revision, a session of 35000 to 50000 rows within a time bound
+          of TBD.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0
+          MemNet's own figures are about 60 ms at 3500 rows and about
+          0.6 s at 35000 rows per durable write, and an as-of read
+          replays the log from revision 0. A durable write above
+          MEMNET_PERSIST_FULL_MAX_ROWS, default 20000, fails until that
+          setting is raised. Asked by Atelier, Solidleaf and Copperleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-18.2,
+          MN-REQ-20.6, MN-REQ-20.7. Desk need 14. Release: NEW, proposed
+          0.27.0. Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.22";
+      }
+
+      requirement def MN_REQ_21_23_TraversalDepthThirtyTwo {
+        doc /*
+          MemNet shall let a product read a neighbourhood to a depth of
+          32 within the row and reply bounds of the read.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-13 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 the
+          depth is capped by MEMNET_MAX_DEPTH, default 4. Asked by
+          Solidleaf, with Atelier and Copperleaf on scale. Numeric
+          targets are TBD unless stated. Deployments: local MemNet on
+          the user's PC and online MemNet. Reuses MN-REQ-04.13,
+          MN-REQ-19.3. Desk need 14. Release: NEW, proposed 0.27.0.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.23";
+      }
+
+      requirement def MN_REQ_21_24_IncrementalDurableWrite {
+        doc /*
+          MemNet shall let a product have each durable write made
+          durable by writing the change and its operation log entry,
+          without saving the whole session.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-12,
+          inkmirage-platform@360b1e9d SM-R-13,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 each
+          durable write takes the whole session's snapshot text, diffs
+          it into the log and waits for a full base snapshot. Asked by
+          Atelier, Solidleaf and Copperleaf. Numeric targets are TBD
+          unless stated. Deployments: local MemNet on the user's PC and
+          online MemNet. Reuses MN-REQ-06.20, MN-REQ-20.1. Desk need 14.
+          Release: NEW, proposed 0.27.0. Status: specified, not
+          implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.24";
+      }
+
+      requirement def MN_REQ_21_25_TombstoneSurvivesRestore {
+        doc /*
+          MemNet shall let a product read that a deleted node or edge is
+          deleted, rather than unknown, after a restart and a restore.
+
+          Reason. Derived from inkmirage-platform@360b1e9d SM-R-10,
+          inkmirage-platform@360b1e9d SM-R-14 (owner rule of 2027-01-01,
+          "All desks are graph native for ai agents"). In 0.24.0 there
+          are no tombstones, so a deleted id reads as not found and a
+          deletion is not visible after a restore. MN-REQ-14.6 names
+          tombstones as a target of the id design. Asked by Copperleaf.
+          Numeric targets are TBD unless stated. Deployments: local
+          MemNet on the user's PC and online MemNet. Reuses MN-REQ-14.6,
+          MN-REQ-20.10. Desk need 15. Release: NEW, proposed 0.27.0.
+          Status: specified, not implemented.
+        */
+        attribute requirementId : String = "MN-REQ-21.25";
+      }
+    }
+
   }
 
   // --- Requirement usages + #derivation (SysML v2 deriveReqt) ---
@@ -5987,6 +6534,58 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_16_RollbackReadability;
   requirement splitDeskAtomicCommitReq
     : MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit;
+  requirement graphNativeDesksReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks;
+  requirement historySurvivesSessionEndReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_1_HistorySurvivesSessionEnd;
+  requirement permanentRecordLifecycleReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_2_PermanentRecordLifecycle;
+  requirement semanticOperationRecordReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_3_SemanticOperationRecord;
+  requirement readOperationHistoryReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_4_ReadOperationHistory;
+  requirement namedRevisionLabelsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_5_NamedRevisionLabels;
+  requirement compactionKeepsNamedRevisionsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_6_CompactionKeepsNamedRevisions;
+  requirement historyRetentionAndPurgeReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_7_HistoryRetentionAndPurge;
+  requirement historyRedactionReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_8_HistoryRedaction;
+  requirement perAccountEncryptionAtRestReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_9_PerAccountEncryptionAtRest;
+  requirement expectedRevisionWriteReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_10_ExpectedRevisionWrite;
+  requirement netChangesSinceRevisionReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_11_NetChangesSinceRevision;
+  requirement stableIdNotRenamedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_12_StableIdNotRenamed;
+  requirement engineEnforcedUniqueKeyReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_13_EngineEnforcedUniqueKey;
+  requirement largeValueStoredOrReferencedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_14_LargeValueStoredOrReferenced;
+  requirement globalRevisionReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_15_GlobalRevision;
+  requirement asOfOnReadListReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_16_AsOfOnReadList;
+  requirement rangeIndexReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_17_RangeIndex;
+  requirement signedEventKeptUnchangedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_18_SignedEventKeptUnchanged;
+  requirement signedEventChangeRefusedReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_19_SignedEventChangeRefused;
+  requirement namedDiscoverableSessionsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_20_NamedDiscoverableSessions;
+  requirement tenantAndProjectAccessReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_21_TenantAndProjectAccess;
+  requirement scaleAtLargeSessionsReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_22_ScaleAtLargeSessions;
+  requirement traversalDepthThirtyTwoReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_23_TraversalDepthThirtyTwo;
+  requirement incrementalDurableWriteReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_24_IncrementalDurableWrite;
+  requirement tombstoneSurvivesRestoreReq
+    : MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_25_TombstoneSurvivesRestore;
 
   // Groups derive from mission (MN-REQ-00)
   #derivation connection deriveGroupsFromMission {
@@ -6531,6 +7130,40 @@ package MemNetRequirements {
     end #derive ::> restoreDrillReq;
     end #derive ::> rollbackReadabilityReq;
     end #derive ::> splitDeskAtomicCommitReq;
+  }
+
+  #derivation connection deriveGraphNativeDesksFromMission {
+    end #original ::> missionReq;
+    end #derive ::> graphNativeDesksReq;
+  }
+
+  #derivation connection deriveGraphNativeDesksLeaves {
+    end #original ::> graphNativeDesksReq;
+    end #derive ::> historySurvivesSessionEndReq;
+    end #derive ::> permanentRecordLifecycleReq;
+    end #derive ::> semanticOperationRecordReq;
+    end #derive ::> readOperationHistoryReq;
+    end #derive ::> namedRevisionLabelsReq;
+    end #derive ::> compactionKeepsNamedRevisionsReq;
+    end #derive ::> historyRetentionAndPurgeReq;
+    end #derive ::> historyRedactionReq;
+    end #derive ::> perAccountEncryptionAtRestReq;
+    end #derive ::> expectedRevisionWriteReq;
+    end #derive ::> netChangesSinceRevisionReq;
+    end #derive ::> stableIdNotRenamedReq;
+    end #derive ::> engineEnforcedUniqueKeyReq;
+    end #derive ::> largeValueStoredOrReferencedReq;
+    end #derive ::> globalRevisionReq;
+    end #derive ::> asOfOnReadListReq;
+    end #derive ::> rangeIndexReq;
+    end #derive ::> signedEventKeptUnchangedReq;
+    end #derive ::> signedEventChangeRefusedReq;
+    end #derive ::> namedDiscoverableSessionsReq;
+    end #derive ::> tenantAndProjectAccessReq;
+    end #derive ::> scaleAtLargeSessionsReq;
+    end #derive ::> traversalDepthThirtyTwoReq;
+    end #derive ::> incrementalDurableWriteReq;
+    end #derive ::> tombstoneSurvivesRestoreReq;
   }
 
   // --- Goldfish caller assumption traces (MN-ASM-01, #378) ---
@@ -7152,5 +7785,265 @@ package MemNetRequirements {
     from MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit
     to MemNetImplementation::MutateGateMod {
     doc /* Reuses the all-or-nothing mutate of MutateGateMod for the SysMLEdge graph-as-record decision, 2026-12-31: one atomic commit and one revision for a split desk. */
+  }
+
+  // --- Graph-native desks reuse traces (inkmirage-platform@360b1e9d SM-R-10 to SM-R-17) ---
+  // Each new MN-REQ-21 leaf traces to the existing requirements it
+  // reuses by a plain dependency graphNativeTrace_NN, from the new leaf to
+  // the reused requirement. A trace, not a derivation.
+  dependency graphNativeTrace_01
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_1_HistorySurvivesSessionEnd
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_02
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_1_HistorySurvivesSessionEnd
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_03
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_1_HistorySurvivesSessionEnd
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass {
+    doc /* Reuses MN-REQ-17.5 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_04
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_1_HistorySurvivesSessionEnd
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_3_SessionTtlAndCaps {
+    doc /* Reuses MN-REQ-01.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_05
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_2_PermanentRecordLifecycle
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_3_SessionTtlAndCaps {
+    doc /* Reuses MN-REQ-01.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_06
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_2_PermanentRecordLifecycle
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_4_KeptGraphSurvivesRestart {
+    doc /* Reuses MN-REQ-17.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 1. */
+  }
+  dependency graphNativeTrace_07
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_3_SemanticOperationRecord
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 2. */
+  }
+  dependency graphNativeTrace_08
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_4_ReadOperationHistory
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 2. */
+  }
+  dependency graphNativeTrace_09
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_4_ReadOperationHistory
+    to MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly {
+    doc /* Reuses MN-REQ-19.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 2. */
+  }
+  dependency graphNativeTrace_10
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_5_NamedRevisionLabels
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 3. */
+  }
+  dependency graphNativeTrace_11
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_6_CompactionKeepsNamedRevisions
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 3. */
+  }
+  dependency graphNativeTrace_12
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_7_HistoryRetentionAndPurge
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_13
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_7_HistoryRetentionAndPurge
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_14
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_8_HistoryRedaction
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_15
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_8_HistoryRedaction
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_16
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_9_PerAccountEncryptionAtRest
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers {
+    doc /* Reuses MN-REQ-17.7 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_17
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_9_PerAccountEncryptionAtRest
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_16_SnapshotAcl {
+    doc /* Reuses MN-REQ-06.16 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 4. */
+  }
+  dependency graphNativeTrace_18
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_10_ExpectedRevisionWrite
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 6. */
+  }
+  dependency graphNativeTrace_19
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_10_ExpectedRevisionWrite
+    to MN_REQ_00_MissionBridge::MN_REQ_03_StrictMutate::MN_REQ_03_5_SameBatchSetsKeepEarlierSets {
+    doc /* Reuses MN-REQ-03.5 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 6. */
+  }
+  dependency graphNativeTrace_20
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_11_NetChangesSinceRevision
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 7. */
+  }
+  dependency graphNativeTrace_21
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_11_NetChangesSinceRevision
+    to MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_1_NeededSubgraphOnly {
+    doc /* Reuses MN-REQ-19.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 7. */
+  }
+  dependency graphNativeTrace_22
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_12_StableIdNotRenamed
+    to MN_REQ_00_MissionBridge::MN_REQ_02_MemoryNetGraph::MN_REQ_02_8_IdNotRequiredOnWire {
+    doc /* Reuses MN-REQ-02.8 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 8. */
+  }
+  dependency graphNativeTrace_23
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_12_StableIdNotRenamed
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_6_IdDesign {
+    doc /* Reuses MN-REQ-14.6 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 8. */
+  }
+  dependency graphNativeTrace_24
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_13_EngineEnforcedUniqueKey
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex {
+    doc /* Reuses MN-REQ-04.15 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 8. */
+  }
+  dependency graphNativeTrace_25
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_13_EngineEnforcedUniqueKey
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_4_IdIndexAndLinearLoad {
+    doc /* Reuses MN-REQ-14.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 8. */
+  }
+  dependency graphNativeTrace_26
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_14_LargeValueStoredOrReferenced
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_9_ValueCap32k {
+    doc /* Reuses MN-REQ-14.9 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 9. */
+  }
+  dependency graphNativeTrace_27
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_14_LargeValueStoredOrReferenced
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_10_SessionTotalBytesCap {
+    doc /* Reuses MN-REQ-14.10 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 9. */
+  }
+  dependency graphNativeTrace_28
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_15_GlobalRevision
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 10. */
+  }
+  dependency graphNativeTrace_29
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_15_GlobalRevision
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit {
+    doc /* Reuses MN-REQ-20.17 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 10. */
+  }
+  dependency graphNativeTrace_30
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_16_AsOfOnReadList
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_3_AsOfRevisionRead {
+    doc /* Reuses MN-REQ-20.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 10. */
+  }
+  dependency graphNativeTrace_31
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_17_RangeIndex
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex {
+    doc /* Reuses MN-REQ-04.15 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 11. */
+  }
+  dependency graphNativeTrace_32
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_17_RangeIndex
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_1_WhereRangeComparison {
+    doc /* Reuses MN-REQ-14.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 11. */
+  }
+  dependency graphNativeTrace_33
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_18_SignedEventKeptUnchanged
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement {
+    doc /* Reuses MN-REQ-20.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 12. */
+  }
+  dependency graphNativeTrace_34
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_19_SignedEventChangeRefused
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_4_DurableOperationLog {
+    doc /* Reuses MN-REQ-20.4 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 12. */
+  }
+  dependency graphNativeTrace_35
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_20_NamedDiscoverableSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_01_SessionLifecycle::MN_REQ_01_1_NamedSessions {
+    doc /* Reuses MN-REQ-01.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 13. */
+  }
+  dependency graphNativeTrace_36
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_20_NamedDiscoverableSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_5_RecallExpiredGraphForNextPass {
+    doc /* Reuses MN-REQ-17.5 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 13. */
+  }
+  dependency graphNativeTrace_37
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_21_TenantAndProjectAccess
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_7_OwnGraphKeptFromUngrantedCallers {
+    doc /* Reuses MN-REQ-17.7 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 13. */
+  }
+  dependency graphNativeTrace_38
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_21_TenantAndProjectAccess
+    to MN_REQ_00_MissionBridge::MN_REQ_17_UserLessonsInOwnGraph::MN_REQ_17_9_OnlineAccessThroughProductGateway {
+    doc /* Reuses MN-REQ-17.9 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 13. */
+  }
+  dependency graphNativeTrace_39
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_21_TenantAndProjectAccess
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_12_ProductGateway {
+    doc /* Reuses MN-REQ-06.12 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 13. */
+  }
+  dependency graphNativeTrace_40
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_22_ScaleAtLargeSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_18_PerformWell::MN_REQ_18_2_WriteLatency {
+    doc /* Reuses MN-REQ-18.2 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_41
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_22_ScaleAtLargeSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_6_CanonicalDeskCapacity {
+    doc /* Reuses MN-REQ-20.6 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_42
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_22_ScaleAtLargeSessions
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions {
+    doc /* Reuses MN-REQ-20.7 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_43
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_23_TraversalDepthThirtyTwo
+    to MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_13_PinMapRelationAndDirectionFilters {
+    doc /* Reuses MN-REQ-04.13 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_44
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_23_TraversalDepthThirtyTwo
+    to MN_REQ_00_MissionBridge::MN_REQ_19_TokenEfficientContext::MN_REQ_19_3_ReplySizeBudget {
+    doc /* Reuses MN-REQ-19.3 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_45
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_24_IncrementalDurableWrite
+    to MN_REQ_00_MissionBridge::MN_REQ_06_ProcessBoundary::MN_REQ_06_20_IncrementalLivePersist {
+    doc /* Reuses MN-REQ-06.20 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_46
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_24_IncrementalDurableWrite
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_1_DurableWriteAcknowledgement {
+    doc /* Reuses MN-REQ-20.1 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 14. */
+  }
+  dependency graphNativeTrace_47
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_25_TombstoneSurvivesRestore
+    to MN_REQ_00_MissionBridge::MN_REQ_14_AtelierBoardAsks::MN_REQ_14_6_IdDesign {
+    doc /* Reuses MN-REQ-14.6 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 15. */
+  }
+  dependency graphNativeTrace_48
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks::MN_REQ_21_25_TombstoneSurvivesRestore
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_10_CrossSessionFarEndChecks {
+    doc /* Reuses MN-REQ-20.10 for inkmirage-platform@360b1e9d SM-R-10: graph-native desks, need 15. */
+  }
+  dependency graphNativeTrace_49
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_7_DeskSplitAcrossSessions {
+    doc /* Reuses MN-REQ-20.7 for inkmirage-platform@360b1e9d SM-R-10: atomic commits across sessions and durable typed cross-session edges, need 5. */
+  }
+  dependency graphNativeTrace_50
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_8_DurableTypedCrossSessionEdges {
+    doc /* Reuses MN-REQ-20.8 for inkmirage-platform@360b1e9d SM-R-10: atomic commits across sessions and durable typed cross-session edges, need 5. */
+  }
+  dependency graphNativeTrace_51
+    from MN_REQ_00_MissionBridge::MN_REQ_21_GraphNativeDesks
+    to MN_REQ_00_MissionBridge::MN_REQ_20_GraphRecordEngine::MN_REQ_20_17_SplitDeskAtomicCommit {
+    doc /* Reuses MN-REQ-20.17 for inkmirage-platform@360b1e9d SM-R-10: atomic commits across sessions and durable typed cross-session edges, need 5. */
   }
 }
