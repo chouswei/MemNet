@@ -13,6 +13,19 @@ from test_gateway_argument_forms import rig as rig
 from test_product_gateway import ATELIER, ENDLEAF, _config, _sid
 
 
+def _backend_params(argv: list[str]) -> dict:
+    from memnet.in_process_engine import cli_command
+
+    words = [word for word in argv[:3] if word != "--"]
+    end = 3 if argv[0] == "--" or (len(argv) > 1 and argv[1] == "--") else 2
+    assert words[:2] == ["query", "pin-map"], argv
+    root = cli_command()
+    root_ctx = root.context_class(root)
+    query = root.get_command(root_ctx, "query")
+    command = query.get_command(query.context_class(query), "pin-map")
+    return dict(command.make_context("pin-map", list(argv[end:])).params)
+
+
 @pytest.mark.parametrize("prefix", [[], ["--"]])
 @pytest.mark.parametrize(
     "command",
@@ -103,11 +116,9 @@ def test_cross_session_walk_uses_parsed_command_path(rig, path, extra) -> None:
     assert "atelier-private" not in stdout, (status, stdout, stderr)
     assert code == 0, (status, stdout, stderr)
     assert "cross_session|followed=0" in stdout, stdout
-    first = pg._parse_forwarded(sent[0])
-    expected = pg._parse_forwarded(args)
-    assert first is not None and expected is not None
-    assert first.path == ("query", "pin-map")
-    assert first.params == {**expected.params, "cross_hops": 0}
+    first = _backend_params(sent[0])
+    expected = _backend_params(args)
+    assert first == {**expected, "cross_hops": 0}
 
 
 def test_close_with_command_separator_updates_ownership(rig) -> None:
