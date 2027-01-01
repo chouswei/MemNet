@@ -584,6 +584,10 @@ class ProductGateway:
         PROXY's target_backend label). A session this product does not own, a
         backend that is down and any refused hop read are ``not_reachable``, so
         another product's session is never followed or confirmed.
+
+        With ``--as-of`` (MN-REQ-20.14) a hop back into the source session reads
+        that revision too; another session is read as it stands, its revisions
+        being its own.
         """
         raw = self._forward(source_backend, _with_flag(argv, "--cross-hops", "0"), stdin)
         if raw is None:
@@ -600,8 +604,14 @@ class ProductGateway:
         max_rows = _int_flag(argv, "--max-rows", DEFAULT_QUERY_MAX_ROWS)
         hop_flags = _hop_flags(argv)
 
+        source = _flag_values(argv, "--session")[-1:]
+        as_of = _flag_values(argv, "--as-of")[-1:]
+
         def read(link: cross_session.Link, budget: int) -> cross_session.Hop:
-            return self._cross_hop(product, link, budget, hop_flags)
+            flags = hop_flags
+            if as_of and link.session in source:
+                flags = [*flags, "--as-of", as_of[0]]
+            return self._cross_hop(product, link, budget, flags)
 
         tail = cross_session.walk(
             first.links, hops=hops, max_rows=max_rows, rows_used=first.rows, reader=read

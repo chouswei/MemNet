@@ -139,9 +139,9 @@ def _modified(lines: list[str]) -> datetime:
 
 def _session_lines(ss: Any) -> list[str]:
     """The session's snapshot text, split. The caller holds the session lock."""
-    from memnet.snapshot import capture_view, snapshot_text_from_view
+    from memnet.snapshot import snapshot_text
 
-    return snapshot_text_from_view(capture_view(ss), warn=False).split("\n")
+    return snapshot_text(ss).split("\n")
 
 
 def _seed(path: Path, lines: list[str], io: Any) -> _Head:
@@ -258,18 +258,20 @@ def _open_log(path: Path) -> _Log | None:
 # --- the session API ------------------------------------------------------------------
 
 
-def ensure(ss: Any, io: Any) -> None:
-    """Give a session its log before a write. The caller holds the session lock.
+def ensure(ss: Any, io: Any, lines: list[str] | None = None) -> None:
+    """Give a session its log. The caller holds the session lock.
 
-    An existing log is resumed at its newest revision; a session whose state the
-    log does not hold (reloaded from a snapshot) records it as one new revision.
-    A session without a log is seeded with its current state as revision 0.
+    ``lines`` is the state to record (default: the current one). An existing log
+    is resumed at its newest revision; a state the log does not hold (reloaded
+    from a snapshot) becomes one new revision. A session without a log is seeded
+    with the state as revision 0.
     """
     entry = ss.entry
     path = session_log_dir(ss.session_id)
     if path is None or entry.op_log is not None:
         return
-    lines = _session_lines(ss)
+    if lines is None:
+        lines = _session_lines(ss)
     log = _open_log(path)
     if log is None:
         entry.op_log = _seed(path, lines, io)
@@ -279,17 +281,21 @@ def ensure(ss: Any, io: Any) -> None:
         entry.op_log = log.head
 
 
-def record(ss: Any, io: Any) -> int | None:
-    """Log one committed write and return its revision. The caller holds the session lock."""
+def record(ss: Any, io: Any, before: list[str] | None = None) -> int | None:
+    """Log one committed write and return its revision. The caller holds the session lock.
+
+    ``before`` is the state ahead of the write, for a session whose log is not open
+    yet, so nothing is seeded or reconciled until a write commits.
+    """
     entry = ss.entry
     path = session_log_dir(ss.session_id)
     if path is None:
         return None
     if entry.op_log is None:
-        # ensure() could not capture the session before the write: this state is the base.
-        ensure(ss, io)
-    else:
-        entry.op_log = _append(path, entry.op_log, _session_lines(ss), io)
+        ensure(ss, io, before)
+        if before is None:  # the state before was unsaveable: this one is the base
+            return entry.op_log.rev
+    entry.op_log = _append(path, entry.op_log, _session_lines(ss), io)
     return entry.op_log.rev
 
 
@@ -308,6 +314,42 @@ def text_at(session_id: str, rev: int | None = None) -> str:
     if rev is not None and (rev < 0 or log.head.rev != rev):
         raise MemNetError("rev_unavailable", str(rev), exit_code=2)
     return "\n".join(log.head.lines)
+
+
+def verify_log(session_id: str, root: Path, rev: int | None = None) -> list[str] | None:
+    """Strict replay of one session's log under ``root`` (restore drill, MN-REQ-20.15).
+
+    Every complete entry must parse, apply and match its sha; a torn last line was
+    never acknowledged. Returns the lines at ``rev`` (default: newest), or None
+    when ``root`` holds no log for the session. Raises ``oplog_corrupt``.
+    """
+    from memnet.persist import sid_dir_name
+
+    name = sid_dir_name(session_id)
+    if name is None or not (root / name / BASE_NAME).is_file():
+        return None
+    try:
+        lines = (root / name / BASE_NAME).read_bytes().decode("utf-8").split("\n")
+        data = (root / name / LOG_NAME).read_bytes()
+        found = lines if rev == 0 else None
+        for number, raw in enumerate(data.split(b"\n")[:-1], start=1):
+            entry, lines = _parse_entry(raw, number, lines)
+            if entry["sha"] != _body_sha(lines):
+                raise MemNetError("oplog_corrupt", f"sha|rev={number}")
+            if number == rev:
+                found = lines
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise MemNetError("oplog_corrupt", type(exc).__name__) from exc
+    if rev is None:
+        return lines
+    if found is None:
+        raise MemNetError("oplog_corrupt", f"rev_missing|{rev}")
+    return found
+
+
+def same_body(a: list[str], b: list[str]) -> bool:
+    """True when two snapshot texts hold the same state (ids and clocks apart)."""
+    return _body_sha(a) == _body_sha(b)
 
 
 def remove(session_id: str) -> None:
@@ -397,7 +439,8 @@ class WriteAck:
 
     Call :meth:`before` and :meth:`record` under the session lock, around the
     write, and :meth:`confirm` after releasing it. A refused write or a dry run
-    calls neither ``record`` nor ``confirm``. Without a persist worker
+    calls neither ``record`` nor ``confirm``, so it changes no log and no
+    revision. Without a persist worker
     (``MEMNET_PERSIST=off``, or no serve) every call does nothing.
     """
 
@@ -407,9 +450,19 @@ class WriteAck:
         self.worker = active_worker()
         self.rev: int | None = None
         self.error: MemNetError | None = None
+        self.pre: list[str] | None = None
 
     def before(self, ss: Any) -> None:
-        """Seed the log. A disk failure here refuses the write before it is applied."""
+        """Keep the state ahead of the write when no log is open. Writes nothing."""
+        if self.worker is None or ss.entry.op_log is not None:
+            return
+        try:
+            self.pre = _session_lines(ss)
+        except MemNetError:
+            pass  # unsaveable as it stands: a write that repairs it must still run
+
+    def seed(self, ss: Any) -> None:
+        """Start the log of a new session. A disk failure raises ``durable_failed``."""
         if self.worker is None:
             return
         try:
@@ -417,14 +470,14 @@ class WriteAck:
         except OSError as exc:
             raise _durable_error(exc) from exc
         except MemNetError:
-            pass  # unsaveable as it stands: a write that repairs it must still run
+            pass  # unsaveable: the first committed write starts the log
 
     def record(self, ss: Any) -> None:
         """Append the committed write. A failure is kept for :meth:`confirm`."""
         if self.worker is None:
             return
         try:
-            self.rev = record(ss, self.worker.io)
+            self.rev = record(ss, self.worker.io, self.pre)
         except (OSError, MemNetError) as exc:
             self.error = _durable_error(exc)
 

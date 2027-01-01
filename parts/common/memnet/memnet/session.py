@@ -160,14 +160,17 @@ class SessionStore:
         with entry.lock:
             # The handle was read before this wait. An eviction drops its victim while
             # holding the victim lock, so the entry may be gone now: refuse, never write.
-            if get_entry(self.session_id) is not entry or entry.evicting:
+            # A detached as-of view (MN-REQ-20.3) is never in the registry.
+            if not entry.detached and (
+                get_entry(self.session_id) is not entry or entry.evicting
+            ):
                 raise_session_miss(self.session_id, self.caps)
             entry.lock_depth += 1
             try:
                 yield
             finally:
                 entry.lock_depth -= 1
-                if not entry.lock_depth:
+                if not entry.lock_depth and not entry.detached:
                     # Outermost release, still under the lock: publish the counts the
                     # load report reads without it (MN-REQ-06.23). Cheap when unchanged.
                     publish_load_counters(self)

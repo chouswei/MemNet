@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from memnet import __version__, paging
+from memnet import as_of as as_of_read
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
@@ -116,6 +117,11 @@ app.add_typer(relations_app, name="relations")
 app.add_typer(examples_app, name="examples")
 app.add_typer(export_app, name="export")
 
+AsOf = Annotated[
+    int | None,
+    typer.Option("--as-of", help="read the session as it stood at this revision (MN-REQ-20.3)"),
+]
+
 
 def _caps() -> Caps:
     return Caps()
@@ -205,7 +211,7 @@ def _ack_new_session(ss, *, drop_on_failure: bool) -> None:
         return
     try:
         with ss.lock(exclusive=True):
-            ack.before(ss)
+            ack.seed(ss)
             ack.rev = current_rev(ss)
         error = ack.confirm(ss)
         if error is not None:
@@ -1353,6 +1359,7 @@ def _run_pin_map(
     to_keyword: str | None = None,
     cross_hops: int | None = None,
     cross_seed: str | None = None,
+    as_of: int | None = None,
 ) -> None:
     if cross_hops is not None or cross_seed is not None:
         try:
@@ -1379,6 +1386,7 @@ def _run_pin_map(
             direction=direction,
             session=session,
             caller=caller,
+            as_of=as_of,
         )
         return
     ids: list[str] = []
@@ -1425,6 +1433,7 @@ def _run_pin_map(
             caller=caller,
             cursor=cursor,
             paging_on=paging_on,
+            as_of=as_of,
         )
         return
     # The cue alone binds a cursor: depth, max_rows and view may change between pages.
@@ -1450,17 +1459,20 @@ def _run_pin_map(
     )
     ss, lock = _load_session(session)
     with lock:
-        composer = PinMapComposer(ss)
         try:
+            src, rev = as_of_read.reader(ss, as_of=as_of, cursor=cursor, paged=paging_on)
+            composer = PinMapComposer(src)
             offset = 0
             walk_offset: int | None = 0 if paging_on else None
             if cursor is not None:
                 if paging.cursor_kind(ss.session_id, cursor) == "pin_map_walk":
                     walk_offset = paging.decode_cursor(
-                        ss.session_id, cursor, "pin_map_walk", walk_fp, ss.store
+                        ss.session_id, cursor, "pin_map_walk", walk_fp, src.store, rev=rev
                     )
                 else:
-                    offset = paging.decode_cursor(ss.session_id, cursor, "pin_map", fp, ss.store)
+                    offset = paging.decode_cursor(
+                        ss.session_id, cursor, "pin_map", fp, src.store, rev=rev
+                    )
             _rows, text = composer.compose(
                 anchor=primary,
                 anchors=anchors,
@@ -1491,28 +1503,34 @@ def _run_pin_map(
 
             walk_rows = composer.walk_rows
             first_links = (
-                cross_session.links_of(walk_rows, ss.store) if walk_rows is not None else []
+                cross_session.links_of(walk_rows, src.store) if walk_rows is not None else []
             )
             first_rows = cross_session.payload_rows(walk_rows or [])
         if paging_on:
             tok = "-"
             if composer.next_offset is not None:
                 tok = paging.encode_cursor(
-                    ss.session_id, "pin_map", fp, ss.store.change_count, composer.next_offset
+                    ss.session_id,
+                    "pin_map",
+                    fp,
+                    src.store.change_count,
+                    composer.next_offset,
+                    rev=rev,
                 )
             elif composer.next_walk_offset is not None:
                 tok = paging.encode_cursor(
                     ss.session_id,
                     "pin_map_walk",
                     walk_fp,
-                    ss.store.change_count,
+                    src.store.change_count,
                     composer.next_walk_offset,
+                    rev=rev,
                 )
             emit_stdout(f"@STAT: pin_map_cursor|{tok}|-")
     if cross_hops is not None:
         # The first read's lock is released: a hop takes one session lock at a time.
         _emit_cross_walk(
-            ss,
+            src,
             first_links,
             hops=cross_hops,
             first_rows=first_rows,
@@ -1580,6 +1598,7 @@ def _run_cross_seed(
     direction: str | None,
     session: str | None,
     caller: str | None,
+    as_of: int | None = None,
 ) -> None:
     """One hop read (#442): the neighbourhood of the node a cross-session link names.
 
@@ -1599,9 +1618,16 @@ def _run_cross_seed(
     except MemNetError as exc:
         _handle_error(exc)
         return
-    ss, _lock = _load_session(session)
-    del _lock  # read_seed takes the session lock itself
+    ss, lock = _load_session(session)
     _acl_check(ss, caller, "pin_map")
+    if as_of is not None:
+        with lock:
+            try:
+                ss, _rev = as_of_read.reader(ss, as_of=as_of)
+            except MemNetError as exc:
+                _handle_error(exc)
+                return
+    del lock  # read_seed takes the session lock itself
     link = cross_session.Link(kind, ss.session_id, value)
     try:
         hop = cross_session.read_seed(
@@ -1646,6 +1672,7 @@ def _run_pin_map_path(
     caller: str | None,
     cursor: str | None,
     paging_on: bool,
+    as_of: int | None = None,
 ) -> None:
     """pin-map path mode (#439): the shortest path from the cue to the --to end."""
     if cursor is not None:
@@ -1658,8 +1685,9 @@ def _run_pin_map_path(
         return
     ss, lock = _load_session(session)
     with lock:
-        composer = PinMapComposer(ss)
         try:
+            src, _rev = as_of_read.reader(ss, as_of=as_of)
+            composer = PinMapComposer(src)
             rows, text = composer.compose_path(
                 anchors=cues,
                 kind=kind,
@@ -1768,6 +1796,7 @@ def query_pin_map(
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    as_of: AsOf = None,
 ) -> None:
     """Live pin map from a cue (kind / locators / keyword / --cue).
 
@@ -1790,8 +1819,15 @@ def query_pin_map(
     paged. Pass the token as ``--cursor`` with the same cue (``--max-rows`` may
     change; for a neighbourhood page, so may nothing else: a changed
     ``--depth``, ``--view``, ``--relation`` or ``--dir`` is
-    ``cursor_mismatch``). Errors: ``bad_cursor``, ``cursor_mismatch``,
-    ``stale_cursor``. Without either flag the reply is unchanged.
+    ``cursor_mismatch``). A later write does not end the paging: the next page is
+    read as of the cursor's revision, also after a restart or restore
+    (MN-REQ-20.5). Errors: ``bad_cursor``, ``cursor_mismatch``,
+    ``rev_unavailable``, and ``stale_cursor`` (a cursor without a revision, after
+    a write). Without either flag the reply is unchanged.
+
+    ``--as-of N`` reads the session as it stood at revision N (MN-REQ-20.3); the
+    live session is not changed. Cross-session links are the ones held at N
+    (MN-REQ-20.14).
 
     Filters (opt-in, MN-REQ-04.13): ``--relation T`` (repeatable) walks only
     edges of those types and returns only nodes reached through them; ``--dir
@@ -1846,6 +1882,7 @@ def query_pin_map(
         to_keyword=to_keyword,
         cross_hops=cross_hops,
         cross_seed=cross_seed,
+        as_of=as_of,
     )
 
 
@@ -1858,6 +1895,7 @@ def query_walk(
     depth: Annotated[int, typer.Option("--depth")] = DEFAULT_QUERY_DEPTH,
     max_rows: Annotated[int, typer.Option("--max-rows")] = DEFAULT_QUERY_MAX_ROWS,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    as_of: AsOf = None,
 ) -> None:
     """leftover hop debug: ``@WALK: src -[relation]-> dst`` (not goldfish).
 
@@ -1865,8 +1903,8 @@ def query_walk(
     """
     ss, lock = _load_session(session)
     with lock:
-        walk = WalkQuery(ss)
         try:
+            walk = WalkQuery(as_of_read.reader(ss, as_of=as_of)[0])
             hops = walk.hops(anchor=anchor or "", depth=depth, max_rows=max_rows)
             touch_read(sum(1 for ln in hops if ln.startswith("@WALK:")))
             for line in hops:
@@ -1913,6 +1951,7 @@ def query_gql_read(
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
+    as_of: AsOf = None,
 ) -> None:
     """Bounded GQL read (issue #341): chosen properties, count, ORDER BY, LIMIT.
 
@@ -1932,7 +1971,9 @@ def query_gql_read(
 
     Paging: ``--paged`` or ``--cursor`` makes ``read_cursor`` an opaque token
     while rows remain (else ``-``); pass it as ``--cursor`` with the same
-    statement (LIMIT may change).
+    statement (LIMIT may change). Later writes do not end it: the next page is read
+    as of the cursor's revision (MN-REQ-20.5). ``--as-of N`` reads revision N
+    (MN-REQ-20.3).
     """
     from memnet import gql_read as gr
 
@@ -1943,13 +1984,15 @@ def query_gql_read(
     _acl_check(ss, caller, "pin_map")
     with lock:
         try:
+            src, rev = as_of_read.reader(ss, as_of=as_of, cursor=cursor, paged=paged)
             result = gr.bounded_read(
-                ss.store,
+                src.store,
                 query,
-                tag_of=_read_tag_of(ss),
+                tag_of=_read_tag_of(src),
                 cursor=cursor,
                 paged=paged or cursor is not None,
                 session_id=ss.session_id,
+                rev=rev,
             )
         except MemNetError as exc:
             _handle_error(exc)

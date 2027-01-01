@@ -68,6 +68,7 @@ def test_default_max_sessions_is_1024(memnet_temp, monkeypatch):
 
 def test_max_sessions_override(memnet_temp, schema_file, monkeypatch):
     monkeypatch.setenv("MEMNET_MAX_SESSIONS", "2")
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")  # refuse at the cap, no eviction
     from memnet.config import Caps
 
     assert Caps().max_sessions == 2
@@ -93,6 +94,7 @@ def test_session_list_emits_counter_header(memnet_temp, schema_file):
 
 def test_cli_close_decrements_so_open_can_mint(memnet_temp, schema_file, monkeypatch):
     monkeypatch.setenv("MEMNET_MAX_SESSIONS", "1")
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")  # refuse at the cap, no eviction
     from memnet.config import Caps
 
     first = open_session(map_file=str(schema_file), caps=Caps())

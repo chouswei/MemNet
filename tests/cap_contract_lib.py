@@ -577,7 +577,8 @@ def case_cue_list_conflict() -> Case:
 
 def case_session_count() -> Case:
     _clean()
-    with env_caps(MEMNET_MAX_SESSIONS="1"):
+    # Save-on-expire off: this case is the refusal itself, not LRU eviction.
+    with env_caps(MEMNET_MAX_SESSIONS="1", MEMNET_SAVE_ON_EXPIRE="0"):
         _open(Caps())
         try:
             _open(Caps())

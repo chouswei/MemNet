@@ -970,8 +970,12 @@ def run_read(
     cursor: str | None = None,
     paged: bool = False,
     session_id: str | None = None,
+    rev: int | None = None,
 ) -> ReadResult:
-    """Run a parsed bounded read; one page of rows (see the module doc)."""
+    """Run a parsed bounded read; one page of rows (see the module doc).
+
+    ``rev`` is the op-log revision ``store`` holds, carried by the cursor (MN-REQ-20.5).
+    """
     for r in q.rels:
         if not any(snap[2] == r.rel for snap in store._by_hid._eix.values()):
             raise _refuse("unknown_relation", f"no edge of type {r.rel} in this session")
@@ -984,10 +988,10 @@ def run_read(
         sid = session_id
 
         def cursor_at(offset: int) -> str:
-            return encode_cursor(sid, "read", fp, store.change_count, offset)
+            return encode_cursor(sid, "read", fp, store.change_count, offset, rev=rev)
 
         if cursor is not None:
-            skip = decode_cursor(sid, cursor, "read", fp, store)
+            skip = decode_cursor(sid, cursor, "read", fp, store, rev=rev)
     planner = _Planner(store, q)
     items = q.items
     want = skip + q.limit + 1  # one more to know whether rows remain
@@ -1082,10 +1086,11 @@ def bounded_read(
     cursor: str | None = None,
     paged: bool = False,
     session_id: str | None = None,
+    rev: int | None = None,
 ) -> ReadResult:
     """Parse and run one bounded read statement."""
     q = parse_read(text, store, tag_of or (lambda label: label.upper()))
-    return run_read(store, q, cursor=cursor, paged=paged, session_id=session_id)
+    return run_read(store, q, cursor=cursor, paged=paged, session_id=session_id, rev=rev)
 
 
 # ----- reply ------------------------------------------------------------------------

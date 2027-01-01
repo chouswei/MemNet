@@ -36,10 +36,12 @@ MEMNET_ADMIN_TOKEN
 memnet admin checkpoint \
   --token "$MEMNET_ADMIN_TOKEN" \
   --state-dir "$MEMNET_STATE_DIR"
-restic backup "$MEMNET_STATE_DIR/checkpoint"
+restic backup "$MEMNET_STATE_DIR/checkpoint" "$MEMNET_STATE_DIR/oplog"
 ```
 
-Run that once an hour. Restic the checkpoint directory when the command exits 0 (`skipped|0`). A non-zero exit means a loaded session was skipped; leave the previous restic snapshot as the latest good copy and alert on the named session.
+Leave `oplog` out of that command when the directory does not exist (persist off). The op log holds each session's revision history (MN-REQ-20.4); the manifest records the revision each checkpoint was taken at.
+
+Run that once an hour. Restic the checkpoint and op log directories when the command exits 0 (`skipped|0`). A non-zero exit means a loaded session was skipped; leave the previous restic snapshot as the latest good copy and alert on the named session.
 
 ## Weekly: restore, then checkpoint-verify
 

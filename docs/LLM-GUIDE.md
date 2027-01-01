@@ -113,7 +113,8 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `cue_conflict` (`mutate`), or a `## CueConflict` mark (`pin_map` reply) | Your `MATCH` / cue matched more than one node. Add a locator (the nickname `id`, or a second property) until one node matches, then retry once. If the nickname itself is duplicated, narrow by another property instead |
 | `not_found` | `MATCH` matched nothing. Re-run the `pin_map` cue. Do not `CREATE` a duplicate |
 | `no_limit` (`session_set_limits`) | Give `ttl`, `max_rows` or `max_bytes` |
-| `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or the session was written since. Read again without `cursor` |
+| `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or a token with no revision met a written session. Read again without `cursor` |
+| `rev_unavailable` | The revision asked for (`as_of`, or a cursor's) cannot be read: persist is off, or the op log does not hold it. Read without `as_of` / `cursor` |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
@@ -167,7 +168,9 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 - `-` as the token means nothing remains. Otherwise pass the token back as `cursor` (CLI `--cursor`) with the same cue; `max_rows` may change. Never parse or build a cursor.
 - A cue that reaches a neighbourhood (one node, or nickname cues) pages that neighbourhood with `paged=true`: `max_rows` rows a page, in the same order as one unpaged read. A page cut is not a Truncation; the token is the continuation. For a neighbourhood token only `max_rows` may change: a changed `depth`, `view`, `relations` or `dir` is `cursor_mismatch`. A `view` with soft shell caps is not paged.
 - A miss and an empty cue (outline) always end `pin_map_cursor|-|-`.
-- Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (the session was written since: read again without `cursor`).
+- On a serve with persist on, a token stays good after writes, restart and restore: later pages come from the graph as it was at the first page.
+- Refusals: `bad_cursor` (not this session's token, or not a pin_map token), `cursor_mismatch` (the cue changed), `stale_cursor` (a token with no revision, and the session was written since: read again without `cursor`).
+- `as_of=N` (CLI `--as-of N`) on `pin_map`, `query_walk` and `gql_read` reads the session as it stood at revision `N` (the `@STAT: rev|<n>` of a write reply).
 
 ### Session lifecycle
 

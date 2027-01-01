@@ -122,8 +122,9 @@ def test_lower_ttl_restarts_clock_and_slides_by_new_ttl(clock, schema_file):
     set_now_override(BASE + timedelta(minutes=15))
     gone = _run("session", "limits", "--session", sid)
     assert gone["exit_code"] != 0
-    # The existing miss contract (no snapshot dir set here): the purge dropped it.
-    assert gone["stderr"].startswith(("@ERR: session_expired|", "@ERR: session_not_found|"))
+    # The existing miss contract; save-on-expire (on by default) warns first.
+    err = gone["stderr"].removeprefix("@WRN: expire_snapshot|written\n")
+    assert err.startswith(("@ERR: session_expired|", "@ERR: session_not_found|"))
     assert sid not in gone["stderr"]
     assert get_entry(sid) is None
 
@@ -142,7 +143,8 @@ def test_set_limits_on_an_already_overdue_session_is_session_expired(clock, sche
     set_now_override(BASE + timedelta(minutes=6))
     raw = _set(sid, "--ttl", "600")
     assert raw["exit_code"] != 0
-    assert raw["stderr"].startswith(("@ERR: session_expired|", "@ERR: session_not_found|"))
+    err = raw["stderr"].removeprefix("@WRN: expire_snapshot|written\n")
+    assert err.startswith(("@ERR: session_expired|", "@ERR: session_not_found|"))
     assert sid not in raw["stderr"]
     assert get_entry(sid) is None  # not revived by the larger TTL
 

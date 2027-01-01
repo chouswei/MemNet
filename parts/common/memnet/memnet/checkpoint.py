@@ -18,6 +18,8 @@ from memnet import __version__
 from memnet.admin_usage import authenticate
 from memnet.atomic_file import atomic_write_bytes
 from memnet.exceptions import MemNetError
+from memnet.oplog import OPLOG_DIR, same_body, verify_log
+from memnet.persist import active_worker
 from memnet.registry import list_entries
 from memnet.session import iso_timestamp
 from memnet.snapshot import backup_v1_before_v2
@@ -84,6 +86,8 @@ def _serialise(entry: Any) -> tuple[bytes, int, int, dict[str, Any]]:
         rows = entry.store.row_count_non_law()
         edges = _edge_count(entry.store)
         meta = {
+            # MN-REQ-20.15: the op-log revision this copy holds (None without a log).
+            "rev": None if entry.op_log is None or active_worker() is None else entry.op_log.rev,
             "expires_at": entry.meta.expires_at,
             "created_at": entry.meta.created_at,
             "ttl_minutes": entry.meta.ttl_minutes,
@@ -165,6 +169,7 @@ def _checkpoint_locked(directory: Path | None) -> CheckpointResult:
                 "house_tags": meta["house_tags"],
                 "product": meta["product"],
                 "saved": True,
+                "rev": meta["rev"],
             }
         )
     loaded = {item.meta.session_id for item in list_entries()}
@@ -239,17 +244,47 @@ class VerifyResult:
     failed: list[dict[str, str]]
     stat: str
     exit_code: int
+    oplog_stat: str | None = None  # set when any session had an op log to check
 
     def stdout_text(self) -> str:
-        return self.stat + "\n"
+        tail = "" if self.oplog_stat is None else self.oplog_stat + "\n"
+        return self.stat + "\n" + tail
 
     def stderr_text(self) -> str:
         lines = [f"@ERR: {row['code']}|{row['file']}|{row['detail']}" for row in self.failed]
         return ("\n".join(lines) + "\n") if lines else ""
 
 
+def _check_oplog(directory: Path, row: dict[str, Any], text: str) -> tuple[str, str] | bool:
+    """The restore drill for one session's op log (MN-REQ-20.15).
+
+    The log sits beside the checkpoint directory (the state dir layout) or inside
+    it. False: nothing to check. True: the log replays, and at the manifest's
+    ``rev`` it holds the snapshot's state. Else the failure as (code, detail).
+    """
+    sid, rev = str(row.get("session_id") or ""), row.get("rev")
+    if not isinstance(rev, int):
+        rev = None
+    roots = (directory.resolve().parent / OPLOG_DIR, directory / OPLOG_DIR)
+    root = next((path for path in roots if path.is_dir()), None)
+    try:
+        lines = None if root is None else verify_log(sid, root, rev)
+    except MemNetError as exc:
+        return "checkpoint_oplog", exc.message
+    if lines is None:
+        if rev is None:
+            return False
+        return "checkpoint_oplog_missing", f"no op log for rev={rev}"
+    if rev is not None and not same_body(lines, text.split("\n")):
+        return "checkpoint_oplog_mismatch", f"rev={rev} differs from the snapshot"
+    return True
+
+
 def verify_checkpoint(directory: Path, presented_token: str | None) -> VerifyResult:
-    """Load each snap in ``directory`` into a throwaway store and check the manifest."""
+    """Load each snap in ``directory`` into a throwaway store and check the manifest.
+
+    Op logs are verified with them (MN-REQ-20.15, :func:`_check_oplog`).
+    """
     authenticate(presented_token)
     failed: list[dict[str, str]] = []
     ok = 0
@@ -273,6 +308,7 @@ def verify_checkpoint(directory: Path, presented_token: str | None) -> VerifyRes
         _fail(failed, MANIFEST_NAME, "checkpoint_manifest", "sessions must be a list")
         sessions = []
     listed: set[str] = set()
+    logs_ok = logs_failed = 0
     from memnet.snapshot import materialise_snapshot_text
 
     for row in sessions:
@@ -306,10 +342,21 @@ def verify_checkpoint(directory: Path, presented_token: str | None) -> VerifyRes
         if rows != int(row.get("rows", -1)) or edges != int(row.get("edges", -1)):
             _fail(failed, name, "checkpoint_counts", "row or edge count mismatch")
             continue
+        checked = _check_oplog(directory, row, data.decode("utf-8"))
+        if isinstance(checked, tuple):
+            logs_failed += 1
+            _fail(failed, name, *checked)
+            continue
+        logs_ok += checked
         ok += 1
     if directory.is_dir():
         for path in sorted(directory.glob("*.snap")):
             if path.name not in listed:
                 _fail(failed, path.name, "checkpoint_extra", "snapshot not in the manifest")
     stat = _verify_stat(ok, len(failed))
-    return VerifyResult(ok=ok, failed=failed, stat=stat, exit_code=2 if failed else 0)
+    oplog_stat = None
+    if logs_ok or logs_failed:
+        oplog_stat = f"@STAT: checkpoint_verify_oplog|ok|{logs_ok}|failed|{logs_failed}"
+    return VerifyResult(
+        ok=ok, failed=failed, stat=stat, exit_code=2 if failed else 0, oplog_stat=oplog_stat
+    )

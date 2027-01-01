@@ -84,6 +84,8 @@ With persist on, each session has an integer revision: `0` when its log starts, 
 
 Base plus entries `1..N` give the snapshot text at revision `N`. On restart the log is resumed, and replayed if it is ahead of the restored snapshot. A torn or bad tail is copied aside as `ops.jsonl.bad.<stamp>`. `session close` removes the log, and so does expiry unless a local expire snapshot is kept. The log is not compacted. Snapshot format stays 2.
 
+The log also serves reads of the past. `--as-of <rev>` on `query pin-map`, `query walk` and `query gql-read` reads the session as it stood at that revision, in a detached view that leaves the live session alone (MN-REQ-20.3). A page cursor names its revision, so later pages survive writes, restart and restore (MN-REQ-20.5). `session close` and an expiry that drops the log end both.
+
 ## Save spacing
 
 After a successful save, a session is not saved again until `MEMNET_PERSIST_SAVE_GAP_FACTOR` (k, default 99) times the duration of that save has passed (emit plus file steps, measured as a float, so a 0.4 ms save still waits 40 ms). A session that stays dirty therefore costs the worker at most about 1/(1+k) of its time (1% at 99) instead of one save per tick. The first save of a session is not delayed. `k=0` gives the old cadence (every tick). Failure backoff (1 s to 60 s) is separate and unchanged. SIGTERM / SIGINT drain and `flush_all` save every dirty session at once, inside the gap or not.

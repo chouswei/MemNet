@@ -535,6 +535,8 @@ def test_cap_full_with_snapshot_dir_evicts_oldest(evict, schema_file):
 def test_no_snapshot_dir_refuses_without_eviction(evict, schema_file, monkeypatch):
     monkeypatch.delenv(ENV_DIR, raising=False)
     monkeypatch.delenv(ENV_ALIAS, raising=False)
+    # With save-on-expire on, unset dirs fall back to the default snapshot dir.
+    monkeypatch.setenv("MEMNET_SAVE_ON_EXPIRE", "0")
     ids = [_open(schema_file, m).session_id for m in (0, 1, 2)]
     with pytest.raises(MemNetError) as exc:
         _open(schema_file, 4)
