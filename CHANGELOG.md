@@ -8,6 +8,12 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 ## [Unreleased]
 
 - **Fixed:** the product gateway reads the forwarded arguments with the same command parser the backend serve uses, so the session it checks for ownership is the session the backend acts on, in every accepted argument form (`--session value`, `--session=value`, a repeated option, `session close` with options before its id, and a repeated `--from` on `session copy`). The cross-session walk repeats the `--caller`, `--depth`, `--relation`, `--dir` and `--as-of` values the backend parsed Command routing and the list of commands the gateway forwards also use the parsed command path, and the cross-session walk verifies the rewritten source read (MN-REQ-17.6, MN-REQ-15.1, MN-REQ-06.12, MN-REQ-01.11).
+- **Added:** each op log entry records `kind`, `writer`, `agent`, `reason`, `changed` (ids created, updated, deleted) and, for an account writer, `key`; revision 0 records the same in `base.json`. Write commands take `--reason`, `--writer`, `--key` and `--agent`; MCP `mutate` and `add` take `reason`. Older entries read as `unknown`. Snapshot format stays 2 (MN-REQ-21.3).
+- **Added:** the product gateway sets the writer itself and drops a client's `--writer` / `--key` (only for products pinned to 0.25.0 or later does it send its own). A product with `"accounts": true` may name its end account in the body field `account` (MN-REQ-21.3).
+- **Added:** `query history` (MCP `history`) lists who changed what, with filters and paging (MN-REQ-21.4).
+- **Added:** `--expect-rev N` on write commands (MCP `expect_rev`) commits only if the session is still at revision N, else `rev_conflict` (MN-REQ-21.10).
+- **Added:** `query changes` (MCP `changes`) returns the net difference in nodes and edges between two revisions (MN-REQ-21.11).
+- **Added:** `--as-of N` on `read list` (MCP `read_list` `as_of`) (MN-REQ-21.16).
 
 ## [0.24.0] - 2027-01-01
 

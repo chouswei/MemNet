@@ -3,14 +3,17 @@
 Persist stage 2. One directory per session under ``<MEMNET_STATE_DIR>/oplog/``::
 
     <sid>/base.snap   snapshot format 2, revision 0
+    <sid>/base.json   kind, writer, agent, reason and ts of revision 0
     <sid>/ops.jsonl   one JSON object per committed write, revisions 1..N
 
-An entry is ``{"rev": n, "ts": ..., "sha": ..., "ops": [[start, end, [line, ...]]]}``.
-``ops`` replace line ranges of the snapshot text at revision ``n - 1``, so the
-base plus entries 1..n is exactly the format-2 snapshot at revision ``n``: rows,
-SCHEMA, relations, ACL, limits and id high-water. ``sha`` is the SHA-256 of that
-text without its ``@SNAP:`` line (ids and clocks). The snapshot format itself
-does not change.
+An entry is ``{"rev": n, "ts": ..., "sha": ..., "ops": [[start, end, [line, ...]]]}``
+plus ``kind``, ``writer``, ``key`` (an account writer), ``agent``, ``reason`` and
+``changed`` (MN-REQ-21.3). The metadata is not covered by ``sha``; entries from
+older releases have none and read as ``unknown``. ``ops`` replace line ranges of
+the snapshot text at revision ``n - 1``, so the base plus entries 1..n is exactly
+the format-2 snapshot at revision ``n``: rows, SCHEMA, relations, ACL, limits and
+id high-water. ``sha`` is the SHA-256 of that text without its ``@SNAP:`` line
+(ids and clocks). The snapshot format itself does not change.
 
 A refused write or a dry run appends nothing. Entries are fsynced before the
 write is acknowledged (MN-REQ-20.1, see :class:`WriteAck`). The log runs only
@@ -32,12 +35,60 @@ from pathlib import Path
 from typing import Any
 
 from memnet.exceptions import MemNetError
+from memnet.record_diff import diff_states
 
 OPLOG_DIR = "oplog"
 BASE_NAME = "base.snap"
+META_NAME = "base.json"
 LOG_NAME = "ops.jsonl"
+MAX_AGENT_BYTES = 128
+MAX_REASON_BYTES = 1024
+_ITEM_KINDS = ("created", "updated", "deleted", "revived")
 
 Ops = list[list[Any]]
+
+
+@dataclass(frozen=True)
+class WriteMeta:
+    """Who made one revision and why. ``writer`` is never a secret."""
+
+    kind: str
+    writer: str = "local"
+    key: str = ""
+    agent: str = ""
+    reason: str = ""
+
+    def fields(self) -> dict[str, str]:
+        out = {"kind": self.kind, "writer": self.writer}
+        if self.key:
+            out["key"] = self.key
+        return {**out, "agent": self.agent, "reason": self.reason}
+
+
+_RECOVER = WriteMeta("recover", "engine")
+_BASE = WriteMeta("base", "engine")
+
+
+def write_meta(
+    kind: str,
+    *,
+    writer: str | None = None,
+    key: str | None = None,
+    caller: str | None = None,
+    agent: str | None = None,
+    reason: str | None = None,
+) -> WriteMeta:
+    """The metadata of one write command; ``invalid_field`` before anything changes."""
+    agent, reason = agent or "", reason or ""
+    if len(agent.encode("utf-8", "replace")) > MAX_AGENT_BYTES:
+        raise MemNetError("invalid_field", f"agent|max_bytes={MAX_AGENT_BYTES}")
+    if len(reason.encode("utf-8", "replace")) > MAX_REASON_BYTES:
+        raise MemNetError("invalid_field", f"reason|max_bytes={MAX_REASON_BYTES}")
+    if reason and reason.splitlines() != [reason]:
+        raise MemNetError("invalid_field", "reason|one_line")
+    if not writer:
+        writer = f"local:{caller}" if caller else "local"
+    return WriteMeta(kind, writer, key or "", agent, reason)
 
 
 @dataclass
@@ -144,11 +195,17 @@ def _session_lines(ss: Any) -> list[str]:
     return snapshot_text(ss).split("\n")
 
 
-def _seed(path: Path, lines: list[str], io: Any) -> _Head:
+def _now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _seed(path: Path, lines: list[str], io: Any, meta: WriteMeta) -> _Head:
     """Write ``lines`` as revision 0 of a new log, durably."""
     io.mkdir(path.parent)
     io.mkdir(path)
     io.write_file(path / LOG_NAME, b"", "oplog_log")
+    about = json.dumps({"ts": _now(), **meta.fields()}, separators=(",", ":"))
+    io.write_file(path / META_NAME, about.encode("utf-8"), "oplog_base")
     tmp = path / f"{BASE_NAME}.tmp"
     io.write_file(tmp, "\n".join(lines).encode("utf-8"), "oplog_base")
     io.rename(tmp, path / BASE_NAME, "oplog_base")  # the base names the log: written last
@@ -164,8 +221,12 @@ def _parse_entry(raw: bytes, rev: int, lines: list[str]) -> tuple[dict[str, Any]
     return entry, apply_ops(lines, entry["ops"])
 
 
-def _read_log(path: Path, upto: int | None = None) -> _Log | None:
-    """Replay a log. None when there is none; MemNetError when the base is unreadable.
+def _read_log(
+    path: Path, upto: int | None = None, entries: list[dict[str, Any]] | None = None
+) -> _Log | None:
+    """Replay a log; None when there is none, MemNetError when the base is unreadable.
+
+    The replayed entries are collected into ``entries`` when given.
 
     Replay stops at the first entry that does not parse or fit (a torn last line
     after a crash was never acknowledged); ``head.size`` is the good prefix.
@@ -191,6 +252,8 @@ def _read_log(path: Path, upto: int | None = None) -> _Log | None:
             break
         head = _Head(head.rev + 1, new_lines, end + 1)
         shas[sha] = head.rev
+        if entries is not None:
+            entries.append(entry)
     return _Log(head, shas)
 
 
@@ -210,14 +273,24 @@ def _warn(code: str) -> None:
     sys.stderr.write(f"@WRN: persist_oplog|{code}\n")
 
 
-def _append(path: Path, head: _Head, lines: list[str], io: Any) -> _Head:
+def _changed_ids(old: list[str], new: list[str], caps: Any) -> dict[str, list[str]]:
+    diff = diff_states(old, new, caps)
+    ids = (list(diff.added), list(diff.changed), list(diff.removed), [])
+    return dict(zip(_ITEM_KINDS, ids, strict=True))
+
+
+def _append(path: Path, head: _Head, lines: list[str], io: Any, meta: WriteMeta, ss: Any) -> _Head:
     """Append revision ``head.rev + 1`` and fsync it. Nothing advances on failure."""
     entry = {
         "rev": head.rev + 1,
-        "ts": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "ts": _now(),
         "sha": _body_sha(lines),
         "ops": diff_lines(head.lines, lines),
+        **meta.fields(),
+        "changed": _changed_ids(head.lines, lines, ss.caps),
     }
+    if ss.entry.unsettled:
+        entry["unlogged_before"] = True
     data = (json.dumps(entry, separators=(",", ":")) + "\n").encode("utf-8")
     fd = os.open(path / LOG_NAME, os.O_WRONLY | os.O_NOFOLLOW)
     try:
@@ -237,6 +310,7 @@ def _append(path: Path, head: _Head, lines: list[str], io: Any) -> _Head:
             raise
     finally:
         os.close(fd)
+    ss.entry.unsettled = False
     return _Head(head.rev + 1, lines, head.size + len(data))
 
 
@@ -258,13 +332,13 @@ def _open_log(path: Path) -> _Log | None:
 # --- the session API ------------------------------------------------------------------
 
 
-def ensure(ss: Any, io: Any, lines: list[str] | None = None) -> None:
+def ensure(ss: Any, io: Any, lines: list[str] | None = None, meta: WriteMeta = _BASE) -> None:
     """Give a session its log. The caller holds the session lock.
 
     ``lines`` is the state to record (default: the current one). An existing log
     is resumed at its newest revision; a state the log does not hold (reloaded
     from a snapshot) becomes one new revision. A session without a log is seeded
-    with the state as revision 0.
+    with the state as revision 0, described by ``meta``.
     """
     entry = ss.entry
     path = session_log_dir(ss.session_id)
@@ -274,14 +348,16 @@ def ensure(ss: Any, io: Any, lines: list[str] | None = None) -> None:
         lines = _session_lines(ss)
     log = _open_log(path)
     if log is None:
-        entry.op_log = _seed(path, lines, io)
+        entry.op_log = _seed(path, lines, io, meta)
     elif _body_sha(log.head.lines) != _body_sha(lines):
-        entry.op_log = _append(path, log.head, lines, io)
+        entry.op_log = _append(path, log.head, lines, io, _RECOVER if meta is _BASE else meta, ss)
     else:
         entry.op_log = log.head
 
 
-def record(ss: Any, io: Any, before: list[str] | None = None) -> int | None:
+def record(
+    ss: Any, io: Any, before: list[str] | None = None, meta: WriteMeta | None = None
+) -> int | None:
     """Log one committed write and return its revision. The caller holds the session lock.
 
     ``before`` is the state ahead of the write, for a session whose log is not open
@@ -295,14 +371,68 @@ def record(ss: Any, io: Any, before: list[str] | None = None) -> int | None:
         ensure(ss, io, before)
         if before is None:  # the state before was unsaveable: this one is the base
             return entry.op_log.rev
-    entry.op_log = _append(path, entry.op_log, _session_lines(ss), io)
+    meta = meta or _BASE
+    entry.op_log = _append(path, entry.op_log, _session_lines(ss), io, meta, ss)
     return entry.op_log.rev
+
+
+def check_expected(ss: Any, expect: int) -> None:
+    """Refuse a write that expects another revision than the session's (MN-REQ-21.10).
+
+    The caller holds the exclusive session lock. Nothing is written or seeded.
+    """
+    from memnet.persist import active_worker
+
+    if active_worker() is None:
+        raise MemNetError("rev_unavailable", "persist_off", exit_code=2)
+    entry = ss.entry
+    if entry.unsettled:
+        raise MemNetError("durable_failed", "unsettled")
+    head = entry.op_log
+    if head is None:
+        path = session_log_dir(ss.session_id)
+        log = None if path is None else _read_log(path)
+        if log is None:
+            raise MemNetError("rev_unavailable", "no op log", exit_code=2)
+        head = log.head
+    # A state the log does not hold is not at any expected revision.
+    if expect != head.rev or not same_body(_session_lines(ss), head.lines):
+        raise MemNetError("rev_conflict", f"expected={expect} current={head.rev}")
+
+
+def history(session_id: str, caps: Any) -> list[dict[str, Any]]:
+    """The metadata of every kept revision, 0 first, without the line ops (MN-REQ-21.4)."""
+    path = session_log_dir(session_id)
+    entries: list[dict[str, Any]] = []
+    if path is None or _read_log(path, entries=entries) is None:
+        raise MemNetError("rev_unavailable", "no op log", exit_code=2)
+    about: dict[str, Any] = {"kind": "base"}
+    try:
+        about = json.loads((path / META_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass  # a log from an older release: no writer is known
+    base = (path / BASE_NAME).read_bytes().decode("utf-8").split("\n")
+    out = [{"rev": 0, **about, "changed": _changed_ids([], base, caps)}]
+    for entry in entries:
+        kept = {key: value for key, value in entry.items() if key not in ("ops", "sha")}
+        kept.setdefault("kind", "unknown")
+        out.append(kept)
+    return out
 
 
 def current_rev(ss: Any) -> int | None:
     """The session's newest logged revision; None when no log is open for it."""
     head = ss.entry.op_log
     return None if head is None else head.rev
+
+
+def head_rev(session_id: str) -> int:
+    """The newest revision the session's log holds; reading it opens and seeds nothing."""
+    path = session_log_dir(session_id)
+    log = None if path is None else _read_log(path)
+    if log is None:
+        raise MemNetError("rev_unavailable", "no op log", exit_code=2)
+    return log.head.rev
 
 
 def text_at(session_id: str, rev: int | None = None) -> str:
@@ -413,7 +543,7 @@ def recover(session_id: str, io: Any) -> None:
         lines = _session_lines(ss)
         log = _open_log(path)
     if log is None:
-        entry.op_log = _seed(path, lines, io)
+        entry.op_log = _seed(path, lines, io, _BASE)
         return
     restored, newest = _body_sha(lines), _body_sha(log.head.lines)
     if restored == newest:
@@ -421,7 +551,7 @@ def recover(session_id: str, io: Any) -> None:
     elif restored in log.shas and _modified(log.head.lines) >= _modified(lines):
         _replace_with(session_id, log.head.lines).op_log = log.head
     else:
-        entry.op_log = _append(path, log.head, lines, io)
+        entry.op_log = _append(path, log.head, lines, io, _RECOVER, ss)
 
 
 # --- durable acknowledgement ----------------------------------------------------------
@@ -444,9 +574,10 @@ class WriteAck:
     (``MEMNET_PERSIST=off``, or no serve) every call does nothing.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, meta: WriteMeta | None = None) -> None:
         from memnet.persist import active_worker
 
+        self.meta = meta
         self.worker = active_worker()
         self.rev: int | None = None
         self.error: MemNetError | None = None
@@ -466,7 +597,7 @@ class WriteAck:
         if self.worker is None:
             return
         try:
-            ensure(ss, self.worker.io)
+            ensure(ss, self.worker.io, meta=self.meta or _BASE)
         except OSError as exc:
             raise _durable_error(exc) from exc
         except MemNetError:
@@ -477,8 +608,9 @@ class WriteAck:
         if self.worker is None:
             return
         try:
-            self.rev = record(ss, self.worker.io, self.pre)
+            self.rev = record(ss, self.worker.io, self.pre, self.meta)
         except (OSError, MemNetError) as exc:
+            ss.entry.unsettled = True
             self.error = _durable_error(exc)
 
     def confirm(self, ss: Any) -> MemNetError | None:

@@ -864,8 +864,14 @@ async def _commit(
     lease: str | None = None,
     write_scope: str | None = None,
     durable: bool = False,
+    reason: str | None = None,
+    expect_rev: int | None = None,
 ) -> str:
     argv = [mode, "--stdin"]
+    if reason:
+        argv.extend(["--reason", reason])
+    if expect_rev is not None:
+        argv.extend(["--expect-rev", str(expect_rev)])
     if durable:
         argv.append("--durable")
     if allow_new_relation:
@@ -895,6 +901,8 @@ async def mutate(
     lease: str | None = None,
     write_scope: str | None = None,
     durable: bool = False,
+    reason: str | None = None,
+    expect_rev: int | None = None,
 ) -> str:
     """Product GQL Commit: CREATE / MERGE / SET / DELETE (gated).
 
@@ -905,6 +913,10 @@ async def mutate(
     Pass ``durable=true`` to get the reply only once the write is on disk (serve
     with ``MEMNET_PERSIST=full``); else ``durable_unavailable``, nothing written.
     ``durable_failed`` means applied in RAM but not confirmed on disk.
+    ``agent`` (max 128 bytes) and ``reason`` (one line, max 1024 bytes; no
+    secrets or personal data) are recorded with the write and read back by
+    ``history``. ``expect_rev=N`` commits only if the session is still at
+    revision N, else ``rev_conflict`` and nothing changes.
     """
     return await _commit(
         "mutate",
@@ -917,6 +929,8 @@ async def mutate(
         lease=lease,
         write_scope=write_scope,
         durable=durable,
+        reason=reason,
+        expect_rev=expect_rev,
     )
 
 
@@ -930,6 +944,8 @@ async def add(
     mission_id: str | None = None,
     lease: str | None = None,
     write_scope: str | None = None,
+    reason: str | None = None,
+    expect_rev: int | None = None,
 ) -> str:
     """leftover create-only façade (not product Commit). Prefer ``mutate``.
 
@@ -947,7 +963,85 @@ async def add(
         mission_id=mission_id,
         lease=lease,
         write_scope=write_scope,
+        reason=reason,
+        expect_rev=expect_rev,
     )
+
+
+@mcp.tool()
+async def history(
+    from_rev: int = 0,
+    to_rev: int | None = None,
+    writer: str | None = None,
+    agent: str | None = None,
+    kind: str | None = None,
+    item: str | None = None,
+    limit: int = 200,
+    offset: int = 0,
+    session: str | None = None,
+    caller: str | None = None,
+) -> str:
+    """Who changed what in the session, oldest first (read from the op log).
+
+    Reply stdout: ``@STAT: history|from|N|to|M|head|H|more|0/1`` and one
+    ``@OP: <json>`` per matching revision (revision 0 is the base state).
+    Filters: ``writer``, ``agent``, ``kind``, ``item`` (``n:<id>`` or
+    ``e:<id>``). Needs persist on, else ``rev_unavailable``; ACL: pin_map.
+    """
+    argv = [
+        "query",
+        "history",
+        "--from-rev",
+        str(from_rev),
+        "--limit",
+        str(limit),
+        "--offset",
+        str(offset),
+    ]
+    if to_rev is not None:
+        argv.extend(["--to-rev", str(to_rev)])
+    for flag, value in (
+        ("--writer", writer),
+        ("--agent", agent),
+        ("--kind", kind),
+        ("--item", item),
+        ("--caller", caller),
+    ):
+        if value:
+            argv.extend([flag, value])
+    return await _run(argv, session=session)
+
+
+@mcp.tool()
+async def changes(
+    from_rev: int,
+    to_rev: int | None = None,
+    limit: int = 200,
+    offset: int = 0,
+    session: str | None = None,
+    caller: str | None = None,
+) -> str:
+    """Net difference between two revisions (``to_rev`` default: newest).
+
+    Reply stdout: ``@STAT: changes|from|A|to|B|added|x|changed|y|removed|z|more|0/1``
+    and one ``@CHANGE: <json>`` per node or edge; a removed one has no
+    ``fields``. Needs persist on, else ``rev_unavailable``; ACL: pin_map.
+    """
+    argv = [
+        "query",
+        "changes",
+        "--from-rev",
+        str(from_rev),
+        "--limit",
+        str(limit),
+        "--offset",
+        str(offset),
+    ]
+    if to_rev is not None:
+        argv.extend(["--to-rev", str(to_rev)])
+    if caller:
+        argv.extend(["--caller", caller])
+    return await _run(argv, session=session)
 
 
 @mcp.tool()
@@ -1063,13 +1157,21 @@ async def read_list(
     active_only: bool = False,
     where: list[str] | None = None,
     session: str | None = None,
+    as_of: int | None = None,
+    caller: str | None = None,
 ) -> str:
     """List rows, optionally filtered by tag, active state, or field=value conditions.
 
     Use this for enumeration ("all rows of tag X") without needing prior IDs.
     `where` items are "field=value" or "field=*glob*"; repeat for AND.
+    ``as_of=N`` lists the rows as they stood at revision N (needs persist
+    on, else ``rev_unavailable``; ACL: pin_map for ``caller``).
     """
     argv = ["read", "list"]
+    if as_of is not None:
+        argv.extend(["--as-of", str(as_of)])
+    if caller:
+        argv.extend(["--caller", caller])
     if tag:
         argv.extend(["--tag", tag])
     if active_only:

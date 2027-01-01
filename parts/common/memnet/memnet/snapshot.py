@@ -1193,6 +1193,15 @@ def _parse_relations(rel_lines: list[str]) -> set[str]:
     return relations
 
 
+def snapshot_session_id(path: str | Path) -> str | None:
+    """The session id a snapshot file names; None when it cannot be read (load says why)."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        return _parse_sections(split_snapshot_lines(text))[0].session_id
+    except (OSError, UnicodeDecodeError, MemNetError):
+        return None
+
+
 def load_snapshot(
     path: str | Path,
     *,

@@ -114,7 +114,9 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `not_found` | `MATCH` matched nothing. Re-run the `pin_map` cue. Do not `CREATE` a duplicate |
 | `no_limit` (`session_set_limits`) | Give `ttl`, `max_rows` or `max_bytes` |
 | `bad_cursor`, `cursor_mismatch`, `stale_cursor` | A `pin_map` page token was not this session's, the cue changed, or a token with no revision met a written session. Read again without `cursor` |
-| `rev_unavailable` | The revision asked for (`as_of`, or a cursor's) cannot be read: persist is off, or the op log does not hold it. Read without `as_of` / `cursor` |
+| `rev_unavailable` | The revision asked for (`as_of`, `from_rev`, `expect_rev`, or a cursor's) cannot be used: persist is off, or the op log does not hold it. Read without `as_of` / `cursor` |
+| `rev_conflict` (`mutate` with `expect_rev`) | Someone wrote first; nothing was written. Read again (`changes` from your revision), rebuild the batch, retry once with the new revision |
+| `durable_failed\|unsettled` (`expect_rev`) | An earlier write is not in the op log yet. Nothing was written. Stop and report |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
@@ -159,6 +161,10 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `housekeep_stats` | Caps and row counts |
 | `serve_status` | TCP serve probe (optional in-process) |
 | `follow_proxy` | Follow a `PROXY` one hop. See "PROXY nodes" |
+| `history` | Who changed what, oldest first. Filters: `writer`, `agent`, `kind`, `item` (`n:<id>` / `e:<id>`) |
+| `changes` | Net nodes and edges added, changed, removed between `from_rev` and `to_rev` (default: newest) |
+
+Give `mutate` a short `agent` label (max 128 bytes) and `reason` (one line, max 1024 bytes); `history` shows them. Never put secrets or personal data in either. Pass `expect_rev=<n>` to write only if the session is still at revision `n`.
 
 `pin_map` path (opt-in): add `to` (nickname), `to_kind`, `to_locators` or `to_keyword` for the other end, and the reply is one shortest path from the cue's node within `depth` hops (at most 4): `## Path hops=N`, then the nodes and edges in path order, or `## Path none within=D`. `relations` and `dir` narrow it. Each end must be one node (`not_found`, `cue_conflict`). `searched=partial` means the search stopped early, so "none" is not proven.
 

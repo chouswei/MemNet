@@ -95,6 +95,11 @@ CLI_SURFACE_ALIAS = {
 # Session-scoped CLI writes and prunes with no MCP tool of the same name.
 CLI_ONLY_NON_READ = frozenset({"prune_dangling"})
 
+# MN-REQ-21 caller reads the exported model's READ-SURFACES block does not name yet.
+# They touch like any read; move them into READ_SURFACES when the export lists them.
+PENDING_MODEL_READS = ("history", "changes")
+CLI_SURFACE_ALIAS |= {"query_history": "history", "query_changes": "changes"}
+
 # Arguments beyond the session for the MCP caller reads that need them.
 _READ_ARGS = {
     "query_walk": {"cue": "PLR01"},
