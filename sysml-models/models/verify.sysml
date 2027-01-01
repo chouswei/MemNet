@@ -965,6 +965,11 @@ package MemNetVerification {
       archived (#187). No IdentityHandle nest —
       leftover named parts beside flags. Recall/Commit nest not
       thickened. Hid stays off the wire.
+
+      Scope: check the optional-id rules above in non-desk sessions that do not
+      declare stable ids. In every desk session, check that the caller supplies
+      each element's stable id and that the engine assigns none (MN-REQ-21.12,
+      MN-VER-21-S12).
     */
     attribute verificationId : String = "MN-VER-02-S01";
 
@@ -3876,6 +3881,11 @@ package MemNetVerification {
       (pinIngestDeterministicIdsReq, MN-REQ-11.16, kept as a record).
       Behaviour: IdMintAndRetire;
       state machine IdLifecycle (live, tombstoned, retired).
+
+      Additional cases for MN-REQ-21.12: a desk session keeps the ids its caller
+      supplied and mints none; an explicit, logged revival brings back the same
+      deleted element under its own id; any other write that reuses a tombstoned
+      id is refused.
     */
     attribute verificationId : String = "MN-VER-14-S06";
 
@@ -5781,21 +5791,26 @@ package MemNetVerification {
 
   verification def MN_VER_21_S01_HistorySurvivesSessionEnd {
     doc /*
-      MN-REQ-21.1: MemNet shall let a product find every kept revision
-      and operation log entry of a desk record under that record's one
-      stable record id after the record's session has been closed, has
-      expired or has been reloaded.
+      MN-REQ-21.1: MemNet shall let a product find every kept revision and
+      operation log entry of a desk record under that record's one stable record
+      id after the record's session has been closed, has expired or has been
+      reloaded.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-16, inkmirage-platform@360b1e9d
       SM-R-12, inkmirage-platform@360b1e9d SM-R-13.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, have one product attach a session to a desk
+      record under a caller-supplied record id different from the session id,
+      and write several revisions. Close that session, then open a new session
+      with another session id attached to the same record id; check that its
+      state and every kept revision and log entry are unchanged and that its
+      next write takes the next revision number. Repeat after expiry and after a
+      reload into a new session, then restart and restore a backup. Another
+      product's attempt to attach to or read that record is refused and changes
+      nothing.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S01";
@@ -5809,20 +5824,24 @@ package MemNetVerification {
 
   verification def MN_VER_21_S02_PermanentRecordLifecycle {
     doc /*
-      MN-REQ-21.2: MemNet shall let a product mark a desk record as
-      permanent, so that its session, revisions and operation log are
-      not removed by the session time-to-live.
+      MN-REQ-21.2: MemNet shall let a product mark a desk record as permanent,
+      so that its session, revisions and operation log are not removed by the
+      session time-to-live.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-16, inkmirage-platform@360b1e9d
       SM-R-12, inkmirage-platform@360b1e9d SM-R-13.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, open a default session, a session attached to
+      a non-permanent record, and a session attached to a permanent record.
+      Advance the clock past the session time-to-live, restart, and check again.
+      The default session and the non-permanent session expire; the
+      non-permanent record keeps its history. The permanent session, its
+      revisions and its operation log remain, also for a new session attached to
+      that record. A product's attempt to delete the kept record is refused and
+      changes nothing; an operator can delete it.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S02";
@@ -5836,21 +5855,26 @@ package MemNetVerification {
 
   verification def MN_VER_21_S03_SemanticOperationRecord {
     doc /*
-      MN-REQ-21.3: MemNet shall let a product have each committed write
-      recorded in the operation log as a semantic operation batch that
-      names the writer, the agent label, the reason, the operation kind
-      and the ids of the nodes and edges it changed.
+      MN-REQ-21.3: MemNet shall let a product have each committed write recorded
+      in the operation log as a semantic operation batch that names the writer,
+      the agent label, the reason, the operation kind and the ids of the nodes
+      and edges it changed.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-12, inkmirage-platform@360b1e9d
       SM-R-16, inkmirage-platform@360b1e9d SM-R-14.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, write with each write command once with an
+      agent label and a reason and once without either, using an authenticated
+      account and an authenticated key. Check that every logged write records
+      the authenticated principal (account or key identifier), the operation
+      kind and the changed ids, and records an absent agent label or reason as
+      empty. Send a write that tries to name another writer; check that it
+      cannot record that other writer. Check that no secret credential appears
+      in the log. A refused write and a dry run add no entry. Restart and
+      restore, and read the same entries.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S03";
@@ -5864,20 +5888,23 @@ package MemNetVerification {
 
   verification def MN_VER_21_S04_ReadOperationHistory {
     doc /*
-      MN-REQ-21.4: MemNet shall let a product read the recorded
-      operation batches of a desk record as history, in revision order,
-      from a named revision.
+      MN-REQ-21.4: MemNet shall let a product read the recorded operation
+      batches of a desk record as history, in revision order, from a named
+      revision.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-12, inkmirage-platform@360b1e9d
       SM-R-16, inkmirage-platform@360b1e9d SM-R-14.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, write to a desk record, close its session and
+      write again through a new session attached to the same record id. Read the
+      history by record id from revision 0, from a middle revision and from the
+      head. Check that the batches are in revision order and show the
+      authenticated principal, the optional agent label and reason, the
+      operation kind and the changed ids. An unkept revision is refused and
+      changes nothing.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S04";
@@ -6025,20 +6052,22 @@ package MemNetVerification {
 
   verification def MN_VER_21_S10_ExpectedRevisionWrite {
     doc /*
-      MN-REQ-21.10: MemNet shall let a product commit a write only when
-      the session is still at the revision the write names as expected,
-      and otherwise refuse the write and change nothing.
+      MN-REQ-21.10: MemNet shall let a product commit a write only when the
+      session is still at the revision the write names as expected, and
+      otherwise refuse the write and change nothing.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-13, inkmirage-platform@360b1e9d
       SM-R-14.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, commit a write that names the current
+      revision as expected, then send writes naming a stale revision and a
+      future revision; each is refused and changes neither the record nor its
+      history. Send two concurrent writes naming the same expected revision;
+      only one commits. Send a write without an expected revision; it commits.
+      Attach a new session to the same record and repeat.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S10";
@@ -6052,19 +6081,22 @@ package MemNetVerification {
 
   verification def MN_VER_21_S11_NetChangesSinceRevision {
     doc /*
-      MN-REQ-21.11: MemNet shall let a product read the net changes to
-      nodes and edges of a session between a named revision and a later
-      revision, without reading the full history.
+      MN-REQ-21.11: MemNet shall let a product read the net changes to nodes and
+      edges of a session between a named revision and a later revision, without
+      reading the full history.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-13.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, create, change and delete nodes and edges
+      across several revisions of a desk record, continuing in a new session
+      attached to the same record. Read the net changes from each earlier
+      revision to a later one and compare them with the difference between the
+      two as-of states. An element created and then deleted does not appear.
+      Check that the product receives only the net changes. A reversed range or
+      an unknown revision is refused and changes nothing.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S11";
@@ -6078,20 +6110,29 @@ package MemNetVerification {
 
   verification def MN_VER_21_S12_StableIdNotRenamed {
     doc /*
-      MN-REQ-21.12: MemNet shall let a product declare a session's ids
-      stable, and in such a session refuse a write that renames an id,
-      merges two ids or gives a retired id to a different element.
+      MN-REQ-21.12: MemNet shall let a product declare a session's ids stable,
+      and in such a session refuse a write that renames an id, merges two ids or
+      gives a retired id to a different element.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-13, inkmirage-platform@360b1e9d
       SM-R-14.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Open each kind of desk session through the product gateway and check that
+      every one declares stable ids. In a stable-id session, create nodes and
+      edges with caller-supplied ids; a create without an id, a rename and a
+      merge are refused. Delete an element, close the session and attach a new
+      session to the same record. Creating another element with that deleted id
+      is refused, as is giving the id to an element by renaming or merging.
+      Reload content that holds the deleted element: without an explicit revival
+      the deleted id is not silently reused; with an explicit revival the same
+      element returns under the same id and the operation log records the
+      revival. Restart and restore, and check that every id is still reserved.
+      In a non-desk session without stable ids, check that creating without an
+      id still works and the engine may assign an id (MN-REQ-02.8). Every
+      refused write changes nothing.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S12";
@@ -6105,20 +6146,25 @@ package MemNetVerification {
 
   verification def MN_VER_21_S13_EngineEnforcedUniqueKey {
     doc /*
-      MN-REQ-21.13: MemNet shall let a product declare a property of a
-      node kind as a unique key, and refuse a write that would give two
-      live nodes of that kind the same value of that key.
+      MN-REQ-21.13: MemNet shall let a product declare a property of a node kind
+      as a unique key, and refuse a write that would give two live nodes of that
+      kind the same value of that key.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-13, inkmirage-platform@360b1e9d
       SM-R-14.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
+      Through the product gateway, declare a property of a node kind as a unique
+      key on a desk session. Create, change and revive nodes so that two live
+      nodes of that kind would hold the same value; each such write is refused
+      and changes nothing. The same value on another kind, and nodes with no
+      value or an empty value, are allowed. After deleting the first node,
+      another node may use the value. Open each kind of desk session and check
+      that it declares its unique keys; a non-desk session that declares none
+      allows repeated values. Attach a new session to the same record, restart
+      and restore, and check that uniqueness still holds.
+      Pass: every stated outcome holds and every stated refusal changes nothing.
+      Fail: any stated outcome does not hold, or a refused call changes the
+      record or its history. Record the measured values against the TBD targets.
       Release: NEW, proposed 0.25.0.
     */
     attribute verificationId : String = "MN-VER-21-S13";
@@ -6132,22 +6178,29 @@ package MemNetVerification {
 
   verification def MN_VER_21_S14_LargeValueStoredOrReferenced {
     doc /*
-      MN-REQ-21.14: MemNet shall let a product keep a value larger than
-      32768 bytes as part of the desk record, either stored by the
-      engine or referenced by a pointer whose content hash the engine
-      verifies.
+      MN-REQ-21.14: MemNet shall let a product store a binary or large
+      value larger than 32768 bytes, up to a TBD size limit, in the
+      MemNet engine's own blob storage, attached to a node or edge of
+      the desk record, and read back its exact bytes.
       Specified, not implemented.
       Derived from inkmirage-platform@360b1e9d SM-R-10,
       inkmirage-platform@360b1e9d SM-R-16, inkmirage-platform@360b1e9d
       SM-R-14, inkmirage-platform@360b1e9d SM-R-15.
-      Set up a desk record session through the product gateway and
-      exercise the behaviour the requirement states, including its
-      refusal and boundary cases, across a restart and a restore where
-      the requirement names them. Pass: every stated outcome holds and
-      every stated refusal changes nothing. Fail: any stated outcome
-      does not hold, or a refused call changes the record or its
-      history. Record the measured values against the TBD targets.
-      Release: NEW, proposed 1.0.0, pending owner decision.
+      Through the product gateway, store a binary blob and a text value,
+      each larger than 32768 bytes, and a blob exactly at the TBD size
+      limit, and note each revision. Replace one blob and delete
+      another. Then restart the serve, replay the operation log from a
+      point where a checkpoint is behind it, and restore a backup that
+      holds the checkpoints and operation logs. Also submit a blob one
+      byte above the TBD size limit. Pass: every stored blob is held in
+      the engine's own blob storage and is on disk when its write is
+      acknowledged; after each restart, log replay and restore, current
+      reads return the exact current bytes; as-of reads return the exact
+      bytes attached at each kept revision; the oversize blob is refused
+      and changes neither the record nor its history. Fail: any bytes
+      differ or are missing, the bytes are kept outside the engine, or a
+      refused write changes anything. Record the measured values against
+      the TBD targets. Release: NEW, proposed 1.0.0.
     */
     attribute verificationId : String = "MN-VER-21-S14";
 
