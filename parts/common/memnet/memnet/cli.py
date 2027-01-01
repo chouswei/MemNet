@@ -11,7 +11,7 @@ from typing import Annotated
 
 import typer
 
-from memnet import __version__, paging
+from memnet import __version__, paging, record_decl
 from memnet import as_of as as_of_read
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
@@ -41,6 +41,7 @@ from memnet.oplog import (
     current_rev,
     head_rev,
     history,
+    logged_items,
     text_at,
     write_meta,
 )
@@ -57,6 +58,7 @@ from memnet.pin_map_composer import (
     PinMapComposer,
     parse_find_locators,
 )
+from memnet.record_decl import Declaration
 from memnet.record_diff import diff_states
 from memnet.registry import get_entry, remove_entry
 from memnet.sanitiser import sanitise_batch
@@ -157,6 +159,19 @@ ExpectRev = Annotated[
     int | None,
     typer.Option("--expect-rev", help="Commit only if the session is still at this revision"),
 ]
+# MN-REQ-21.12 / 21.13
+StableIds = Annotated[
+    bool,
+    typer.Option("--stable-ids", help="Every node and edge keeps its id for good (one-way)"),
+]
+Unique = Annotated[
+    list[str] | None,
+    typer.Option("--unique", help="KIND.prop that no two live nodes share; repeatable (one-way)"),
+]
+Revive = Annotated[
+    list[str] | None,
+    typer.Option("--revive", help="Retired id this write may create again; repeatable"),
+]
 
 
 def _caps() -> Caps:
@@ -166,6 +181,14 @@ def _caps() -> Caps:
 def _handle_error(exc: MemNetError) -> None:
     emit_err(exc)
     raise typer.Exit(exc.exit_code) from exc
+
+
+def _writable(ss) -> None:
+    """A write to a declared session needs persist on. Under the session lock."""
+    try:
+        record_decl.require_writable(ss.decl)
+    except MemNetError as exc:
+        _handle_error(exc)
 
 
 def _acl_check(ss, caller: str | None, permission: str) -> None:
@@ -305,6 +328,7 @@ def _ingest_lines(
     mission_id: str | None = None,
     lease: str | None = None,
     write_scope: str | None = None,
+    revive: list[str] | None = None,
 ):
     """Apply one batch through the gate. On a refusal: ``@ERR``, summary, ``typer.Exit``."""
     agent = agent or os.environ.get("MEMNET_AGENT")
@@ -329,6 +353,7 @@ def _ingest_lines(
             lease=lease,
             write_scope=write_scope,
             require_bind=require_bind,
+            revive=revive,
         )
     except MemNetError as exc:
         emit_err(exc)
@@ -508,21 +533,100 @@ def session_open(
     key: Key = None,
     agent: AgentLabel = None,
     reason: Reason = None,
+    stable_ids: StableIds = False,
+    unique: Unique = None,
 ) -> None:
     meta = _meta("open", writer=writer, key=key, agent=agent, reason=reason)
     purge_expired(_caps())
     try:
+        decl = Declaration(stable_ids=stable_ids, unique=record_decl.parse_unique(unique))
+        record_decl.require_writable(decl)  # refused before any session exists
         if map_file:
             ss = open_session(map_file=map_file, ttl_minutes=ttl, caps=_caps(), product=product)
         elif map_line:
             ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
         else:
             raise MemNetError("no_map", "provide --map-file or --map")
+        ss.decl = decl
         _ack_new_session(ss, meta, drop_on_failure=True)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
         _handle_error(exc)
+
+
+def _declare(ss, *, stable_ids: bool, unique: dict[str, list[str]]) -> bool:
+    """MN-REQ-21.12 / 21.13: add to the declaration, under the session lock.
+
+    True when something was added; a refusal changes nothing.
+    """
+    record_decl.require_persist()
+    old = ss.decl
+    retired: dict[str, dict] = {}
+    if stable_ids and not old.stable_ids:
+        unnamed = record_decl.unnamed_count(ss.store)
+        if unnamed:
+            raise MemNetError("id_stable", "unnamed", example=str(unnamed))
+        live = record_decl.live_items(ss.store)
+        history = logged_items(ss.session_id, ss.caps)
+        retired = {key: sig for key, sig in history.items() if key not in live}
+    added = {
+        kind: [prop for prop in props if prop not in old.unique.get(kind, [])]
+        for kind, props in unique.items()
+    }
+    duplicated = record_decl.duplicates(ss.store, added)
+    if duplicated:
+        raise MemNetError("unique_violation", duplicated[0])
+    new = old.merged(Declaration(stable_ids=stable_ids, unique=unique, retired=retired))
+    if new == old:
+        return False
+    ss.decl = new
+    return True
+
+
+@session_app.command("declare")
+def session_declare(
+    session: Annotated[str | None, typer.Option("--session")] = None,
+    stable_ids: StableIds = False,
+    unique: Unique = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
+) -> None:
+    """Add stable ids or unique keys to a live session (one-way). No flag prints them."""
+    meta = _meta("declare", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
+    try:
+        wanted = record_decl.parse_unique(unique)
+    except MemNetError as exc:
+        _handle_error(exc)
+        raise AssertionError("unreachable") from exc
+    if not stable_ids and not wanted:
+        ss, lock = _load_session(session)
+        with lock:
+            _acl_check(ss, caller, "pin_map")
+            emit_stdout(f"@STAT: declared|{record_decl.public_json(ss.decl)}")
+        return
+    ss, lock = _load_session(session, exclusive=True)
+    ack = WriteAck(meta)
+    with lock:
+        _acl_check(ss, caller, "mutate")
+        _expect_rev(ss, expect_rev)
+        _begin_write(ack, ss)
+        try:
+            if _declare(ss, stable_ids=stable_ids, unique=wanted):
+                ss.mark_written()
+                ack.record(ss)
+        except MemNetError as exc:
+            _handle_error(exc)
+        declared = record_decl.public_json(ss.decl)
+    _confirm_write(ack, ss)
+    emit_stdout(f"@STAT: declared|{declared}")
 
 
 @session_app.command("current")
@@ -616,6 +720,11 @@ def session_copy(
             caller=caller or os.environ.get("MEMNET_CALLER"),
             agent=os.environ.get("MEMNET_AGENT"),
         )
+        try:
+            record_decl.require_writable(ss.decl)
+        except MemNetError:
+            remove_entry(ss.session_id)
+            raise
         _ack_new_session(ss, meta, drop_on_failure=True)
     except MemNetError as exc:
         _handle_error(exc)
@@ -650,6 +759,7 @@ def session_load(
     agent: AgentLabel = None,
     reason: Reason = None,
     expect_rev: ExpectRev = None,
+    revive: Revive = None,
 ) -> None:
     """Load a snapshot. ``--file`` or expire-dir load by ``--session`` (known sid)."""
     meta = _meta("load", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
@@ -665,13 +775,20 @@ def session_load(
                 _acl_check(SimpleNamespace(acl=acl), caller, "pin_map")
     purge_expired(caps)
     from_snapshot = False
+    warnings: list[str] = []
     try:
+        if revive and file is None:
+            raise MemNetError("invalid_field", "revive|needs_file")
         if expect_rev is not None:
             with _expected_load(file, keep_id, expect_rev, caps):
-                ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=True)
+                with _replaced_declared(file, keep_id, caps) as replaced:
+                    admit = _load_admit(replaced, revive, warnings)
+                    ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=True, admit=admit)
             from_snapshot = True
         elif file is not None:
-            ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=keep_id)
+            with _replaced_declared(file, keep_id, caps) as replaced:
+                admit = _load_admit(replaced, revive, warnings)
+                ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=keep_id, admit=admit)
             from_snapshot = True
         else:
             sid = session or os.environ.get("MEMNET_SESSION")
@@ -708,6 +825,8 @@ def session_load(
                     )
                     drop_store_copy_after_local_load(path)
                 from_snapshot = True
+        for warning in warnings:
+            emit_wrn(*warning.split("|", 1))
         if from_snapshot:
             _ack_new_session(ss, meta, drop_on_failure=False)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
@@ -732,6 +851,37 @@ def _expected_load(file: Path | None, keep_id: bool, expect_rev: int, caps: Caps
     with ss.lock(exclusive=True):
         check_expected(ss, expect_rev)
         yield
+
+
+@contextmanager
+def _replaced_declared(file: Path, keep_id: bool, caps: Caps):
+    """The declaration and live ids of a declared session a ``--keep-id`` load replaces.
+
+    Holds that session's lock, so no id it writes can escape retirement. None otherwise.
+    """
+    sid = snapshot_session_id(file) if keep_id else None
+    entry = get_entry(sid) if sid is not None else None
+    if entry is None or not entry.decl.declared:
+        yield None
+    elif _session_is_expired(entry):
+        yield entry.decl.copy(), record_decl.live_items(entry.store)
+    else:
+        ss = get_session(sid, caps, touch=False)
+        with ss.lock(exclusive=True):
+            yield ss.decl.copy(), record_decl.live_items(ss.store)
+
+
+def _load_admit(replaced, revive: list[str] | None, warnings: list[str]):
+    """Check a snapshot's state before it is registered (MN-REQ-21.12 / 21.13)."""
+    old_decl, old_live = replaced or (None, None)
+
+    def admit(entry) -> None:
+        decl = entry.decl.merged(old_decl) if old_decl else entry.decl
+        record_decl.require_writable(decl)
+        entry.decl, found = record_decl.check_loaded(decl, entry.store, old_live, revive)
+        warnings.extend(found)
+
+    return admit
 
 
 def _emit_loaded_acl(session_id: str) -> None:
@@ -1050,6 +1200,7 @@ def session_set_limits(
     with lock:
         _acl_check(ss, caller, "mutate")
         _expect_rev(ss, expect_rev)
+        _writable(ss)
         _begin_write(ack, ss)
         try:
             set_session_limits(
@@ -1078,6 +1229,7 @@ def session_acl_enable(
     ack = WriteAck(meta)
     with lock:
         _expect_rev(ss, expect_rev)
+        _writable(ss)
         _begin_write(ack, ss)
         ss.enable_acl()
         ack.record(ss)
@@ -1116,6 +1268,7 @@ def session_acl_grant(
     ack = WriteAck(meta)
     with lock:
         _expect_rev(ss, expect_rev)
+        _writable(ss)
         _begin_write(ack, ss)
         try:
             ss.grant_caller(
@@ -1156,6 +1309,7 @@ def session_acl_bind(
     ack = WriteAck(meta)
     with lock:
         _expect_rev(ss, expect_rev)
+        _writable(ss)
         _begin_write(ack, ss)
         try:
             ss.set_bind(mission_id, lease)
@@ -1317,6 +1471,7 @@ def _ingest_cmd(
     key: str | None = None,
     reason: str | None = None,
     expect_rev: int | None = None,
+    revive: list[str] | None = None,
 ) -> None:
     meta = _meta(
         mode,
@@ -1355,6 +1510,7 @@ def _ingest_cmd(
             mission_id=mission_id,
             lease=lease,
             write_scope=write_scope,
+            revive=revive,
         )
         if ack is not None:
             ack.record(ss)
@@ -1404,6 +1560,7 @@ def mutate_cmd(
     key: Key = None,
     reason: Reason = None,
     expect_rev: ExpectRev = None,
+    revive: Revive = None,
 ) -> None:
     """Product GQL Commit (CREATE / MERGE / SET / DELETE). Does not mint NEW."""
     _ingest_cmd(
@@ -1424,6 +1581,7 @@ def mutate_cmd(
         key=key,
         reason=reason,
         expect_rev=expect_rev,
+        revive=revive,
     )
 
 
@@ -1459,6 +1617,7 @@ def add_cmd(
     key: Key = None,
     reason: Reason = None,
     expect_rev: ExpectRev = None,
+    revive: Revive = None,
 ) -> None:
     """leftover create-only façade (not product Commit). Prefer mutate. Does not mint NEW."""
     _ingest_cmd(
@@ -1478,6 +1637,7 @@ def add_cmd(
         key=key,
         reason=reason,
         expect_rev=expect_rev,
+        revive=revive,
     )
 
 
@@ -2447,8 +2607,15 @@ def prune_dangling(
         try:
             rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
             if ack is not None:
+                _writable(ss)
                 _begin_write(ack, ss)
             deleted = prune_rows(ss, rows) if apply else []
+            if deleted and ss.decl.stable_ids:  # MN-REQ-21.12: a pruned id is reserved
+                names = record_decl.names_of(ss.store, deleted)
+                for rec in deleted:
+                    gone = rec.fields.get("id")
+                    if gone and not ss.store.match_nickname(gone):
+                        ss.decl.retired[gone] = record_decl.signature(rec.tag, rec.fields, names)
             for rec in rows:
                 emit_stdout(emit_record(rec, ss.tag_map))
             if ack is None:

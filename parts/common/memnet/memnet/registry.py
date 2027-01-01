@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from memnet.mem_store import MemStore
 from memnet.models import SessionMeta, TagMap
+from memnet.record_decl import Declaration
 
 if TYPE_CHECKING:
     from memnet.acl import SessionAcl
@@ -65,6 +66,8 @@ class SessionEntry:
     unsettled: bool = False
     # MN-REQ-20.3: a read-only as-of view (memnet.as_of), never registered.
     detached: bool = False
+    # MN-REQ-21.12, 21.13: stable ids, unique keys and retired ids.
+    decl: Declaration = field(default_factory=Declaration)
 
 
 def register(session_id: str, entry: SessionEntry) -> None:

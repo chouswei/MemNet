@@ -1065,6 +1065,13 @@ class MemStore:
             if n > cur.get(prefix, -1):
                 cur[prefix] = n
 
+    def reset_id_high_water(self, hw: dict[str, int]) -> None:
+        """Put the marks back to ``hw``; only for undoing a refused batch."""
+        self._version += 1
+        cur = self._by_hid._hw
+        cur.clear()
+        cur.update(hw)
+
     def field_keys_by_tag(self) -> dict[str, set[str]]:
         """Raw stored tag -> every field key some row of that tag carries."""
         return {tag: set(counter) for tag, counter in self._by_hid._tag_keys.items()}

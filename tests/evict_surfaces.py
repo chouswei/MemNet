@@ -77,6 +77,7 @@ MCP_NON_READ_TOOLS = frozenset(
         "session_acl_grant",
         "session_close",
         "session_copy",
+        "session_declare",
         "session_load",
         "session_open",
         "session_save",

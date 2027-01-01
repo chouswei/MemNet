@@ -14,6 +14,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 - **Added:** `--expect-rev N` on write commands (MCP `expect_rev`) commits only if the session is still at revision N, else `rev_conflict` (MN-REQ-21.10).
 - **Added:** `query changes` (MCP `changes`) returns the net difference in nodes and edges between two revisions (MN-REQ-21.11).
 - **Added:** `--as-of N` on `read list` (MCP `read_list` `as_of`) (MN-REQ-21.16).
+- **Added:** a session may declare stable ids (`session open` / `session declare --stable-ids`, MCP `stable_ids`): callers supply every id, renames and merges are refused, and a deleted id comes back only by explicit `--revive ID` (MCP `revive`) with the same kind or ends. `DETACH DELETE` there also removes the node's edges. Other sessions behave as before (MN-REQ-21.12, 02.8, 14.6).
+- **Added:** unique keys, `--unique KIND.prop` (MCP `unique`), refused `unique_violation` (MN-REQ-21.13). New MCP tool `session_declare`. Declarations are one-way, need `MEMNET_PERSIST=full`, and travel in the snapshot header as `#@DECL:` / `#@RETIRED:`; snapshot format stays 2.
 
 ## [0.24.0] - 2027-01-01
 

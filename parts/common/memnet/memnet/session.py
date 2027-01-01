@@ -39,6 +39,7 @@ from memnet.exceptions import MemNetError
 from memnet.mem_store import MemStore
 from memnet.models import SessionMeta
 from memnet.output import emit_wrn
+from memnet.record_decl import Declaration
 from memnet.registry import (
     LoadCounters,
     SessionEntry,
@@ -137,6 +138,14 @@ class SessionStore:
     @property
     def store(self) -> MemStore:
         return self._entry.store
+
+    @property
+    def decl(self) -> Declaration:
+        return self._entry.decl
+
+    @decl.setter
+    def decl(self, value: Declaration) -> None:
+        self._entry.decl = value
 
     @property
     def acl(self) -> SessionAcl:

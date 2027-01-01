@@ -45,6 +45,7 @@ def test_follow_proxy_is_the_one_new_tool(monkeypatch):
         "session_limits",
         "session_set_limits",
         "session_copy",
+        "session_declare",
         "gql_read",
         "history",
         "changes",

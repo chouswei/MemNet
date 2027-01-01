@@ -54,7 +54,7 @@ _ACCOUNT = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 # First release whose engine records a writer; older ones refuse the flags.
 _WRITER_SINCE = (0, 25, 0)
 _WRITE_SESSION_CMDS = frozenset(
-    {"open", "copy", "load", "set-limits", "acl-enable", "acl-grant", "acl-bind"}
+    {"open", "declare", "copy", "load", "set-limits", "acl-enable", "acl-grant", "acl-bind"}
 )
 
 

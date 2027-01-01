@@ -294,8 +294,14 @@ async def session_open(
     ttl: int | None = None,
     seed_lines: list[str] | None = None,
     allow_new_relation: bool = False,
+    stable_ids: bool = False,
+    unique: list[str] | None = None,
 ) -> str:
     """Open a new MemNet session with a tag map (map_lines preferred over map_file).
+
+    ``stable_ids=true`` makes every node and edge keep its caller-given id for
+    good; ``unique`` lists ``KIND.prop`` that no two live nodes may share. Both
+    are one-way and need ``MEMNET_PERSIST=full`` (else ``record_unavailable``).
 
     Optional seed_lines are committed immediately after open (leftover ``add``
     path for Path-B / pipe seeds) exactly as given; the engine adds no default
@@ -329,6 +335,7 @@ async def session_open(
         )
     if ttl is not None:
         argv.extend(["--ttl", str(ttl)])
+    argv.extend(_declare_flags(stable_ids, unique))
 
     open_resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv))
     effective_seed = list(seed_lines or [])  # committed as given: no default rows
@@ -350,6 +357,44 @@ async def session_open(
             )
         return _json(merged)
     return _json(open_resp)
+
+
+def _declare_flags(stable_ids: bool, unique: list[str] | None) -> list[str]:
+    flags = ["--stable-ids"] if stable_ids else []
+    for spec in unique or []:
+        flags.extend(["--unique", spec])
+    return flags
+
+
+@mcp.tool()
+async def session_declare(
+    session: str | None = None,
+    stable_ids: bool = False,
+    unique: list[str] | None = None,
+    caller: str | None = None,
+    agent: str | None = None,
+    reason: str | None = None,
+    expect_rev: int | None = None,
+) -> str:
+    """Add stable ids or ``KIND.prop`` unique keys to a live session (one-way).
+
+    With neither, replies ``@STAT: declared|{json}``. ``stable_ids`` is refused
+    ``id_stable|unnamed|<count>`` while a live node or edge has no stored id, and
+    ``unique`` is refused ``unique_violation`` while two live nodes share a value.
+    Needs ``MEMNET_PERSIST=full`` to add anything.
+    """
+    argv = ["session", "declare", *_declare_flags(stable_ids, unique)]
+    if session:
+        argv.extend(["--session", session])
+    if caller:
+        argv.extend(["--caller", caller])
+    if agent:
+        argv.extend(["--agent", agent])
+    if reason:
+        argv.extend(["--reason", reason])
+    if expect_rev is not None:
+        argv.extend(["--expect-rev", str(expect_rev)])
+    return await _run(argv, session=session)
 
 
 def _err_code(err: str) -> tuple[str, str]:
@@ -477,8 +522,11 @@ async def session_load(
     ttl: int | None = None,
     session: str | None = None,
     caller: str | None = None,
+    revive: list[str] | None = None,
 ) -> str:
     """Load a snapshot file into the MemNet graph (restores session state).
+
+    ``revive`` names retired ids that ``file`` may bring back (stable ids only).
 
     ``file`` is a path on the serve host. Omit ``file`` and pass ``session``
     (a sid the caller already holds) to load
@@ -500,6 +548,8 @@ async def session_load(
         argv.extend(["--ttl", str(ttl)])
     if caller:
         argv.extend(["--caller", caller])
+    for key in revive or []:
+        argv.extend(["--revive", key])
     resp = await anyio.to_thread.run_sync(lambda: run_memnet(argv))
     return _json(resp)
 
@@ -866,8 +916,11 @@ async def _commit(
     durable: bool = False,
     reason: str | None = None,
     expect_rev: int | None = None,
+    revive: list[str] | None = None,
 ) -> str:
     argv = [mode, "--stdin"]
+    for key in revive or []:
+        argv.extend(["--revive", key])
     if reason:
         argv.extend(["--reason", reason])
     if expect_rev is not None:
@@ -903,6 +956,7 @@ async def mutate(
     durable: bool = False,
     reason: str | None = None,
     expect_rev: int | None = None,
+    revive: list[str] | None = None,
 ) -> str:
     """Product GQL Commit: CREATE / MERGE / SET / DELETE (gated).
 
@@ -917,6 +971,9 @@ async def mutate(
     secrets or personal data) are recorded with the write and read back by
     ``history``. ``expect_rev=N`` commits only if the session is still at
     revision N, else ``rev_conflict`` and nothing changes.
+    A session with stable ids refuses renames, merges, missing ids and retired
+    ids (``id_stable``); ``revive`` names retired ids this write creates again
+    with the same kind, or the same source, relation and target.
     """
     return await _commit(
         "mutate",
@@ -931,6 +988,7 @@ async def mutate(
         durable=durable,
         reason=reason,
         expect_rev=expect_rev,
+        revive=revive,
     )
 
 
@@ -946,6 +1004,7 @@ async def add(
     write_scope: str | None = None,
     reason: str | None = None,
     expect_rev: int | None = None,
+    revive: list[str] | None = None,
 ) -> str:
     """leftover create-only façade (not product Commit). Prefer ``mutate``.
 
@@ -965,6 +1024,7 @@ async def add(
         write_scope=write_scope,
         reason=reason,
         expect_rev=expect_rev,
+        revive=revive,
     )
 
 
