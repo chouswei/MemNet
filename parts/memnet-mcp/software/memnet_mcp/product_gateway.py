@@ -363,13 +363,23 @@ class ProductGateway:
         if stdin is not None and not isinstance(stdin, str):
             return _gateway("bad_request", "stdin must be a string", http=400)
         # "--" would hide the command words from the checks below and from the writer stamp.
-        if not argv or argv[0] in _REFUSED_ARGV0 or "--" in argv:
+        if not argv or argv[0] in _REFUSED_ARGV0:
             return _gateway("forbidden", "command is not forwarded", http=403)
+        resolved: list[str] = []
+        parsed = _parse_forwarded(argv, resolved)
+        # A leading "--" is refused only when it would hide a write from the writer stamp.
+        if argv[0] == "--" and (parsed is None or _command_words([*parsed.path, *parsed.args])):
+            return _gateway("forbidden", "command is not forwarded", http=403)
+        if resolved and resolved[0] in _REFUSED_ARGV0:
+            return _gateway("forbidden", "command is not forwarded", http=403)
+        if parsed is not None:
+            # Later routing checks use the command path the backend parser resolved.
+            argv = [*parsed.path, *parsed.args]
         try:
-            session = _session_of(payload, argv)
+            session = _session_of(payload, argv, parsed)
         except ValueError as exc:
             return _gateway("bad_request", str(exc), http=400)
-        kind = _kind(argv)
+        kind = _kind(argv, parsed)
         house = payload.get("house")
         backend_pin = payload.get("backend")
         if house is not None and not isinstance(house, str):
@@ -386,21 +396,23 @@ class ProductGateway:
             if not isinstance(account, str) or not _ACCOUNT.fullmatch(account):
                 return _gateway("invalid_field", "account", http=400)
         argv = _without_record_owner(argv)
-        records = _record_ids(argv)
-        if records is not None:
+        record = None
+        if parsed is not None:
+            value = parsed.params.get("record")
+            if isinstance(value, str) and value:
+                record = value
+        if record is not None:
             if tuple(argv[:2]) not in _RECORD_CMDS or each_backend:
                 return _gateway("forbidden", "--record is not forwarded here", http=403)
-            if len(records) != 1:
-                return _gateway("bad_request", "one --record value", http=400)
         argv = _with_principal(argv, product, cred, account)
-        if records is not None:
+        if record is not None:
             # Right after the command words, so no client flag can take it as its value.
             argv = [*argv[:2], "--record-owner", product.id, *argv[2:]]
             return self._with_record(
                 product,
                 argv,
                 stdin,
-                records.pop(),
+                record,
                 session,
                 house=house,
                 backend_pin=backend_pin,
@@ -465,10 +477,6 @@ class ProductGateway:
         The engine checks the stamped owner too, so a lost records file opens nothing.
         """
         refused = _gateway("forbidden_record", "not owned by this product", http=403)
-        # The serve reads the last --session in either form: every one given must be
-        # the session whose ownership is checked here.
-        if any(value != session for value in _session_values(argv)):
-            return _gateway("bad_request", "one --session value", http=400)
         row = self._record_row(record)
         if row is not None and (row.product != product.id or row.backend not in product.backends):
             return refused
@@ -636,7 +644,7 @@ class ProductGateway:
         if check is not None:
             return check
         if argv[:2] == ["query", "pin-map"]:
-            hops = _cross_hops(argv)
+            hops = _cross_hops(argv, _parse_forwarded(argv))
             if hops is not None:
                 return self._cross_pin_map(product, argv, stdin, backend, hops)
         raw = self._forward(backend, argv, stdin)
@@ -716,7 +724,7 @@ class ProductGateway:
         if check is not None:
             return check
         hop = ["query", "follow", "--resolved-id", target, "--session", target_session]
-        hop.extend(_caller_flags(argv))
+        hop.extend(_caller_flags(argv, _parse_forwarded(argv)))
         raw = self._forward(backend, hop, None)
         if raw is None:
             return _gateway("backend_unreachable", backend.id, http=502)
@@ -744,7 +752,25 @@ class ProductGateway:
         that revision too; another session is read as it stands, its revisions
         being its own.
         """
-        raw = self._forward(source_backend, _with_flag(argv, "--cross-hops", "0"), stdin)
+        parsed_source = _parse_forwarded(argv)
+        source_args = _with_flag(argv, "--cross-hops", "0")
+        if parsed_source is not None:
+            expected = {**parsed_source.params, "cross_hops": 0}
+            rewritten = _parse_forwarded(source_args)
+            if (
+                rewritten is None
+                or rewritten.path != parsed_source.path
+                or rewritten.params != expected
+            ):
+                source_args = list(parsed_source.source_read)
+                rewritten = _parse_forwarded(source_args)
+                if (
+                    rewritten is None
+                    or rewritten.path != parsed_source.path
+                    or rewritten.params != expected
+                ):
+                    return _gateway("bad_request", "args cannot be read unambiguously", http=400)
+        raw = self._forward(source_backend, source_args, stdin)
         if raw is None:
             return _gateway("backend_unreachable", source_backend.id, http=502)
         result = _from_backend(raw)
@@ -756,11 +782,20 @@ class ProductGateway:
         body = first.body
         if first.seed_status is not None:
             body = f"{cross_session.SEED_STAT_PREFIX}{first.seed_status}\n" + body
-        max_rows = _int_flag(argv, "--max-rows", DEFAULT_QUERY_MAX_ROWS)
-        hop_flags = _hop_flags(argv)
-
-        source = _flag_values(argv, "--session")[-1:]
-        as_of = _flag_values(argv, "--as-of")[-1:]
+        parsed = _parse_forwarded(argv)
+        params = parsed.params if parsed is not None else None
+        if params is not None:
+            max_rows = params.get("max_rows")
+            if not isinstance(max_rows, int):
+                max_rows = DEFAULT_QUERY_MAX_ROWS
+            hop_flags = _hop_flags(argv, parsed)
+            source = [params["session"]] if params.get("session") else []
+            as_of = [str(params["as_of"])] if params.get("as_of") is not None else []
+        else:
+            max_rows = _int_flag(argv, "--max-rows", DEFAULT_QUERY_MAX_ROWS)
+            hop_flags = _hop_flags(argv)
+            source = _flag_values(argv, "--session")[-1:]
+            as_of = _flag_values(argv, "--as-of")[-1:]
 
         def read(link: cross_session.Link, budget: int) -> cross_session.Hop:
             flags = hop_flags
@@ -1511,63 +1546,117 @@ def _without_record_owner(argv: list[str]) -> list[str]:
     return out
 
 
-def _record_ids(argv: list[str]) -> set[str] | None:
-    """Every value any ``--record`` could take; None when the flag is absent.
+@dataclass(frozen=True)
+class _ParsedCall:
+    """The command path and parameter values the backend's own parser reads from argv."""
 
-    No item is skipped: a ``--record`` that is itself another flag's value must not
-    hide the one the engine reads.
+    path: tuple[str, ...]
+    params: dict[str, Any]
+    args: tuple[str, ...] = ()
+    source_read: tuple[str, ...] = ()
+
+
+def _parse_forwarded(argv: list[str], resolved: list[str] | None = None) -> _ParsedCall | None:
+    """Parse argv as the backend serve does (same click command tree), or None.
+
+    None means the backend parser rejects argv (usage error, unknown command,
+    help or version exit), so the backend does not act on it either.
+    Parsing stops before the command callback, so nothing runs here.
     """
-    found: set[str] = set()
-    present = False
-    for i, item in enumerate(argv):
-        if item == "--record":
-            present = True
-            found.update(argv[i + 1 : i + 2])
-        elif item.startswith("--record="):
-            present = True
-            found.add(item.split("=", 1)[1])
-    return found if present else None
+    from memnet.in_process_engine import cli_command
+
+    cmd = cli_command()
+    args = list(argv)
+    parent: Any = None
+    path: list[str] = []
+    from memnet.output import capture_request_stdio
+
+    try:
+        with capture_request_stdio():
+            while hasattr(cmd, "list_commands"):
+                ctx = cmd.make_context("memnet", args, parent=parent)
+                if not ctx._protected_args:
+                    return None
+                rest = [*ctx._protected_args, *ctx.args]
+                name, sub, args = cmd.resolve_command(ctx, rest)
+                if sub is None or name is None:
+                    return None
+                path.append(name)
+                if resolved is not None:
+                    resolved.append(name)
+                parent, cmd = ctx, sub
+            leaf_args = tuple(args)
+            ctx = cmd.make_context(path[-1] if path else "memnet", args, parent=parent)
+    except Exception:  # noqa: BLE001 - any parser refusal means the backend refuses too
+        return None
+    except SystemExit:
+        return None
+    source_read: list[str] = []
+    if path == ["query", "pin-map"]:
+        source_read.extend(path)
+        for param in cmd.get_params(ctx):
+            source = ctx.get_parameter_source(param.name)
+            if source is None or source.name != "COMMANDLINE" or param.name == "cross_hops":
+                continue
+            value = ctx.params.get(param.name)
+            option = param.opts[0]
+            values = value if getattr(param, "multiple", False) else [value]
+            for item in values or ():
+                if getattr(param, "is_flag", False):
+                    if item:
+                        source_read.append(option)
+                else:
+                    source_read.append(f"{option}={item}")
+        source_read.extend(["--cross-hops", "0"])
+    return _ParsedCall(tuple(path), dict(ctx.params), leaf_args, tuple(source_read))
 
 
-def _session_values(argv: list[str]) -> list[str]:
-    """Every value any ``--session`` could take, skipping no item (see ``_record_ids``)."""
-    found: list[str] = []
-    for i, item in enumerate(argv):
-        if item == "--session":
-            found.extend(argv[i + 1 : i + 2])
-        elif item.startswith("--session="):
-            found.append(item.split("=", 1)[1])
-    return found
-
-
-def _session_of(payload: dict[str, Any], argv: list[str]) -> str | None:
+def _session_of(
+    payload: dict[str, Any], argv: list[str], parsed: _ParsedCall | None = None
+) -> str | None:
     field_sid = payload.get("session")
     if field_sid is not None and not isinstance(field_sid, str):
         raise ValueError("session must be a string")
     from_field = field_sid.strip() if isinstance(field_sid, str) and field_sid.strip() else None
     from_args: str | None = None
-    if "--session" in argv:
-        idx = argv.index("--session")
-        if idx + 1 >= len(argv) or not argv[idx + 1]:
-            raise ValueError("session flag needs a value")
-        from_args = argv[idx + 1]
-    elif len(argv) >= 3 and argv[0] == "session" and argv[1] == "close":
-        from_args = argv[2]
-    elif argv[:2] == ["session", "copy"]:
-        # The copy reads its source: ownership is checked on --from (MN-REQ-01.11).
-        values = [a.split("=", 1)[1] for a in argv if a.startswith("--from=")]
-        if "--from" in argv:
-            idx = argv.index("--from")
-            values.append(argv[idx + 1] if idx + 1 < len(argv) else "")
-        if len(values) != 1 or not values[0]:
+    if parsed is None:
+        parsed = _parse_forwarded(argv)
+    if parsed is not None:
+        # The value the backend uses: click takes the last of a repeated option,
+        # accepts the --name=value form, and knows which tokens are option values.
+        if parsed.path == ("session", "close"):
+            value = parsed.params.get("session_id")
+        elif parsed.path == ("session", "copy"):
+            # The copy reads its source: ownership is checked on --from (MN-REQ-01.11).
+            value = parsed.params.get("source")
+        else:
+            value = parsed.params.get("session")
+        if isinstance(value, str) and value:
+            from_args = value
+        elif parsed.path == ("session", "copy") and not value:
             raise ValueError("copy needs one --from value")
-        from_args = values[0]
     if from_field and from_args and from_field != from_args:
         raise ValueError("session field and args disagree")
     return from_field or from_args
 
 
-def _kind(argv: list[str]) -> str:
+def _kind(argv: list[str], parsed: _ParsedCall | None = None) -> str:
+    if parsed is None:
+        parsed = _parse_forwarded(argv)
+    if parsed is not None:
+        path = parsed.path
+        if path == ("version",):
+            return "probe"
+        if path == ("session", "open"):
+            return "place"
+        if path == ("session", "list"):
+            return "list"
+        if path == ("session", "load"):
+            if parsed.params.get("file") is not None and not parsed.params.get("session"):
+                return "place"
+        if path in (("session", "expire-status"), ("session", "load-report")):
+            return "probe"
+        return "owned"
     if argv[0] == "version":
         return "probe"
     if argv[0] == "session" and len(argv) >= 2:
@@ -1625,13 +1714,18 @@ def _int_flag(argv: list[str], name: str, default: int) -> int:
         return default
 
 
-def _cross_hops(argv: list[str]) -> int | None:
+def _cross_hops(argv: list[str], parsed: _ParsedCall | None = None) -> int | None:
     """The client's ``--cross-hops`` when the gateway walks it, else None.
 
     A missing, unparsable or out-of-range value is forwarded unchanged, so the
     serve answers it (no walk, or its own refusal). A ``--cross-seed`` read
     with hops is walked by the gateway too, so no serve follows on its own.
     """
+    if parsed is not None:
+        value = parsed.params.get("cross_hops")
+        if not isinstance(value, int) or isinstance(value, bool):
+            return None
+        return value if 0 <= value <= cross_session.CROSS_HOPS_MAX else None
     values = _flag_values(argv, "--cross-hops")
     if not values:
         return None
@@ -1660,9 +1754,19 @@ def _with_flag(argv: list[str], name: str, value: str) -> list[str]:
     return out
 
 
-def _hop_flags(argv: list[str]) -> list[str]:
+def _hop_flags(argv: list[str], parsed: _ParsedCall | None = None) -> list[str]:
     """The walk flags a hop read repeats: depth, relations, dir and the caller."""
     out: list[str] = []
+    if parsed is not None:
+        params = parsed.params
+        if params.get("depth") is not None:
+            out.extend(["--depth", str(params["depth"])])
+        for value in params.get("relation") or ():
+            out.extend(["--relation", str(value)])
+        if params.get("dir") is not None:
+            out.extend(["--dir", str(params["dir"])])
+        out.extend(_caller_flags(argv, parsed))
+        return out
     for value in _flag_values(argv, "--depth")[-1:]:
         out.extend(["--depth", value])
     for value in _flag_values(argv, "--relation"):
@@ -1673,8 +1777,11 @@ def _hop_flags(argv: list[str]) -> list[str]:
     return out
 
 
-def _caller_flags(argv: list[str]) -> list[str]:
+def _caller_flags(argv: list[str], parsed: _ParsedCall | None = None) -> list[str]:
     """The client's ``--caller`` flag, repeated on the second hop (same ACL identity)."""
+    if parsed is not None:
+        caller = parsed.params.get("caller")
+        return ["--caller", caller] if isinstance(caller, str) else []
     if "--caller" in argv:
         idx = argv.index("--caller")
         if idx + 1 < len(argv):
