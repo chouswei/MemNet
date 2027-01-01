@@ -7,6 +7,8 @@ This project uses Semantic Versioning as **interpreted for MemNet**: package `a.
 
 ## [Unreleased]
 
+- **Fixed:** the product gateway reads the forwarded arguments with the same command parser the backend serve uses, so the session it checks for ownership is the session the backend acts on, in every accepted argument form (`--session value`, `--session=value`, a repeated option, `session close` with options before its id, and a repeated `--from` on `session copy`). The cross-session walk repeats the `--caller`, `--depth`, `--relation`, `--dir` and `--as-of` values the backend parsed Command routing and the list of commands the gateway forwards also use the parsed command path, and the cross-session walk verifies the rewritten source read (MN-REQ-17.6, MN-REQ-15.1, MN-REQ-06.12, MN-REQ-01.11).
+
 ## [0.24.0] - 2027-01-01
 
 - **Changed (defaults):** `MEMNET_PERSIST` is now `full` on `memnet serve` and every committed write is acknowledged only once it is on disk (MN-REQ-20.1, MN-REQ-06.20); `MEMNET_SAVE_ON_EXPIRE` is now on (MN-REQ-01.3), so at the session cap the least recently used session is saved and evicted instead of the open being refused; `MEMNET_MAX_ROWS_RAISED` is now 10000 (MN-REQ-20.6). Set `MEMNET_PERSIST=off` or `MEMNET_SAVE_ON_EXPIRE=0` for the old behaviour.
