@@ -55,7 +55,7 @@ def open_record(desk: Desk, rid: str, *flags: str, **kwargs) -> str:
 
 
 def close(desk: Desk, sid: str) -> str:
-    return desk.ok(["session", "close", "--session", sid]).stdout
+    return desk.ok(["session", "close", sid]).stdout
 
 
 def records_root(desk: Desk) -> Path:
@@ -337,7 +337,7 @@ def test_s01_unowned_direct_record_refused_to_gateway(desk):
     assert out["exit_code"] == 0, out
     sid = new_sid(out["stdout"])
     assert record_json(desk, RID)["owner"] is None
-    out = run_argv(["session", "close", "--session", sid])
+    out = run_argv(["session", "close", sid])
     assert out["exit_code"] == 0, out
     before, count = tree(records_root(desk)), session_count()
     assert_record_forbidden(desk, open_argv(RID))

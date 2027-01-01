@@ -51,6 +51,10 @@ _PLACE_CMDS = frozenset({"open"})
 _REFUSED_ARGV0 = frozenset({"admin", "serve"})
 # MN-REQ-21.3: an opaque account id of the product, never an email address.
 _ACCOUNT = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+# MN-REQ-21.1: the commands that take --record. The gateway stamps their owner.
+_RECORD_CMDS = frozenset(
+    {("session", "open"), ("session", "load"), ("session", "declare"), ("query", "history")}
+)
 # First release whose engine records a writer; older ones refuse the flags.
 _WRITER_SINCE = (0, 25, 0)
 _WRITE_SESSION_CMDS = frozenset(
@@ -144,6 +148,11 @@ class ProductGateway:
     load_fail_cache_s: float = DEFAULT_LOAD_FAIL_CACHE_S
     owners: dict[str, OwnerRow] = field(default_factory=dict)
     counts: dict[str, Counts] = field(default_factory=dict)
+    # MN-REQ-21.1: record id to owner, in its own file beside the sessions file so
+    # that an older gateway cannot rewrite it away.
+    records: dict[str, OwnerRow] = field(default_factory=dict)
+    # Record ids held by calls still in flight: id to (row, number of calls).
+    _claims: dict[str, tuple[OwnerRow, int]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _ver_cache: dict[str, tuple[float, str | None]] = field(default_factory=dict)
     # backend id -> (read at, free slots or None when unknown, memory share left)
@@ -224,6 +233,7 @@ class ProductGateway:
             counts={pid: Counts() for pid in products},
         )
         gw._load_owners()
+        gw._load_records()
         return gw
 
     @property
@@ -375,7 +385,26 @@ class ProductGateway:
                 return _gateway("forbidden", "accounts not enabled for this product", http=403)
             if not isinstance(account, str) or not _ACCOUNT.fullmatch(account):
                 return _gateway("invalid_field", "account", http=400)
+        argv = _without_record_owner(argv)
+        records = _record_ids(argv)
+        if records is not None:
+            if tuple(argv[:2]) not in _RECORD_CMDS or each_backend:
+                return _gateway("forbidden", "--record is not forwarded here", http=403)
+            if len(records) != 1:
+                return _gateway("bad_request", "one --record value", http=400)
         argv = _with_principal(argv, product, cred, account)
+        if records is not None:
+            # Right after the command words, so no client flag can take it as its value.
+            argv = [*argv[:2], "--record-owner", product.id, *argv[2:]]
+            return self._with_record(
+                product,
+                argv,
+                stdin,
+                records.pop(),
+                session,
+                house=house,
+                backend_pin=backend_pin,
+            )
         if each_backend:
             if kind != "probe":
                 return _gateway("bad_request", "each_backend is for probe verbs only", http=400)
@@ -419,6 +448,110 @@ class ProductGateway:
             for sid in _sids(result.stdout, result.stderr):
                 self._remember(sid, product.id, chosen.id)
         return result
+
+    def _with_record(
+        self,
+        product: Product,
+        argv: list[str],
+        stdin: str | None,
+        record: str,
+        session: str | None,
+        *,
+        house: str | None,
+        backend_pin: str | None,
+    ) -> HandleResult:
+        """A call naming a record goes to the record's backend, for its owner only.
+
+        The engine checks the stamped owner too, so a lost records file opens nothing.
+        """
+        refused = _gateway("forbidden_record", "not owned by this product", http=403)
+        # The serve reads the last --session in either form: every one given must be
+        # the session whose ownership is checked here.
+        if any(value != session for value in _session_values(argv)):
+            return _gateway("bad_request", "one --session value", http=400)
+        row = self._record_row(record)
+        if row is not None and (row.product != product.id or row.backend not in product.backends):
+            return refused
+        named = self._named_backend(product, house=house, backend_pin=backend_pin)
+        if isinstance(named, HandleResult):
+            return named
+        if row is not None and named is not None and named.id != row.backend:
+            return refused
+        history = argv[:2] == ["query", "history"]
+        # session load --file=F has no session either: it places like --file F.
+        sessionless = history or argv[:2] == ["session", "load"]
+        placed = _kind(argv) == "place" or (sessionless and not session)
+        if not placed:
+            if not session:
+                return _gateway("bad_request", "session required", http=400)
+            with self._lock:
+                owner = self.owners.get(session)
+            if owner is None or owner.product != product.id:
+                return _gateway("forbidden_session", "not owned by this product", http=403)
+            target = named.id if named is not None else owner.backend
+            if row is not None and row.backend != target:
+                return refused
+        elif row is None:
+            chosen, err = self._select_new(product, house=house, backend_pin=backend_pin)
+            if err is not None or chosen is None:
+                return err or _gateway("backend_unreachable", "no backend", http=502)
+            target = chosen.id
+        else:
+            check = self._require_live(self.backends[row.backend], product)
+            if check is not None:
+                return check
+            target = row.backend
+        claim = self._claim_record(record, product.id, target)
+        keep = False
+        try:
+            if claim.product != product.id or claim.backend != target:
+                return refused
+            if placed:
+                raw = self._forward(self.backends[target], argv, stdin)
+                if raw is None:
+                    return _gateway("backend_unreachable", target, http=502)
+                result = _from_backend(raw)
+                if result.exit_code == 0:
+                    for sid in _sids(result.stdout, result.stderr):
+                        self._remember(sid, product.id, target)
+            else:
+                result = self._owned(
+                    product,
+                    argv,
+                    stdin,
+                    session or "",
+                    house=house,
+                    backend_pin=backend_pin,
+                )
+            keep = result.exit_code == 0 and not history
+            return result
+        finally:
+            self._release_record(record, keep=keep)
+
+    def _record_row(self, record: str) -> OwnerRow | None:
+        with self._lock:
+            held = self._claims.get(record)
+            return self.records.get(record) or (held[0] if held else None)
+
+    def _claim_record(self, record: str, product_id: str, backend_id: str) -> OwnerRow:
+        """Hold a record id for one call, so two calls cannot place it on two backends."""
+        with self._lock:
+            held = self._claims.get(record)
+            row = self.records.get(record) or (held[0] if held else None)
+            row = row or OwnerRow(product=product_id, backend=backend_id)
+            self._claims[record] = (row, (held[1] if held else 0) + 1)
+            return row
+
+    def _release_record(self, record: str, *, keep: bool) -> None:
+        with self._lock:
+            row, count = self._claims[record]
+            if count > 1:
+                self._claims[record] = (row, count - 1)
+            else:
+                del self._claims[record]
+            if keep and record not in self.records:
+                self.records[record] = row
+                self._save_records_locked()
 
     def _probe(
         self,
@@ -513,7 +646,10 @@ class ProductGateway:
         if argv[:2] == ["query", "follow"]:
             return self._follow_hop(product, argv, result, source_backend=backend)
         if result.exit_code == 0 and len(argv) >= 2 and argv[0] == "session" and argv[1] == "close":
-            self._forget(session)
+            # A record session keeps its row, so its owner hears session_not_found
+            # from the serve, as after expiry or takeover (MN-REQ-21.1).
+            if "@STAT: record|kept" not in result.stdout:
+                self._forget(session)
         elif result.exit_code == 0:
             for sid in _sids(result.stdout, result.stderr):
                 self._remember_new(sid, product.id, backend.id)
@@ -1049,6 +1185,45 @@ class ProductGateway:
             owners[sid] = OwnerRow(product=str(product), backend=str(backend))
         self.owners = owners
 
+    @property
+    def records_path(self) -> str:
+        return self.state_path + ".records.json"
+
+    def _load_records(self) -> None:
+        if not os.path.exists(self.records_path):
+            return
+        try:
+            raw = json.loads(Path(self.records_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise GatewayConfigError(f"record owner state: {exc}") from exc
+        records = raw.get("records") if isinstance(raw, dict) else None
+        if not isinstance(records, dict):
+            raise GatewayConfigError("record owner state records must be an object")
+        # A row of a product or backend no longer configured is kept: records
+        # outlive config changes, and such a row matches no caller.
+        out: dict[str, OwnerRow] = {}
+        for record, row in records.items():
+            if not isinstance(row, dict):
+                raise GatewayConfigError("record owner row must be an object")
+            out[record] = OwnerRow(product=str(row.get("product")), backend=str(row.get("backend")))
+        self.records = out
+
+    def _save_records_locked(self) -> None:
+        parent = os.path.dirname(self.records_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        payload = {
+            "records": {
+                record: {"product": row.product, "backend": row.backend}
+                for record, row in self.records.items()
+            }
+        }
+        tmp = self.records_path + ".tmp"
+        Path(tmp).write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        os.replace(tmp, self.records_path)
+
     def _save_owners_locked(self) -> None:
         parent = os.path.dirname(self.state_path)
         if parent:
@@ -1318,6 +1493,51 @@ def _with_principal(
         else:
             flags = ["--writer", f"account:{product.id}/{account}", "--key", cred.id]
     return [*argv[:words], *flags, *rest]
+
+
+def _without_record_owner(argv: list[str]) -> list[str]:
+    """A client's ``--record-owner`` is dropped: only the gateway names the owner."""
+    out: list[str] = []
+    i = 0
+    while i < len(argv):
+        item = argv[i]
+        if item == "--record-owner":
+            has_value = i + 1 < len(argv) and not argv[i + 1].startswith("--")
+            i += 2 if has_value else 1
+            continue
+        if not item.startswith("--record-owner="):
+            out.append(item)
+        i += 1
+    return out
+
+
+def _record_ids(argv: list[str]) -> set[str] | None:
+    """Every value any ``--record`` could take; None when the flag is absent.
+
+    No item is skipped: a ``--record`` that is itself another flag's value must not
+    hide the one the engine reads.
+    """
+    found: set[str] = set()
+    present = False
+    for i, item in enumerate(argv):
+        if item == "--record":
+            present = True
+            found.update(argv[i + 1 : i + 2])
+        elif item.startswith("--record="):
+            present = True
+            found.add(item.split("=", 1)[1])
+    return found if present else None
+
+
+def _session_values(argv: list[str]) -> list[str]:
+    """Every value any ``--session`` could take, skipping no item (see ``_record_ids``)."""
+    found: list[str] = []
+    for i, item in enumerate(argv):
+        if item == "--session":
+            found.extend(argv[i + 1 : i + 2])
+        elif item.startswith("--session="):
+            found.append(item.split("=", 1)[1])
+    return found
 
 
 def _session_of(payload: dict[str, Any], argv: list[str]) -> str | None:

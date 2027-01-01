@@ -108,6 +108,19 @@ It prints `@STAT: upgrade_rollback|ok|<n>` when every saved session was restored
 
 With `MEMNET_PERSIST=full` on the new build, run `memnet admin checkpoint` before stopping it: older builds (0.20.8 included) never read `live/` and restore only from the checkpoint or upgrade set, so the checkpoint is what carries the latest state back. `live/` stays on disk; a later roll-forward sees it as older than the old build's checkpoint and renames it `.stale`.
 
+### Rolling back below 0.25.0 with records
+
+An old release cannot see `records/`. It cannot delete a record or show its history, and **writes it makes to a record session that it then closes are lost from the record**. Before the rollback:
+
+1. Stop writes.
+2. Close desk sessions, so each record's `head.snap` is current.
+3. Copy the whole state directory.
+4. With `MEMNET_PERSIST=full`, run `memnet admin checkpoint`.
+
+`scripts/upgrade-rollback.sh` moves the current state directory aside, so `records/` ends up in `<state-dir>.rolled-back-<stamp>`, not deleted. **Before upgrading again, copy `records/` back into the state directory.** On the old release a record session behaves as an ordinary session (renames, reused ids and duplicate keys are no longer refused), `--record` is an unknown option, and a detached record's `head.snap` can be read with `session load --file`.
+
+After upgrading again, the record head wins. A restored session whose state differs from the head is kept as `records/<hash>/unmerged-<time>.snap`, with a warning naming the file; bring those writes in with `session load --file <that file> --record <id>` after closing the attached session. A record whose session no longer exists is detached at its log head. Tell products to read again after any rollback: a stored revision or cursor may no longer match.
+
 The manual equivalent follows.
 
 

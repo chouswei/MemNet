@@ -116,9 +116,18 @@ def oplog_root() -> Path:
 
 
 def session_log_dir(session_id: str) -> Path | None:
-    """The log directory of a session id, or None when the id is not a safe name."""
-    from memnet.persist import sid_dir_name
+    """The log directory of a session id, or None when the id is not a safe name.
 
+    A session attached to a record logs into the record (MN-REQ-21.1).
+    """
+    from memnet.persist import sid_dir_name
+    from memnet.registry import get_entry
+
+    entry = get_entry(session_id)
+    if entry is not None and entry.decl.record:
+        from memnet.record_store import record_dir
+
+        return record_dir(entry.decl.record)
     name = sid_dir_name(session_id)
     return None if name is None else oplog_root() / name
 
@@ -231,7 +240,12 @@ def _read_log(
 
     Replay stops at the first entry that does not parse or fit (a torn last line
     after a crash was never acknowledged); ``head.size`` is the good prefix.
+    A record's log is strict: damage before the last line is ``record_corrupt``.
     """
+    from memnet.record_store import is_record_dir
+
+    strict = is_record_dir(path)
+    damaged = "record_corrupt" if strict else "oplog_corrupt"
     base = path / BASE_NAME
     if not base.is_file():
         return None
@@ -239,7 +253,7 @@ def _read_log(
         lines = base.read_bytes().decode("utf-8").split("\n")
         data = (path / LOG_NAME).read_bytes()
     except UnicodeDecodeError as exc:
-        raise MemNetError("oplog_corrupt", "base") from exc
+        raise MemNetError(damaged, "base") from exc
     head = _Head(0, lines, 0)
     shas = {_body_sha(lines): 0}
     while head.size < len(data) and (upto is None or head.rev < upto):
@@ -255,6 +269,8 @@ def _read_log(
         shas[sha] = head.rev
         if entries is not None:
             entries.append(entry)
+    if strict and (upto is None or head.rev < upto) and b"\n" in data[head.size :]:
+        raise MemNetError("record_corrupt", f"rev={head.rev + 1}")
     return _Log(head, shas)
 
 
@@ -347,7 +363,13 @@ def _append(path: Path, head: _Head, lines: list[str], io: Any, meta: WriteMeta,
 def _open_log(path: Path) -> _Log | None:
     """:func:`_read_log`, setting an unreadable log aside (the caller then seeds anew)."""
     from memnet.persist import set_aside
+    from memnet.record_store import is_record_dir
 
+    if is_record_dir(path):  # never set aside or re-seeded
+        log = _read_log(path)
+        if log is None:
+            raise MemNetError("record_corrupt", "base")
+        return log
     try:
         log = _read_log(path)
         if log is not None:
@@ -432,7 +454,11 @@ def check_expected(ss: Any, expect: int) -> None:
 
 def history(session_id: str, caps: Any) -> list[dict[str, Any]]:
     """The metadata of every kept revision, 0 first, without the line ops (MN-REQ-21.4)."""
-    path = session_log_dir(session_id)
+    return history_at(session_log_dir(session_id), caps)
+
+
+def history_at(path: Path | None, caps: Any) -> list[dict[str, Any]]:
+    """:func:`history` of the log in ``path``."""
     entries: list[dict[str, Any]] = []
     if path is None or _read_log(path, entries=entries) is None:
         raise MemNetError("rev_unavailable", "no op log", exit_code=2)
@@ -515,9 +541,10 @@ def same_body(a: list[str], b: list[str]) -> bool:
 def remove(session_id: str) -> None:
     """Delete a closed session's log, base first (a dir without a base is no log)."""
     from memnet.atomic_file import _sync_dir
+    from memnet.record_store import is_record_dir
 
     path = session_log_dir(session_id)
-    if path is None or not path.is_dir():
+    if path is None or not path.is_dir() or is_record_dir(path):  # a record is kept
         return
     (path / BASE_NAME).unlink(missing_ok=True)
     _sync_dir(path)
@@ -564,6 +591,11 @@ def recover(session_id: str, io: Any) -> None:
     from memnet.session import SessionStore
 
     entry = get_entry(session_id)
+    if entry is not None and entry.decl.record:
+        from memnet import record_store
+
+        record_store.recover(entry, io)
+        return
     path = session_log_dir(session_id)
     if entry is None or path is None:
         return

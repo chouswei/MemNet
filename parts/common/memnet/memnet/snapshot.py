@@ -1252,6 +1252,13 @@ def load_snapshot(
     )
 
 
+def _unbound(decl: record_decl.Declaration) -> record_decl.Declaration:
+    """A copy of a declaration without its record: a copied session has none."""
+    out = decl.copy()
+    out.record, out.permanent = None, False
+    return out
+
+
 def load_snapshot_text(
     text: str,
     *,
@@ -1269,6 +1276,8 @@ def load_snapshot_text(
     lines = split_snapshot_lines(text)
     meta, map_lines, rel_lines, rec_lines = _parse_sections(lines)
     decl = record_decl.parse_header(lines)  # a malformed line fails the load
+    if not keep_id:  # a new session is not the one its record names (MN-REQ-21.1)
+        decl.record, decl.permanent = None, False
     map_lines, rec_lines, law_dropped = strip_law(map_lines, rec_lines)  # MN-REQ-16.2
     acl = _parse_acl(lines)
     limits = _clamped_limits(_parse_lim(lines), caps)
@@ -1476,7 +1485,7 @@ def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
         relations=set(view.relations),
         acl=view.acl,
         touch_seq=_next_touch_seq(),
-        decl=view.decl,
+        decl=_unbound(view.decl),
     )
     apply_limits(entry, _limits_of(m))
     return entry

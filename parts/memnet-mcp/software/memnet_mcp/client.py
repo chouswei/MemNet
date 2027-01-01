@@ -113,6 +113,8 @@ def _append_session(argv: list[str], session: str | None) -> list[str]:
     key = (argv[0], argv[1]) if len(argv) >= 2 else ()
     if key in _NO_SESSION_ARG:
         return out
+    if key == ("query", "history") and "--record" in out:
+        return out  # a record is read without a session (MN-REQ-21.1)
     if session and "--session" not in out:
         out.extend(["--session", session])
     return out

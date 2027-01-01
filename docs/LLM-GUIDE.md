@@ -119,7 +119,9 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `durable_failed\|unsettled` (`expect_rev`) | An earlier write is not in the op log yet. Nothing was written. Stop and report |
 | `id_stable` (stable ids) | Give every created node and edge an `id`; do not rename or merge. `retired\|X`: use a new id, or pass `revive=["X"]` only to bring back the same element |
 | `unique_violation\|KIND.prop` | Another node of that kind holds the value. Read it and update that node, or use another value |
-| `record_unavailable\|persist_off` | A declared session needs `MEMNET_PERSIST=full`. Stop and report |
+| `record_unavailable\|persist_off` | A declared session or a record needs `MEMNET_PERSIST=full`. Stop and report |
+| `record_busy` | Another session holds the record. Use that session, or `takeover=true` only when told to |
+| `record_deleted`, `record_forbidden`, `record_corrupt` | Stop and report. Never retry |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
@@ -171,6 +173,8 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 Give `mutate` a short `agent` label (max 128 bytes) and `reason` (one line, max 1024 bytes); `history` shows them. Never put secrets or personal data in either. Pass `expect_rev=<n>` to write only if the session is still at revision `n`.
 
 Stable ids and unique keys (opt-in, one-way, need persist): `session_open(..., stable_ids=true, unique=["PRT.name"])` or `session_declare` (CLI `--stable-ids`, `--unique KIND.prop`). With stable ids you supply every node and edge id, a deleted id stays reserved, and `revive=["A"]` (CLI `--revive A`) creates it again with the same kind, or the same source, relation and target. `stable_ids` on existing data is refused `id_stable|unnamed|<count>` until each node and edge is named with `SET n.id` / `SET r.id`. Loading a file that already breaks a unique key warns `unique_violated`; writes touching those nodes are refused until fixed.
+
+Records (opt-in, needs persist): a record keeps history after its session ends. `session_open(map_lines=..., record="desk-1")` creates it, or opens a new session at its latest state (the map is then ignored, `record_map_ignored`); `session_declare(record="desk-1")` turns a live session into one; `history(record="desk-1")` reads it with no session. One session holds a record: `record_busy` means use that session id, or pass `takeover=true` only when told to. `permanent=true` (with `record`) stops expiry and eviction. A record id is 1 to 128 printable ASCII characters, no spaces, not starting `mn_`. `record_deleted` is final: do not retry. Deleting a record is the operator's command, not yours.
 
 `pin_map` path (opt-in): add `to` (nickname), `to_kind`, `to_locators` or `to_keyword` for the other end, and the reply is one shortest path from the cue's node within `depth` hops (at most 4): `## Path hops=N`, then the nodes and edges in path order, or `## Path none within=D`. `relations` and `dir` narrow it. Each end must be one node (`not_found`, `cue_conflict`). `searched=partial` means the search stopped early, so "none" is not proven.
 

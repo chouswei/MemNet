@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from memnet import __version__
+from memnet import __version__, record_store
 from memnet.admin_usage import authenticate
 from memnet.atomic_file import atomic_write_bytes
 from memnet.exceptions import MemNetError
@@ -88,6 +88,7 @@ def _serialise(entry: Any) -> tuple[bytes, int, int, dict[str, Any]]:
         meta = {
             # MN-REQ-20.15: the op-log revision this copy holds (None without a log).
             "rev": None if entry.op_log is None or active_worker() is None else entry.op_log.rev,
+            "record": entry.decl.record,
             "expires_at": entry.meta.expires_at,
             "created_at": entry.meta.created_at,
             "ttl_minutes": entry.meta.ttl_minutes,
@@ -169,7 +170,9 @@ def _checkpoint_locked(directory: Path | None) -> CheckpointResult:
                 "house_tags": meta["house_tags"],
                 "product": meta["product"],
                 "saved": True,
-                "rev": meta["rev"],
+                # A record session's rev is in its record's log: 0.24.0 must not
+                # look for a session op log at that revision.
+                "record_rev" if meta["record"] else "rev": meta["rev"],
             }
         )
     loaded = {item.meta.session_id for item in list_entries()}
@@ -185,7 +188,10 @@ def _checkpoint_locked(directory: Path | None) -> CheckpointResult:
             path.unlink()
     for path in dest.glob("*.tmp"):
         path.unlink()
+    records, unread = record_store.checkpoint_records()
+    skipped += unread
     manifest = {
+        "records": records,
         "manifest_format": MANIFEST_FORMAT,
         "snapshot_format": snapshot_format_version(),
         "serve_version": __version__,
@@ -255,6 +261,13 @@ class VerifyResult:
         return ("\n".join(lines) + "\n") if lines else ""
 
 
+def _records_root(directory: Path) -> Path:
+    """``records/`` beside the checkpoint directory (the state dir layout) or inside it."""
+    roots = (directory.resolve().parent, directory)
+    found = (path / record_store.RECORDS_DIR for path in roots)
+    return next((path for path in found if path.is_dir()), directory / record_store.RECORDS_DIR)
+
+
 def _check_oplog(directory: Path, row: dict[str, Any], text: str) -> tuple[str, str] | bool:
     """The restore drill for one session's op log (MN-REQ-20.15).
 
@@ -263,6 +276,17 @@ def _check_oplog(directory: Path, row: dict[str, Any], text: str) -> tuple[str, 
     ``rev`` it holds the snapshot's state. Else the failure as (code, detail).
     """
     sid, rev = str(row.get("session_id") or ""), row.get("rev")
+    record_rev = row.get("record_rev")
+    if isinstance(record_rev, int):
+        try:
+            found = record_store.verify_session_row(_records_root(directory), text, record_rev)
+        except MemNetError as exc:
+            return "checkpoint_record", exc.message
+        if found is None:
+            return "checkpoint_record_missing", f"no record log for rev={record_rev}"
+        if not same_body(found, text.split("\n")):
+            return "checkpoint_record_mismatch", f"rev={record_rev} differs from the snapshot"
+        return True
     if not isinstance(rev, int):
         rev = None
     roots = (directory.resolve().parent / OPLOG_DIR, directory / OPLOG_DIR)
@@ -353,6 +377,11 @@ def verify_checkpoint(directory: Path, presented_token: str | None) -> VerifyRes
         for path in sorted(directory.glob("*.snap")):
             if path.name not in listed:
                 _fail(failed, path.name, "checkpoint_extra", "snapshot not in the manifest")
+    try:
+        record_store.verify_records(_records_root(directory), manifest.get("records") or [])
+    except (MemNetError, OSError, KeyError, TypeError, ValueError) as exc:
+        detail = exc.message if isinstance(exc, MemNetError) else type(exc).__name__
+        _fail(failed, "records", "checkpoint_record", detail)
     stat = _verify_stat(ok, len(failed))
     oplog_stat = None
     if logs_ok or logs_failed:

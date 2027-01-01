@@ -488,9 +488,14 @@ class PersistWorker:
 
     def _recover_op_logs(self) -> None:
         """MN-REQ-20.4: reconcile every restored session with its op log before serving."""
-        from memnet import oplog
+        from memnet import oplog, record_store
         from memnet.registry import list_entries
 
+        try:
+            record_store.bind_all(self.io)
+        except (OSError, MemNetError) as exc:
+            code = exc.code if isinstance(exc, MemNetError) else type(exc).__name__
+            sys.stderr.write(f"@WRN: record|{code}\n")
         for sid in [e.meta.session_id for e in list_entries()]:
             try:
                 oplog.recover(sid, self.io)
