@@ -1,6 +1,6 @@
 # LAN MCP front (several MemNet serves)
 
-Research [#191](https://github.com/chouswei/MemNet/issues/191) (closed): **one front** in front of **N LAN `memnet serve` backends**. Named move: **ClusterRoute** — where the session lives. Engine/tip topology only (**tip≠face**). Not the SysMLEdge product face. Not AccountFace. Not InvenTree.
+Research [#191](https://github.com/sysci-labs/MemNet/issues/191) (closed): **one front** in front of **N LAN `memnet serve` backends**. Named move: **ClusterRoute** — where the session lives. Engine/tip topology only (**tip≠face**). Not the SysMLEdge product face. Not AccountFace. Not InvenTree.
 
 **Status:** the shipped cut is the product gateway, `memnet-mcp --transport gateway` (0.19.20, MN-REQ-06.12, [`product-gateway-contract.md`](product-gateway-contract.md)). It is why #191 is closed. It shipped in 0.19.20, when the changelog recorded it as "Not deployed"; it has been deployed since as the front desk (MN-REQ-06.22, [`one-front-desk.md`](one-front-desk.md)). Status of record is in [`product-gateway-contract.md`](product-gateway-contract.md). The rest of the catalogue below (agent MCP tools that route by session, same-sid relocate) stays inventOnly on the parent part `MemNetLanMcpFront`; this note added no engine code and no SemVer of its own. What the gateway covers, question by question, is in [What the gateway covers](#what-the-gateway-covers).
 
@@ -8,7 +8,7 @@ Research [#191](https://github.com/chouswei/MemNet/issues/191) (closed): **one f
 
 Model: `MemNetLanMcpFront` outside `MemNetSystem` (`MN-REQ-06.9` / `MN-VER-06-S07`). Case study: [`docs/case-studies/lan-mcp-front-case-study.md`](../../docs/case-studies/lan-mcp-front-case-study.md).
 
-**Cousin, not the same invent:** [#47](https://github.com/chouswei/MemNet/issues/47) / **SliceHandCarry** is a bounded copy into **another** session (handoff ≠ live hop; `import_slice` was removed in 1.0, #375). This note is **one MCP catalogue + N backends** (where the session lives). Cross-host slice still uses export→file copy→`mutate`, or `session_save` / `session_load`. `import_slice(from_url=…)` is **not** shipped.
+**Cousin, not the same invent:** [#47](https://github.com/sysci-labs/MemNet/issues/47) / **SliceHandCarry** is a bounded copy into **another** session (handoff ≠ live hop; `import_slice` was removed in 1.0, #375). This note is **one MCP catalogue + N backends** (where the session lives). Cross-host slice still uses export→file copy→`mutate`, or `session_save` / `session_load`. `import_slice(from_url=…)` is **not** shipped.
 
 Distinct from **MN-REQ-06.6** (`MemNetOpsFleet`): one droplet MemNet MCP bound to **that host’s** serve; device registries stay independent.
 
@@ -44,7 +44,7 @@ Hard `max_rows` / hops and truncation flags (`## Truncation`) MUST survive routi
 
 ## TTL / expire-save
 
-A deployment has **one** expired-session store: a single node's own snapshot dir, or in a cluster the store node's dir, reached by the other nodes through that node's serve (no network filesystem). Setup: [shared-expire-store](shared-expire-store.md). A shared graph DB under backends is retired ([#189](https://github.com/chouswei/MemNet/issues/189)).
+A deployment has **one** expired-session store: a single node's own snapshot dir, or in a cluster the store node's dir, reached by the other nodes through that node's serve (no network filesystem). Setup: [shared-expire-store](shared-expire-store.md). A shared graph DB under backends is retired ([#189](https://github.com/sysci-labs/MemNet/issues/189)).
 
 ## Auth and ACL
 

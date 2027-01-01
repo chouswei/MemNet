@@ -3,7 +3,7 @@
 **Status:** 0.5 operator math SSOT. Version map [`../ROADMAP.md`](../ROADMAP.md). Product shape [`../SHAPE.md`](../SHAPE.md). **1.0** = 0.5–0.8 claimed. Extra **0.17** = Host Snap locators (outside `MemNetSystem`; the `RagHostHook` code is removed, hosts run their own search and commit locators via mutate). Extra **0.18** = Peak_L last-resort cue. Later = N-server / hosted cabinet.
 **Audience:** product developers. **British English.**  
 **Model:** `RecallCommit` in `sysml-models/models/deploy.sysml` (MN-REQ-13.1).  
-**Below this file:** host-search research [#77](https://github.com/chouswei/MemNet/issues/77) and [`memnet-host-search-nest.md`](../extras/memnet-host-search-nest.md). Notes 22–28 live on `master` ([#84](https://github.com/chouswei/MemNet/pull/84)). Strata / model Snap: [`memnet-session-strata.md`](../extras/memnet-session-strata.md).
+**Below this file:** host-search research [#77](https://github.com/sysci-labs/MemNet/issues/77) and [`memnet-host-search-nest.md`](../extras/memnet-host-search-nest.md). Notes 22–28 live on `master` ([#84](https://github.com/sysci-labs/MemNet/pull/84)). Strata / model Snap: [`memnet-session-strata.md`](../extras/memnet-session-strata.md).
 
 Do **not** train an IB, run a Steiner solver, or ANN-index the session because a paper named a cousin.
 
@@ -94,7 +94,7 @@ Engine leftover: `PinMapComposer.compose` / `context_pack` still take `anchor` p
 
 ## Compressions (homographs)
 
-Same symptom (haystack too large). Different owners. [#77](https://github.com/chouswei/MemNet/issues/77) note 26.
+Same symptom (haystack too large). Different owners. [#77](https://github.com/sysci-labs/MemNet/issues/77) note 26.
 
 | Name | Haystack | Mechanism | Owner |
 |------|----------|-----------|--------|
@@ -178,5 +178,5 @@ Do **not** treat Hilbert IR / QQL / ZX-on-Cypher as GQL semantics.
 | [`memnet-session-strata.md`](../extras/memnet-session-strata.md) | Many sessions; model Snap; not Layer |
 | [`memnet-host-search-nest.md`](../extras/memnet-host-search-nest.md) | Application nest **below** this math |
 | [`../../sysml-models/models/deploy.sysml`](../../sysml-models/models/deploy.sysml) | `RecallCommit` nest |
-| [#77](https://github.com/chouswei/MemNet/issues/77) | Research notes (not product SSOT) |
-| [#73](https://github.com/chouswei/MemNet/issues/73) | Bounded MATCH find (shipped seed-only) |
+| [#77](https://github.com/sysci-labs/MemNet/issues/77) | Research notes (not product SSOT) |
+| [#73](https://github.com/sysci-labs/MemNet/issues/73) | Bounded MATCH find (shipped seed-only) |

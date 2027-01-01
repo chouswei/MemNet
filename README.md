@@ -3,10 +3,10 @@
 MemNet is **graph memory for LLMs**: an external knowledge graph that gives a model long-lived memory, read piece by piece. The model does not hold the whole job in its context window. It writes what matters into a graph of nodes and edges, then reads back one small bounded piece at a time, only when a turn needs it. A model drifts even within one session, so a short read from a stable store beats a long chat history.
 
 - **High speed.** Measured on synthetic 100k-row sessions, a node write took 0.14 ms and an id-less edge write 0.20 ms, down from 4.9 ms and 45.5 ms in 0.20.7 ([`CHANGELOG.md`](CHANGELOG.md), 0.20.8).
-- **Lightweight.** A Python package (`py3-none-any` wheel, 307,618 bytes for 0.23.1) with a command-line tool and no database to install. The graph lives in memory.
+- **Lightweight.** A Python package (`py3-none-any` wheel, 318670 bytes for 0.24.0) with a command-line tool and no database to install. The graph lives in memory.
 - **Extendable.** You define your own node kinds and fields in a session map (`SCHEMA` lines). `PROXY` nodes link one session to a node in another. Agents connect through MCP over stdio or streamable HTTP, and the gateway front desk puts several products, each with its own token, in front of several `memnet serve` backends.
 - **You run it yourself.** On your own machine, or across your own machines over Tailscale. There is no hosted service.
-- **Sessions expire from RAM but can stay on disk.** A session has a time to live (TTL, 60 minutes by default). With snapshots, save-on-expire or live persist switched on, the data outlives the TTL and the server. See [Durability](#durability).
+- **Sessions expire from RAM but can stay on disk.** A session has a time to live (TTL, 60 minutes by default). Save-on-expire and live persist are on by default on `memnet serve`, so the data outlives the TTL and the server. See [Durability](#durability).
 
 MemNet is not a vector store, not RAG and not a notepad inside the chat. Your host keeps the documents and runs its own search. MemNet holds the working set for one job: tasks, decisions, and locators that point into your documents. The design reasoning is in [`docs/SHAPE.md`](docs/SHAPE.md).
 
@@ -71,11 +71,11 @@ Write one with `CREATE (:PROXY {id: 'P_spec', target_session: '<session id>', ta
 
 ### Save on expire
 
-With `MEMNET_SAVE_ON_EXPIRE=1` on `memnet serve`, a session is written to disk when its TTL ends. With `MEMNET_RELOAD_EXPIRED=1` it comes back under the same id when it is next used (the reply carries `@WRN: session_reloaded|expire_snap`). `MEMNET_EXPIRE_SNAPSHOT_DIR` sets where the snapshots go.
+On `memnet serve`, a session is written to disk when its TTL ends. With `MEMNET_RELOAD_EXPIRED=1` it comes back under the same id when it is next used (the reply carries `@WRN: session_reloaded|expire_snap`). `MEMNET_EXPIRE_SNAPSHOT_DIR` sets where the snapshots go.
 
 ### Live persist
 
-With `MEMNET_PERSIST=full` on `memnet serve`, the server writes each changed session to disk and restores the sessions on restart. `memnet mutate --durable` then replies only once the write is on disk. See [`docs/operations/live-persist.md`](docs/operations/live-persist.md).
+By default on `memnet serve` (`MEMNET_PERSIST=full`), the server writes each changed session to disk and restores the sessions on restart, and every committed write is acknowledged only once it is on disk. `MEMNET_PERSIST=off` turns this off. See [`docs/operations/live-persist.md`](docs/operations/live-persist.md).
 
 ### Shared sessions for several agents
 
@@ -115,7 +115,7 @@ MemNet needs Python 3.11 or later. The PyPI package is `memnet-llm`. It installs
 ```bash
 pip install memnet-llm
 # or pin this release
-pip install memnet-llm==0.23.1
+pip install memnet-llm==0.24.0
 ```
 
 Add the `mcp` extra on any host that runs `memnet-mcp`:
@@ -243,18 +243,18 @@ An invalid persist value stops the server at start with `@ERR: config_conflict|.
 
 ## Durability
 
-The graph lives in memory, so by default a session is gone when its TTL ends or the server stops. Three things keep it:
+The graph lives in memory. On `memnet serve`, save-on-expire and live persist are on by default, so a session outlives its TTL and a server restart; with `MEMNET_SAVE_ON_EXPIRE=0` and `MEMNET_PERSIST=off` it is gone when its TTL ends or the server stops. Three things keep it:
 
 - **Snapshots.** `memnet session save` and `memnet session load` write and read a snapshot file.
-- **Save on expire.** With `MEMNET_SAVE_ON_EXPIRE` set, a session is written to disk when its TTL ends. With `MEMNET_RELOAD_EXPIRED=1` it comes back under the same id when it is next used.
-- **Live persist.** With `MEMNET_PERSIST=full`, the server writes each changed session to disk and restores them on restart. `memnet mutate --durable` then replies only once the write is on disk.
+- **Save on expire.** On by default (`MEMNET_SAVE_ON_EXPIRE=0` turns it off): a session is written to disk when its TTL ends. With `MEMNET_RELOAD_EXPIRED=1` it comes back under the same id when it is next used.
+- **Live persist.** On by default (`MEMNET_PERSIST=full`; `off` turns it off): the server writes each changed session to disk and restores them on restart, and acknowledges every committed write only once it is on disk.
 
 Details and trade-offs: [`docs/operations/live-persist.md`](docs/operations/live-persist.md). Backups and upgrades: [`docs/operations/backup.md`](docs/operations/backup.md), [`docs/operations/safe-upgrade.md`](docs/operations/safe-upgrade.md).
 
 ## Known limits
 
-- One session lives on one server. Linking several servers is open work ([#47](https://github.com/chouswei/MemNet/issues/47)). The gateway places each new session on one backend and does not move it afterwards.
-- `pin_map` output can be written out as GQL (`memnet export pin-map`), but reading edited pin maps back in is not built. SysML v2 text export and round-trip belong to SysMLEdge, not MemNet ([#66](https://github.com/chouswei/MemNet/issues/66)).
+- One session lives on one server. Linking several servers is open work ([#47](https://github.com/sysci-labs/MemNet/issues/47)). The gateway places each new session on one backend and does not move it afterwards.
+- `pin_map` output can be written out as GQL (`memnet export pin-map`), but reading edited pin maps back in is not built. SysML v2 text export and round-trip belong to SysMLEdge, not MemNet ([#66](https://github.com/sysci-labs/MemNet/issues/66)).
 - MemNet has no search or RAG tool. The host runs its own search and commits locators with `mutate`.
 - Access control per session (CapsPolicy ACL) is off until you enable it with `memnet session acl-enable`.
 - The package is alpha (`Development Status :: 3 - Alpha`).
@@ -273,7 +273,7 @@ See rule 6 ("Model host") in [`AGENTS.md`](AGENTS.md).
 Work on a feature branch and open a pull request against `master`. Pull requests run the tests on Python 3.11. Pushes to `master` and version tags (`v*`) run 3.11 and 3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ```bash
-git clone https://github.com/chouswei/MemNet.git
+git clone https://github.com/sysci-labs/MemNet.git
 cd MemNet
 pip install -e ".[dev,mcp]"
 pytest
