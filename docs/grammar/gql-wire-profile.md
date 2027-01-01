@@ -141,6 +141,8 @@ The engine accepts only the shapes below. Anything else refuses. Shape refusals 
 
 Open: label case-sensitivity (`:tsk` vs `:TSK`) is not defined here; and `id:'NEW'` is accepted silently on CREATE (leftover sugar, stripped).
 
+A session that declared stable ids (MN-REQ-21.12) narrows the accepted writes: a `CREATE` without `id`, a `SET` that changes an `id`, `merge = true` and same-thing absorb refuse `id_stable`, and a retired id needs `--revive`. A unique key (MN-REQ-21.13) refuses `unique_violation|KIND.prop` on the state after the whole batch, so two nodes may swap values in one batch.
+
 ### 1.5 Pin-map cue list and paging (`find` folded in, #376)
 
 `pin_map` is the one read. A cue by `kind` / `locators` / `keyword` is a bounded MATCH (`BoundedMatchFind`, MN-REQ-04.6): at most `max_rows` seed nodes; when more than one matches, the reply lists them under `## CueConflict |Q|=n` (n is the total) and walks from the listed page.

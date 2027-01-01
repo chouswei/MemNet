@@ -381,6 +381,7 @@ class _SidState:
 
 def _header_fingerprint(entry: Any) -> tuple:
     """Everything in a snapshot header besides the clocks (spec: ACL, LIM, IDHW, ...)."""
+    from memnet.record_decl import header_lines
     from memnet.snapshot import _acl_line, _lim_line
     from memnet.tag_map import tag_map_to_lines
 
@@ -389,6 +390,7 @@ def _header_fingerprint(entry: Any) -> tuple:
     return (
         _acl_line(acl) if acl is not None else None,
         _lim_line(meta),
+        tuple(header_lines(entry.decl)),
         tuple(sorted(entry.store.id_high_water().items())),
         tuple(sorted(entry.relations)),
         tuple(tag_map_to_lines(entry.tag_map)),

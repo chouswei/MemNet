@@ -12,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from memnet import record_decl
 from memnet.acl import SessionAcl, acl_from_dict, acl_to_dict
 from memnet.atomic_file import atomic_write_bytes
 from memnet.config import (
@@ -33,6 +34,7 @@ from memnet.law_removed import notice_law_dropped, strip_law
 from memnet.mem_store import MemStore, _split_suffix
 from memnet.models import Record, SessionMeta, TagDef, TagMap
 from memnet.output import emit_wrn
+from memnet.record_decl import Declaration
 from memnet.registry import SessionEntry
 from memnet.session import (
     SessionStore,
@@ -661,7 +663,7 @@ class FrozenSessionView:
     ``mark_saved`` (a caller that persists marks the live session itself).
     """
 
-    __slots__ = ("store", "tag_map", "caps", "meta", "acl", "relations")
+    __slots__ = ("store", "tag_map", "caps", "meta", "acl", "relations", "decl")
 
     def __init__(
         self,
@@ -671,6 +673,7 @@ class FrozenSessionView:
         meta: SessionMeta,
         acl: SessionAcl,
         relations: frozenset[str],
+        decl: Declaration,
     ) -> None:
         self.store = store
         self.tag_map = tag_map
@@ -678,6 +681,7 @@ class FrozenSessionView:
         self.meta = meta
         self.acl = acl
         self.relations = relations
+        self.decl = decl
 
 
 def capture_view(ss: SessionStore) -> FrozenSessionView:
@@ -714,6 +718,7 @@ def capture_view(ss: SessionStore) -> FrozenSessionView:
         ss.meta.model_copy(),
         copy.deepcopy(ss.acl),
         frozenset(ss.relations),
+        ss.decl.copy(),
     )
 
 
@@ -872,6 +877,7 @@ def _format_header(ss: SessionStore, emit_map: TagMap) -> list[str]:
     lim = _lim_line(m)
     if lim is not None:
         lines.append(lim)
+    lines.extend(record_decl.header_lines(ss.decl))
     lines.append(_SECTION_MAP)
     lines.extend(tag_map_to_lines(emit_map))
     lines.append(_SECTION_REL)
@@ -1210,6 +1216,7 @@ def load_snapshot(
     keep_id: bool = False,
     hide_path: bool = False,
     preserve_clocks: bool = False,
+    admit: Callable[[SessionEntry], None] | None = None,
 ) -> SessionStore:
     caps = caps or Caps()
     purge_expired(caps)
@@ -1241,6 +1248,7 @@ def load_snapshot(
         ttl_minutes=ttl_minutes,
         keep_id=keep_id,
         preserve_clocks=preserve_clocks,
+        admit=admit,
     )
 
 
@@ -1251,10 +1259,16 @@ def load_snapshot_text(
     ttl_minutes: int | None = None,
     keep_id: bool = False,
     preserve_clocks: bool = False,
+    admit: Callable[[SessionEntry], None] | None = None,
 ) -> SessionStore:
+    """Register the snapshot ``text`` as a session.
+
+    ``admit`` sees the built, unregistered entry; it may change it or refuse the load.
+    """
     caps = caps or Caps()
     lines = split_snapshot_lines(text)
     meta, map_lines, rel_lines, rec_lines = _parse_sections(lines)
+    decl = record_decl.parse_header(lines)  # a malformed line fails the load
     map_lines, rec_lines, law_dropped = strip_law(map_lines, rec_lines)  # MN-REQ-16.2
     acl = _parse_acl(lines)
     limits = _clamped_limits(_parse_lim(lines), caps)
@@ -1310,8 +1324,11 @@ def load_snapshot_text(
         relations=relations,
         acl=acl,
         touch_seq=_next_touch_seq(),
+        decl=decl,
     )
     apply_limits(entry, limits)
+    if admit is not None:
+        admit(entry)
     _seed_write_state(entry)
     claim_slot(caps)
     try:
@@ -1459,6 +1476,7 @@ def _entry_from_view(view: FrozenSessionView, caps: Caps) -> SessionEntry:
         relations=set(view.relations),
         acl=view.acl,
         touch_seq=_next_touch_seq(),
+        decl=view.decl,
     )
     apply_limits(entry, _limits_of(m))
     return entry
@@ -1499,7 +1517,13 @@ def copy_session(
             ledger, stale = clones
         entry = _entry_from_view(view, caps)
         built = FrozenSessionView(
-            entry.store, entry.tag_map, caps, entry.meta, entry.acl, frozenset(entry.relations)
+            entry.store,
+            entry.tag_map,
+            caps,
+            entry.meta,
+            entry.acl,
+            frozenset(entry.relations),
+            entry.decl,
         )
         _emit_checked(built, warn=False, budget=True)
         _seed_write_state(entry, ledger, stale)
@@ -1606,6 +1630,7 @@ def materialise_snapshot_text(text: str, *, caps: Caps | None = None) -> Session
         store=store,
         relations=relations,
         acl=acl,
+        decl=record_decl.parse_header(lines),  # a corrupt line fails checkpoint-verify too
     )
     apply_limits(entry, dict(limits))
     return entry

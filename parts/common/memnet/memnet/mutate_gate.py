@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 
-from memnet import proxy
+from memnet import proxy, record_decl
 from memnet.config import standard_relation
 from memnet.exceptions import MemNetError
 from memnet.gql import (
@@ -28,6 +29,7 @@ from memnet.tag_map import check_value_bytes
 from memnet.wire import parse_tag_line, split_payload
 
 _MERGE_TRUE = frozenset({"true", "1", "yes"})
+_DETACH_DELETE_RE = re.compile(r"\bDETACH\s+DELETE\s+[A-Za-z_]\w*\s*;?\s*$", re.IGNORECASE)
 _LEGACY_HINT = (
     "Layer / Tier A agent wire is retired (ADR-001 M2). "
     "Use gated GQL — see docs/grammar/gql-wire-profile.md"
@@ -188,6 +190,7 @@ class MutateGate:
         lease: str | None = None,
         write_scope: str | None = None,
         require_bind: bool = True,
+        revive: list[str] | None = None,
     ) -> MutateResult:
         from memnet.acl import check_bind, check_permission, parse_write_scope
 
@@ -204,7 +207,10 @@ class MutateGate:
         override = parse_write_scope(write_scope)
         refuse_law_lines(lines)  # MN-REQ-16.4: before anything is parsed or written
         dialect = classify_batch(lines)
+        if not dry_run:
+            record_decl.require_writable(self.ss.decl)
         if dialect == "empty":
+            record_decl.check_revive_ids(self.ss.decl, revive)
             return MutateResult(dialect="empty")
         if dialect == "pipe" and mode == "mutate":
             raise MemNetError(
@@ -212,6 +218,13 @@ class MutateGate:
                 "product mutate is GQL Commit only; leftover add may import @TAG pipe",
             )
         if dialect == "pipe":
+            # Pipe rows upsert by nickname and skip the id and unique-key checks.
+            if self.ss.decl.stable_ids or self.ss.decl.unique:
+                raise MemNetError(
+                    "leftover_pipe",
+                    "a session with stable ids or unique keys takes GQL Commit only",
+                )
+            record_decl.check_revive_ids(self.ss.decl, revive)
             return self._apply_pipe(
                 lines,
                 mode=mode,
@@ -229,6 +242,7 @@ class MutateGate:
             agent=agent,
             caller=caller,
             write_scope_override=override,
+            revive=revive,
         )
 
     def _apply_pipe(
@@ -298,7 +312,11 @@ class MutateGate:
         agent: str | None,
         caller: str | None = None,
         write_scope_override=None,
+        revive: list[str] | None = None,
     ) -> MutateResult:
+        stable = self.ss.decl.stable_ids
+        # Handles of nodes a DETACH DELETE removes (stable ids: their edges go too).
+        detached: set[str] = set()
         text = "\n".join(lines)
         try:
             doc = self.codec.parse(text)
@@ -410,6 +428,8 @@ class MutateGate:
                 continue
             if isinstance(it, RelSetRec):
                 batch_hits = self._batch_edge_hits(it, deferred_edges, dead_edges)
+                if stable and any(f.key == "id" for f in it.fields):
+                    it = self._drop_same_id_set(it, batch_hits)
                 if batch_hits:
                     # Same-batch edge CREATE: fold the SET into the pending edge.
                     self._rel_set_check_fields(it)
@@ -509,6 +529,8 @@ class MutateGate:
                 if not hits:
                     raise MemNetError("not_found", "DELETE matched no element")
                 hit = hits[0]
+                if stable and _DETACH_DELETE_RE.search(it.raw):
+                    detached.add(hit.hid)
                 if any(hit is p for p in pending):
                     # Same-batch CREATE: never stored. Edges written earlier keep
                     # their ends, as a stored-node delete leaves its edges.
@@ -533,6 +555,8 @@ class MutateGate:
                             example=f"{f.key}={f.value}",
                         )
             if isinstance(it, NodeRec) and it.op == Op.PATCH and it.same_thing:
+                if stable:
+                    raise MemNetError("id_stable", "merge|absorb removes an id")
                 keep_rec, drop_rec = self._same_thing_pair(it)
                 rename_to, merge_flag, kept = _split_rename_fields(it.fields)
                 if rename_to is not None or merge_flag:
@@ -589,6 +613,13 @@ class MutateGate:
                     if not hits:
                         raise MemNetError("not_found", "SET matched no element|use add")
                     bound = hits[0]
+                if stable:
+                    current = bound.fields.get("id") if bound is not None else it.id
+                    if merge_flag:
+                        raise MemNetError("id_stable", "merge|merge=true removes an id")
+                    if rename_to is not None and rename_to != current:
+                        raise MemNetError("id_stable", f"rename|{current}")
+                    rename_to = None
                 if bound is not None and any(bound is p for p in pending):
                     # Same-batch CREATE: merge into the pending row.
                     merged_rec = self._item_to_record(
@@ -652,6 +683,23 @@ class MutateGate:
                 continue
             if isinstance(it, EdgeRec) and it.op == Op.PATCH:
                 rename_to, merge_flag, kept = _split_rename_fields(it.fields)
+                if stable and (merge_flag or rename_to is not None):
+                    if merge_flag:
+                        raise MemNetError("id_stable", "merge|merge=true removes an id")
+                    found = self.ss.store.resolve_one(it.edge_id) if it.edge_id else None
+                    current = found.fields.get("id") if found is not None else it.edge_id
+                    if rename_to != current:
+                        raise MemNetError("id_stable", f"rename|{current}")
+                    it = EdgeRec(
+                        op=it.op,
+                        edge_id=it.edge_id,
+                        frm=it.frm,
+                        rel=it.rel,
+                        to=it.to,
+                        fields=kept,
+                        raw=it.raw,
+                    )
+                    rename_to = None
                 if rename_to is not None:
                     if merge_flag:
                         raise MemNetError(
@@ -694,6 +742,16 @@ class MutateGate:
         # legacy id-less edge (pending). The allocator is built only if needed.
         id_less_patch = [r for r in pending if r.tag == "EDG" and not r.fields.get("id")]
         live_edges = [e for e in deferred_edges if id(e) not in dead_edges]
+        # Stable ids are the caller's: refused before anything is minted (MN-REQ-21.12).
+        if stable and (
+            id_less_patch
+            or any(not e.edge_id for e in live_edges)
+            or any(
+                r.tag != "EDG" and not r.fields.get("id") and r.hid not in self.ss.store._by_hid
+                for r in pending
+            )
+        ):
+            raise MemNetError("id_stable", "missing", example="CREATE (:KIND {id: 'X1'})")
         if id_less_patch or any(not it.edge_id for it in live_edges):
             edge_alloc = self._edge_id_allocator(pending, live_edges)
             for it in live_edges:
@@ -740,6 +798,7 @@ class MutateGate:
         proxy.check_records(records)
 
         if dry_run:
+            record_decl.check_revive_ids(self.ss.decl, revive)
             ack = [emit_item(x, as_mutate=True) for x in ack_items]
             return MutateResult(
                 records=records,
@@ -796,6 +855,10 @@ class MutateGate:
         # Deletes are journalled so a refused batch puts rows back in place:
         # write_order, RecordTable order and so walk output stay as before (D8).
         self.ss.store.begin_order_journal()
+        # A declared session's refused write leaves no trace, marks and types included.
+        marks = None
+        if self.ss.decl.declared:
+            marks = (self.ss.store.id_high_water(), set(self.ss.relations))
         try:
             absorb_warnings: list[str] = []
             for keep_rec, drop_rec, extra in absorbs:
@@ -899,6 +962,16 @@ class MutateGate:
                     warnings.extend(warns)
                     if orig_nick != new_id:
                         applied_renames.append((new_id, ep_changes))
+            if detached:
+                # DETACH DELETE takes the node's edges with it, so their ids retire.
+                for edge in list(self.ss.store.list_records("EDG")):
+                    if not detached & {edge.fields.get("src"), edge.fields.get("dist")}:
+                        continue
+                    if edge.hid in added_ids:
+                        added.remove(edge.hid)
+                        self.ss.store.delete(edge.hid)
+                    else:
+                        deleted_backup.append(self.ss.store.delete(edge.hid))
             self._refuse_over_field_cap()
             touched_lines = set(added) | {r.hid for r in replaced}
             for new_id, ep_changes in applied_renames:
@@ -914,9 +987,24 @@ class MutateGate:
             self._refuse_over_line_cap(
                 touched_lines | {r.hid for r in deleted_backup}, budget=bool(touched_lines)
             )
+            # Last, so nothing can refuse once the retired list is replaced.
+            if self.ss.decl.declared:
+                self.ss.decl.retired = record_decl.check_batch(
+                    self.ss.decl,
+                    self.ss.store,
+                    added=added,
+                    deleted=deleted_backup,
+                    touched=touched_lines,
+                    revive=revive,
+                )
+            else:
+                record_decl.check_revive_ids(self.ss.decl, revive)
             self.ss.mark_written()
         except MemNetError as refusal:
             self._roll_back(refusal, added, deleted_backup, replaced, replaced_ids)
+            if marks is not None:
+                self.ss.store.reset_id_high_water(marks[0])
+                self.ss.relations.intersection_update(marks[1])
             raise
         finally:
             self.ss.store.end_order_journal()
@@ -1232,6 +1320,20 @@ class MutateGate:
             if exc.code == "not_found":
                 return None
             raise
+
+    def _drop_same_id_set(self, it: RelSetRec, batch_hits: list[EdgeRec]) -> RelSetRec:
+        """Stable ids: ``SET r.id`` to the id it has is a no-op; another id is a rename."""
+        current = {e.edge_id for e in batch_hits}
+        try:
+            current |= {r.fields.get("id") for r in self._rel_set_hits(it)}
+        except MemNetError as exc:
+            if exc.code != "not_found" or not batch_hits:
+                raise
+        if not current:
+            raise MemNetError("not_found", "relationship SET matched no element")
+        if any(f.key == "id" and current != {f.value} for f in it.fields):
+            raise MemNetError("id_stable", "rename|relationship SET cannot change id")
+        return replace(it, fields=[f for f in it.fields if f.key != "id"])
 
     def _rel_set_check_fields(self, it: RelSetRec) -> None:
         for f in it.fields:

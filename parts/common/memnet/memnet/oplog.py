@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from memnet.exceptions import MemNetError
+from memnet.record_decl import retired_in, signature
 from memnet.record_diff import diff_states
 
 OPLOG_DIR = "oplog"
@@ -275,8 +276,37 @@ def _warn(code: str) -> None:
 
 def _changed_ids(old: list[str], new: list[str], caps: Any) -> dict[str, list[str]]:
     diff = diff_states(old, new, caps)
-    ids = (list(diff.added), list(diff.changed), list(diff.removed), [])
+    # An id that left the retired list and is live again was revived (MN-REQ-14.6).
+    unretired = retired_in(old) - retired_in(new)
+    revived = [key for key in diff.added if key.partition(":")[2] in unretired]
+    created = [key for key in diff.added if key not in revived]
+    ids = (created, list(diff.changed), list(diff.removed), revived)
     return dict(zip(_ITEM_KINDS, ids, strict=True))
+
+
+def logged_items(session_id: str, caps: Any) -> dict[str, dict[str, str]]:
+    """Id to signature, as last seen, of everything any kept revision held.
+
+    ``session declare --stable-ids`` retires those that are no longer live.
+    """
+    path = session_log_dir(session_id)
+    entries: list[dict[str, Any]] = []
+    if path is None or _read_log(path, entries=entries) is None:
+        return {}
+    seen: dict[str, dict[str, str]] = {}
+
+    def see(old: list[str], new: list[str]) -> None:
+        diff = diff_states(old, new, caps)
+        for item in (*diff.removed.values(), *diff.added.values(), *diff.changed.values()):
+            if item.fields.get("id"):
+                seen[item.fields["id"]] = signature(item.tag, item.fields, {})
+
+    lines = (path / BASE_NAME).read_bytes().decode("utf-8").split("\n")
+    see([], lines)
+    for entry in entries:
+        previous, lines = lines, apply_ops(lines, entry["ops"])
+        see(previous, lines)
+    return seen
 
 
 def _append(path: Path, head: _Head, lines: list[str], io: Any, meta: WriteMeta, ss: Any) -> _Head:

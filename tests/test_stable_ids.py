@@ -107,8 +107,7 @@ def as_kind(kind: str, key: str, name: str = "n") -> str:
 
 def edge_between(a: str, b: str, edge: str, relation: str = "links") -> str:
     return (
-        f"MATCH (a {{id: '{a}'}}), (b {{id: '{b}'}}) "
-        f"CREATE (a)-[:{relation} {{id: '{edge}'}}]->(b)"
+        f"MATCH (a {{id: '{a}'}}), (b {{id: '{b}'}}) CREATE (a)-[:{relation} {{id: '{edge}'}}]->(b)"
     )
 
 
@@ -257,6 +256,7 @@ def test_s12_declare_on_existing_data_unnamed_refused_and_log_retired_recovered(
     refused_write(desk, sid, "id_stable|retired", node("B"))
     refused_write(desk, sid, "id_stable|retired", node("C"))
     # declarations are only ever added
+    desk.write(sid, "MATCH (n {id: 'A'}) SET n.name = 'a'")  # A and D both started as 'n'
     declare(desk, sid, "--unique", "PRT.name")
     got = declared(desk, sid)
     assert (got["stable_ids"], got["unique"]) == (True, {"PRT": ["name"]})
@@ -269,7 +269,7 @@ def test_s12_declare_header_persists_across_restart_and_copy(desk):
     desk.ok(["session", "set-limits", "--session", sid, "--max-rows", "500"])
     lines = snapshot_lines(desk, sid)
     assert any(line.startswith("#@LIM:") for line in lines)
-    decl =[i for i, line in enumerate(lines) if line.startswith("#@DECL: ")]
+    decl = [i for i, line in enumerate(lines) if line.startswith("#@DECL: ")]
     assert len(decl) == 1
     header = json.loads(lines[decl[0]][len("#@DECL: ") :])
     assert (header["stable_ids"], header["unique"]) == (True, {"PRT": ["name"]})

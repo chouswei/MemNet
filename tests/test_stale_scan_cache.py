@@ -249,6 +249,7 @@ _STORE_MUTATORS = {
     "_retarget_endpoints": lambda s: s._retarget_endpoints(_node(s, "A").hid, _node(s, "C").hid),
     "reindex": lambda s: s.reindex(_node(s, "A").hid),
     "raise_id_high_water": lambda s: s.raise_id_high_water({"Z": 9}),
+    "reset_id_high_water": lambda s: s.reset_id_high_water({"Z": 9}),
     "_index_tag": lambda s: s._index_tag(_new("Q")),
     "_unindex_tag": lambda s: s._unindex_tag(_node(s, "C")),
     "_index_edge": lambda s: s._index_edge(_node(s, "E1")),

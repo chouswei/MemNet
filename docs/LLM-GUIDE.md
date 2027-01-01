@@ -117,6 +117,9 @@ Detect: MCP reply JSON has `exit_code != 0` or non-empty `errors`; CLI prints `@
 | `rev_unavailable` | The revision asked for (`as_of`, `from_rev`, `expect_rev`, or a cursor's) cannot be used: persist is off, or the op log does not hold it. Read without `as_of` / `cursor` |
 | `rev_conflict` (`mutate` with `expect_rev`) | Someone wrote first; nothing was written. Read again (`changes` from your revision), rebuild the batch, retry once with the new revision |
 | `durable_failed\|unsettled` (`expect_rev`) | An earlier write is not in the op log yet. Nothing was written. Stop and report |
+| `id_stable` (stable ids) | Give every created node and edge an `id`; do not rename or merge. `retired\|X`: use a new id, or pass `revive=["X"]` only to bring back the same element |
+| `unique_violation\|KIND.prop` | Another node of that kind holds the value. Read it and update that node, or use another value |
+| `record_unavailable\|persist_off` | A declared session needs `MEMNET_PERSIST=full`. Stop and report |
 | `limit_exceeded` | Settle or prune, retry once. Else stop and report |
 | `parse_error`, `invalid_field`, `bad_numeric` | Fix the line. Max 1 retry |
 | `user_proxy_tag` | A map declared `SCHEMA PROXY` as a user tag. Rename it (for example `PROXYH`) in the `SCHEMA` line and every row, then reopen |
@@ -141,7 +144,7 @@ Next turn: `pin_map` on a live cue; settled rows are absent. `pin_map` excludes 
 
 ### Do not use (legacy)
 
-`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. `update`, `read get`, `find`, `typed_walk`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the memory read, and `gql_read` is back as a bounded lookup, #440; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`).
+`add`, `read_list`, `query_walk`, `pin_map(anchor=...)`, `--anchor` on reads, `id:'NEW'`, `@TAG` pipe. Use `mutate` and `pin_map`. `update`, `read get`, `find`, `typed_walk`, `delete`, `session resume` and `query path` / `context` / `neighbors` are gone (pin_map is the memory read, and `gql_read` is back as a bounded lookup, #440; delete with `mutate`: `MATCH (n {id:'A'}) DETACH DELETE n`); rename an id with `mutate`: `MATCH (n {id:'A'}) SET n.id = 'B'` (add `n.merge = true` to fold onto a taken `B`). A session with stable ids refuses both.
 
 ### MCP quick reference (core loop tools)
 
@@ -150,6 +153,7 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | Tool | Use |
 |------|-----|
 | `session_open` | Open a session (needs a map). Optional `seed_lines`; auto-seeds LAW01–LAW05 |
+| `session_declare` | Add stable ids or unique keys to a live session (one-way); with neither, print them |
 | `session_list` | Live session ids and `@STAT: sessions\|<n>/<max>` |
 | `session_close` | Close one session id |
 | `session_limits` / `session_set_limits` | Read or change TTL and row / byte caps (never above the serve cap; below current usage is refused, rows are never dropped) |
@@ -165,6 +169,8 @@ Other tools (`export_pin_map`, `session_current`, `session_acl_*`): see the sect
 | `changes` | Net nodes and edges added, changed, removed between `from_rev` and `to_rev` (default: newest) |
 
 Give `mutate` a short `agent` label (max 128 bytes) and `reason` (one line, max 1024 bytes); `history` shows them. Never put secrets or personal data in either. Pass `expect_rev=<n>` to write only if the session is still at revision `n`.
+
+Stable ids and unique keys (opt-in, one-way, need persist): `session_open(..., stable_ids=true, unique=["PRT.name"])` or `session_declare` (CLI `--stable-ids`, `--unique KIND.prop`). With stable ids you supply every node and edge id, a deleted id stays reserved, and `revive=["A"]` (CLI `--revive A`) creates it again with the same kind, or the same source, relation and target. `stable_ids` on existing data is refused `id_stable|unnamed|<count>` until each node and edge is named with `SET n.id` / `SET r.id`. Loading a file that already breaks a unique key warns `unique_violated`; writes touching those nodes are refused until fixed.
 
 `pin_map` path (opt-in): add `to` (nickname), `to_kind`, `to_locators` or `to_keyword` for the other end, and the reply is one shortest path from the cue's node within `depth` hops (at most 4): `## Path hops=N`, then the nodes and edges in path order, or `## Path none within=D`. `relations` and `dir` narrow it. Each end must be one node (`not_found`, `cue_conflict`). `searched=partial` means the search stopped early, so "none" is not proven.
 
