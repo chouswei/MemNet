@@ -49,6 +49,13 @@ _STAT_SESSIONS = re.compile(r"^@STAT:\s*sessions\|(\d+)/(\d+)\s*$")
 _CLIENT_TIMEOUT = "@ERR: serve_timeout|wait exceeded"
 _PLACE_CMDS = frozenset({"open"})
 _REFUSED_ARGV0 = frozenset({"admin", "serve"})
+# MN-REQ-21.3: an opaque account id of the product, never an email address.
+_ACCOUNT = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+# First release whose engine records a writer; older ones refuse the flags.
+_WRITER_SINCE = (0, 25, 0)
+_WRITE_SESSION_CMDS = frozenset(
+    {"open", "copy", "load", "set-limits", "acl-enable", "acl-grant", "acl-bind"}
+)
 
 
 class GatewayConfigError(ValueError):
@@ -103,6 +110,7 @@ class Product:
     houses: dict[str, str]
     pinned_version: str
     credentials: list[Credential]
+    accounts: bool = False  # the product may name its end account per request
 
 
 @dataclass
@@ -308,11 +316,12 @@ class ProductGateway:
         if not isinstance(payload, dict):
             return _gateway("bad_request", "body must be a JSON object", http=400)
         token = _bearer(authorization)
-        product = self._product_for_token(token) if token else None
-        if product is None:
+        principal = self._product_for_token(token) if token else None
+        if principal is None:
             return _gateway("auth", "bearer required", http=401)
+        product, cred = principal
         self._bump(product.id, requests=1)
-        result = self._dispatch(product, payload)
+        result = self._dispatch(product, cred, payload)
         _log_gateway_call(product.id, payload, result)
         if result.stderr.startswith("@ERR: gateway_"):
             self._bump(product.id, refusals=1)
@@ -330,7 +339,9 @@ class ProductGateway:
         body = json.dumps(self.counts_public(), ensure_ascii=False)
         return HandleResult(200, 0, body, "")
 
-    def _dispatch(self, product: Product, payload: dict[str, Any]) -> HandleResult:
+    def _dispatch(
+        self, product: Product, cred: Credential, payload: dict[str, Any]
+    ) -> HandleResult:
         namespace = payload.get("namespace", payload.get("product"))
         if namespace is not None and namespace != product.id:
             return _gateway("auth", "credential is not scoped to this namespace", http=401)
@@ -341,7 +352,8 @@ class ProductGateway:
         stdin = payload.get("stdin", None)
         if stdin is not None and not isinstance(stdin, str):
             return _gateway("bad_request", "stdin must be a string", http=400)
-        if not argv or argv[0] in _REFUSED_ARGV0:
+        # "--" would hide the command words from the checks below and from the writer stamp.
+        if not argv or argv[0] in _REFUSED_ARGV0 or "--" in argv:
             return _gateway("forbidden", "command is not forwarded", http=403)
         try:
             session = _session_of(payload, argv)
@@ -357,6 +369,13 @@ class ProductGateway:
         each_backend = payload.get("each_backend", False)
         if not isinstance(each_backend, bool):
             return _gateway("bad_request", "each_backend must be true or false", http=400)
+        account = payload.get("account")
+        if account is not None:
+            if not product.accounts:
+                return _gateway("forbidden", "accounts not enabled for this product", http=403)
+            if not isinstance(account, str) or not _ACCOUNT.fullmatch(account):
+                return _gateway("invalid_field", "account", http=400)
+        argv = _with_principal(argv, product, cred, account)
         if each_backend:
             if kind != "probe":
                 return _gateway("bad_request", "each_backend is for probe verbs only", http=400)
@@ -946,20 +965,20 @@ class ProductGateway:
     def product_id_for_authorization(self, authorization: str | None) -> str | None:
         """Product that owns this ``Authorization`` header's bearer, else None."""
         token = _bearer(authorization)
-        product = self._product_for_token(token) if token else None
-        return product.id if product else None
+        principal = self._product_for_token(token) if token else None
+        return principal[0].id if principal else None
 
-    def _product_for_token(self, token: str) -> Product | None:
+    def _product_for_token(self, token: str) -> tuple[Product, Credential] | None:
         digest = hashlib.sha256(token.encode()).hexdigest()
-        found: Product | None = None
+        found: tuple[Product, Credential] | None = None
         for product in self.products.values():
             for cred in product.credentials:
                 if cred.revoked:
                     continue
                 if hmac.compare_digest(cred.sha256, digest):
-                    if found is not None:
+                    if found is not None and found[0] is not product:
                         return None
-                    found = product
+                    found = product, cred
         return found
 
     def _remember(self, sid: str, product_id: str, backend_id: str) -> None:
@@ -1238,14 +1257,67 @@ def _parse_products(raw: Any, backends: dict[str, Backend]) -> dict[str, Product
                     raise GatewayConfigError("credential hash is shared by two products")
                 seen_hashes[digest] = key
             creds.append(Credential(id=cid, sha256=digest, revoked=revoked))
+        accounts = row.get("accounts", False)
+        if not isinstance(accounts, bool):
+            raise GatewayConfigError(f"product {key} accounts must be true or false")
         out[key] = Product(
             id=key,
             backends=list(allowed),
             houses=houses,
             pinned_version=pin,
             credentials=creds,
+            accounts=accounts,
         )
     return out
+
+
+def _command_words(argv: list[str]) -> int:
+    """How many leading words name a write command; 0 for any other command."""
+    if argv[0] in ("mutate", "add"):
+        return 1
+    if len(argv) >= 2 and argv[0] == "session" and argv[1] in _WRITE_SESSION_CMDS:
+        return 2
+    if argv[:3] == ["housekeep", "prune", "dangling"]:
+        return 3
+    return 0
+
+
+def _records_writer(version: str) -> bool:
+    """False only for a pin that names a release older than ``_WRITER_SINCE``."""
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    return match is None or tuple(int(part) for part in match.groups()) >= _WRITER_SINCE
+
+
+def _with_principal(
+    argv: list[str], product: Product, cred: Credential, account: str | None
+) -> list[str]:
+    """MN-REQ-21.3: the gateway, not the client, says who writes.
+
+    A client's ``--writer`` and ``--key`` are dropped. The gateway's own flags go
+    right after the command words, so no client flag can take one as its value.
+    """
+    words = _command_words(argv)
+    if not words:
+        return argv
+    rest: list[str] = []
+    i = words
+    while i < len(argv):
+        item = argv[i]
+        if item in ("--writer", "--key"):
+            # Its value goes with it; a following flag stays (ownership was checked on it).
+            has_value = i + 1 < len(argv) and not argv[i + 1].startswith("--")
+            i += 2 if has_value else 1
+            continue
+        if not item.startswith(("--writer=", "--key=")):
+            rest.append(item)
+        i += 1
+    flags: list[str] = []
+    if _records_writer(product.pinned_version):
+        if account is None:
+            flags = ["--writer", f"key:{product.id}/{cred.id}"]
+        else:
+            flags = ["--writer", f"account:{product.id}/{account}", "--key", cred.id]
+    return [*argv[:words], *flags, *rest]
 
 
 def _session_of(payload: dict[str, Any], argv: list[str]) -> str | None:

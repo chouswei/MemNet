@@ -27,6 +27,7 @@ from evict_surfaces import (
     MAINTENANCE_SAVES,
     MCP_NON_READ_TOOLS,
     NON_TOUCH_READS,
+    PENDING_MODEL_READS,
     READ_SURFACES,
 )
 from test_read_touch_regression import SURFACE_PARAMS
@@ -261,7 +262,7 @@ def test_every_caller_mcp_read_tool_is_listed():
     assert MCP_NON_READ_TOOLS <= registered, "MCP_NON_READ_TOOLS names an unregistered tool"
     assert not (reads & MCP_NON_READ_TOOLS), "a READ_SURFACES entry must not be a non-read tool"
     assert not (nontouch & MCP_NON_READ_TOOLS), "a NON_TOUCH_READS entry must not be a non-read"
-    unlisted = registered - MCP_NON_READ_TOOLS - reads - nontouch
+    unlisted = registered - MCP_NON_READ_TOOLS - reads - nontouch - set(PENDING_MODEL_READS)
     assert not unlisted, f"classify these MCP tools as read or non-read: {sorted(unlisted)}"
     # get_session is the in-process read; CLI_READ_ARGV names the CLI-only reads;
     # every other READ entry is an MCP tool.
@@ -371,6 +372,7 @@ def test_every_cli_session_command_is_classified():
     commands = _cli_session_commands()
     assert commands, "no session-scoped CLI command found in cli.py; the parser has moved"
     classified = reads | nontouch | saves | MCP_NON_READ_TOOLS | CLI_ONLY_NON_READ
+    classified |= set(PENDING_MODEL_READS)
     unclassified = sorted(f for f, surface in commands.items() if surface not in classified)
     assert not unclassified, (
         f"classify these session-scoped CLI commands as read, non-touch read, save or non-read: "

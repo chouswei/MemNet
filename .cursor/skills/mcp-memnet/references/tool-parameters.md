@@ -35,7 +35,9 @@ SysML: MemNet keeps no SysML reader (#377); a SysML tool opens a session with it
 | `follow_proxy` | `id` (PROXY nickname) | `session`, `caller` | One hop: `follow\|ok` + node, `follow\|dangling\|reason=target_missing`, or `follow\|not_reachable` + `@FOLLOW:` |
 | `mutate` | `wire_lines` | `allow_new_relation`, `session`, `caller`, `mission_id`, `lease`, `write_scope`, `durable` | Product Commit. `durable=true`: reply only once on disk (serve with `MEMNET_PERSIST=full`) |
 | `export_pin_map` | same cue family as `pin_map` | `out`, `view`, `session`, leftover `anchor`/`anchors` | Cue GQL write-out |
-| `read_list` | — | `tag`, `active_only`, `where`, `session` | Enumerate |
+| `read_list` | — | `tag`, `active_only`, `where`, `session`, `as_of`, `caller` | Enumerate. `as_of=N` lists rows as at revision N (needs persist; ACL `pin_map`) |
+| `history` | — | `from_rev`, `to_rev`, `writer`, `agent`, `kind`, `item`, `limit`, `offset`, `session`, `caller` | Who changed what, oldest first: `@STAT: history` line, then one `@OP:` per revision. Needs persist; ACL `pin_map` |
+| `changes` | `from_rev` | `to_rev`, `limit`, `offset`, `session`, `caller` | Net difference between two revisions (`to_rev` default newest): `@STAT: changes` line, then one `@CHANGE:` per node or edge. Needs persist; ACL `pin_map` |
 | `housekeep_stats` | — | `session` | Caps |
 | `session_acl_enable` | — | `session` | CapsPolicy opt-in |
 | `session_acl_grant` | `caller` | `pin_map`, `mutate`, `write_scope`, `session` | |

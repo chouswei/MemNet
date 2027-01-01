@@ -80,7 +80,12 @@ With persist on, each session has an integer revision: `0` when its log starts, 
 | File | What |
 |---|---|
 | `<MEMNET_STATE_DIR>/oplog/<sid>/base.snap` | Format-2 snapshot at revision 0. A session that predates the log gets its current state as the base. |
-| `<MEMNET_STATE_DIR>/oplog/<sid>/ops.jsonl` | One JSON line per revision, fsynced: `rev`, `ts`, `sha` (of the snapshot body at that revision), `ops` (line-range replacements of the previous revision's snapshot lines). |
+| `<MEMNET_STATE_DIR>/oplog/<sid>/base.json` | What revision 0 records: `ts`, `kind`, `writer`, `key`, `agent`, `reason`. |
+| `<MEMNET_STATE_DIR>/oplog/<sid>/ops.jsonl` | One JSON line per revision, fsynced: `rev`, `ts`, `sha` (of the snapshot body at that revision), `ops` (line-range replacements of the previous revision's snapshot lines), and the metadata below. |
+
+**Who and why (MN-REQ-21.3).** Each entry also has `kind` (`open`, `copy`, `load`, `mutate`, `add`, `prune`, `set-limits`, `acl-enable`, `acl-grant`, `acl-bind`, or `recover` for state the engine logs on its own), `writer` (`local`, `local:<caller>`, `engine`, or the gateway's principal), `key` (the credential id of an account writer), `agent`, `reason` and `changed` (`created`, `updated`, `deleted`, `revived`: `n:<id>` and `e:<id>` keys). `unlogged_before` marks the first entry after a failed append. The metadata is not covered by `sha`. Entries from 0.24.0 have none and read as `unknown`. `reason` is kept as long as the log: put no secrets or personal data in it.
+
+**Reading it (MN-REQ-21.4, 21.11, 21.10).** `query history` lists the entries without `ops` (`--from-rev`, `--to-rev`, `--writer`, `--agent`, `--kind`, `--item`, `--limit`, `--offset`). `query changes --from-rev A [--to-rev B]` returns the net difference between two revisions. `read list --as-of N` lists rows at revision `N`. All three need persist on and `pin_map` permission. `--expect-rev N` on a write command commits only at revision `N`: else `rev_conflict|expected=N current=M`, `rev_unavailable` with persist off or no log, and `durable_failed|unsettled` after a failed append until one succeeds. `session load` takes it only with `--file --keep-id` into a live session.
 
 Base plus entries `1..N` give the snapshot text at revision `N`. On restart the log is resumed, and replayed if it is ahead of the restored snapshot. A torn or bad tail is copied aside as `ops.jsonl.bad.<stamp>`. `session close` removes the log, and so does expiry unless a local expire snapshot is kept. The log is not compacted. Snapshot format stays 2.
 

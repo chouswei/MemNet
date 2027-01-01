@@ -13,7 +13,7 @@ import pytest
 from memnet.gql_read import parse_reply
 from record_fixtures import PLAIN_TOKEN, Desk, delete, link, node, parse_changes, rename
 
-QUERY = "MATCH (p:PRT) RETURN p.id, p.name"
+QUERY = "MATCH (p:PRT) RETURN p.id, p.name LIMIT 50"
 
 
 @pytest.fixture

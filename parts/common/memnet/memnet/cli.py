@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -33,7 +34,16 @@ from memnet.help_text import (
 )
 from memnet.housekeep import dangling_rows, prune_rows, stats
 from memnet.mutate_gate import MutateGate
-from memnet.oplog import WriteAck, current_rev
+from memnet.oplog import (
+    WriteAck,
+    WriteMeta,
+    check_expected,
+    current_rev,
+    head_rev,
+    history,
+    text_at,
+    write_meta,
+)
 from memnet.output import (
     emit_err,
     emit_record,
@@ -42,10 +52,12 @@ from memnet.output import (
     emit_wrn,
     reset_warn_budget,
 )
+from memnet.persist import active_worker
 from memnet.pin_map_composer import (
     PinMapComposer,
     parse_find_locators,
 )
+from memnet.record_diff import diff_states
 from memnet.registry import get_entry, remove_entry
 from memnet.sanitiser import sanitise_batch
 from memnet.serve import run_serve
@@ -72,7 +84,12 @@ from memnet.session import (
     set_session_limits,
     store_remote,
 )
-from memnet.snapshot import effective_session_bytes, load_snapshot, write_snapshot
+from memnet.snapshot import (
+    effective_session_bytes,
+    load_snapshot,
+    snapshot_session_id,
+    write_snapshot,
+)
 from memnet.tag_map import example_ingest_line
 from memnet.verb_usage import touch_read
 from memnet.walk_query import WalkQuery
@@ -120,6 +137,25 @@ app.add_typer(export_app, name="export")
 AsOf = Annotated[
     int | None,
     typer.Option("--as-of", help="read the session as it stood at this revision (MN-REQ-20.3)"),
+]
+# MN-REQ-21.3: what the op log records about a write.
+Writer = Annotated[
+    str | None,
+    typer.Option("--writer", help="Writer principal (set by the product gateway)"),
+]
+Key = Annotated[str | None, typer.Option("--key", help="Non-secret key id of the writer")]
+AgentLabel = Annotated[
+    str | None,
+    typer.Option("--agent", help="Agent label recorded with the write (max 128 bytes)"),
+]
+Reason = Annotated[
+    str | None,
+    typer.Option("--reason", help="Why: one line, max 1024 bytes; no secrets or personal data"),
+]
+# MN-REQ-21.10
+ExpectRev = Annotated[
+    int | None,
+    typer.Option("--expect-rev", help="Commit only if the session is still at this revision"),
 ]
 
 
@@ -184,6 +220,40 @@ def _load_session(session: str | None, *, exclusive: bool = False, touch: bool =
     return ss, _SessionLock(ss, exclusive=exclusive)
 
 
+def _meta(
+    kind: str,
+    *,
+    writer: str | None,
+    key: str | None,
+    agent: str | None,
+    reason: str | None,
+    caller: str | None = None,
+) -> WriteMeta:
+    """MN-REQ-21.3: refuse an over-limit label before anything is read or written."""
+    try:
+        return write_meta(
+            kind,
+            writer=writer,
+            key=key,
+            caller=caller or os.environ.get("MEMNET_CALLER"),
+            agent=agent or os.environ.get("MEMNET_AGENT"),
+            reason=reason,
+        )
+    except MemNetError as exc:
+        _handle_error(exc)
+        raise AssertionError("unreachable") from exc
+
+
+def _expect_rev(ss, expect_rev: int | None) -> None:
+    """MN-REQ-21.10: under the session lock, before the write."""
+    if expect_rev is None:
+        return
+    try:
+        check_expected(ss, expect_rev)
+    except MemNetError as exc:
+        _handle_error(exc)
+
+
 def _begin_write(ack: WriteAck, ss) -> None:
     """MN-REQ-20.1: refuse a write whose op log cannot be started. Under the session lock."""
     try:
@@ -200,13 +270,13 @@ def _confirm_write(ack: WriteAck, ss) -> None:
     ack.emit_rev()
 
 
-def _ack_new_session(ss, *, drop_on_failure: bool) -> None:
+def _ack_new_session(ss, meta: WriteMeta, *, drop_on_failure: bool) -> None:
     """MN-REQ-20.1 / 20.4: a created or loaded session is on disk before its id is replied.
 
     A new log is revision 0. ``drop_on_failure`` removes a session this command
     created, so a failed open or copy leaves nothing behind.
     """
-    ack = WriteAck()
+    ack = WriteAck(meta)
     if ack.worker is None:
         return
     try:
@@ -434,7 +504,12 @@ def session_open(
             help="Optional gate-side product label for admin usage (not agent MCP).",
         ),
     ] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
 ) -> None:
+    meta = _meta("open", writer=writer, key=key, agent=agent, reason=reason)
     purge_expired(_caps())
     try:
         if map_file:
@@ -443,7 +518,7 @@ def session_open(
             ss = open_session(map_lines=map_line, ttl_minutes=ttl, caps=_caps(), product=product)
         else:
             raise MemNetError("no_map", "provide --map-file or --map")
-        _ack_new_session(ss, drop_on_failure=True)
+        _ack_new_session(ss, meta, drop_on_failure=True)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
     except MemNetError as exc:
@@ -525,10 +600,15 @@ def session_copy(
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
 ) -> None:
     """Copy a live session in memory under a new id (same graph, fresh TTL). No file."""
     from memnet.snapshot import copy_session
 
+    meta = _meta("copy", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
     try:
         ss = copy_session(
             source,
@@ -536,7 +616,7 @@ def session_copy(
             caller=caller or os.environ.get("MEMNET_CALLER"),
             agent=os.environ.get("MEMNET_AGENT"),
         )
-        _ack_new_session(ss, drop_on_failure=True)
+        _ack_new_session(ss, meta, drop_on_failure=True)
     except MemNetError as exc:
         _handle_error(exc)
         raise AssertionError("unreachable") from exc
@@ -565,8 +645,14 @@ def session_load(
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Load a snapshot. ``--file`` or expire-dir load by ``--session`` (known sid)."""
+    meta = _meta("load", writer=writer, key=key, agent=agent, reason=reason, caller=caller)
     caps = _caps()
     if file is None:
         sid_hint = session or os.environ.get("MEMNET_SESSION")
@@ -580,7 +666,11 @@ def session_load(
     purge_expired(caps)
     from_snapshot = False
     try:
-        if file is not None:
+        if expect_rev is not None:
+            with _expected_load(file, keep_id, expect_rev, caps):
+                ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=True)
+            from_snapshot = True
+        elif file is not None:
             ss = load_snapshot(file, caps=caps, ttl_minutes=ttl, keep_id=keep_id)
             from_snapshot = True
         else:
@@ -619,7 +709,7 @@ def session_load(
                     drop_store_copy_after_local_load(path)
                 from_snapshot = True
         if from_snapshot:
-            _ack_new_session(ss, drop_on_failure=False)
+            _ack_new_session(ss, meta, drop_on_failure=False)
         emit_session(ss.session_id, ss.meta.expires_at, str(ss.meta.ttl_minutes))
         emit_stderr(f"MEMNET_SESSION={ss.session_id}")
         emit_stat("loaded", ss.store.row_count_non_law(), str(file) if file is not None else "-")
@@ -627,6 +717,21 @@ def session_load(
             _emit_loaded_acl(ss.session_id)
     except MemNetError as exc:
         _handle_error(exc)
+
+
+@contextmanager
+def _expected_load(file: Path | None, keep_id: bool, expect_rev: int, caps: Caps):
+    """MN-REQ-21.10: hold the live session a ``--keep-id`` load replaces, at ``expect_rev``."""
+    if file is None or not keep_id:
+        # Every other load makes or recalls a session: it has no revision to expect.
+        raise MemNetError("rev_unavailable", "needs --file with --keep-id", exit_code=2)
+    sid = snapshot_session_id(file)
+    if sid is None or get_entry(sid) is None:
+        raise MemNetError("rev_unavailable", "no live session", exit_code=2)
+    ss = get_session(sid, caps, touch=False)
+    with ss.lock(exclusive=True):
+        check_expected(ss, expect_rev)
+        yield
 
 
 def _emit_loaded_acl(session_id: str) -> None:
@@ -921,16 +1026,30 @@ def session_set_limits(
         str | None,
         typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
     ] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Change a live session's TTL and caps, all or nothing (MN-REQ-05.6).
 
     A cap below current usage refuses limit_below_usage and nothing changes:
     rows are never dropped. The TTL restarts at this call.
     """
+    meta = _meta(
+        "set-limits",
+        writer=writer,
+        key=key,
+        agent=agent,
+        reason=reason,
+        caller=caller,
+    )
     ss, lock = _load_session(session, exclusive=True)
-    ack = WriteAck()
+    ack = WriteAck(meta)
     with lock:
         _acl_check(ss, caller, "mutate")
+        _expect_rev(ss, expect_rev)
         _begin_write(ack, ss)
         try:
             set_session_limits(
@@ -947,11 +1066,18 @@ def session_set_limits(
 @session_app.command("acl-enable")
 def session_acl_enable(
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Enable CapsPolicy ACL on a session (who / pin_map-vs-mutate / scope / bind)."""
+    meta = _meta("acl-enable", writer=writer, key=key, agent=agent, reason=reason)
     ss, lock = _load_session(session, exclusive=True)
-    ack = WriteAck()
+    ack = WriteAck(meta)
     with lock:
+        _expect_rev(ss, expect_rev)
         _begin_write(ack, ss)
         ss.enable_acl()
         ack.record(ss)
@@ -978,11 +1104,18 @@ def session_acl_grant(
         ),
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Grant a CallerId with pin_map and/or mutate permission (+ optional scope)."""
+    meta = _meta("acl-grant", writer=writer, key=key, agent=agent, reason=reason)
     ss, lock = _load_session(session, exclusive=True)
-    ack = WriteAck()
+    ack = WriteAck(meta)
     with lock:
+        _expect_rev(ss, expect_rev)
         _begin_write(ack, ss)
         try:
             ss.grant_caller(
@@ -1007,15 +1140,22 @@ def session_acl_bind(
     mission_id: Annotated[str, typer.Option("--mission-id")],
     lease: Annotated[str, typer.Option("--lease")],
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Set optional SessionBind (missionId+lease). Mutate must match when set.
 
     In-process trusted path (MEMNET_SERVE_INTERNAL / MEMNET_TEST_INLINE) MAY
     skip bind match; InvestorApi / TCP shared paths require who + bind.
     """
+    meta = _meta("acl-bind", writer=writer, key=key, agent=agent, reason=reason)
     ss, lock = _load_session(session, exclusive=True)
-    ack = WriteAck()
+    ack = WriteAck(meta)
     with lock:
+        _expect_rev(ss, expect_rev)
         _begin_write(ack, ss)
         try:
             ss.set_bind(mission_id, lease)
@@ -1172,9 +1312,22 @@ def _ingest_cmd(
     lease: str | None = None,
     write_scope: str | None = None,
     durable: bool = False,
+    *,
+    writer: str | None = None,
+    key: str | None = None,
+    reason: str | None = None,
+    expect_rev: int | None = None,
 ) -> None:
+    meta = _meta(
+        mode,
+        writer=writer,
+        key=key,
+        agent=agent,
+        reason=reason,
+        caller=caller,
+    )
     # MN-REQ-20.1: every committed write is durable; a dry run writes nothing.
-    ack = None if dry_run else WriteAck()
+    ack = None if dry_run else WriteAck(meta)
     if durable and ack is not None and ack.worker is None:
         # Refused before anything is written: there is nowhere to make it durable.
         _handle_error(MemNetError("durable_unavailable", "persist_off", exit_code=2))
@@ -1183,6 +1336,7 @@ def _ingest_cmd(
     caps = _caps()
     lines = _read_ingest_input(line, file, stdin, caps)
     with lock:
+        _expect_rev(ss, expect_rev)
         if ack is not None:
             try:
                 ack.before(ss)
@@ -1246,6 +1400,10 @@ def mutate_cmd(
         ),
     ] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Product GQL Commit (CREATE / MERGE / SET / DELETE). Does not mint NEW."""
     _ingest_cmd(
@@ -1262,6 +1420,10 @@ def mutate_cmd(
         lease=lease,
         write_scope=write_scope,
         durable=durable,
+        writer=writer,
+        key=key,
+        reason=reason,
+        expect_rev=expect_rev,
     )
 
 
@@ -1293,6 +1455,10 @@ def add_cmd(
         ),
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """leftover create-only façade (not product Commit). Prefer mutate. Does not mint NEW."""
     _ingest_cmd(
@@ -1308,6 +1474,10 @@ def add_cmd(
         mission_id=mission_id,
         lease=lease,
         write_scope=write_scope,
+        writer=writer,
+        key=key,
+        reason=reason,
+        expect_rev=expect_rev,
     )
 
 
@@ -1323,6 +1493,14 @@ def read_list(
         ),
     ] = None,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for the ACL check of --as-of"),
+    ] = None,
+    as_of: Annotated[
+        int | None,
+        typer.Option("--as-of", help="list the rows as they stood at this revision"),
+    ] = None,
 ) -> None:
     """leftover list rows (product read is pin_map)."""
     try:
@@ -1331,10 +1509,17 @@ def read_list(
         _handle_error(exc)
     ss, lock = _load_session(session)
     with lock:
-        records = ss.store.list_records(tag, active_only=active_only, where=filters or None)
+        src = ss
+        if as_of is not None:
+            _acl_check(ss, caller, "pin_map")  # MN-REQ-21.16: the session's ACL as it is now
+            try:
+                src = as_of_read.view_at(ss, as_of)
+            except MemNetError as exc:
+                _handle_error(exc)
+        records = src.store.list_records(tag, active_only=active_only, where=filters or None)
         touch_read(len(records))
         for rec in records:
-            emit_stdout(emit_record(rec, ss.tag_map))
+            emit_stdout(emit_record(rec, src.tag_map))
 
 
 def _run_pin_map(
@@ -2003,6 +2188,124 @@ def query_gql_read(
             emit_stdout(line)
 
 
+def _require_history() -> None:
+    """MN-REQ-21.4 / 21.11: history is read from the op log, which persist keeps."""
+    if active_worker() is None:
+        _handle_error(MemNetError("rev_unavailable", "persist_off", exit_code=2))
+
+
+@query_app.command("history")
+def query_history(
+    session: Annotated[str | None, typer.Option("--session")] = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
+    from_rev: Annotated[int, typer.Option("--from-rev", help="first revision listed")] = 0,
+    to_rev: Annotated[
+        int | None, typer.Option("--to-rev", help="last revision listed (default: newest)")
+    ] = None,
+    writer: Annotated[str | None, typer.Option("--writer", help="only this writer")] = None,
+    agent: Annotated[str | None, typer.Option("--agent", help="only this agent label")] = None,
+    kind: Annotated[str | None, typer.Option("--kind", help="only this write kind")] = None,
+    item: Annotated[
+        str | None,
+        typer.Option("--item", help="only writes that changed this item (n:<id> or e:<id>)"),
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", help="entries per page")] = 200,
+    offset: Annotated[int, typer.Option("--offset", help="matching entries to skip")] = 0,
+) -> None:
+    """Who changed what, oldest first (MN-REQ-21.4). Revision 0 is the base state.
+
+    Reply: ``@STAT: history|from|N|to|M|head|H|more|0/1`` and one ``@OP: <json>``
+    per matching revision. Filters apply before ``--offset`` and ``--limit``.
+    """
+    ss, lock = _load_session(session)
+    with lock:
+        _acl_check(ss, caller, "pin_map")
+        _require_history()
+        try:
+            entries = history(ss.session_id, ss.caps)
+        except MemNetError as exc:
+            _handle_error(exc)
+            return
+    head = entries[-1]["rev"]
+    last = head if to_rev is None else to_rev
+    for rev in (from_rev, last):
+        if not 0 <= rev <= head:
+            _handle_error(MemNetError("rev_unavailable", str(rev), exit_code=2))
+    if last < from_rev or limit < 1 or offset < 0:
+        _handle_error(MemNetError("invalid_field", "from_rev<=to_rev, limit>=1, offset>=0"))
+    matching = [
+        entry
+        for entry in entries
+        if from_rev <= entry["rev"] <= last
+        and (writer is None or entry.get("writer") == writer)
+        and (agent is None or entry.get("agent") == agent)
+        and (kind is None or entry["kind"] == kind)
+        and (item is None or any(item in ids for ids in entry.get("changed", {}).values()))
+    ]
+    page = matching[offset : offset + limit]
+    more = int(offset + limit < len(matching))
+    touch_read(len(page))
+    emit_stdout(f"@STAT: history|from|{from_rev}|to|{last}|head|{head}|more|{more}")
+    for entry in page:
+        emit_stdout("@OP: " + json.dumps(entry, ensure_ascii=False, separators=(",", ":")))
+
+
+@query_app.command("changes")
+def query_changes(
+    from_rev: Annotated[int, typer.Option("--from-rev", help="the older revision")],
+    to_rev: Annotated[
+        int | None, typer.Option("--to-rev", help="the newer revision (default: newest)")
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", help="items per page")] = 200,
+    offset: Annotated[int, typer.Option("--offset", help="items to skip")] = 0,
+    session: Annotated[str | None, typer.Option("--session")] = None,
+    caller: Annotated[
+        str | None,
+        typer.Option("--caller", help="CallerId for CapsPolicy ACL who-check"),
+    ] = None,
+) -> None:
+    """Net difference between two revisions (MN-REQ-21.11).
+
+    Reply: ``@STAT: changes|from|A|to|B|added|x|changed|y|removed|z|more|0/1``
+    (totals of the whole difference) and one ``@CHANGE: <json>`` per item in key
+    order; a removed item carries no ``fields``.
+    """
+    ss, lock = _load_session(session)
+    with lock:
+        _acl_check(ss, caller, "pin_map")
+        _require_history()
+        try:
+            last = to_rev if to_rev is not None else head_rev(ss.session_id)
+            old = text_at(ss.session_id, from_rev).split("\n")
+            new = text_at(ss.session_id, last).split("\n")
+            if from_rev > last:
+                raise MemNetError("invalid_field", "from_rev<=to_rev")
+            if limit < 1 or offset < 0:
+                raise MemNetError("invalid_field", "limit>=1, offset>=0")
+            diff = diff_states(old, new, ss.caps)
+        except MemNetError as exc:
+            _handle_error(exc)
+            return
+    groups = (("added", diff.added), ("changed", diff.changed), ("removed", diff.removed))
+    items = [(key, op, item) for op, found in groups for key, item in found.items()]
+    items.sort(key=lambda row: row[0])
+    page = items[offset : offset + limit]
+    more = int(offset + limit < len(items))
+    touch_read(len(page))
+    emit_stdout(
+        f"@STAT: changes|from|{from_rev}|to|{last}|added|{len(diff.added)}"
+        f"|changed|{len(diff.changed)}|removed|{len(diff.removed)}|more|{more}"
+    )
+    for key, op, item in page:
+        body = {"op": op, "tag": item.tag, "id": key}
+        if op != "removed":
+            body["fields"] = item.fields
+        emit_stdout("@CHANGE: " + json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+
+
 @query_app.command("follow")
 def query_follow(
     proxy_id: Annotated[
@@ -2129,11 +2432,18 @@ def prune_help(ctx: typer.Context) -> None:
 def prune_dangling(
     apply: Annotated[bool, typer.Option("--apply")] = False,
     session: Annotated[str | None, typer.Option("--session")] = None,
+    writer: Writer = None,
+    key: Key = None,
+    agent: AgentLabel = None,
+    reason: Reason = None,
+    expect_rev: ExpectRev = None,
 ) -> None:
     """Dangling edges only: a dangling PROXY is listed by housekeep dangling, never deleted."""
+    meta = _meta("prune", writer=writer, key=key, agent=agent, reason=reason)
     ss, lock = _load_session(session, exclusive=apply)
-    ack = WriteAck() if apply else None
+    ack = WriteAck(meta) if apply else None
     with lock:
+        _expect_rev(ss, expect_rev)
         try:
             rows = [r for r in dangling_rows(ss) if r.tag != "PROXY"]
             if ack is not None:

@@ -15,8 +15,8 @@ import pytest
 from memnet.in_process_engine import run_argv
 from record_fixtures import PLAIN_TOKEN, Desk, delete, node, rename
 
-FLAG = "--as-of-rev"
-MCP_PARAM = "as_of_rev"
+FLAG = "--as-of"
+MCP_PARAM = "as_of"
 FILTERS = [
     (),
     ("--tag", "PRT"),

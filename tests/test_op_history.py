@@ -132,6 +132,14 @@ def test_s03_caller_cannot_name_another_writer(desk):
     assert b"forged" not in desk.log_bytes(sid)
 
 
+def test_s03_double_dash_cannot_skip_the_writer_stamp(desk):
+    sid = desk.open()
+    log, state = desk.log_bytes(sid), desk.state_lines(sid)
+    argv = ["--", "mutate", "--writer", "account:desk/forged", "--session", sid, "--stdin"]
+    desk.refused(argv, "forbidden", stdin=node("A"))
+    assert (desk.log_bytes(sid), desk.state_lines(sid)) == (log, state)
+
+
 def test_s03_account_from_product_without_accounts_refused(desk):
     sid = desk.open(token=PLAIN_TOKEN)
     result = desk.commit(sid, [node("A")], token=PLAIN_TOKEN)

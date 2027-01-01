@@ -54,6 +54,15 @@ A later call for a known session goes to the owning backend only. A `house` or `
 
 A backend that is down or off the version pin is listed with its `gateway_` error, never left out. The top `exit_code` is 0 when any backend answered, else 2 with `gateway_backend_unreachable|none`. `each_backend` with `house` or `backend`, on any other verb, or not a boolean is `gateway_bad_request`. The MCP `serve_status` tool on the gateway transport uses it.
 
+## Writer principal (MN-REQ-21.3)
+
+The gateway says who writes. On a write verb (`mutate`, `add`, `housekeep prune dangling`, `session open`, `copy`, `load`, `set-limits`, `acl-enable`, `acl-grant`, `acl-bind`) it drops a client's `--writer` and `--key` and adds its own right after the command words, for products whose `pinned_version` is 0.25.0 or later (older serves do not take the flags):
+
+- `--writer key:<product>/<credential id>`, or
+- `--writer account:<product>/<account> --key <credential id>` when the body carries `account`.
+
+`account` is an opaque id of the product's own end account, 1 to 128 characters of `A-Z a-z 0-9 . _ : -` (so never an email address; else `gateway_invalid_field`, HTTP 400). It is accepted only when the product config has `"accounts": true`, else `gateway_forbidden` (HTTP 403). Neither the bearer nor its hash is written to the op log.
+
 ## Reply
 
 ```json
@@ -71,7 +80,7 @@ HTTP status is a hint. The body is always the envelope. Backend engine errors st
 | 400 | `gateway_bad_request` | Body is not a JSON object; `args` is not a list of strings; `stdin` is not a string; `session` field and `--session` disagree; `house` or `backend` is not a string; `session` is required and missing; `each_backend` is not a boolean, comes with `house` or `backend`, or is on a verb that is not a probe |
 | 401 | `gateway_auth` | Missing, unknown, or revoked bearer; namespace does not match the credential; admin bearer missing or wrong |
 | 403 | `gateway_forbidden_session` | Unknown session, another product's session, or a pin that would move the owner. The detail does not say which |
-| 403 | `gateway_forbidden` | `house` or `backend` is outside the product, or argv is `admin` or `serve` |
+| 403 | `gateway_forbidden` | `house` or `backend` is outside the product, or argv is `admin` or `serve`, or argv holds `--` |
 | 404 | `gateway_bad_request` | Method or path is not `POST <path>`. The detail is `POST ` plus the configured path |
 | 404 | `gateway_unconfigured` | `GET <path>/admin/counts` when `admin.sha256` is unset |
 | 409 | `gateway_backend_version_mismatch` | `memnet version` is not the product pin |

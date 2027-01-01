@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import threading
 
 import pytest
 
+from memnet.registry import get_entry
 from record_fixtures import Desk, dangling_edge, node, rename
 
 
@@ -99,6 +101,10 @@ def test_s10_persist_off_and_no_log_refused(desk):
     assert "rev_unavailable" in result.stderr
     assert desk.state_lines(sid) == state
     desk.start_persist()
+    # Serve start seeds a log for each session it finds (MN-REQ-20.4): drop it to get
+    # persist on with no log.
+    shutil.rmtree(desk.log_dir(sid))
+    get_entry(sid).op_log = None
     result = desk.commit(sid, [node("A")], "--expect-rev", "0")
     assert result.exit_code != 0
     assert "rev_unavailable" in result.stderr

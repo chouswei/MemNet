@@ -61,6 +61,8 @@ class SessionEntry:
     lock_depth: int = 0
     # MN-REQ-20.4: newest op-log revision (memnet.oplog); None until a write or serve start.
     op_log: Any = None
+    # MN-REQ-21.10: a committed write is missing from the log until an append succeeds.
+    unsettled: bool = False
     # MN-REQ-20.3: a read-only as-of view (memnet.as_of), never registered.
     detached: bool = False
 
