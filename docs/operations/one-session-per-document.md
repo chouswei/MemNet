@@ -9,7 +9,7 @@ Never log a session id (`mn_…`).
 1. Start serve on loopback. The gate talks the length-prefixed JSON argv envelope, not `memnet-mcp`.
 2. Open one session per document (`session open --map-file` with the tech-docs map, or an equivalent SCHEMA).
 3. Populate with product `mutate` (CREATE / MATCH…SET). Split stdin at `MEMNET_MAX_BATCH_LINES` (default 1000).
-4. Read with `query pin-map` (raise `--max-rows` when the neighbourhood must exceed default \(M=50\)).
+4. Read with `query pin-map` (raise `--max-rows` when the neighbourhood must exceed default \(M=50\); at most 500, then `--paged`).
 5. Close the session when the document leaves the live set. Expire snapshot (on by default since 0.24.0) keeps the graph past its TTL.
 
 Settings this gate uses:

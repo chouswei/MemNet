@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from memnet.config import (
     DEFAULT_QUERY_DEPTH,
     DEFAULT_QUERY_MAX_ROWS,
+    MAX_QUERY_MAX_ROWS,
     OUTLINE_EXEMPLAR_LIMIT,
     standard_relation,
 )
@@ -593,6 +594,19 @@ def compose_session_outline(
 
 
 PIN_MAP_DIRECTIONS = ("out", "in", "both")
+
+
+def check_max_rows(max_rows: int) -> None:
+    """Refuse a pin_map caller's ``max_rows`` outside 1..500 (MN-REQ-04.3, 04.16).
+
+    Never clamps. ``query pin-map`` calls it before any mode is chosen.
+    """
+    if max_rows <= 0:
+        raise MemNetError("limit_out_of_range", "max_rows must be >= 1")
+    if max_rows > MAX_QUERY_MAX_ROWS:
+        raise MemNetError(
+            "limit_out_of_range", f"max_rows {max_rows} must be 1..{MAX_QUERY_MAX_ROWS}"
+        )
 
 
 def resolve_direction(direction: str | None) -> str:

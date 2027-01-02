@@ -58,6 +58,7 @@ from memnet.output import (
 from memnet.persist import active_worker
 from memnet.pin_map_composer import (
     PinMapComposer,
+    check_max_rows,
     parse_find_locators,
 )
 from memnet.record_decl import Declaration
@@ -1916,6 +1917,12 @@ def _run_pin_map(
     cross_seed: str | None = None,
     as_of: int | None = None,
 ) -> None:
+    # Here, not in a mode: path and cross-seed reads never reach compose().
+    try:
+        check_max_rows(max_rows)
+    except MemNetError as exc:
+        _handle_error(exc)
+        return
     if cross_hops is not None or cross_seed is not None:
         try:
             if cross_hops is not None:
@@ -2168,8 +2175,6 @@ def _run_cross_seed(
         kind, value = cross_session.parse_seed(seed)
         rels = cross_session.relation_names(relation)
         walk_dir = resolve_direction(direction)
-        if max_rows < 1:
-            raise MemNetError("limit_out_of_range", "max_rows must be >= 1")
     except MemNetError as exc:
         _handle_error(exc)
         return
@@ -2290,7 +2295,10 @@ def query_pin_map(
     ] = DEFAULT_QUERY_DEPTH,
     max_rows: Annotated[
         int,
-        typer.Option("--max-rows", help="row cap; also the page size of a CueConflict list"),
+        typer.Option(
+            "--max-rows",
+            help="row cap, 1..500 (limit_out_of_range outside); also the CueConflict page size",
+        ),
     ] = DEFAULT_QUERY_MAX_ROWS,
     cursor: Annotated[
         str | None,

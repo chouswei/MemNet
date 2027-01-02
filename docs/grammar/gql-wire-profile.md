@@ -79,7 +79,7 @@ Agents **MUST** read via the MemNet **`pin_map`-class** tool (MCP `pin_map` / CL
 | `anchor` | leftover nickname `id` when one exists | leftover alias for product `cue`; omit when no nickname; leftover engine may still accept it |
 | `depth` | Hop budget from the seed | Typical `2`; `0` = the seed node(s) only |
 | `view` | Grain budget **inside one session** | Omit → shell-safe default; teach `shell` / `interior` first **on a seed**. Not session outline (0.11). Not a second session ([`memnet-session-strata.md`](../extras/memnet-session-strata.md)) |
-| `max_rows` | Hard row / element cap | Engine default (e.g. 50) |
+| `max_rows` | Hard row / element cap | Engine default (e.g. 50); `1..500`, else `limit_out_of_range` |
 
 Runtime **MAY** compile the envelope to internal `MATCH` / path patterns. Agents **MUST NOT** be taught unbounded `MATCH … RETURN` as the primary goldfish read.
 

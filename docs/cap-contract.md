@@ -29,7 +29,7 @@ MemNet has no Path-B ingest and no `ingest_budget` (removed in 1.0, #375 and #37
 
 1. Map `@ERR: {code}` to a typed error. Do not parse English prose as the stable key; `code` is the key, message is detail.
 2. On **hard refuse**: do not retry the same payload unchanged. Split the batch, raise the cap, narrow the artefact, or grant ACL/RSV.
-3. On **`## Truncation`**: the neighbourhood is incomplete. Narrow the cue, filter, or raise `max_rows` / lower `depth` / avoid `view=shell`. **Never treat a clipped read as complete.**
+3. On **`## Truncation`**: the neighbourhood is incomplete. Narrow the cue, filter, or raise `max_rows` (at most 500 on `pin_map`) / lower `depth` / avoid `view=shell`. **Never treat a clipped read as complete.**
 4. On leftover `query walk`: that path can clip **without** Truncation (bug below). Prefer product `pin_map`. **Never retry a hard refuse unchanged.**
 5. At session row cap: stop inserting; housekeep or open another session. Nothing is evicted.
 6. On `session_expired\|snap_missing`: the graph is gone unless the operator saved. On `snap_available`: `session_load` with the known id (expire dir).
@@ -160,10 +160,11 @@ Source: `cli._read_ingest_input`.
 |--|--|
 | Default | `50` (`DEFAULT_QUERY_MAX_ROWS`) |
 | Knob | CLI `--max-rows`, MCP `max_rows`. **Not** `MEMNET_MAX_ROWS` |
+| Range | `1..500` (`MAX_QUERY_MAX_ROWS`, the `gql-read` LIMIT bound; MN-REQ-04.16). Outside it `@ERR: limit_out_of_range`, never clamped: `max_rows must be >= 1`, or `max_rows N must be 1..500`. Page (`--paged`) for more rows. `export pin-map` is not covered |
 | Kind | Signalled clip |
 | Wire | `## Truncation truncated=true M={max_rows} omitted={n} reason=max_rows` |
 | Fit | Mark omitted when the offer fits |
-| Gate should | Narrow cue / filter / raise `max_rows` |
+| Gate should | Narrow cue / filter / raise `max_rows` (at most 500) / page |
 | Gate must not | Treat the emit as complete |
 
 Source: `MemStore.context_pack` + `PinMapComposer.emit_truncation`.

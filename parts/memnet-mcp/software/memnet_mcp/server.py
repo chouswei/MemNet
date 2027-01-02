@@ -731,6 +731,8 @@ async def pin_map(
     ``statechart`` accepted with soft shell caps (grain filters deferred).
     Optional ``caller``: CapsPolicy ACL who-check when session ACL is enabled.
     ``depth=0`` gives the seed node(s) only, no neighbourhood.
+    ``max_rows`` is 1..500 (default 50); outside that range the call is
+    refused ``limit_out_of_range``, never clamped. Page for more.
 
     Paging (opt-in): ``paged=true`` or a ``cursor`` ends the reply with
     ``@STAT: pin_map_cursor|<token>|-``. A kind / locators / keyword cue that
