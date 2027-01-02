@@ -4611,8 +4611,34 @@ package MemNetVerification {
     : MN_VER_04_S07_PinMapRelationAndDirectionFilters;
   verification pinMapShortestPathVerify
     : MN_VER_04_S08_PinMapShortestPath;
+  verification def MN_VER_04_S11_PinMapMaxRowsCeiling {
+    doc /*
+      MN-REQ-04.16: pin_map max_rows ceiling. Method: test.
+      Specified, not implemented.
+      Call pin_map (CLI query pin-map and MCP pin_map, and through the
+      product gateway) on a session with more than 500 rows, with
+      max_rows 1, 50, 500, 501 and a very large value, and with max_rows
+      omitted; also max_rows 0 and -1.
+      Pass: 1, 50 and 500 are accepted and return at most that many rows;
+      an omitted max_rows returns at most 50 rows; 501 and above are
+      refused limit_out_of_range, not clamped, and change nothing; 0 and
+      -1 stay refused limit_out_of_range (MN-REQ-04.3).
+      Fail: any max_rows above 500 is accepted or clamped, or an omitted
+      max_rows does not default to 50.
+    */
+    attribute verificationId : String = "MN-VER-04-S11";
+
+    subject pinMap : PinMapShapedRead;
+
+    objective pinMapMaxRowsCeiling {
+      verify pinMapMaxRowsCeilingReq;
+    }
+  }
+
   verification declaredLocatorIndexVerify
     : MN_VER_04_S09_DeclaredLocatorIndex;
+  verification pinMapMaxRowsCeilingVerify
+    : MN_VER_04_S11_PinMapMaxRowsCeiling;
   verification fanoutClampBothDirectionsVerify
     : MN_VER_05_S11_FanoutClampBothDirections;
   verification whereRangeComparisonVerify

@@ -39,6 +39,9 @@
                        never id) makes a pin_map kind + locator cue on k O(hits);
                        declaration saved, index rebuilt on load (#444, #450; implemented;
                        MN-VER-04-S09, tests/test_declared_locator_index.py)
+    MN-REQ-04.16       pin_map max_rows bounded 1..500, matching gql_read: above 500
+                       refused limit_out_of_range, never clamped; default stays 50
+                       (specified, not implemented; MN-VER-04-S11)
     MN-REQ-06.5        Human usage look (read-only dashboard; not agent wire)
     MN-REQ-06.6        Device MemNet services; one MemNet MCP (tip/ops) on the gateway host; product face is sysmledge (tip≠face)
     MN-REQ-06.7        Allocate SSOT parts to live code in this checkout (one Hatch wheel, many hosts; sysmledge not in wheel)
@@ -971,6 +974,25 @@ package MemNetRequirements {
           tests/test_declared_locator_index.py (#444, #450).
         */
         attribute requirementId : String = "MN-REQ-04.15";
+      }
+
+      requirement def MN_REQ_04_16_PinMapMaxRowsCeiling {
+        doc /*
+          Status: specified, not implemented. pin_map (CLI query pin-map,
+          MCP pin_map; the gateway forwards the same argv) SHALL accept a
+          caller max_rows only in 1..500, the same bound as the gql_read
+          LIMIT (MN-REQ-14.14). A max_rows above 500 SHALL be refused
+          limit_out_of_range, never clamped; the lower bound stays
+          MN-REQ-04.3 (max_rows <= 0 refused limit_out_of_range). A call
+          that omits max_rows SHALL keep the default of 50
+          (config.py::DEFAULT_QUERY_MAX_ROWS).
+          Reason: in 0.25.0 the caller's max_rows has no upper limit, so
+          only the 4 MiB serve frame bounds a pin_map reply; a ceiling of
+          500 bounds it the same way as gql_read, and refusing rather than
+          clamping tells the caller the bound, as gql_read does.
+          Verify: MN-VER-04-S11.
+        */
+        attribute requirementId : String = "MN-REQ-04.16";
       }
     }
 
@@ -6273,6 +6295,8 @@ package MemNetRequirements {
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_14_PinMapShortestPath;
   requirement declaredLocatorIndexReq
     : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_15_DeclaredLocatorIndex;
+  requirement pinMapMaxRowsCeilingReq
+    : MN_REQ_00_MissionBridge::MN_REQ_04_SliceEconomy::MN_REQ_04_16_PinMapMaxRowsCeiling;
 
   requirement hardCapsReq
     : MN_REQ_00_MissionBridge::MN_REQ_05_HardCaps;
@@ -6742,6 +6766,7 @@ package MemNetRequirements {
     end #derive ::> pinMapRelationDirectionFiltersReq;
     end #derive ::> pinMapShortestPathReq;
     end #derive ::> declaredLocatorIndexReq;
+    end #derive ::> pinMapMaxRowsCeilingReq;
   }
 
   #derivation connection deriveHardCapsLeaves {
