@@ -14,6 +14,7 @@ from doc_gate_lib import (
     HUB_SEC,
     PROP32,
     ServeProc,
+    ServeReply,
     assert_sid_free,
     canonical_snapshot,
     citekeys_schema,
@@ -32,6 +33,7 @@ from doc_gate_lib import (
     make_special_blob,
     max_rows_count_report,
     mutate_byte_cap_report,
+    pack_batches,
     parse_stat_int,
     populate_batches,
     populate_fat_batches,
@@ -346,6 +348,46 @@ def test_gql_create_set_hop_count_and_max_rows_151(doc_serve: ServeProc):
     assert trunc, lim.stdout[:500]
     assert any("M=151" in ln for ln in trunc)
     doc_serve.close(sid)
+
+
+def test_pin_map_pages_reads_past_the_max_rows_ceiling(tmp_path: Path):
+    # 600 spokes: 1201 rows, so three pages. Raise the fanout clamp (default 256).
+    with running_serve(tmp_path, extra_env={"MEMNET_MAX_FANOUT": "1000"}) as svc:
+        sid = svc.open_session()
+        stmts = [sec_create(i) for i in range(1, 602)]
+        stmts += [
+            edge_create("cites", f"E_{i:04d}", HUB_SEC, f"SEC_{i:04d}") for i in range(2, 602)
+        ]
+        replies = svc.populate_stmts(sid, pack_batches(stmts), allow_new_relation=True)
+        assert all(r.exit_code == 0 for r in replies), redact(replies[-1].stderr)
+
+        full = svc.pin_map_pages(sid, cue=HUB_SEC, depth=1, total_rows=4000)
+        assert full.exit_code == 0, redact(full.stderr)
+        # pin_map lines carry no ids: look for the last heading and count the edges.
+        assert "Part 601" in full.stdout
+        assert full.stdout.count("]->") == 600
+        assert "pin_map_cursor" not in full.stdout
+        assert "## Truncation" not in full.stdout
+
+        cut = svc.pin_map_pages(sid, cue=HUB_SEC, depth=1, total_rows=700)
+        assert cut.exit_code == 0, redact(cut.stderr)
+        assert cut.stdout.startswith("## Truncation truncated=true M=700 reason=max_rows\n")
+        svc.close(sid)
+
+
+def test_pin_map_pages_stops_on_repeated_cursor():
+    calls: list[str | None] = []
+
+    class Stuck(ServeProc):
+        def pin_map(self, sid, **kwargs):  # type: ignore[no-untyped-def, override]
+            calls.append(kwargs["cursor"])
+            return ServeReply(0, "row\n@STAT: pin_map_cursor|same|-\n", "", (), {})
+
+    svc = Stuck("", 0, 0, None, Path(), Path())  # type: ignore[arg-type]
+    reply = svc.pin_map_pages("sid", total_rows=4000)
+    assert reply.exit_code != 0
+    assert "cursor repeated" in reply.stderr
+    assert calls == [None, "same"]
 
 
 def test_populate_node_batches_3000_under_1000_lines():

@@ -7,6 +7,10 @@ Usage (venv active, from repo root):
 
     python scripts/probe_doc_gate_readiness.py \\
         --out /opt/cursor/artifacts/doc-gate-readiness-proof.log
+
+The ``pin_map_4000_*`` keys read up to 4000 rows as ``--paged`` pages of 500.
+A single ``max_rows=4000`` call, and figures recorded from it, predate
+MN-REQ-04.16.
 """
 
 from __future__ import annotations
@@ -1395,7 +1399,7 @@ def run_fulldoc_e12_e16(
             "limit_exceeded" in e and "rows" in e for e in refuse_err
         )
         pin50 = svc5.pin_map(sid, cue=HUB_SEC, depth=1, max_rows=50)
-        pin4000 = svc5.pin_map(sid, cue=HUB_SEC, depth=1, max_rows=4000)
+        pin4000 = svc5.pin_map_pages(sid, cue=HUB_SEC, depth=1, total_rows=4000)
         wires.extend(err_lines(pin4000.stderr))
         trunc50 = _truncation_lines(pin50.stdout)
         trunc4000 = _truncation_lines(pin4000.stdout)
@@ -1449,7 +1453,7 @@ def run_fulldoc_e12_e16(
         rows10 = parse_stat_int(hk10.stdout, "rows")
         edges10 = parse_stat_int(hk10.stdout, "edges")
         pin10_50 = svc10.pin_map(sid10, cue=HUB_SEC, depth=1, max_rows=50)
-        pin10_4000 = svc10.pin_map(sid10, cue=HUB_SEC, depth=1, max_rows=4000)
+        pin10_4000 = svc10.pin_map_pages(sid10, cue=HUB_SEC, depth=1, total_rows=4000)
         save10 = svc10.save(sid10, snap_full)
         load10 = None
         e16_result = item_e16(

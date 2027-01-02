@@ -11,7 +11,7 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,8 @@ FULLDOC_FAT = 1500
 FULLDOC_EDGES = 4500
 FULLDOC_EDGE_TYPES = ("inSection", "cites", "refersTo")
 HUB_SEC = "SEC_0001"
+PIN_MAP_PAGE_ROWS = 500  # pin_map max_rows ceiling (MN-REQ-04.16)
+PIN_MAP_CURSOR_STAT = "@STAT: pin_map_cursor|"
 E16_P95_BAR_MS = 300.0
 
 # Needles that must remain in docs/cap-contract.md on 0.19.18
@@ -1028,6 +1030,8 @@ class ServeProc:
         caller: str | None = None,
         locator: str | None = None,
         keyword: str | None = None,
+        paged: bool = False,
+        cursor: str | None = None,
     ) -> ServeReply:
         args = ["query", "pin-map", "--session", sid]
         if cue:
@@ -1044,6 +1048,10 @@ class ServeProc:
             args.extend(["--max-rows", str(max_rows)])
         if caller:
             args.extend(["--caller", caller])
+        if paged:
+            args.append("--paged")
+        if cursor is not None:
+            args.extend(["--cursor", cursor])
         try:
             return self.send(args)
         except (ConnectionError, OSError, TimeoutError) as exc:
@@ -1055,6 +1063,57 @@ class ServeProc:
                 keys=(),
                 request={"args": args, "stdin": None},
             )
+
+    def pin_map_pages(
+        self,
+        sid: str,
+        *,
+        total_rows: int,
+        page_rows: int = PIN_MAP_PAGE_ROWS,
+        cue: str | None = None,
+        depth: int | None = None,
+    ) -> ServeReply:
+        """Read up to total_rows pin_map rows with --paged, page_rows a call.
+
+        Returns one reply: the pages' stdout without the cursor lines. If rows
+        remain after total_rows it starts with a ## Truncation line with no
+        omitted= count, because a page does not report how many are left. A
+        failed page, or a missing or repeated cursor, gives a failed reply.
+        """
+        lines: list[str] = []
+        seen: set[str] = set()
+        cursor: str | None = None
+        left = total_rows
+        while True:
+            want = min(page_rows, left)
+            reply = self.pin_map(
+                sid, cue=cue, depth=depth, max_rows=want, paged=True, cursor=cursor
+            )
+            if reply.exit_code != 0:
+                return reply
+            page = reply.stdout.splitlines()
+            token = None
+            if page and page[-1].startswith(PIN_MAP_CURSOR_STAT):
+                token = page.pop()[len(PIN_MAP_CURSOR_STAT) :].split("|", 1)[0]
+            # Every page repeats a walk clip such as fanout: keep one of each.
+            lines.extend(ln for ln in page if not (ln.startswith("## Truncation") and ln in lines))
+            left -= want
+            if token == "-":
+                break
+            if not token or token in seen:
+                why = "repeated" if token else "missing"
+                return replace(
+                    reply,
+                    exit_code=2,
+                    stdout="".join(f"{ln}\n" for ln in lines),
+                    stderr=f"@ERR: probe_client|pin_map cursor {why}\n",
+                )
+            if left <= 0:
+                lines.insert(0, f"## Truncation truncated=true M={total_rows} reason=max_rows")
+                break
+            seen.add(token)
+            cursor = token
+        return replace(reply, stdout="".join(f"{ln}\n" for ln in lines))
 
     def seeds(
         self,
