@@ -69,6 +69,8 @@ MAX_WRN_PER_CALL = 12
 # cap, not a floor: 5,000 lines at the 135,168 B line cap could exceed it.
 DEFAULT_MAX_SESSION_BYTES = 163_840_000
 DEFAULT_QUERY_MAX_ROWS = 50
+# Largest max_rows a pin_map caller may ask for (MN-REQ-04.16): the gql_read LIMIT bound.
+MAX_QUERY_MAX_ROWS = 500
 DEFAULT_QUERY_DEPTH = 2
 # 0.11 session outline: Browser-style LIMIT k exemplars per kind (one hard LIMIT).
 OUTLINE_EXEMPLAR_LIMIT = 3

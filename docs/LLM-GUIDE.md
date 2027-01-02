@@ -87,8 +87,8 @@ Read output of `pin_map` (shaped GQL), trimmed:
 Budget: max 1 `pin_map` per generate. Exception: when blocked on a topic hub, 1 extra `pin_map(..., view="shell")` on that seed, then the interior on the live `TSK`. Never more. `view=shell` is not the session outline.
 
 1. **Seed.** `pin_map(kind='TSK', depth=0, max_rows=L)` / `memnet query pin-map --kind TSK --depth 0 --max-rows L`: the seed node(s) only, at most `L` listed under `## CueConflict` when several match. Empty result on a `kind` cue: skip, do not invent.
-2. **Read one slice.** MCP: `pin_map(kind=..., locators=[...], keyword=...)`. CLI: `memnet query pin-map --kind ... --locator ... --keyword ...`. Prefer a tighter cue or a higher `max_rows` over truncation.
-3. **Check truncation.** If the reply has a line starting `## Truncation truncated=true`, the map is incomplete: do not claim it is complete; tighten kind / locators / keyword or raise `max_rows`, then read once more.
+2. **Read one slice.** MCP: `pin_map(kind=..., locators=[...], keyword=...)`. CLI: `memnet query pin-map --kind ... --locator ... --keyword ...`. Prefer a tighter cue or a higher `max_rows` over truncation. `pin_map` takes `max_rows` 1..500 (default 50); anything else is refused `limit_out_of_range`, never clamped.
+3. **Check truncation.** If the reply has a line starting `## Truncation truncated=true`, the map is incomplete: do not claim it is complete; tighten kind / locators / keyword or raise `max_rows` (at most 500; page beyond that), then read once more.
 4. **Act** using only the live map and the current request. Drop earlier maps from the prompt (keeping them is the failure `stuffed_maps`).
 5. **Commit a sparse change.** `CREATE` / `SET` on changed elements only. Do not echo the fetched map. MCP: `mutate(wire_lines=[...], session=<id>)`. CLI: `memnet mutate --session <id> --stdin`. Keep test logs and screenshots outside MemNet.
 6. **Settle** finished work: `status='settled'`, `recycle='delete_on_settle'`. `pin_map` hides recyclable rows. To remove a row for good, `mutate` a `MATCH (n:Label {…}) DETACH DELETE n` (the engine has no recycle prune verb since 1.0, #375).
@@ -253,7 +253,7 @@ Links not followed are listed `@FRONTIER: kind|session|target|reason`, so you kn
 - `cue_conflict`: the locator value names several nodes there.
 - `fanout` (more than 16 links), `rows` (`max_rows` used up), `bytes` (256 KiB of sections).
 
-The reply ends `@STAT: cross_session|followed=N|frontier=M|hops=H|rows=R`, and the whole reply stays within `max_rows`, so raise `max_rows` when you need more of the far side. `cross_hops=0` lists the links without following any. A cross-session read is not paged and does not combine with path mode. Without `cross_hops` nothing changes.
+The reply ends `@STAT: cross_session|followed=N|frontier=M|hops=H|rows=R`, and the whole reply stays within `max_rows`, so raise `max_rows` (at most 500) when you need more of the far side. `cross_hops=0` lists the links without following any. A cross-session read is not paged and does not combine with path mode. Without `cross_hops` nothing changes.
 
 Through the gateway (front desk) the gateway makes every hop, by its record of which product owns which session; another product's session is never followed or confirmed.
 
@@ -330,7 +330,7 @@ TCP `memnet serve` (`127.0.0.1:18765`) is the Multitask / LAN fallback.
 | Unbounded tabular `MATCH` / `RETURN` as memory read | Shaped `pin_map` only |
 | Chat or graph dump as handoff | Session id + cue; receiver runs `pin_map` |
 | Every `pin_map` pasted into `messages` | Drop earlier maps; test logs stay outside |
-| Truncated map treated as complete | Check for `## Truncation`; tighten the cue or raise `max_rows` |
+| Truncated map treated as complete | Check for `## Truncation`; tighten the cue or raise `max_rows` (at most 500) |
 
 ### Minimal complete turn (MCP)
 
